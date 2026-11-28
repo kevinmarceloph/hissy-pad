@@ -32,6 +32,7 @@ import { lineCategories } from '@hissypad/state/hours'
 import { PALETTES } from '@hissypad/ui/palette'
 import { supabase } from './supabase'
 import { openCreate } from './ui/Create'
+import { syncShareToken } from './capture'
 
 export const APP_GROUP = 'group.ph.marcelo.hissypad'
 const SNAPSHOT_KEY = 'widget.snapshot'
@@ -199,6 +200,7 @@ export function useWidgetBridge(ready: boolean) {
       drain()
       followOpen()
       void signInOthers()
+      void syncShareToken()
       waits.push(setTimeout(followOpen, 300), setTimeout(followOpen, 1200))
     }
     void loadSortTargets().then(arrive)
@@ -217,6 +219,7 @@ export function useWidgetBridge(ready: boolean) {
       drain(false)
       followOpen()
       void signInOthers()
+      void syncShareToken()
     }, POLL_MS)
     return () => {
       clearInterval(poll)

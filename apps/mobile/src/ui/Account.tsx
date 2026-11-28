@@ -4,6 +4,7 @@ import * as WebBrowser from 'expo-web-browser'
 import { usePad, requestSync, syncLine } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { signOutOthers } from '../widget'
+import { clearShareToken } from '../capture'
 import { serif, type Theme, SHEET_TOP } from '../theme'
 
 WebBrowser.maybeCompleteAuthSession()
@@ -123,7 +124,7 @@ export function Account({ theme }: { theme: Theme }) {
       <Text style={[s.foot, { color: theme.inkMute }]}>{line} </Text>
       {sync?.state === 'error' && <Pressable onPress={requestSync}><Text style={[s.foot, { color: theme.link }]}>Retry </Text></Pressable>}
       <Text style={[s.foot, { color: theme.inkSoft }]}>{session.user.email} </Text>
-      <Pressable onPress={() => { signOutOthers(); void supabase!.auth.signOut() }}><Text style={[s.foot, { color: theme.link, textDecorationLine: 'underline' }]}>Sign out</Text></Pressable>
+      <Pressable onPress={() => { signOutOthers(); void clearShareToken().finally(() => supabase!.auth.signOut()) }}><Text style={[s.foot, { color: theme.link, textDecorationLine: 'underline' }]}>Sign out</Text></Pressable>
     </View>
   )
 }

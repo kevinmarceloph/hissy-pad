@@ -12,6 +12,7 @@ import { completeAuthFromUrl } from './src/ui/Account'
 import { useTheme } from './src/theme'
 import { useShakeToUndo } from './src/shake'
 import { handleWidgetUrl, useWidgetBridge } from './src/widget'
+import { handleShareUrl, useShareIntake } from './src/capture'
 
 function report(msg: string | null) {
   if (msg && msg !== 'Signed in.') Alert.alert('Sign in', msg)
@@ -22,16 +23,17 @@ export default function App() {
   const [ready, setReady] = useState(false)
   useShakeToUndo()
   useWidgetBridge(ready)
+  useShareIntake(ready)
   useEffect(() => {
     void (async () => {
       await setupApp()
       await loadPad()
       setReady(true)
       const initial = await Linking.getInitialURL()
-      if (initial && !handleWidgetUrl(initial)) report(await completeAuthFromUrl(initial))
+      if (initial && !handleShareUrl(initial) && !handleWidgetUrl(initial)) report(await completeAuthFromUrl(initial))
     })()
     const sub = Linking.addEventListener('url', (e) => {
-      if (!handleWidgetUrl(e.url)) void completeAuthFromUrl(e.url).then(report)
+      if (!handleShareUrl(e.url) && !handleWidgetUrl(e.url)) void completeAuthFromUrl(e.url).then(report)
     })
     return () => sub.remove()
   }, [])

@@ -39,7 +39,21 @@
       "expo-web-browser",
       "./plugins/withNoShakeToEdit",
       "@bacons/apple-targets",
-      "./plugins/withNativeSources"
+      "./plugins/withNativeSources",
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": false
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/plain"
+            ]
+          }
+        }
+      ]
     ],
     "scheme": "hissypad",
     "splash": {

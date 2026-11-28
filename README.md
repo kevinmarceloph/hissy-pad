@@ -140,6 +140,8 @@ curl https://<project>.supabase.co/functions/v1/capture \
 
 On the web, More > Capture… has a bookmarklet to drag to the bookmarks bar: pressed on a page, it sends the page's title, its link and what is selected. On Android, the app installed from the browser is in the share sheet. Both open `capture.html`, which sends as the account signed in to that browser.
 
+The phone apps are in the share sheet too: share a link or text from any app and pick HissyPad. On an iPhone it is sent without leaving the app you are in (a share extension, `apps/mobile/targets/share`); on Android the share opens HissyPad. Signed out or offline, the line is added on the phone and syncs like any other. Both need a build, not an update.
+
 ## Debugging
 
 Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top bar's menu with every op (label, before/after of each touched row, undo depth), undo and redo, selection and editing changes, drag begin/target/drop, and sync status. `window.hissypad.log()` returns the same text. Undo is per op: it restores only the rows that op touched, stamped fresh so the undo syncs, and never reverts rows that arrived from another device in between.

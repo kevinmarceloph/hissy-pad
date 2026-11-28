@@ -1,0 +1,99 @@
+// Capture from the phone's share sheet (PLAN.md, "Capture"). What another app shared goes
+// to the capture function when there is an account and a network, since the server gives a
+// bare link its title and keeps a link caught twice as one line; failing that it is added
+// to the Inbox here, as typed, like any line made offline.
+//
+// Android hands the share to the app, which calls cmdCapture. On an iPhone the share
+// extension (apps/mobile/targets/share) sends it itself, with a capture token the app
+// gets it: shareTokenDue is the decision of when to get one, kept here so it can be tested.
+import { usePad } from './store'
+import { requestSync } from './sync'
+import { cmdAddToPad, WIDGET_INBOX } from './widget'
+
+export interface Shared {
+  text: string   // words: a thought, a page's title, or text with a link in it
+  url?: string
+  note?: string  // what was selected: a line under the captured one
+}
+
+export type CaptureOutcome = 'added' | 'duplicate' | 'local' | 'nothing'
+
+// What a share sheet handed over, as expo-sharing gives it: texts and links. Files and
+// pictures are not lines.
+export function sharedFrom(payloads: readonly { value: string; shareType: string }[]): Shared | null {
+  const texts = payloads.filter((p) => p.shareType === 'text').map((p) => p.value.trim()).filter(Boolean)
+  const url = payloads.find((p) => p.shareType === 'url' && /^https?:\/\//i.test(p.value.trim()))?.value.trim()
+  const text = texts.join('\n')
+  if (!text && !url) return null
+  return url ? { text, url } : { text }
+}
+
+// The line as it is added here when the server cannot be asked: the words, then the link.
+export function sharedLine(s: Shared): string {
+  const text = s.text.trim()
+  const url = s.url?.trim() ?? ''
+  if (!url || text.includes(url)) return text
+  return text ? `${text} ${url}` : url
+}
+
+export interface CaptureServer {
+  url: string | undefined           // the Supabase project; undefined on a local-only build
+  fetch?: typeof fetch
+  timeoutMs?: number
+}
+
+// Send it to the capture function as the signed-in account; if that cannot be done (no
+// account, no network, a refusal), add it to the top of the Inbox here.
+export async function cmdCapture(shared: Shared, server: CaptureServer): Promise<CaptureOutcome> {
+  const line = sharedLine(shared)
+  if (!line) return 'nothing'
+  const token = usePad.getState().session?.access_token
+  if (server.url && token) {
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), server.timeoutMs ?? 8000)
+    try {
+      const body: Record<string, string> = {}
+      if (shared.text.trim()) body.text = shared.text.trim()
+      if (shared.url) body.url = shared.url
+      if (shared.note) body.note = shared.note
+      const res = await (server.fetch ?? fetch)(`${server.url}/functions/v1/capture`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: abort.signal,
+      })
+      if (res.ok) {
+        const answer = (await res.json().catch(() => null)) as { duplicate?: boolean } | null
+        requestSync() // the line is on the server: fetch it
+        return answer?.duplicate ? 'duplicate' : 'added'
+      }
+    } catch {
+      // no network, or out of time: it is added here
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  cmdAddToPad(WIDGET_INBOX, line)
+  return 'local'
+}
+
+export function captureSaid(outcome: CaptureOutcome): string {
+  return outcome === 'duplicate' ? 'Already in your pad' : outcome === 'nothing' ? 'Nothing to add' : 'Added to Inbox'
+}
+
+// The capture token the iPhone's share extension sends with, as the app leaves it in the
+// shared storage: {url, token, user}. 'mint' when the signed-in account has none there,
+// 'clear' when what is there is another account's or nobody is signed in, 'keep' otherwise.
+export function shareTokenDue(stored: string | null, userId: string | null): 'mint' | 'clear' | 'keep' {
+  let user: unknown = null
+  if (stored) {
+    try {
+      const got = JSON.parse(stored) as { user?: unknown; token?: unknown; url?: unknown } | null
+      if (got && typeof got.token === 'string' && got.token && typeof got.url === 'string') user = got.user
+    } catch {
+      user = null
+    }
+  }
+  if (!userId) return stored ? 'clear' : 'keep'
+  return user === userId ? 'keep' : 'mint'
+}
