@@ -418,3 +418,8 @@ enabled = true
 # itself, so the gateway's own check stays off.
 [functions.watch-token]
 verify_jwt = false
+
+# Capture (functions/capture) takes a session's token or a capture token of its own, and
+# checks either itself.
+[functions.capture]
+verify_jwt = false

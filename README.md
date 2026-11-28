@@ -126,6 +126,18 @@ Cmd+S syncs right now (and never opens the browser's save dialog); on a phone, p
 
 Archiving is soft everywhere (the code still calls it delete): an archived line is a tombstone (`deleted_at`) that keeps syncing, so the Archive screen can list it and put it back on any device: at the top of the pad it was in, with what was archived under it, whatever it sat under before. The screen opens on the last 30 days, with the older lines behind a link. Crossing a line out stamps `done_at`, which is what the Done panel sorts by (lines crossed out before that column existed sort by their last edit). Nothing is purged from the server yet.
 
+## Capture
+
+One endpoint puts a line at the top of the Inbox from anything that can send a POST (the `capture` Edge Function, `supabase/functions/capture`; the design is in PLAN.md under "Capture"):
+
+```bash
+curl https://<project>.supabase.co/functions/v1/capture \
+  -H "Authorization: Bearer $HISSYPAD_TOKEN" -H "Content-Type: application/json" \
+  -d '{"title": "A page", "url": "https://example.com/a", "note": "what was selected"}'
+```
+
+`text` (or `title`) or `url`, or both; `note` becomes a line under it. A link with no words gets its page's title. The same link caught twice is one line. The token is a session's access token or a capture token: `select create_capture_token('my script')` as a signed-in user gives one, shown once (`hp_...`), and `revoke_capture_token(id)` ends it. It needs the function on the Supabase project: `supabase functions deploy capture`.
+
 ## Debugging
 
 Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top bar's menu with every op (label, before/after of each touched row, undo depth), undo and redo, selection and editing changes, drag begin/target/drop, and sync status. `window.hissypad.log()` returns the same text. Undo is per op: it restores only the rows that op touched, stamped fresh so the undo syncs, and never reverts rows that arrived from another device in between.

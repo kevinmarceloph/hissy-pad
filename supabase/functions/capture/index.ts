@@ -1,0 +1,161 @@
+// Capture: one line into the Inbox, from anywhere that can send a POST. Every capture tool
+// (a bookmarklet, a share sheet, a shortcut, a script) is a thin client of this.
+//
+//   POST /functions/v1/capture
+//   Authorization: Bearer <a session's access token, or a capture token (hp_...)>
+//   { "text": "a thought, or a page's title", "url": "https://...", "note": "what was selected" }
+//
+// text or url, or both. The answer is { id, text, duplicate }.
+//
+// What it does (the rules are in shape.ts, tested from apps/web/src/capture.test.ts):
+//   - The line is its words, then its link: the pad already draws a bare URL as a link.
+//   - A link with no words gets its page's title, fetched here.
+//   - It lands at the top of the Inbox (the root level), under the pins, with the dot of a
+//     line not touched yet (`fresh`).
+//   - A link's id is made from the account and the link. Caught again while its line is
+//     alive and open, nothing is written (a note still goes under it); caught again after
+//     it was crossed out or deleted, the same line comes back to the top of the Inbox.
+//   - A note is a line under the captured one.
+//
+// Who is asking: a session's token is checked by the auth server, as in watch-token. A
+// capture token is one made by create_capture_token (the capture_tokens migration): only
+// its hash is kept, it can add lines and nothing else, and it can be revoked on its own.
+// The rows are written with the service role, so every query here names the user.
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { between } from '../../../packages/core/src/rank.ts'
+import { endRank, fetchable, lineText, linkId, readInput, titleFrom, tokenHash, topRank, type RootRow } from './shape.ts'
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info',
+  'Access-Control-Max-Age': '86400',
+}
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+
+async function whoIs(admin: SupabaseClient, bearer: string): Promise<string | null> {
+  if (bearer.startsWith('hp_')) {
+    const { data } = await admin.from('capture_tokens').select('id, user_id')
+      .eq('token_hash', await tokenHash(bearer)).is('revoked_at', null).maybeSingle()
+    if (!data) return null
+    await admin.from('capture_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', data.id)
+    return data.user_id as string
+  }
+  const { data, error } = await admin.auth.getUser(bearer)
+  return error || !data?.user ? null : data.user.id
+}
+
+// The page's title, or '' when it cannot be had in a few seconds. Only the start of the
+// page is read: the title is in the head.
+async function unfurl(url: string): Promise<string> {
+  if (!fetchable(url)) return ''
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(4000),
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; link-preview)', Accept: 'text/html,application/xhtml+xml' },
+    })
+    if (!res.ok || !res.body || !(res.headers.get('content-type') ?? '').includes('html')) {
+      await res.body?.cancel()
+      return ''
+    }
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let html = ''
+    while (html.length < 200_000) {
+      const { done, value } = await reader.read()
+      if (done) break
+      html += decoder.decode(value, { stream: true })
+      if (/<\/title>/i.test(html) && /<\/head>/i.test(html)) break
+    }
+    await reader.cancel()
+    return titleFrom(html)
+  } catch {
+    return ''
+  }
+}
+
+// Every live row at the root level: the Inbox's lines and the pad rows. A page at a time,
+// since the API hands out a thousand rows at most, and sorted in shape.ts, not by the
+// database, whose collation is not the plain one ranks are compared with.
+async function roots(admin: SupabaseClient, user: string): Promise<RootRow[]> {
+  const out: RootRow[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin.from('nodes').select('id, rank, pinned')
+      .eq('user_id', user).is('parent_id', null).is('deleted_at', null).order('id').range(from, from + 999)
+    if (error) throw error
+    out.push(...(data as RootRow[]))
+    if (data.length < 1000) return out
+  }
+}
+
+// A whole row, so a line that comes back keeps nothing of its old life.
+const line = (id: string, user: string, parent: string | null, rank: string, text: string, now: string) => ({
+  id, user_id: user, parent_id: parent, rank, text, done: false, done_at: null, doing: false, collapsed: false,
+  numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false,
+  count_hidden: false, due: null, fresh: parent === null, repeat: null, origin: null, updated_at: now, deleted_at: null,
+})
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
+  const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+  if (!bearer) return json({ error: 'Not signed in' }, 401)
+
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const user = await whoIs(admin, bearer)
+  if (!user) return json({ error: 'Not signed in' }, 401)
+
+  const input = readInput(await req.json().catch(() => null))
+  if ('error' in input) return json(input, 400)
+
+  try {
+    const now = new Date().toISOString()
+    const addNote = async (parent: string) => {
+      if (!input.note) return
+      const { data } = await admin.from('nodes').select('rank').eq('user_id', user).eq('parent_id', parent).is('deleted_at', null)
+      const rank = endRank((data ?? []).map((r) => r.rank as string), between)
+      const { error } = await admin.from('nodes').insert(line(crypto.randomUUID(), user, parent, rank, input.note, now))
+      if (error) throw error
+    }
+
+    // A link caught before?
+    const id = input.url ? await linkId(user, input.url) : crypto.randomUUID()
+    const { data: had } = input.url
+      ? await admin.from('nodes').select('id, text, done, deleted_at').eq('id', id).eq('user_id', user).maybeSingle()
+      : { data: null }
+    if (had && !had.done && had.deleted_at === null) {
+      await addNote(id)
+      return json({ id, text: had.text, duplicate: true })
+    }
+
+    const title = input.bare ? await unfurl(input.url!) : input.text
+    const text = lineText(title, input.url)
+    const rank = topRank(await roots(admin, user), between)
+    const row = line(id, user, null, rank, text, now)
+
+    let written = false
+    if (had) {
+      // It comes back. No row comes out when a device's clock is ahead of the server's and
+      // the old row wins (nodes_before_write); the capture is then a new line.
+      const { data } = await admin.from('nodes').update(row).eq('id', id).eq('user_id', user).select('id')
+      written = (data ?? []).length > 0
+    } else {
+      const { error } = await admin.from('nodes').insert(row)
+      if (error && error.code !== '23505') throw error // 23505: the id is taken by a row that is not this account's
+      written = !error
+    }
+    if (!written) {
+      row.id = crypto.randomUUID()
+      const { error } = await admin.from('nodes').insert(row)
+      if (error) throw error
+    }
+    await addNote(row.id)
+    return json({ id: row.id, text, duplicate: false })
+  } catch (e) {
+    console.error('capture failed', e)
+    return json({ error: 'Could not save the line' }, 500)
+  }
+})

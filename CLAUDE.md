@@ -21,7 +21,7 @@ packages/ui      screens written once in React Native and drawn by both apps (th
 apps/web         Vite SPA on :5180: src/app (shell), src/pad (editor, drag), src/pads (tabs, fresh start), src/panels (trash, done, sort), src/platform (IndexedDB, clipboard); Playwright e2e
 apps/mobile      Expo SDK 58 shell: expo-sqlite store, screens in src/ui, the same toolbar registry, EAS build/update profiles
 apps/mac         the Mac app: a Swift shell (AppKit + WKWebView) around apps/web, built by apps/mac/build.sh
-supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in), local stack on ports 54421-54429
+supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside), local stack on ports 54421-54429
 ```
 
 Platform logic goes in `packages/state` or `packages/core`, never in an app. If web and mobile would both need it, it belongs in a package. A toolbar button is an entry in `LINE_ACTIONS` (`packages/state/src/actions.ts`), not markup in either app. Both toolbars draw `lineActions(can)`; an action that belongs only in an open hour in Hours (or only outside one) says so with `offered` and `can.hour`.
@@ -87,6 +87,16 @@ Since 2026-11-29 HissyPad is a Mac app too (`apps/mac`, details in its README an
 - A web change reaches the Mac app on its own: the shell fetches the live site's build (`files.json`, written by `fileList` in `vite.config.ts`). So step 1 of shipping covers it. A change under `apps/mac` needs `apps/mac/build.sh --install` run from the checkout at the repo root (it has `apps/web/.env.local`), and `cd apps/mac && swift test`.
 - Whatever a browser would do that a WKWebView does not (notifications, opening a link, a sign-in's way back) goes through the shell: `macAsk` on the page, `userContentController` in `main.swift`. There is no service worker there.
 - `apps/mac/README.md` has the probe: a way to open the built app with no saved data, run a script in its page and get a screenshot, with no hands.
+
+## Capture
+
+Since 2026-11-29 a line can be put in the Inbox from outside the apps: `POST /functions/v1/capture` (`supabase/functions/capture`), the one endpoint every capture tool is to call. Details and the list of tools in `PLAN.md` under "Capture"; the rules that bite:
+
+- A captured line is an ordinary line, its words then its link. No column was added for it; keep it that way unless every client is to learn one.
+- The function writes with the service role, so every query in it names the user, and it never upserts.
+- Its rules live in `shape.ts` beside it, with no Deno API and no import, so `apps/web/src/capture.test.ts` can run them; `index.ts` has no test of its own and is checked with curl against `supabase functions serve`. It imports core's `rank.ts` by path: that file has to stay free of imports.
+- A line that comes back is written as a whole row (`line` in `index.ts`). A new column on `nodes` goes there too.
+- It ships with `supabase functions deploy capture` (with `--workdir` set to the checkout at the repo root), and its tokens' migration with `supabase db push`.
 
 ## Commands
 

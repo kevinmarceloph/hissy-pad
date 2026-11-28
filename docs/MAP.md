@@ -208,7 +208,7 @@ A watch whose phone app is not signed in has no server to talk to. It falls back
 
 ## supabase
 
-`migrations/` (one file per schema change), `tests/nodes.test.sql` (pgTAP: row-level security and last-write-wins) and one test file per hours table, `config.toml` (local stack on ports 54421-54429), `functions/watch-token/` (the Edge Function that gives a signed-in caller a one-time sign-in token for their own account, for the watch; `supabase functions serve` runs it locally, `supabase functions deploy watch-token` puts it on the hosted project).
+`migrations/` (one file per schema change), `tests/nodes.test.sql` (pgTAP: row-level security and last-write-wins) and one test file per hours table, `config.toml` (local stack on ports 54421-54429), `functions/watch-token/` (the Edge Function that gives a signed-in caller a one-time sign-in token for their own account, for the watch; `supabase functions serve` runs it locally, `supabase functions deploy watch-token` puts it on the hosted project). `functions/capture/` is the capture endpoint (PLAN.md, "Capture"): `index.ts` checks who is asking (a session or a capture token), fetches a title when a link came with no words and writes the line at the top of the Inbox; `shape.ts` holds its rules (reading the request, the line's text, the link's id, the rank) with nothing of Deno's in it, tested from `apps/web/src/capture.test.ts`. `migrations/20261129000000_capture_tokens.sql` and `tests/capture_tokens.test.sql` are its tokens.
 
 ## Adding things
 
