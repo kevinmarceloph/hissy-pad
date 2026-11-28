@@ -137,7 +137,7 @@ export function CategoriesScreen({ onBack, backLabel = 'Back to the day' }: { on
   );
 }
 
-type RowProps = {
+export type RowProps = {
   category: Category;
   list: Category[];
   open: boolean;
@@ -149,7 +149,7 @@ type RowProps = {
   onMove(by: -1 | 1): void;
 };
 
-function CategoryRow(props: RowProps) {
+export function CategoryRow(props: RowProps) {
   const theme = useTheme();
   const { category, open, first, last, onOpen, onClose, onMove } = props;
   return (

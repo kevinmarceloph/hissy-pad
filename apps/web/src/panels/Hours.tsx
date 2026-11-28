@@ -3,7 +3,7 @@
 // phone (packages/ui) and drawn here through react-native-web; they are loaded on first
 // use so the pad itself does not carry them.
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { useCategoryChoices } from '@hissypad/state/hours'
+import { cmdMoveCategory, cmdUpdateCategory, useAllCategories, useCategoryChoices } from '@hissypad/state/hours'
 import type { ColorKey } from '@hissypad/core/hours'
 import { Pad } from '../pad/Pad'
 
@@ -119,6 +119,7 @@ type CategoryDialogProps = {
 export function CategoryDialog({ value, hasAny, count, onPick, onCreate, onClose }: CategoryDialogProps) {
   const scheme = useScheme()
   const categories = useCategoryChoices()
+  const all = useAllCategories()
   return (
     <dialog
       className="import slot-dialog"
@@ -129,7 +130,11 @@ export function CategoryDialog({ value, hasAny, count, onPick, onCreate, onClose
       onClose={onClose}
     >
       <Suspense fallback={<p className="hint" aria-busy="true">Opening…</p>}>
-        <CategoryPicker categories={categories} value={value} hasAny={hasAny} count={count} scheme={scheme} onPick={onPick} onCreate={onCreate} onCancel={onClose} />
+        <CategoryPicker categories={categories} value={value} hasAny={hasAny} count={count} scheme={scheme} onPick={onPick} onCreate={onCreate} onCancel={onClose}
+          all={all}
+          onUpdate={(id, patch) => void cmdUpdateCategory(id, patch)}
+          onMove={(id, by) => void cmdMoveCategory(id, by)}
+        />
       </Suspense>
     </dialog>
   )

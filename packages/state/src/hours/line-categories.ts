@@ -73,6 +73,11 @@ export function useLineCategory(id: string | null | undefined): Category | undef
 }
 
 // What the picker offers: the active ones, in order.
+// Every category, archived ones included: what a name or an icon must not repeat.
+export function useAllCategories(): Category[] {
+  return useStore(lineCategories, (s) => s.list);
+}
+
 export function useCategoryChoices(): Category[] {
   return activeCategories(useStore(lineCategories, (s) => s.list));
 }

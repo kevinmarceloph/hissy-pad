@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   cleanDayStart, createMemoryBackend, formatChimes, HoursStore, parseChimes,
-  type Category, type ChimeOutcome, type ColorKey, type DayKey, type HoursBackend,
+  type Category, type CategoryPatch, type ChimeOutcome, type ColorKey, type DayKey, type HoursBackend,
 } from '@hissypad/core/hours';
 
 import { createCategoryStore, type CategoriesStore } from './category-store';
@@ -146,6 +146,15 @@ export function openHours(): Promise<HoursStores> {
 // categories screen. Null when it could not be saved.
 export async function cmdAddCategory(label: string, icon: string, color: ColorKey): Promise<Category | null> {
   return (await openHours()).categories.getState().add(label, icon, color);
+}
+
+// The category picker's edit mode: rename, recolor, archive and reorder without leaving it.
+export async function cmdUpdateCategory(id: string, patch: CategoryPatch): Promise<void> {
+  await (await openHours()).categories.getState().update(id, patch);
+}
+
+export async function cmdMoveCategory(id: string, by: -1 | 1): Promise<void> {
+  await (await openHours()).categories.getState().move(id, by);
 }
 
 // ---- settings -----------------------------------------------------------------------------

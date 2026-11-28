@@ -20,7 +20,7 @@ import { SubRows } from './SubRows'
 import { BoomerangPicker, CategoriesApp, CategoryPicker, HoursApp, HoursSettingsApp, RecurringApp, SlotPicker } from '@hissypad/ui'
 import { CategoryAdd, CategoryHead, DueHead, ScheduledHead } from './Boomerangs'
 import {
-  cmdAddCategory, cmdApplyCategory, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
+  cmdAddCategory, cmdApplyCategory, cmdMoveCategory, cmdUpdateCategory, useAllCategories, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
   cmdOpenCategories,
 } from '@hissypad/state/hours'
 import { SearchSheet } from './Search'
@@ -148,6 +148,7 @@ export function Pad() {
   // And for the floating Boomerang button: the day the lines are out until, if they are.
   const [sending, setSending] = useState<{ value: string | null; count: number } | null>(null)
   const categoryChoices = useCategoryChoices()
+  const allCategories = useAllCategories()
   useEffect(() => {
     // Hours' rows are opened with the pad: a line's category icon comes from its list.
     void openHours()
@@ -587,6 +588,9 @@ export function Pad() {
           {categorizing && (
             <CategoryPicker
               categories={categoryChoices}
+              all={allCategories}
+              onUpdate={(id, patch) => void cmdUpdateCategory(id, patch)}
+              onMove={(id, by) => void cmdMoveCategory(id, by)}
               value={categorizing.value}
               hasAny={categorizing.hasAny}
               count={categorizing.count}

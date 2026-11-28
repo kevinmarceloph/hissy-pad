@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { Category, ColorKey } from '@hissypad/core/hours';
+import type { Category, CategoryPatch, ColorKey } from '@hissypad/core/hours';
 
 import { CategoryBadge } from './CategoryBadge';
-import { NewCategory } from './CategoriesScreen';
+import { CategoryRow, NewCategory } from './CategoriesScreen';
 import { Tap } from './Tap';
 import { LINE, ROW, SchemeContext, serif, SIZE, SMALL, useTheme } from './theme';
 
@@ -25,12 +25,21 @@ type Props = {
   // A category was made here, in place (name, icon, color): the host saves it and gives it
   // to the lines. Without it the picker offers no "New category".
   onCreate?(label: string, icon: string, color: ColorKey): void;
+  // Every category, archived ones included, so an edit cannot repeat a name or an icon.
+  // Left out, the active ones.
+  all?: Category[];
+  // A category was edited (name, icon, color, archived) or moved up or down, from the
+  // picker's edit mode. With both, the heading has a gear that turns it on.
+  onUpdate?(id: string, patch: CategoryPatch): void;
+  onMove?(id: string, by: -1 | 1): void;
   scheme?: 'light' | 'dark' | null;
 };
 
 // Gives lines of the pad one of Hours' categories: tap one. The pad then draws its icon
 // before the line's text. Each choice shows its icon, its name and its color, so none of
-// them rests on the color alone. "New category" makes one without leaving the picker.
+// them rests on the color alone. "New category" makes one without leaving the picker, and
+// the gear turns the list into the Categories screen's rows (arrows to reorder, a tap to
+// edit) until it is pressed again.
 export function CategoryPicker({ scheme = null, ...props }: Props) {
   return (
     <SchemeContext.Provider value={scheme}>
@@ -39,10 +48,15 @@ export function CategoryPicker({ scheme = null, ...props }: Props) {
   );
 }
 
-function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel, onCreate }: Omit<Props, 'scheme'>) {
+function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel, onCreate, all, onUpdate, onMove }: Omit<Props, 'scheme'>) {
   const theme = useTheme();
   const noneOff = !(hasAny ?? value !== null);
   const [making, setMaking] = useState(false);
+  const canEdit = !!onUpdate && !!onMove;
+  const [editMode, setEditMode] = useState(false);
+  // The category whose editor is open in edit mode, if any.
+  const [open, setOpen] = useState<string | null>(null);
+  const editing = canEdit && editMode && categories.length > 0;
   if (making && onCreate) {
     return (
       <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
@@ -54,10 +68,48 @@ function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel,
   }
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
-      <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
-        {title ?? (count === 1 ? 'Which category is this line?' : `Which category are these ${count} lines?`)}
-      </Text>
-      {categories.length === 0 ? (
+      <View style={styles.head}>
+        <Text role="heading" aria-level={2} style={[styles.title, styles.label, { color: theme.ink }]}>
+          {editing ? 'Edit categories' : (title ?? (count === 1 ? 'Which category is this line?' : `Which category are these ${count} lines?`))}
+        </Text>
+        {canEdit && categories.length > 0 && (
+          <Tap
+            role="button"
+            aria-label={editing ? 'Done editing categories' : 'Edit categories'}
+            aria-pressed={editing}
+            onPress={() => {
+              setEditMode(!editing);
+              setOpen(null);
+            }}
+            style={[styles.gear, editing && { borderColor: theme.ink, backgroundColor: theme.paperRaised }]}
+            activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text aria-hidden style={[styles.gearGlyph, { color: theme.ink }]}>{'\u2699\uFE0E'}</Text>
+          </Tap>
+        )}
+      </View>
+      {editing && (
+        <Text style={[styles.small, { color: theme.inkSoft }]}>
+          Arrows reorder. Tap one to rename, recolor or archive it. The gear goes back to picking.
+        </Text>
+      )}
+      {editing ? (
+        <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+          {categories.map((c, index) => (
+            <CategoryRow
+              key={c.id}
+              category={c}
+              list={all ?? categories}
+              open={open === c.id}
+              first={index === 0}
+              last={index === categories.length - 1}
+              onOpen={() => setOpen(c.id)}
+              onClose={() => setOpen(null)}
+              onUpdate={(patch) => onUpdate!(c.id, patch)}
+              onMove={(by) => onMove!(c.id, by)}
+            />
+          ))}
+        </ScrollView>
+      ) : categories.length === 0 ? (
         <Text style={[styles.small, { color: theme.inkSoft }]}>
           {onCreate ? 'No categories yet. Make one here.' : "No categories yet. Add them under the menu's Categories."}
         </Text>
@@ -88,7 +140,7 @@ function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel,
           </View>
         </ScrollView>
       )}
-      {onCreate && (
+      {onCreate && !editing && (
         <Tap
           onPress={() => setMaking(true)}
           style={[styles.choice, styles.newChoice, { borderColor: theme.line }]}
@@ -97,7 +149,7 @@ function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel,
           <Text style={[styles.body, styles.label, { color: theme.ink }]}>New category</Text>
         </Tap>
       )}
-      <View style={styles.actions}>
+      {!editing && <View style={styles.actions}>
         <Tap
           disabled={noneOff}
           onPress={() => onPick(null)}
@@ -108,13 +160,16 @@ function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel,
         <Tap onPress={onCancel} style={[styles.action, { borderColor: theme.ink }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
           <Text style={[styles.body, { color: theme.ink }]}>Cancel</Text>
         </Tap>
-      </View>
+      </View>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   sheet: { padding: 20, gap: 12, width: '100%', maxHeight: '100%' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  gear: { minWidth: ROW, minHeight: ROW, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', borderRadius: 4 },
+  gearGlyph: { fontSize: 22, lineHeight: 26 },
   title: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE, fontWeight: '700' },
   body: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
