@@ -649,6 +649,14 @@ dialog.categories-dialog[open] { height: min(44rem, calc(100dvh - 3rem)); displa
 .fab .chevron { width: 11px; height: 11px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-3px) rotate(45deg); }
 .fab .round:hover { border-color: var(--accent); }
 .fab button:focus-visible, .fab-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Sort's and the new item's card: its hour, category, boomerang and move buttons float at the
+   bottom right, where the + is over the pad. */
+.card-fab {
+  position: fixed; z-index: 4;
+  right: 16px; bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.card-fab .round { cursor: pointer; color: var(--ink-soft); }
+.card-fab .round:hover { color: var(--accent); }
 /* Where a dragged + would open its line. */
 .new-row {
   display: flex; align-items: center;
@@ -1014,6 +1022,7 @@ dialog.import .actions .danger:hover:not(:disabled) { background: var(--accent-f
 .sort :where(.sort-actions, .sort-minor, .sort-target) button:disabled { opacity: 0.45; cursor: default; }
 .sort :where(.sort-actions, .sort-minor, .sort-target) button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); flex: none; }
 .sort kbd { font: inherit; color: var(--ink-mute); }
+.sort { padding-bottom: 5rem; }
 .sort-stage { position: relative; display: grid; min-height: 15rem; margin: 0 auto; max-width: 30rem; }
 .sort-card {
   position: relative; grid-area: 1 / 1; align-self: start;

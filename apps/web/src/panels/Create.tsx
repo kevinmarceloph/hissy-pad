@@ -10,12 +10,11 @@ import {
   cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, placeFromKey, placeKey, placeList, usePad,
 } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
-import { HoursIcon, LineIcon, PadIcon } from '../app/icons'
+import { PadIcon } from '../app/icons'
 import { cmdPickBoomerang, dueWords } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
-import { BarMenu } from '../pad/SelectionBar'
 import { SelectionBar } from '../pad/SelectionBar'
-import { AutoText, CardLine, oneLine } from './Sort'
+import { AutoText, CardFab, CardLine, oneLine } from './Sort'
 
 // `depth` is what cmdCreateBegin returned as the card was asked for. `onOpen` runs after
 // the pad icon: the app shows the pad, at the new line.
@@ -118,15 +117,6 @@ export function CreateDialog({ depth, onClose, onOpen }: { depth: number; onClos
           </label>
           {slot && <span className="slot" title="The hour this line is in">{slotLabel(slot, todayKey())}</span>}
           {due && <span className="slot" title="Out on a boomerang until this day">Out until {dueWords(due)}</span>}
-          <button type="button" className="sort-hour" onClick={() => cmdPickSlot([ensure()])} title="Put in an hour" aria-label={slot ? `Hour: ${slotLabel(slot, todayKey())}, change` : 'Put in an hour'}><HoursIcon /></button>
-          {/* The floating buttons' order: hour, category, boomerang, move; the pad icon last. */}
-          <button type="button" className="sort-hour" onClick={() => cmdPickCategory([ensure()])} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
-          {/* Out until a later day from the start: the card stays up, the line is under Later. */}
-          <button type="button" className="sort-hour" onClick={() => cmdPickBoomerang([ensure()])} title="Boomerang: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Boomerang: send out until a later day'}><LineIcon icon="boomerang" /></button>
-          {/* The same choice as "In" at the left, where the pad's own buttons have it. */}
-          <BarMenu className="fab-menu" buttonClass="sort-hour" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" below items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => pickPlace(p.key) }))}>
-            <LineIcon icon="move" />
-          </BarMenu>
           <button type="button" className="sort-hour" onClick={seeInPad} disabled={!row || !can} title="Add it and see it in its pad" aria-label="See it in the pad"><PadIcon /></button>
         </div>
         <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])}>
@@ -153,6 +143,15 @@ export function CreateDialog({ depth, onClose, onOpen }: { depth: number; onClos
           <button type="button" className="create-add" onClick={() => { ensure(); cmdAppendAtEnd() }}>Add a sub item</button>
         </div>
       </article>
+      <CardFab
+        slot={slot}
+        due={due}
+        onHour={() => cmdPickSlot([ensure()])}
+        onCategory={() => cmdPickCategory([ensure()])}
+        onBoomerang={() => cmdPickBoomerang([ensure()])}
+        places={places}
+        onMove={(p) => pickPlace(p.key)}
+      />
       <SelectionBar />
     </dialog>
   )

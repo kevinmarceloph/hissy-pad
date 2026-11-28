@@ -18,7 +18,7 @@ import { Pad } from '../pad/Pad'
 import { BarMenu, SelectionBar } from '../pad/SelectionBar'
 import {
   cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, setSortTarget, sortSessionBack, sortSessionCard, sortSessionProgress,
-  sortSessionSend, sortSessionSendTo, sortSessionSendToNew, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type SortChoice, type SortDir, type SortSide,
+  sortSessionSend, sortSessionSendTo, sortSessionSendToNew, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type PlaceItem, type SortChoice, type SortDir, type SortSide,
 } from '@hissypad/state'
 
 const SWIPE = SWIPE_DISTANCE // px of travel that commits a swipe
@@ -42,6 +42,34 @@ export function CardLine({ category, onCategory, children }: { category: ReturnT
         </button>
       )}
       {children}
+    </div>
+  )
+}
+
+// The card's own round buttons, floating at the bottom right like the pad toolbar's: hour,
+// category, boomerang, move. Away while a sub item is edited or selected: the toolbar's
+// floating buttons sit there then. The pad icon stays at the top of the card.
+export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, onMove }: {
+  slot: string | null | undefined
+  due: string | null | undefined
+  onHour: () => void
+  onCategory: () => void
+  onBoomerang: () => void
+  places: PlaceItem[]
+  onMove: (place: PlaceItem) => void
+}) {
+  const busy = usePad((s) => s.editing !== null || s.selection.length > 0)
+  if (busy) return null
+  return (
+    <div className="fab card-fab">
+      <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotLabel(slot, todayKey())}, change` : 'Put in an hour'}><HoursIcon /></button>
+      <button type="button" className="round" onClick={onCategory} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
+      <button type="button" className="round" onClick={onBoomerang} title="Boomerang: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Boomerang: send out until a later day'}><LineIcon icon="boomerang" /></button>
+      {places.length > 0 && (
+        <BarMenu className="fab-menu" buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
+          <LineIcon icon="move" />
+        </BarMenu>
+      )}
     </div>
   )
 }
@@ -305,15 +333,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             <div className="sort-top">
               <p className="sort-count">{progress.at} of {progress.total}</p>
               {row.slot && <span className="slot" title="The hour this line is in">{slotLabel(row.slot, todayKey())}</span>}
-              <button type="button" className="sort-hour" onClick={() => cmdPickSlot([id])} title="Put in an hour" aria-label={row.slot ? `Hour: ${slotLabel(row.slot, todayKey())}, change` : 'Put in an hour'}><HoursIcon /></button>
-              {/* The floating buttons' order: hour, category, boomerang, move; the pad icon last. */}
-              <button type="button" className="sort-hour" onClick={() => cmdPickCategory([id])} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
-              {/* Out of the pads until a later day: the card moves on, the line is under Later. */}
-              <button type="button" className="sort-hour" onClick={() => cmdPickBoomerang([id])} title="Boomerang: out of the pads until a later day" aria-label={row.due ? `Out until ${dueWords(row.due)}, change` : 'Boomerang: send out until a later day'}><LineIcon icon="boomerang" /></button>
-              {/* Any pad or sub-pad, beside what the swipes offer: the card moves on. */}
-              <BarMenu className="fab-menu" buttonClass="sort-hour" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" below items={placeList(all).filter((p) => p.subId !== null || p.padId !== padId).map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) } }))}>
-                <LineIcon icon="move" />
-              </BarMenu>
               <button type="button" className="sort-hour" onClick={() => { if (cmdOpenHit(id)) onClose() }} title="See it in the pad" aria-label="See it in the pad"><PadIcon /></button>
             </div>
             <CardLine category={category} onCategory={() => cmdPickCategory([id])}>
@@ -364,6 +383,17 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
       {naming && <div className="sort-targets">{namingForm()}</div>}
     </section>
     {/* The pad's toolbar, for the sub item being typed or the ones selected. */}
+    {!paused && id && row && (
+      <CardFab
+        slot={row.slot}
+        due={row.due}
+        onHour={() => cmdPickSlot([id])}
+        onCategory={() => cmdPickCategory([id])}
+        onBoomerang={() => cmdPickBoomerang([id])}
+        places={placeList(all).filter((p) => p.subId !== null || p.padId !== padId)}
+        onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
+      />
+    )}
     {!paused && <SelectionBar />}
     </>
   )
