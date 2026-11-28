@@ -10,6 +10,7 @@
 import type { NodeRow, OpCtx, Rows } from './types'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, isBlank, isLive, topmost, type TreeIndex } from './tree'
 import { insertAt, moveNodes, remove, type Placement } from './ops'
+import { unscheduledCount } from './schedule'
 
 // null is the main pad (the root level).
 export type PadId = string | null
@@ -67,10 +68,17 @@ export function padLines(index: TreeIndex, padId: PadId, open = false): NodeRow[
 }
 
 // The number each pad shows: its open top-level lines. Main is under the key null.
+// Today's is its unscheduled lines only (unscheduledCount in schedule.ts, the number Hours
+// shows too): a line with an hour has its place already and a pin is kept, not waiting, so
+// the number is what is still waiting for an hour (Kevin, 2026-11-29).
 export function padCounts(all: Rows): Map<PadId, number> {
   const index = buildIndex(all)
   const out = new Map<PadId, number>([[null, padLines(index, null, true).length]])
-  for (const p of listPads(all)) out.set(p.id, padLines(index, p.id, true).length)
+  const today = findFixedPad(all, 'Today')?.id
+  for (const p of listPads(all)) {
+    const lines = padLines(index, p.id, true)
+    out.set(p.id, p.id === today ? unscheduledCount(all) : lines.length)
+  }
   return out
 }
 

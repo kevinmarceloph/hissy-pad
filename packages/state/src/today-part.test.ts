@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { findFixedPad, idOf, insertAt, setSlot, shape, slotKey, togglePinned, unscheduledCount } from '@hissypad/core'
+import { padList } from './pads'
 
 import { resetStore, tableShape } from './testing'
 import { apply, applyAll, closePart, loadPad, openPad, openPart, openSlot, usePad } from './store'
@@ -51,6 +52,16 @@ describe('Today\'s two sections as views of the store', () => {
     expect(unscheduledCount(all())).toBe(2)
     applyAll((rows, ctx) => setSlot(rows, ctx, [id('U')], H9))
     expect(unscheduledCount(all())).toBe(1)
+  })
+
+  it('Today\'s tab counts the unscheduled lines only: not the pins, not the scheduled ones', () => {
+    const count = () => padList(all()).find((p) => p.fixed === 'Today')!.count
+    expect(count()).toBe(2) // T, U; not the pin P, not N or M
+    expect(count()).toBe(unscheduledCount(all()))
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('U')], H9))
+    expect(count()).toBe(1)
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('U')], null))
+    expect(count()).toBe(2)
   })
 
   it('writes an edit back under Today, and a new line at the end stays unscheduled', () => {
