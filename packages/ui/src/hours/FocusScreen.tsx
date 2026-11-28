@@ -24,6 +24,8 @@ function useNow(clock: () => Date): Date {
   return now;
 }
 
+const STEP_SLOP = { top: 6, bottom: 8 };
+
 // The calendar slot `by` hours from another, over midnight too.
 function stepSlot(slot: Slot, by: number): Slot {
   const at = fromDayKey(slot.day);
@@ -111,35 +113,37 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
         </Tap>
         </View>
 
+        {/* The hours before and after, right under the hour line and slim (Kevin,
+            2026-11-29): they are part of saying which hour this is, not of the pad. */}
+        <View role="navigation" aria-label="Hours" style={styles.nav}>
+          <Tap aria-label={`Previous hour, ${hourLabel(before.hour)}${says(before) ? `: ${says(before)}` : ''}`} onPress={() => go(before)} hitSlop={STEP_SLOP} style={styles.step} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Chevron color={theme.inkSoft} />
+            <Text style={[styles.small, { color: theme.inkSoft }]}>{hourLabel(before.hour)}</Text>
+            <Text numberOfLines={1} style={[styles.small, styles.cut, { color: theme.inkQuiet }]}>
+              {says(before)}
+            </Text>
+          </Tap>
+          {!isNow && (
+            <Tap aria-label="Back to the hour it is now" onPress={() => onGo(null)} hitSlop={STEP_SLOP} style={styles.nowLink} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Text style={[styles.small, { color: theme.accent, fontWeight: '700' }]}>Right now</Text>
+            </Tap>
+          )}
+          <Tap aria-label={`Next hour, ${hourLabel(after.hour)}${says(after) ? `: ${says(after)}` : ''}`} onPress={() => go(after)} hitSlop={STEP_SLOP} style={[styles.step, styles.stepNext]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text numberOfLines={1} style={[styles.small, styles.cut, styles.right, { color: theme.inkQuiet }]}>
+              {says(after)}
+            </Text>
+            <Text style={[styles.small, { color: theme.inkSoft }]}>{hourLabel(after.hour)}</Text>
+            <Chevron color={theme.inkSoft} forward />
+          </Tap>
+        </View>
+
         <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
           <View style={[styles.pad, { borderColor: theme.rule }]}>
             {/* A new hour is a new pad: its own done list, closed. */}
             <HostedLines key={slotKey(slot.day, slot.hour)} day={slot.day} hour={slot.hour} roomy />
           </View>
 
-          <View role="navigation" aria-label="Hours" style={styles.nav}>
-            <Tap aria-label={`Previous hour, ${hourLabel(before.hour)}${says(before) ? `: ${says(before)}` : ''}`} onPress={() => go(before)} style={styles.step} activeStyle={{ backgroundColor: theme.paperRaised }}>
-              <Chevron color={theme.inkSoft} />
-              <Text style={[styles.small, { color: theme.inkSoft }]}>{hourLabel(before.hour)}</Text>
-              <Text numberOfLines={1} style={[styles.small, styles.cut, { color: theme.inkQuiet }]}>
-                {says(before)}
-              </Text>
-            </Tap>
-            {!isNow && (
-              <Tap aria-label="Back to the hour it is now" onPress={() => onGo(null)} style={styles.nowLink} activeStyle={{ backgroundColor: theme.paperRaised }}>
-                <Text style={[styles.small, { color: theme.accent, fontWeight: '700' }]}>Right now</Text>
-              </Tap>
-            )}
-            <Tap aria-label={`Next hour, ${hourLabel(after.hour)}${says(after) ? `: ${says(after)}` : ''}`} onPress={() => go(after)} style={[styles.step, styles.stepNext]} activeStyle={{ backgroundColor: theme.paperRaised }}>
-              <Text numberOfLines={1} style={[styles.small, styles.cut, styles.right, { color: theme.inkQuiet }]}>
-                {says(after)}
-              </Text>
-              <Text style={[styles.small, { color: theme.inkSoft }]}>{hourLabel(after.hour)}</Text>
-              <Chevron color={theme.inkSoft} forward />
-            </Tap>
-          </View>
-
-          <View style={[styles.links, { borderTopColor: theme.rule }]}>
+          <View style={styles.links}>
             <Tap aria-label={`Unscheduled: ${waiting} ${waiting === 1 ? 'line' : 'lines'} of Today with no hour`} onPress={() => onPart('own')} style={[styles.linkBox, { borderColor: theme.line }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
               <Text style={[styles.link, { color: theme.ink }]}>Unscheduled</Text>
               <Text style={[styles.count, { color: waiting > 0 ? theme.ink : theme.inkQuiet }]}>{waiting}</Text>
@@ -223,14 +227,15 @@ const styles = StyleSheet.create({
   // Room under the last control for the pad's toolbar and floating buttons.
   body: { paddingTop: 4, paddingBottom: 200 },
   pad: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingTop: 8, paddingBottom: 4 },
-  nav: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: ROW, marginTop: 4 },
-  step: { flex: 1, minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, borderRadius: 4 },
+  // One short line; hitSlop gives the taps their height back.
+  nav: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26, marginBottom: 2 },
+  step: { flex: 1, minHeight: 26, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, borderRadius: 4 },
   stepNext: { justifyContent: 'flex-end' },
   cut: { flexShrink: 1 },
   right: { textAlign: 'right' },
-  nowLink: { minHeight: ROW, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
+  nowLink: { minHeight: 26, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
-  links: { flexDirection: 'row', gap: 10, marginTop: 8, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  links: { flexDirection: 'row', gap: 10, marginTop: 12 },
   linkBox: { flex: 1, minHeight: ROW, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, borderWidth: 1, borderRadius: 4 },
   link: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
   count: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE, fontVariant: ['tabular-nums'] },
