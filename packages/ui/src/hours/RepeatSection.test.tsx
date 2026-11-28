@@ -85,11 +85,41 @@ describe('the hour picker on a template', () => {
     first.unmount();
     const onPick = vi.fn();
     await render(<SlotPicker value={null} ids={[template().id]} onPick={onPick} onCancel={() => {}} clock={clock} />);
-    expect(screen.getByText('Which hour are its items for?')).toBeTruthy();
+    expect(screen.getByText('Which hour are its copies for?')).toBeTruthy();
     expect(screen.getByText(/Each new one is put in the hours picked, on its day/)).toBeTruthy();
     // A week on from Tuesday 2026-12-01.
     await fireEvent.press(screen.getByRole('checkbox', { name: '9am' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Each one at 9am' }));
     expect(onPick).toHaveBeenCalledWith('2026-12-08T09');
+  });
+});
+
+describe('the days a schedule falls on', () => {
+  it('picks weekdays for weeks and days for months, and drops them with the unit', async () => {
+    const line = id('buy milk');
+    await render(<SlotPicker value={null} ids={[line]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Repeat: Does not repeat' }));
+    const week = screen.getByRole('group', { name: 'Days of the week' });
+    expect(week).toBeTruthy();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Thu' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Mon' }));
+    expect(screen.getByRole('checkbox', { name: 'Mon' })).toHaveAttribute('aria-checked', 'true');
+    await fireEvent.press(screen.getByRole('button', { name: 'Repeat: every week on Mon, Thu' }));
+    expect(parseRepeat(template().repeat)).toMatchObject({ unit: 'w', on: [1, 4], next: '2026-12-03' });
+    // A tap on a picked day takes it out, written at once now.
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Thu' }));
+    expect(parseRepeat(template().repeat)).toMatchObject({ on: [1], next: '2026-12-07' });
+    // Months have their own days.
+    await fireEvent.press(screen.getByRole('radio', { name: 'month' }));
+    expect(parseRepeat(template().repeat)!.on).toEqual([]);
+    expect(screen.queryByRole('group', { name: 'Days of the week' })).toBeNull();
+    await fireEvent.press(screen.getByRole('checkbox', { name: '31st' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: '15th' }));
+    expect(parseRepeat(template().repeat)).toMatchObject({ unit: 'm', on: [15, 31], next: '2026-12-15' });
+    expect(screen.getByText('In a shorter month it is the last day.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Repeat: Every month on the 15th, 31st/ })).toBeTruthy();
+    // Days have none.
+    await fireEvent.press(screen.getByRole('radio', { name: 'day' }));
+    expect(screen.queryByRole('group', { name: 'Days of the month' })).toBeNull();
   });
 });

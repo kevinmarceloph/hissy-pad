@@ -259,7 +259,9 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
   // Lines out on a boomerang stay in their day's group under Later, the same way.
   const dued = changedRows(all, nextAll).filter((r) => r.due || all[r.id]?.due).map((r) => r.id)
   // A recurring item's template first: it is out for good under Later, or it is no template (repeat.ts).
-  if (moved.length || dued.length) nextAll = settleBoomerangs(settleRepeats(nextAll, ctx, [...moved, ...dued]), ctx, all, [...moved, ...dued])
+  // (A line whose hour changed is looked at too: under a template its hours are kept with no day.)
+  const houred = changedRows(all, nextAll).filter((r) => r.slot !== (all[r.id]?.slot ?? null)).map((r) => r.id)
+  if (moved.length || dued.length || houred.length) nextAll = settleBoomerangs(settleRepeats(nextAll, ctx, [...moved, ...dued, ...houred]), ctx, all, [...moved, ...dued])
   // Today's lines with an hour stay in its Scheduled section, in the order of their hours.
   if (moved.length || changedRows(all, nextAll).some((r) => r.slot !== (all[r.id]?.slot ?? null))) nextAll = settleSchedule(nextAll, ctx, all)
   // A line that came back from a boomerang keeps its dot until it is touched: any edit to

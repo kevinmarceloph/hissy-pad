@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Platform, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
+import { inTemplate, repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, hourLabel, shiftDay, type Entry } from '@hissypad/core/hours';
 import { usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, slotPickerLines, type HoursStores } from '@hissypad/state/hours';
@@ -95,6 +95,8 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
     const link = lines.length === 1 ? repeatLink(usePad.getState().all, lines[0]!) : null;
     return link?.role === 'template' ? link.rule : null;
   });
+  // A line under a template is worded the same way: its hours are for its copies.
+  const [templated] = useState(() => lines.length > 0 && lines.every((id) => inTemplate(usePad.getState().all, id)));
   const opens = template && template.next > today ? template.next : today;
   const day = picked ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
   const slots = useMemo(() => daySlots(day, start), [day, start]);
@@ -239,7 +241,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
       <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
-        {repeating ? 'Repeat this line' : template ? 'Which hour are its items for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`}
+        {repeating ? 'Repeat this line' : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`}
       </Text>
       <Text aria-live="polite" style={[styles.small, { color: theme.inkSoft }]}>
         {repeating
@@ -251,8 +253,8 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
             : chosen
               ? `Picked ${slotLabel(chosen, today)}. Tap an hour to add it or take it out.`
               : value && current
-                ? `${template ? 'The next one is in' : 'Now in'} ${slotLabel(value, today)}. Tap the hours, or swipe across several.`
-                : template
+                ? `${template ? 'The next one is in' : templated ? 'Its copies are in' : 'Now in'} ${templated && !template ? slotHoursLabel(value) : slotLabel(value, today)}. Tap the hours, or swipe across several.`
+                : templated
                   ? 'Each new one is put in the hours picked, on its day. Tap the hours, or swipe across several.'
                   : 'Tap the hours, or swipe across several.'}
       </Text>
@@ -367,7 +369,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
           style={[styles.action, styles.confirm, { borderColor: theme.ink, backgroundColor: chosen ? theme.ink : 'transparent' }]}
           activeStyle={{ opacity: 0.85 }}>
           <Text numberOfLines={1} style={[styles.body, { color: chosen ? theme.paper : theme.ink, fontWeight: '700' }]}>
-            {chosen ? (template ? `Each one at ${slotHoursLabel(chosen)}` : `Put in ${slotLabel(chosen, today)}`) : 'Pick an hour'}
+            {chosen ? (templated ? `Each one at ${slotHoursLabel(chosen)}` : `Put in ${slotLabel(chosen, today)}`) : 'Pick an hour'}
           </Text>
         </Tap>
       </View>

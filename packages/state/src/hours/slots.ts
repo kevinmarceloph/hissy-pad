@@ -1,7 +1,7 @@
 // Lines of the pad inside an hour. A line carries the slot it is assigned to (core/slot.ts);
 // these are the commands the pad's toolbar and the Hours screen run on it. They go through
 // the pad's own store, so each one is an undo step and syncs like any other edit.
-import { slotHoursLabel, fixedPadOf, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, todayKey, type NodeRow } from '@hissypad/core';
+import { inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, fixedPadOf, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, todayKey, type NodeRow } from '@hissypad/core';
 import { DAY_START_DEFAULT, dayOf } from '@hissypad/core/hours';
 
 import { applyAll, setClassifier, usePad } from '../store';
@@ -43,7 +43,10 @@ export function targetSlot(ids: readonly string[] = targets()): string | null {
     const rule = parseRepeat(all[id]!.repeat)!;
     return repeatSlot(rule, rule.next > today ? rule.next : today);
   };
-  const slots = new Set(ids.map((id) => (isTemplate(all[id]) ? ofTemplate(id) : all[id]?.slot ?? null)));
+  // The hours of a line under a template are of no day: the picker shows them on today.
+  const start = hoursIfOpen()?.day.getState().start ?? DAY_START_DEFAULT;
+  const ofLine = (slot: string | null) => (onRepeatDay(slot) ? slotOnDay(slot, today, start) : slot);
+  const slots = new Set(ids.map((id) => (isTemplate(all[id]) ? ofTemplate(id) : ofLine(all[id]?.slot ?? null))));
   return slots.size === 1 ? [...slots][0]! : null;
 }
 
@@ -151,10 +154,11 @@ export function cmdPickSlot(ids: readonly string[] = targets()) {
 export function cmdApplySlot(slot: string | null): string {
   const ids = picked.length ? picked : targets();
   // A recurring item's template is put in no hour: the hours are for the items made from it.
-  const templates = ids.length > 0 && ids.every((id) => isTemplate(usePad.getState().all[id]));
+  // The same for the lines under one: their hours are for their copies.
+  const templates = ids.length > 0 && ids.every((id) => inTemplate(usePad.getState().all, id));
   const n = cmdSetSlot(slot, ids);
   picked = [];
-  if (templates) return slot === null ? 'Its items come with no hour.' : `Its items go in ${slotHoursLabel(slot)} of their day.`;
+  if (templates) return slot === null ? 'Its copies come with no hour.' : `Each copy goes in ${slotHoursLabel(slot)} of its day.`;
   const lines = `${n} ${n === 1 ? 'line' : 'lines'}`;
   return slot === null ? `Took ${lines} out of ${n === 1 ? 'its' : 'their'} hour.` : `Put ${lines} in ${slotLabel(slot, todayKey())}.`;
 }

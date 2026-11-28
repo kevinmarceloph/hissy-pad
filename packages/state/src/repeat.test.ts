@@ -122,15 +122,30 @@ describe('a template\'s hours', () => {
     const t = cmdMakeRepeat(id('A'), weekly, NOW)
     setSlotPickerOpener(() => {})
     cmdPickSlot([t])
-    expect(cmdApplySlot('2020-01-01T09+2')).toBe('Its items go in 9am-11am of their day.')
+    expect(cmdApplySlot('2020-01-01T09+2')).toBe('Each copy goes in 9am-11am of its day.')
     expect(all()[t]!.slot).toBeNull()
     expect(parseRepeat(all()[t]!.repeat)!.slot).toBe('2020-01-01T09+2')
     expect(repeatMark(all(), t, NOW)).toBe('↻ Every week, next Tue, Dec 8 at 9am-11am')
     cmdPickSlot([t])
-    expect(cmdApplySlot(null)).toBe('Its items come with no hour.')
+    expect(cmdApplySlot(null)).toBe('Its copies come with no hour.')
     expect(repeatMark(all(), t, NOW)).toBe('↻ Every week, next Tue, Dec 8')
     // An ordinary line is still said the old way.
     cmdPickSlot([id('B')])
     expect(cmdApplySlot(null)).toBe('Took 1 line out of its hour.')
+  })
+})
+
+describe('hours on a line under a template', () => {
+  it('are kept with no day, shown on today in the picker, and said as the copies\'', () => {
+    const t = cmdMakeRepeat(id('A'), weekly, NOW)
+    const a1 = Object.values(all()).find((r) => r.parentId === t)!.id
+    setSlotPickerOpener(() => {})
+    cmdPickSlot([a1])
+    expect(cmdApplySlot('2026-12-20T15')).toBe('Each copy goes in 3pm of its day.')
+    expect(all()[a1]!.slot).toBe('9999-01-01T15')
+    expect(targetSlot([a1])).toMatch(/^\d{4}-\d{2}-\d{2}T15$/)
+    expect(targetSlot([a1])!.startsWith('9999')).toBe(false)
+    undo()
+    expect(all()[a1]!.slot).toBeNull()
   })
 })

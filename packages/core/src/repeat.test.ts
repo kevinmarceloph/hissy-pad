@@ -4,7 +4,8 @@ import {
   setRepeat, setRepeatSlot, settleRepeats, shiftSlot, stopRepeat, unlinkRepeat, type RepeatChoice,
 } from './repeat'
 import { boomerang, comeBack, FOREVER, settleBoomerangs } from './boomerang'
-import { moveNodes, remove, setDone } from './ops'
+import { moveNodes, remove, setDone, setSlot } from './ops'
+import { slotLabel } from './slot'
 import { findFixedPad, padCounts, scopePad, settleFixedPads } from './pads'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { NodeRow, OpCtx, Rows } from './types'
@@ -317,5 +318,107 @@ describe('a template\'s hours', () => {
     const { rows: base, ctx, t } = made('A', { mode: 'after', n: 2, unit: 'd', keep: 'reuse' })
     const rows = setRepeatSlot(base, ctx, t, '2026-12-01T07', TODAY, 0)
     expect(repeatNote(rows, t, TODAY, 0)).toBe('2 days after it is done, at 7am')
+  })
+})
+
+describe('hours on the lines under a template', () => {
+  const kid = (rows: Rows, parent: string, text: string) => Object.values(rows).find((r) => r.parentId === parent && r.text === text)!
+
+  it('are kept with no day when a line is made recurring, and each copy gets them on its day', () => {
+    const { ctx, rows: base } = table('A\n  a1\n  a2')
+    const a = idOf(base, 'A')
+    const a1 = idOf(base, 'a1')
+    const res = makeRepeat({ ...base, [a1]: { ...base[a1]!, slot: '2026-12-01T09+2' } }, ctx, a, weekly, TODAY, 0)
+    const rows = settleBoomerangs(settleRepeats(res.rows, ctx), ctx)
+    const t = res.templateId
+    expect(kid(rows, t, 'a1').slot).toBe('9999-01-01T09+2')
+    expect(slotLabel(kid(rows, t, 'a1').slot!, TODAY)).toBe('9am-11am')
+    // The first instance keeps its own.
+    expect(rows[a1]!.slot).toBe('2026-12-01T09+2')
+    const out = deliverRepeats(done(rows, ctx, a, '2026-12-02T03:00:00.000Z'), ctx, '2026-12-08', 0)
+    const copy = derivedId(t, '2026-12-08')
+    expect(kid(out, copy, 'a1').slot).toBe('2026-12-08T09+2')
+    expect(kid(out, copy, 'a2').slot).toBe(null)
+  })
+
+  it('a line put in an hour under a template keeps the hours and not the day; out of it, it is in no hour', () => {
+    const { rows, ctx, t } = made('A\n  a1\nB', weekly)
+    const a1 = kid(rows, t, 'a1').id
+    const put = settleRepeats(setSlot(rows, ctx, [a1], '2026-12-03T14,2026-12-03T16'), ctx, [a1])
+    expect(put[a1]!.slot).toBe('9999-01-01T14,9999-01-01T16')
+    expect(settleRepeats(put, ctx, [a1])).toBe(put)
+    const moved = moveNodes(put, ctx, [a1], { parentId: null, afterId: null })
+    expect(settleRepeats(moved, ctx, [a1])[a1]!.slot).toBe(null)
+    // The template stops: what is under it is in no hour either.
+    const stopped = settleRepeats(stopRepeat(put, ctx, t), ctx, [t])
+    expect(stopped[a1]!.slot).toBe(null)
+  })
+
+  it('an hour before the day start belongs to the day before: 2am goes to the night of the copy\'s day', () => {
+    const { rows, ctx, id, t } = made('A\n  a1', weekly)
+    const a1 = kid(rows, t, 'a1').id
+    const put = settleRepeats(setSlot(rows, ctx, [a1], '2026-12-02T02'), ctx, [a1])
+    const out = deliverRepeats(done(put, ctx, id, new Date(2026, 11, 2, 12).toISOString()), ctx, '2026-12-08', 6)
+    expect(kid(out, derivedId(t, '2026-12-08'), 'a1').slot).toBe('2026-12-09T02')
+  })
+
+  it('an instance used again takes its lines\' hours to the new day', () => {
+    const { ctx, rows: base } = table('A\n  a1')
+    const a = idOf(base, 'A')
+    const a1 = idOf(base, 'a1')
+    const res = makeRepeat({ ...base, [a]: { ...base[a]!, slot: '2026-12-01T08' }, [a1]: { ...base[a1]!, slot: '2026-12-01T09' } }, ctx, a, weekly, TODAY, 0)
+    const rows = settleBoomerangs(settleRepeats(res.rows, ctx), ctx)
+    const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
+    expect([out[a]!.slot, out[a1]!.slot]).toEqual(['2026-12-08T08', '2026-12-08T09'])
+  })
+})
+
+describe('the days a schedule falls on', () => {
+  // 2026-12-01 is a Tuesday.
+  it('weekdays: every week on Mon and Thu, the first one after today', () => {
+    const { rows, ctx, id, t } = made('A', { ...weekly, on: [4, 1] })
+    expect(rule(rows, t)).toMatchObject({ on: [1, 4], from: TODAY, next: '2026-12-03' })
+    expect(repeatNote(rows, t, TODAY, 0)).toBe('Every week on Mon, Thu, next Thu, Dec 3')
+    let out = deliverRepeats(done(rows, ctx, id, '2026-12-01T03:00:00.000Z'), ctx, '2026-12-03', 0)
+    expect(rule(out, t).next).toBe('2026-12-07')
+    out = deliverRepeats(out, ctx, '2026-12-07', 0)
+    expect(rule(out, t).next).toBe('2026-12-10')
+  })
+
+  it('weekdays: every 2 weeks counts weeks from the one it started in, Monday first', () => {
+    const r = { from: TODAY, n: 2, unit: 'w' as const, on: [0, 1] } // Sun, Mon
+    // The Monday of the start's week is before the start; its Sunday is the 6th.
+    expect(onOrAfter(r, TODAY)).toBe('2026-12-06')
+    expect(nextAfter(r, '2026-12-06')).toBe('2026-12-14')
+    expect(nextAfter(r, '2026-12-14')).toBe('2026-12-20')
+    expect(onOrAfter(r, '2027-06-01')).toBe('2027-06-06')
+  })
+
+  it('days of the month: the 1st and the 31st, a short month taking its last day', () => {
+    const r = { from: '2027-01-15', n: 1, unit: 'm' as const, on: [1, 31] }
+    expect(onOrAfter(r, '2027-01-15')).toBe('2027-01-31')
+    expect(nextAfter(r, '2027-01-31')).toBe('2027-02-01')
+    expect(nextAfter(r, '2027-02-01')).toBe('2027-02-28')
+    expect(nextAfter(r, '2027-02-28')).toBe('2027-03-01')
+    const two = { from: '2027-01-15', n: 2, unit: 'm' as const, on: [10] }
+    expect(onOrAfter(two, '2027-01-15')).toBe('2027-03-10')
+    expect(nextAfter(two, '2027-03-10')).toBe('2027-05-10')
+  })
+
+  it('are said in words, and only a schedule in weeks or months keeps any', () => {
+    expect(repeatLabel({ mode: 'every', n: 2, unit: 'w', on: [0, 3] })).toBe('Every 2 weeks on Wed, Sun')
+    expect(repeatLabel({ mode: 'every', n: 1, unit: 'm', on: [1, 2, 3, 11, 22, 31] })).toBe('Every month on the 1st, 2nd, 3rd, 11th, 22nd, 31st')
+    const { rows, ctx, t } = made('A', { ...weekly, on: [1, 9, 1.5] })
+    expect(rule(rows, t).on).toEqual([1])
+    expect(rule(setRepeat(rows, ctx, t, { mode: 'every', n: 1, unit: 'd', keep: 'reuse', on: [1] }, TODAY), t).on).toEqual([])
+    expect(rule(setRepeat(rows, ctx, t, { mode: 'after', n: 1, unit: 'w', keep: 'reuse', on: [1] }, TODAY), t).on).toEqual([])
+    // A rule written before there were days reads as none.
+    expect(parseRepeat('{"mode":"every","n":1,"unit":"w","keep":"reuse","from":"2026-12-01","next":"2026-12-08","slot":null,"at":"2026-12-01"}')!.on).toEqual([])
+  })
+
+  it('changing the days moves the next one', () => {
+    const { rows, ctx, t } = made('A', weekly)
+    expect(rule(rows, t).next).toBe('2026-12-08')
+    expect(rule(setRepeat(rows, ctx, t, { ...weekly, on: [5] }, TODAY), t).next).toBe('2026-12-04')
   })
 })

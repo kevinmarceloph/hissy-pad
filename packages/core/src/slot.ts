@@ -14,6 +14,14 @@ import { between, ranksBetween } from './rank'
 
 export const MAX_SLOT_HOURS = 24
 
+// The day the lines under a recurring item's template keep their hours on (repeat.ts): a
+// day that never comes, so no hour of Hours ever holds them and none is ever late. A run
+// past midnight carries on into the day after it, so "in the year 9999" is the test.
+export const REPEAT_DAY = '9999-01-01'
+export function onRepeatDay(slot: string | null | undefined): boolean {
+  return !!slot && slot.startsWith('9999-')
+}
+
 export function slotKey(day: string, hour: number, hours = 1): string {
   const base = `${day}T${String(hour).padStart(2, '0')}`
   return hours > 1 ? `${base}+${Math.min(hours, MAX_SLOT_HOURS)}` : base
@@ -561,6 +569,8 @@ export function slotLabel(slot: string, today?: string): string {
     if (last?.day === p.day) last.hours.push(hour)
     else days.push({ day: p.day, hours: [hour] })
   }
+  // Hours kept for the copies of a template's line have no day to say.
+  if (onRepeatDay(slot)) return slotHoursLabel(slot)
   const near = today ? { [shiftDay(today, -1)]: 'Yesterday', [today]: 'Today', [shiftDay(today, 1)]: 'Tomorrow' } : {}
   return days
     .map(({ day, hours }) => {

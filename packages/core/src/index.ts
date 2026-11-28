@@ -58,7 +58,7 @@ export {
   iconMap,
   classifyByEmoji,
 } from './ops'
-export { slotKey, slotDoingHour, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotCounts, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotHoursLabel, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView } from './slot'
+export { slotKey, slotDoingHour, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotCounts, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView } from './slot'
 export { scopeCategory, unscopeCategory, categoryCounts, categoryTails, NO_CATEGORY, type CategoryView } from './category'
 export {
   type PadId,
@@ -123,7 +123,7 @@ export { inlineSpans, smallCapsRuns, URL_RE, type InlineSpan } from './inline'
 export { TEXT_SIZE, LINE_RATIO_WEB, LINE_WEB, LINE_NATIVE, PAPER_LIGHT, PAPER_DARK, type PaperColors } from './look'
 export {
   parseRepeat, formatRepeat, isTemplate, makeRepeat, setRepeat, setRepeatSlot, stopRepeat, unlinkRepeat, settleRepeats, deliverRepeats, nextRepeatDay,
-  repeatLink, repeatLabel, repeatNote, repeatSlot, unitWord, addUnits, nextAfter, onOrAfter, daysBetween, shiftSlot, slotStartDay, derivedId,
-  REPEAT_DEFAULT, REPEAT_UNITS, REPEAT_KEEPS, REPEAT_MAX, KEEP_WORDS,
+  repeatLink, inTemplate, slotOnDay, repeatLabel, repeatNote, repeatSlot, unitWord, addUnits, nextAfter, onOrAfter, daysBetween, shiftSlot, slotStartDay, derivedId,
+  WEEKDAYS, ordinal, REPEAT_DEFAULT, REPEAT_UNITS, REPEAT_KEEPS, REPEAT_MAX, KEEP_WORDS,
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'

@@ -20,7 +20,7 @@ import type { NodeRow, OpCtx, Rows } from './types'
 import { buildIndex, childrenOf, descendantIds, isLive } from './tree'
 import { insertAt, lastPinned, moveNodes, remove } from './ops'
 import { createPad, findFixedPad } from './pads'
-import { slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
+import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
 import { settleSchedule } from './schedule'
 import { dayOf, shiftDay } from './hours/day'
@@ -34,6 +34,7 @@ export interface Repeat {
   n: number            // every n units, 1 or more
   unit: RepeatUnit
   keep: RepeatKeep     // 'every' only: what becomes of an instance still open when the next is due
+  on: number[]         // 'every' only, the days it falls on: weekdays for weeks (0 is Sunday), days of the month for months (1-31, a short month's last day for one past it); none: the day the count started on
   from: string         // 'YYYY-MM-DD': the day the count starts at; 'every' falls on from + k·n units
   next: string         // 'every': the day of the next instance. 'after': the earliest day for one
   slot: string | null  // the hours an instance is put in, as they fall for the day `at`
@@ -41,7 +42,7 @@ export interface Repeat {
 }
 
 // What the picker sets; the days are worked out.
-export type RepeatChoice = Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep'>
+export type RepeatChoice = Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep'> & { on?: readonly number[] }
 export const REPEAT_DEFAULT: RepeatChoice = { mode: 'every', n: 1, unit: 'w', keep: 'reuse' }
 export const REPEAT_UNITS: readonly RepeatUnit[] = ['d', 'w', 'm', 'y']
 export const REPEAT_KEEPS: readonly RepeatKeep[] = ['reuse', 'replace', 'add']
@@ -68,6 +69,7 @@ export function parseRepeat(text: string | null | undefined): Repeat | null {
     n: v.n,
     unit: v.unit as RepeatUnit,
     keep: REPEAT_KEEPS.includes(v.keep as RepeatKeep) ? (v.keep as RepeatKeep) : 'reuse',
+    on: cleanOn(v.mode, v.unit as RepeatUnit, v.on),
     from: v.from,
     next: v.next,
     slot,
@@ -76,8 +78,16 @@ export function parseRepeat(text: string | null | undefined): Repeat | null {
 }
 
 // The keys always in this order: two devices that write the same rule write the same text.
+// The days a rule can fall on, for its unit: sorted, each once. Only a schedule in weeks or
+// months has any.
+function cleanOn(mode: unknown, unit: RepeatUnit, on: unknown): number[] {
+  if (mode !== 'every' || !Array.isArray(on) || (unit !== 'w' && unit !== 'm')) return []
+  const [low, high] = unit === 'w' ? [0, 6] : [1, 31]
+  return [...new Set(on.filter((d): d is number => Number.isInteger(d) && d >= low && d <= high))].sort((a, b) => a - b)
+}
+
 export function formatRepeat(r: Repeat): string {
-  return JSON.stringify({ mode: r.mode, n: r.n, unit: r.unit, keep: r.keep, from: r.from, next: r.next, slot: r.slot, at: r.at })
+  return JSON.stringify({ mode: r.mode, n: r.n, unit: r.unit, keep: r.keep, on: r.on, from: r.from, next: r.next, slot: r.slot, at: r.at })
 }
 
 export function isTemplate(r: NodeRow | undefined): boolean {
@@ -111,11 +121,31 @@ export function addUnits(day: string, n: number, unit: RepeatUnit): string {
   return key(y, m - 1 + months + 1, Math.min(d, last))
 }
 // The k-th day an 'every' rule falls on, counted from `from` so the 31st does not drift.
-function nth(r: Pick<Repeat, 'from' | 'n' | 'unit'>, k: number): string {
+type Falls = Pick<Repeat, 'from' | 'n' | 'unit'> & { on?: readonly number[] }
+function nth(r: Falls, k: number): string {
   return addUnits(r.from, k * r.n, r.unit)
 }
+// The days a rule with chosen days falls on in its k-th week (or month) counted from the
+// one the count started in, in order. A week starts on Monday.
+function periodDays(r: Falls, k: number): string[] {
+  const [y, m, d] = parts(r.from)
+  if (r.unit === 'w') {
+    const monday = d - ((new Date(y, m - 1, d).getDay() + 6) % 7) + 7 * r.n * k
+    return r.on!.map((weekday) => key(y, m, monday + ((weekday + 6) % 7))).sort()
+  }
+  const last = new Date(y, m - 1 + r.n * k + 1, 0).getDate()
+  return [...new Set(r.on!.map((day) => Math.min(day, last)))].sort((a, b) => a - b).map((day) => key(y, m + r.n * k, day))
+}
 // The first day the rule falls on that is not before `day`.
-export function onOrAfter(r: Pick<Repeat, 'from' | 'n' | 'unit'>, day: string): string {
+export function onOrAfter(r: Falls, day: string): string {
+  if (r.on?.length && (r.unit === 'w' || r.unit === 'm')) {
+    const target = day > r.from ? day : r.from
+    const span = r.unit === 'w' ? 7 * r.n : 31 * r.n
+    for (let k = Math.max(0, Math.floor(daysBetween(r.from, target) / span) - 1); ; k++) {
+      const hit = periodDays(r, k).find((d) => d >= target)
+      if (hit) return hit
+    }
+  }
   if (day <= r.from) return r.from
   const gone = daysBetween(r.from, day)
   const span = r.unit === 'd' ? r.n : r.unit === 'w' ? 7 * r.n : r.unit === 'm' ? 31 * r.n : 366 * r.n
@@ -124,7 +154,7 @@ export function onOrAfter(r: Pick<Repeat, 'from' | 'n' | 'unit'>, day: string): 
   return nth(r, k)
 }
 // The first day the rule falls on after `day`.
-export function nextAfter(r: Pick<Repeat, 'from' | 'n' | 'unit'>, day: string): string {
+export function nextAfter(r: Falls, day: string): string {
   return onOrAfter(r, shiftDay(day, 1))
 }
 
@@ -142,6 +172,19 @@ export function slotStartDay(slot: string | null, start: number): string | null 
   if (!first) return null
   return first.hour < start ? shiftDay(first.day, -1) : first.day
 }
+// A slot moved, hour for hour, so that it starts in the day `day` of Hours: how the hours
+// of a template's line become the hours of its copy for a day, and how an instance that is
+// used again takes its hours along.
+export function slotOnDay(slot: string | null, day: string, start: number): string | null {
+  const from = slotStartDay(slot, start)
+  return from ? shiftSlot(slot, daysBetween(from, day)) : null
+}
+// The hours of a line under a template, as they are kept: on the day that never comes, by
+// the calendar day of the first hour (the day start is not known where the rows are settled).
+function kept(slot: string | null): string | null {
+  const first = slotRuns(slot)[0]
+  return first ? shiftSlot(slot, daysBetween(first.day, REPEAT_DAY)) : null
+}
 // The hours of the instance for a day.
 export function repeatSlot(r: Repeat, day: string = r.next): string | null {
   return shiftSlot(r.slot, daysBetween(r.at, day))
@@ -154,9 +197,23 @@ export function unitWord(unit: RepeatUnit, n: number): string {
   return UNIT_WORDS[unit][n === 1 ? 0 : 1]
 }
 // "Every week", "Every 2 weeks", "3 days after it is done".
-export function repeatLabel(r: Pick<Repeat, 'mode' | 'n' | 'unit'>): string {
+export function repeatLabel(r: Pick<Repeat, 'mode' | 'n' | 'unit'> & { on?: readonly number[] }): string {
   const span = r.n === 1 ? unitWord(r.unit, 1) : `${r.n} ${unitWord(r.unit, r.n)}`
-  return r.mode === 'every' ? `Every ${span}` : `${r.n === 1 ? `A ${span}` : span} after it is done`
+  if (r.mode !== 'every') return `${r.n === 1 ? `A ${span}` : span} after it is done`
+  const on = cleanOn(r.mode, r.unit, r.on)
+  if (on.length === 0) return `Every ${span}`
+  // Weekdays from Monday, as the picker lists them.
+  if (r.unit === 'w') return `Every ${span} on ${WEEKDAYS.filter((w) => on.includes(w.day)).map((w) => w.name).join(', ')}`
+  return `Every ${span} on the ${on.map(ordinal).join(', ')}`
+}
+// The weekdays in the order they are offered, Monday first; `day` is what a rule stores.
+export const WEEKDAYS: readonly { day: number; name: string }[] = [
+  { day: 1, name: 'Mon' }, { day: 2, name: 'Tue' }, { day: 3, name: 'Wed' }, { day: 4, name: 'Thu' }, { day: 5, name: 'Fri' }, { day: 6, name: 'Sat' }, { day: 0, name: 'Sun' },
+]
+export function ordinal(n: number): string {
+  const tens = n % 100
+  if (tens >= 11 && tens <= 13) return `${n}th`
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 }
 export const KEEP_WORDS: Record<RepeatKeep, string> = { reuse: 'Use it again', replace: 'Replace it', add: 'Add another' }
 
@@ -181,7 +238,8 @@ export function repeatLink(all: Rows, id: string): RepeatLink | null {
 
 // A copy of one line with the live lines under it: open, in no hour, on no pin, out on
 // nothing. `idOf` names each copy; a row that is already in the table is left as it is.
-function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' | 'rank'>, idOf: (id: string) => string, stamp: string): NodeRow[] {
+// `slotOf` gives the hours of the copy of a line under `src` (the top's are the caller's).
+function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' | 'rank'>, idOf: (id: string) => string, stamp: string, slotOf: (slot: string | null) => string | null): NodeRow[] {
   const index = buildIndex(all)
   const out: NodeRow[] = []
   const ids = new Map<string, string>([[src, top.id]])
@@ -194,7 +252,7 @@ function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' |
       id: copyId,
       parentId: id === src ? top.parentId : (ids.get(index.parentOf.get(id) ?? '') ?? top.id),
       rank: id === src ? top.rank : s.rank,
-      done: false, doneAt: null, doing: false, pad: false, slot: null, pinned: false, countHidden: false,
+      done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false,
       due: null, fresh: false, repeat: null, origin: null,
       updatedAt: stamp, deletedAt: null,
     })
@@ -225,7 +283,8 @@ export function makeRepeat(all: Rows, ctx: OpCtx, id: string, choice: RepeatChoi
   out = placed.rows
   const top = out[placed.newId]!
   const stamp = ctx.now()
-  const copies = copyTree(out, id, top, () => ctx.newId(), stamp)
+  // The lines under it keep their hours, as hours of no day.
+  const copies = copyTree(out, id, top, () => ctx.newId(), stamp, kept)
   const next: Record<string, NodeRow> = { ...out }
   for (const c of copies) next[c.id] = c
   next[top.id] = { ...next[top.id]!, due: FOREVER, repeat: formatRepeat(rule) }
@@ -234,12 +293,13 @@ export function makeRepeat(all: Rows, ctx: OpCtx, id: string, choice: RepeatChoi
   return { rows: next, templateId: top.id }
 }
 
-function clean(c: RepeatChoice): RepeatChoice {
+function clean(c: RepeatChoice): Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep' | 'on'> {
   return {
     mode: c.mode === 'after' ? 'after' : 'every',
     n: Math.min(REPEAT_MAX, Math.max(1, Math.round(c.n) || 1)),
     unit: REPEAT_UNITS.includes(c.unit) ? c.unit : 'w',
     keep: REPEAT_KEEPS.includes(c.keep) ? c.keep : 'reuse',
+    on: cleanOn(c.mode === 'after' ? 'after' : 'every', REPEAT_UNITS.includes(c.unit) ? c.unit : 'w', c.on),
   }
 }
 
@@ -257,7 +317,7 @@ export function setRepeat(all: Rows, ctx: OpCtx, templateId: string, choice: Rep
   if (!was) return all
   const c = clean(choice)
   const base = { ...was, ...c }
-  const next = c.mode === 'every' ? (was.from > today ? was.from : nextAfter(base, today)) : was.from > today ? was.from : today
+  const next = c.mode === 'every' ? (was.from > today ? onOrAfter(base, was.from) : nextAfter(base, today)) : was.from > today ? was.from : today
   return writeRule(all, ctx, templateId, { ...base, next })
 }
 
@@ -304,12 +364,15 @@ export function unlinkRepeat(all: Rows, ctx: OpCtx, ids: Iterable<string>, today
 //      no hour and on no pin. One that is anywhere else (nested, moved to another pad, made
 //      a pad) is no template any more: it loses its rule.
 //   2. A line out for good with no rule is not out.
+//   3. A line under a template that is put in an hour keeps the hours and not the day
+//      (REPEAT_DAY in slot.ts); taken out from under it, it is in no hour.
 // settleBoomerangs then keeps them last under Later, as the group of the furthest day.
 // The store runs it before that, after every edit and every sync merge.
 export function settleRepeats(all: Rows, ctx: OpCtx, touched?: Iterable<string>): Rows {
   const later = findFixedPad(all, 'Later')?.id
   let out = all
-  for (const id of touched ?? Object.keys(all)) {
+  const ids = touched ? [...touched] : Object.keys(all)
+  for (const id of ids) {
     const r = out[id]
     if (!r || r.deletedAt !== null) continue
     if (r.repeat) {
@@ -317,7 +380,32 @@ export function settleRepeats(all: Rows, ctx: OpCtx, touched?: Iterable<string>)
       else if (r.due !== FOREVER || r.slot !== null || r.pinned) out = { ...out, [id]: { ...r, due: FOREVER, slot: null, pinned: false, updatedAt: ctx.now() } }
     } else if (r.due === FOREVER) out = { ...out, [id]: { ...r, due: null, updatedAt: ctx.now() } }
   }
+  // Rule 3: the lines under a template keep their hours on the day that never comes, and a
+  // line anywhere else has no hours there. The rows given are looked at with what is under them.
+  let under = ids
+  if (touched) {
+    const index = buildIndex(out)
+    under = [...new Set(ids.flatMap((id) => (out[id] ? [id, ...descendantIds(index, id)] : [])))]
+  }
+  for (const id of under) {
+    const r = out[id]
+    if (!r || r.deletedAt !== null || !r.slot || r.repeat) continue
+    const inside = inTemplate(out, id)
+    if (inside && !onRepeatDay(r.slot)) out = { ...out, [id]: { ...r, slot: kept(r.slot), updatedAt: ctx.now() } }
+    else if (!inside && onRepeatDay(r.slot)) out = { ...out, [id]: { ...r, slot: null, updatedAt: ctx.now() } }
+  }
   return out
+}
+
+// Whether a line is a template or sits under one: its hours are for the copies made of it.
+export function inTemplate(all: Rows, id: string): boolean {
+  let r = all[id]
+  for (let hops = 0; r && hops < 1000; hops++) {
+    if (isTemplate(r)) return true
+    if (r.parentId === null) return false
+    r = all[r.parentId]
+  }
+  return false
 }
 
 // ---- delivery ----------------------------------------------------------------------------------
@@ -422,6 +510,12 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
           const stamped = { ...ctx, now: () => stamp }
           out = moveNodes(out, stamped, [r.id], { parentId: today_, afterId: lastPinned(out, today_, new Set([r.id])) })
           out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, slot: repeatSlot(rule, day), updatedAt: stamp } }
+          // The lines under it that are in an hour move to the same hours of the new day.
+          for (const id of descendantIds(buildIndex(out), r.id)) {
+            const d = out[id]!
+            const slot = slotOnDay(d.slot, day, start)
+            if (d.slot && slot !== d.slot) out = { ...out, [id]: { ...d, slot, updatedAt: at > d.updatedAt ? at : ctx.now() } }
+          }
         }
         continue
       }
@@ -451,7 +545,7 @@ function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number):
   const placed = insertAt(all, { now: () => at, newId: () => id }, { parentId: pad, afterId: lastPinned(all, pad) }, t.text)
   const top = placed.rows[id]!
   const next: Record<string, NodeRow> = { ...placed.rows }
-  for (const c of copyTree(placed.rows, t.id, top, (src) => derivedId(src, day), at)) if (c.id === id || !all[c.id]) next[c.id] = c
+  for (const c of copyTree(placed.rows, t.id, top, (src) => derivedId(src, day), at, (slot) => slotOnDay(slot, day, start))) if (c.id === id || !all[c.id]) next[c.id] = c
   next[id] = { ...next[id]!, origin: t.id, fresh: true, slot: repeatSlot(rule, day) }
   return next
 }

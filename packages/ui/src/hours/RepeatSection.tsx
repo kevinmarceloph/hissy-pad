@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { KEEP_WORDS, REPEAT_DEFAULT, REPEAT_KEEPS, REPEAT_MAX, REPEAT_UNITS, repeatLabel, repeatLink, unitWord, type RepeatChoice } from '@hissypad/core';
+import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ordinal, WEEKDAYS, KEEP_WORDS, REPEAT_DEFAULT, REPEAT_KEEPS, REPEAT_MAX, REPEAT_UNITS, repeatLabel, repeatLink, unitWord, type RepeatChoice } from '@hissypad/core';
 import { cmdMakeRepeat, cmdOpenTemplate, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatWords, usePad } from '@hissypad/state';
 
 import { Tap } from './Tap';
@@ -37,8 +37,27 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
     if (link) cmdSetRepeat(id, next, clock());
     else setDraft(next);
   };
+  // On a phone the section can be taller than the screen (a month's days): it scrolls.
+  const tall = useWindowDimensions().height;
   const row = all[id];
   if (!row || row.pad) return null;
+  const on = choice.on ?? [];
+  // One day of the week or of the month: in or out of the days it falls on.
+  const day = (value: number, label: string, name: string, small = false) => {
+    const picked = on.includes(value);
+    return (
+      <Tap
+        key={value}
+        role="checkbox"
+        aria-checked={picked}
+        aria-label={name}
+        onPress={() => change({ on: picked ? on.filter((d) => d !== value) : [...on, value].sort((a, b) => a - b) })}
+        style={[small ? styles.date : styles.choice, { borderColor: picked ? theme.ink : theme.line, backgroundColor: picked ? theme.ink : 'transparent' }]}
+        activeStyle={{ borderColor: theme.ink }}>
+        <Text style={[small ? styles.small : styles.body, { color: picked ? theme.paper : theme.ink }, picked && { fontWeight: '700' }]}>{label}</Text>
+      </Tap>
+    );
+  };
 
   const says = link ? repeatWords(link.templateId, clock()) : 'Does not repeat';
   const radio = (on: boolean, label: string, onPress: () => void) => (
@@ -75,7 +94,7 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
         </Text>
       </Tap>
       {open && (
-        <View style={styles.inside}>
+        <ScrollView style={Platform.OS === 'web' || tall <= 0 ? null : { maxHeight: Math.max(240, tall - 330) }} contentContainerStyle={styles.inside} keyboardShouldPersistTaps="handled">
           {link && (
             <Text style={[styles.small, { color: theme.inkSoft }]}>
               {link.role === 'template'
@@ -109,10 +128,33 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
               <Text style={[styles.body, { color: theme.ink }]}>+</Text>
             </Tap>
             <View role="radiogroup" aria-label="Days, weeks, months or years" style={styles.group}>
-              {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change({ unit })))}
+              {/* The days picked are a week's or a month's: another unit starts with none. */}
+              {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change(unit === choice.unit ? {} : { unit, on: [] })))}
             </View>
             {choice.mode === 'after' && <Text style={[styles.body, { color: theme.ink }]}>after the last is done</Text>}
           </View>
+          {/* Which days of the week, or of the month, it shows up on. With none picked it is
+              the day the count started on. */}
+          {choice.mode === 'every' && choice.unit === 'w' && (
+            <View style={styles.stack}>
+              <Text style={[styles.body, { color: theme.ink }]}>On:</Text>
+              <View role="group" aria-label="Days of the week" style={styles.group}>
+                {WEEKDAYS.map((w) => day(w.day, w.name, w.name))}
+              </View>
+            </View>
+          )}
+          {choice.mode === 'every' && choice.unit === 'm' && (
+            <View style={styles.stack}>
+              <Text style={[styles.body, { color: theme.ink }]}>On the:</Text>
+              <View role="group" aria-label="Days of the month" style={styles.month}>
+                {Array.from({ length: 31 }, (_, i) => day(i + 1, String(i + 1), ordinal(i + 1), true))}
+              </View>
+              {on.some((d) => d > 28) && <Text style={[styles.small, { color: theme.inkSoft }]}>In a shorter month it is the last day.</Text>}
+            </View>
+          )}
+          {choice.mode === 'every' && choice.unit === 'y' && (
+            <Text style={[styles.small, { color: theme.inkSoft }]}>On the date it starts on.</Text>
+          )}
           {choice.mode === 'every' && (
             <View style={styles.stack}>
               <Text style={[styles.body, { color: theme.ink }]}>If the last one is still open:</Text>
@@ -122,7 +164,7 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
             </View>
           )}
           <View style={styles.row}>
-            {!link && plain(`Repeat: ${repeatLabel(choice).toLowerCase()}`, () => cmdMakeRepeat(id, choice, clock()), true)}
+            {!link && plain(`Repeat: ${repeatLabel(choice).replace(/^./, (c) => c.toLowerCase())}`, () => cmdMakeRepeat(id, choice, clock()), true)}
             {link?.role === 'instance' &&
               plain('Go to the template', () => {
                 if (cmdOpenTemplate(id)) onOpenTemplate?.();
@@ -130,7 +172,7 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
             {link?.role === 'instance' && plain('Unlink this one', () => cmdUnlinkRepeat([id], clock()))}
             {link?.role === 'template' && plain('Stop repeating', () => cmdStopRepeat(id))}
           </View>
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -145,6 +187,9 @@ const styles = StyleSheet.create({
   // A set of choices inside a row: it wraps within the width it is given (a phone's).
   group: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' },
   stack: { gap: 6 },
+  // A month's days, seven to a row.
+  month: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, maxWidth: 7 * 36 + 6 * 4 },
+  date: { width: 36, height: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 16 },
   body: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
   choice: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderRadius: 18 },
