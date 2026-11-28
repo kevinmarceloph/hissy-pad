@@ -138,6 +138,8 @@ curl https://<project>.supabase.co/functions/v1/capture \
 
 `text` (or `title`) or `url`, or both; `note` becomes a line under it. A link with no words gets its page's title. The same link caught twice is one line. The token is a session's access token or a capture token: `select create_capture_token('my script')` as a signed-in user gives one, shown once (`hp_...`), and `revoke_capture_token(id)` ends it. It needs the function on the Supabase project: `supabase functions deploy capture`.
 
+On the web, More > Capture… has a bookmarklet to drag to the bookmarks bar: pressed on a page, it sends the page's title, its link and what is selected. On Android, the app installed from the browser is in the share sheet. Both open `capture.html`, which sends as the account signed in to that browser.
+
 ## Debugging
 
 Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top bar's menu with every op (label, before/after of each touched row, undo depth), undo and redo, selection and editing changes, drag begin/target/drop, and sync status. `window.hissypad.log()` returns the same text. Undo is per op: it restores only the rows that op touched, stamped fresh so the undo syncs, and never reverts rows that arrived from another device in between.

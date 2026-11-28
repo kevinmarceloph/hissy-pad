@@ -51,12 +51,19 @@ export default defineConfig({
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // The installed app is in Android's share sheet: what is shared opens the capture
+        // page (capture.html, src/capture), which sends it to the Inbox.
+        share_target: { action: '/capture.html', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'] },
+      // The capture page is its own file, never the app: with a query string on it the
+      // service worker would not find it among its files and would answer with index.html.
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], navigateFallbackDenylist: [/^\/capture\.html/] },
     }),
     fileList(),
   ],
   // The Hours screens (packages/ui) are React Native: on the web that is react-native-web.
   resolve: { alias: { 'react-native': 'react-native-web' }, dedupe: ['react', 'react-dom', 'react-native-web', 'zustand'] },
+  // Two pages: the app, and the capture page a bookmarklet or a share opens.
+  build: { rollupOptions: { input: { main: 'index.html', capture: 'capture.html' } } },
   server: { port: 5180 },
 })

@@ -1206,3 +1206,16 @@ dialog.create::backdrop { background: var(--paper); }
 }
 .app.is-desk .selwrap { left: var(--side); max-width: calc(100vw - var(--side) - 32px); }
 html.is-mac { scroll-padding-top: 6rem; }
+
+/* The capture page (capture.html): a few words in a small window over another page. */
+body.capture-page { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; }
+#capture { width: min(24rem, calc(100vw - 32px)); padding: 1rem 0; text-align: center; }
+#capture h1 { margin: 0 0 0.4rem; font-weight: 400; font-size: 1.2rem; }
+#capture p { margin: 0 0 0.9rem; color: var(--ink-soft); font-size: 0.92rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#capture button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
+
+/* The Capture dialog: the bookmarklet, drawn as the button it becomes on a bookmarks bar. */
+dialog.import a.bookmarklet {
+  display: inline-block; margin: 0.1rem 0 0.9rem; padding: 0.35rem 0.8rem; border: 1px solid var(--rule); border-radius: 999px;
+  background: var(--paper-raised); color: var(--ink); text-decoration: none; cursor: grab;
+}

@@ -96,6 +96,7 @@ Since 2026-11-29 a line can be put in the Inbox from outside the apps: `POST /fu
 - The function writes with the service role, so every query in it names the user, and it never upserts.
 - Its rules live in `shape.ts` beside it, with no Deno API and no import, so `apps/web/src/capture.test.ts` can run them; `index.ts` has no test of its own and is checked with curl against `supabase functions serve`. It imports core's `rank.ts` by path: that file has to stay free of imports.
 - A line that comes back is written as a whole row (`line` in `index.ts`). A new column on `nodes` goes there too.
+- The web build has two pages: the app and `capture.html` (`apps/web/src/capture`), which the bookmarklet and Android's Share open. It has no React and no store on purpose, and the service worker must keep leaving it alone (`navigateFallbackDenylist` in `vite.config.ts`). What a tool hands it goes in the fragment where the tool can choose, so it is in no request.
 - It ships with `supabase functions deploy capture` (with `--workdir` set to the checkout at the repo root), and its tokens' migration with `supabase db push`.
 
 ## Commands
