@@ -9,7 +9,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type Compone
 import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { askText, menu } from './Menu'
 import * as Haptics from 'expo-haptics'
-import { scopePad, slotChip } from '@hissypad/core'
+import { scopePad } from '@hissypad/core'
+import { setSortSetting, slotWords, sortSettingLabel, sortSettings, useBoomerangDistance, useSortHour } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
@@ -99,6 +100,9 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
   useEffect(() => () => {
     if (usePad.getState().zoomId !== null) zoomTo(null)
   }, [])
+  // The sides' settings (the day on the left, the hour on the right): the targets follow them.
+  useSortHour((st) => st.hour)
+  useBoomerangDistance((st) => st.days)
   const left = sortTarget(all, 'left', choice.left)
   const right = sortTarget(all, 'right', choice.right)
 
@@ -162,10 +166,11 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
 
   function pickTarget(side: SortSide) {
     const def = sortTarget(all, side, null)
-    const places = placeList(all).filter((p) => p.key !== 'main' && !(p.subId === null && p.padId === def.padId && def.exists))
+    const places = placeList(all).filter((p) => p.key !== 'main')
     const word = side === 'left' ? 'left' : 'right'
-    menu(id ? `Send ${word} to` : `A ${word} swipe goes to`, id ? `This line goes there now, and the next ${word} swipes too.` : undefined, [
-      { text: def.exists ? def.name : `${def.name} (new pad)`, onPress: () => pick(side, null) },
+    // The side's own settings first (the day on the left, the hour on the right), then the pads.
+    menu(`A ${word} swipe goes to`, id ? `A pad takes this line now, and the next ${word} swipes too.` : undefined, [
+      ...sortSettings(side).map((o) => ({ text: `${def.name}: ${o.label}${o.on && (side === 'left' ? left : right).isDefault ? ' ✓' : ''}`, onPress: () => setSortSetting(side, o.key) })),
       { text: padName(all, null), onPress: () => pick(side, 'main') },
       ...places.map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => pick(side, p.key) })),
       { text: 'New pad…', onPress: () => newTarget(side) },
@@ -193,11 +198,17 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
       <Text style={[s.stampText, { color: theme.accent }]}>{label.toUpperCase()}</Text>
     </Animated.View>
   )
-  const gear = (side: SortSide) => (
-    <Pressable onPress={() => pickTarget(side)} accessibilityRole="button" accessibilityLabel={`Pad for a ${side === 'left' ? 'left' : 'right or up'} swipe: ${(side === 'left' ? left : right).name}`} hitSlop={4} style={({ pressed }) => [s.gear, pressed && { backgroundColor: theme.paperRaised }]}>
-      <Text style={[s.gearText, { color: theme.inkSoft }]}>{'\u2699\uFE0E'}</Text>
-    </Pressable>
-  )
+  // A side's setting, on a button over the side's own: the day a card is out until, the
+  // hour it is put in, or "Pad". A press changes it.
+  const gear = (side: SortSide) => {
+    const target = side === 'left' ? left : right
+    const setting = sortSettingLabel(target)
+    return (
+      <Pressable onPress={() => pickTarget(side)} accessibilityRole="button" accessibilityLabel={`Pad for a ${side === 'left' ? 'left' : 'right or up'} swipe: ${target.name}${target.act === 'pad' ? '' : `, ${setting}`}`} style={({ pressed }) => [s.action, s.gear, { borderColor: theme.rule }, pressed && { backgroundColor: theme.paperRaised }]}>
+        <Text numberOfLines={1} style={[s.gearText, { color: theme.inkSoft }]}>{setting}</Text>
+      </Pressable>
+    )
+  }
   const action = (label: string, a11y: string, onPress: () => void, disabled: boolean, tall = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={a11y} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, tall && s.actionTall, { borderColor: pressed ? theme.accent : theme.rule, backgroundColor: theme.paperRaised, opacity: disabled ? 0.45 : 1 }]}>
       <Text style={[s.actionText, { color: theme.ink }]} numberOfLines={1}>{label}</Text>
@@ -232,12 +243,12 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
               {stamp('Cycle', stampDown, s.stampDown)}
               <View style={s.top}>
                 <Text style={[s.count, { color: theme.inkMute }]}>{progress.at} of {progress.total}</Text>
-                {row.slot && <Text style={[s.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotChip(row.slot)}</Text>}
+                {row.slot && <Text style={[s.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotWords(row.slot)}</Text>}
                 <Pressable
                   onPress={() => cmdPickSlot([id])}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={row.slot ? `Hour: ${slotChip(row.slot)}, change` : 'Put in an hour'}
+                  accessibilityLabel={row.slot ? `Hour: ${slotWords(row.slot)}, change` : 'Put in an hour'}
                   style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
                 >
                   <HoursIcon color={theme.inkSoft} />
@@ -257,7 +268,7 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
                   onPress={() => cmdPickBoomerang([id])}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={row.due ? `Out until ${dueWords(row.due)}, change` : 'Boomerang: send out until a later day'}
+                  accessibilityLabel={row.due ? `Out until ${dueWords(row.due)}, change` : 'Later: send out until a later day'}
                   style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
                 >
                   <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} />
@@ -315,16 +326,20 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
 
         {!compact && (
           <>
-          {/* Left and right are tall, with up over down between them; a cog on each side picks its pad. */}
+          {/* Each side: its setting over its button, both one row high; up over down between them. */}
           <View style={s.actions}>
-            {gear('left')}
-            {action(`← ${left.name}`, `Left: ${left.name}`, () => send('left'), !id, true)}
+            <View style={s.updown}>
+              {gear('left')}
+              {action(`← ${left.name}`, `Left: ${left.name}`, () => send('left'), !id)}
+            </View>
             <View style={s.updown}>
               {action('↑ Done', `Up: ${right.name}, done`, () => send('up'), !id)}
               {action('↓ Cycle', 'Down: cycle, to the bottom of the pad to come round again', () => send('cycle'), !id)}
             </View>
-            {action(`${right.name} →`, `Right: ${right.name}`, () => send('right'), !id, true)}
-            {gear('right')}
+            <View style={s.updown}>
+              {gear('right')}
+              {action(`${right.name} →`, `Right: ${right.name}`, () => send('right'), !id)}
+            </View>
           </View>
           <View style={s.minor}>
             <Pressable onPress={back} disabled={sent.length === 0} accessibilityRole="button" style={s.minorBtn}>
@@ -376,8 +391,8 @@ const s = StyleSheet.create({
   emptyTitle: { fontFamily: serif, fontSize: 20 },
   actions: { flexDirection: 'row', alignItems: 'stretch', gap: 6, marginTop: 12 },
   updown: { flex: 1, gap: 6 },
-  gear: { width: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
-  gearText: { fontSize: 20 },
+  gear: { borderStyle: 'dashed' },
+  gearText: { fontSize: 14 },
   actionTall: { minHeight: 48 * 2 + 6 },
   action: { flex: 1, minHeight: 48, paddingHorizontal: 6, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontFamily: serif, fontSize: 16 },

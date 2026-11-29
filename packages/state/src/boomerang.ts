@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 // Boomerang: send lines out of the pads until a later day (core/boomerang.ts). The commands
 // the toolbar and Later's section run, the picker's opener, and the delivery: when a day
 // starts (the hour set in Hours), what is due comes back to the top of Later with a dot.
@@ -117,19 +118,27 @@ export function boomerangChoices(today: string): { label: string; due: string }[
 // as the picker's last answer was from its today (tomorrow until one is given). Kept per device.
 const DISTANCE_KEY = 'boomerang.days'
 let distance = 1
+// The same number for a screen to follow (Sort's left setting).
+export const useBoomerangDistance = create<{ days: number }>(() => ({ days: 1 }))
+// Sort's left setting sets it by hand.
+export function setBoomerangDistance(days: number) {
+  if (!(days >= 1)) return
+  distance = Math.round(days)
+  useBoomerangDistance.setState({ days: distance })
+  void getLocalStore().setMeta(DISTANCE_KEY, String(distance)).catch(() => {})
+}
 function rememberDistance(today: string, due: string) {
   const at = (d: string) => {
     const [y = 1970, m = 1, n = 1] = d.split('-').map(Number)
     return Date.UTC(y, m - 1, n)
   }
   const days = Math.round((at(due) - at(today)) / 86_400_000)
-  if (!(days >= 1)) return
-  distance = days
-  void getLocalStore().setMeta(DISTANCE_KEY, String(days)).catch(() => {})
+  setBoomerangDistance(days)
 }
 export async function loadBoomerangDistance(): Promise<void> {
   const days = Number(await getLocalStore().getMeta(DISTANCE_KEY).catch(() => null))
   distance = days >= 1 ? Math.round(days) : 1
+  useBoomerangDistance.setState({ days: distance })
 }
 // The day that distance comes to from `today`.
 export function lastBoomerangDue(today: string): string {

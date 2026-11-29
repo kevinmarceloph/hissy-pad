@@ -35,7 +35,7 @@ describe('the widget', () => {
         { id: id('A'), text: 'A', subs: 0 }, { id: id('B'), text: 'B', subs: 2 }, { id: id('C'), text: 'C', subs: 0 }, { id: id('D'), text: 'D', subs: 0 },
       ] },
     ])
-    expect(snap).toMatchObject({ v: 1, inbox: WIDGET_MAIN, left: 'Boomerang', right: 'Today' })
+    expect(snap).toMatchObject({ v: 1, inbox: WIDGET_MAIN, left: 'Later', right: 'Today' })
     cmdNewPad('Work')
     openPad(null)
     select([id('C')], id('C'))

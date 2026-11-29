@@ -33,7 +33,7 @@ test('a line goes out on a boomerang from the floating button, and the Inbox lis
   }
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/1-buttons-${info.project.name}.png` })
 
-  await page.getByRole('button', { name: /^Boomerang/ }).click()
+  await page.getByRole('button', { name: /^Later/ }).click()
   const tomorrow = page.getByRole('button', { name: /^Tomorrow/ })
   await expect(tomorrow).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/2-picker-${info.project.name}.png` })
@@ -49,7 +49,7 @@ test('a line goes out on a boomerang from the floating button, and the Inbox lis
   // It is still a row of the pad shown, but it has been let go of.
   await expect(out).toHaveAttribute('aria-selected', 'false')
   await out.locator('.bullet').click()
-  await page.getByRole('button', { name: /^Boomerang/ }).click()
+  await page.getByRole('button', { name: /^Later/ }).click()
   await page.getByRole('button', { name: 'Back now' }).click()
   await expect(page.getByRole('status')).toContainText('Back in the Inbox.')
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
@@ -64,13 +64,13 @@ test('Sort\'s card sends its line out on a boomerang and deals the next one', as
   const text = page.getByRole('textbox', { name: 'Line text' })
   await expect(text).toHaveValue('Welcome to HissyPad')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/4-sort-card-${info.project.name}.png` })
-  await page.locator('.card-fab').getByRole('button', { name: /^Boomerang/ }).click()
+  await page.locator('.card-fab').getByRole('button', { name: /^Later/ }).click()
   await page.getByRole('button', { name: /^In 3 days/ }).click()
   await expect(page.getByRole('status')).toContainText('1 line is out until')
   await expect(text).toHaveValue('Today')
   await page.goto('/#pads')
   await expect(page.getByRole('tab', { name: /^Inbox/ })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('heading', { name: 'Boomerang' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Later' })).toBeVisible()
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad$/ })).toBeVisible()
 })
 
@@ -79,7 +79,7 @@ test('the new item\'s card sends the item out from the start, and can call it ba
   await page.getByRole('button', { name: 'New item' }).click()
   const card = page.locator('dialog.create')
   await card.locator('.sort-text').fill('renew the passport')
-  await card.getByRole('button', { name: /^Boomerang/ }).click()
+  await card.getByRole('button', { name: /^Later/ }).click()
   await page.getByRole('button', { name: /^Tomorrow/ }).click()
   await expect(card.locator('.sort-top .slot')).toHaveText('Out until Tomorrow')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/5-create-card-${info.project.name}.png` })
@@ -90,7 +90,7 @@ test('the new item\'s card sends the item out from the start, and can call it ba
 
   // The picker for a line that is out offers Back now.
   await out.getByRole('button', { name: 'Select line' }).click()
-  await page.getByRole('button', { name: /^Boomerang/ }).click()
+  await page.getByRole('button', { name: /^Later/ }).click()
   await page.getByRole('button', { name: 'Back now' }).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
   // Back at the top of the Inbox.
@@ -111,7 +111,7 @@ test('a card floats hour, category, boomerang and move, and keeps the pad icon a
   const names = (scope: ReturnType<typeof page.locator>) => scope.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
   await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveValue('Welcome to HissyPad')
   expect(await names(page.locator('.sort-card .sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Boomerang: send out until a later day', 'Move to…'])
+  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Later: send out until a later day', 'Move to…'])
 
   // Move to… opens over its button, on screen, and the card moves on.
   await page.locator('.card-fab').getByRole('button', { name: 'Move to…' }).click()
@@ -129,7 +129,7 @@ test('a card floats hour, category, boomerang and move, and keeps the pad icon a
   const card = page.locator('dialog.create')
   await expect(card.locator('.sort-text')).toBeVisible()
   expect(await names(card.locator('.sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Boomerang: send out until a later day', 'Move to…'])
+  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Later: send out until a later day', 'Move to…'])
   await card.locator('.sort-text').fill('buy stamps')
   await card.getByRole('button', { name: 'Move to…' }).click()
   await page.getByRole('menuitem', { name: 'Work' }).click()

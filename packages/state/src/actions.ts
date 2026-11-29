@@ -161,7 +161,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot },
   { id: 'category', group: 'pad', label: 'Category…', name: 'Give a category', hint: 'Give it one of Hours\' categories (its icon shows before the text)', icon: 'category', floats: true, run: cmdPickCategory },
   // Out of the pads until a later day, then back at the top of Later (boomerang.ts).
-  { id: 'boomerang', group: 'pad', label: 'Boomerang…', name: 'Boomerang: send out until a later day', hint: 'Boomerang: out of the pads until a later day, then back in the Inbox', icon: 'boomerang', floats: true, run: cmdPickBoomerang },
+  { id: 'boomerang', group: 'pad', label: 'Later…', name: 'Later: send out until a later day', hint: 'Later: out of the pads until a later day, then back in the Inbox', icon: 'boomerang', floats: true, run: cmdPickBoomerang },
   {
     // The lines leave the hour and stay where they are in their pads, still given to the
     // hour's day (with no hour). The selection goes with them: they are out of view.

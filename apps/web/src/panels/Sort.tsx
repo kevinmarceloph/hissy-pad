@@ -7,9 +7,10 @@
 // send is one undo step; Back takes the last card back. The pad icon on the card leaves Sort
 // for the pad, scrolled so the line is at the top.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { scopePad, slotChip } from '@hissypad/core'
+import { scopePad } from '@hissypad/core'
+import { setSortSetting, slotWords, sortSettingLabel, sortSettings, useBoomerangDistance, useSortHour } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
-import { GearIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
+import { HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
 import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
 import { showToast } from '../app/toast'
@@ -62,9 +63,9 @@ export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, on
   if (busy) return null
   return (
     <div className="fab card-fab">
-      <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotChip(slot)}, change` : 'Put in an hour'}><HoursIcon /></button>
+      <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotWords(slot)}, change` : 'Put in an hour'}><HoursIcon /></button>
       <button type="button" className="round" onClick={onCategory} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
-      <button type="button" className="round" onClick={onBoomerang} title="Boomerang: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Boomerang: send out until a later day'}><LineIcon icon="boomerang" /></button>
+      <button type="button" className="round" onClick={onBoomerang} title="Later: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Later: send out until a later day'}><LineIcon icon="boomerang" /></button>
       {places.length > 0 && (
         <BarMenu className="fab-menu" buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
           <LineIcon icon="move" />
@@ -117,6 +118,9 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   useEffect(() => () => {
     if (usePad.getState().zoomId !== null) zoomTo(null)
   }, [])
+  // The sides' settings (the day on the left, the hour on the right): the targets follow them.
+  useSortHour((s) => s.hour)
+  useBoomerangDistance((s) => s.days)
   const left = sortTarget(all, 'left', choice.left)
   const right = sortTarget(all, 'right', choice.right)
   const progress = sortSessionProgress(session, rows)
@@ -232,30 +236,40 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     setNaming(null)
   }
 
-  // A side's pad, behind the cog beside its button. Choosing one sends the card on screen.
+  // A side's setting, on a button over the side's own (Kevin, 2026-11-30; a cog beside it
+  // before): the day a card is out until on the left, the hour it is put in on the right,
+  // or "Pad". Its menu sets it, or picks a pad for the side; picking a pad sends the card
+  // on screen there.
   function gear(side: SortSide) {
     const target = side === 'left' ? left : right
     const def = sortTarget(all, side, null)
-    // Every pad and sub-pad ("Pad → Sub-pad"), without the default pad, which has its own entry.
-    const places = placeList(all).filter((p) => p.key !== 'main' && !(p.subId === null && p.padId === def.padId && def.exists))
+    // Every pad and sub-pad ("Pad → Sub-pad").
+    const places = placeList(all).filter((p) => p.key !== 'main')
     const name = side === 'left' ? 'Pad for a left swipe' : 'Pad for a right or up swipe'
+    const setting = sortSettingLabel(target)
     return (
-      <label className="sort-gear" title={id ? `${side === 'left' ? 'Left' : 'Right'} goes to ${target.name}. Picking a pad also sends this card there` : `${side === 'left' ? 'Left' : 'Right'} goes to ${target.name}`}>
-        <GearIcon />
+      <label className="sort-gear" title={`${side === 'left' ? 'Left' : 'Right'} goes to ${target.name}${target.act === 'pad' ? '' : `: ${setting}`}. Press to change it`}>
+        <span className="sort-setting">{setting}</span>
         <select
-          value={choice[side] === 'main' ? 'main' : target.isDefault ? '' : (target.subId ?? target.padId ?? '')}
+          value={choice[side] === 'main' ? 'main' : target.isDefault ? (sortSettings(side).find((o) => o.on)?.key ?? '') : (target.subId ?? target.padId ?? '')}
           onChange={(e) => {
             const v = e.target.value
             if (v === '__new') setNaming({ side, text: '' })
+            else if (v.startsWith('d:') || v.startsWith('h:')) setSortSetting(side, v)
             else pick(side, v === '' ? null : v)
             e.target.blur()
           }}
           aria-label={name}
         >
-          <option value="">{def.exists ? def.name : `${def.name} (new pad)`}</option>
-          <option value="main">{padName(all, null)}</option>
-          {places.map((p) => <option key={p.key} value={p.key}>{categoryPrefix(p.category)}{p.label}</option>)}
-          <option value="__new">New pad…</option>
+          <optgroup label={def.name}>
+            {!sortSettings(side).some((o) => o.on) && <option value="">{def.name}: {sortSettingLabel(def)}</option>}
+            {sortSettings(side).map((o) => <option key={o.key} value={o.key}>{def.name}: {o.label}</option>)}
+          </optgroup>
+          <optgroup label="A pad">
+            <option value="main">{padName(all, null)}</option>
+            {places.map((p) => <option key={p.key} value={p.key}>{categoryPrefix(p.category)}{p.label}</option>)}
+            <option value="__new">New pad…</option>
+          </optgroup>
         </select>
       </label>
     )
@@ -332,7 +346,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             <span className="stamp stamp-down" style={{ opacity: pull('cycle') }} aria-hidden="true">Cycle</span>
             <div className="sort-top">
               <p className="sort-count">{progress.at} of {progress.total}</p>
-              {row.slot && <span className="slot" title="The hour this line is in">{slotChip(row.slot)}</span>}
+              {row.slot && <span className="slot" title="The hour this line is in">{slotWords(row.slot)}</span>}
               <button type="button" className="sort-hour" onClick={() => { if (cmdOpenHit(id)) onClose() }} title="See it in the pad" aria-label="See it in the pad"><PadIcon /></button>
             </div>
             <CardLine category={category} onCategory={() => cmdPickCategory([id])}>
@@ -364,16 +378,20 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
         )}
       </div>
 
-      {/* Left and right are tall, with up over down between them; each side's cog picks its pad. */}
+      {/* Each side: its setting over its button, both one row high; up over down between them. */}
       <div className="sort-actions">
-        {gear('left')}
-        <button type="button" className="sort-side" onClick={() => send('left')} disabled={!id} aria-label={`Left: ${left.name}`}><kbd>←</kbd> {left.name}</button>
+        <div className="sort-updown">
+          {gear('left')}
+          <button type="button" className="sort-side" onClick={() => send('left')} disabled={!id} aria-label={`Left: ${left.name}`}><kbd>←</kbd> {left.name}</button>
+        </div>
         <div className="sort-updown">
           <button type="button" onClick={() => send('up')} disabled={!id} aria-label={`Up: ${upLabel}`}><kbd>↑</kbd> Done</button>
           <button type="button" onClick={() => send('cycle')} disabled={!id} aria-label="Down: cycle" title="Move it to the bottom of the pad and see it again at the end"><kbd>↓</kbd> Cycle</button>
         </div>
-        <button type="button" className="sort-side" onClick={() => send('right')} disabled={!id} aria-label={`Right: ${right.name}`}>{right.name} <kbd>→</kbd></button>
-        {gear('right')}
+        <div className="sort-updown">
+          {gear('right')}
+          <button type="button" className="sort-side" onClick={() => send('right')} disabled={!id} aria-label={`Right: ${right.name}`}>{right.name} <kbd>→</kbd></button>
+        </div>
       </div>
       <div className="sort-minor">
         <button type="button" onClick={back} disabled={sent.length === 0}>Back</button>

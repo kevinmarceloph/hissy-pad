@@ -7,7 +7,7 @@
 // targets/widget/*.swift is the other end).
 import {
   buildIndex, childrenOf, countLines, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, slotHours, slotKey,
-  slotTops, stateOf, todayKey, dayKey, scopeSlot, setSlot,
+  slotTops, stateOf, todayKey, dayKey, dayPlace, scopeSlot, setSlot,
   type LineState, type NodeRow, type PadId, type Rows, type TreeIndex,
 } from '@hissypad/core'
 import { applyAll, dayNow, usePad } from './store'
@@ -128,7 +128,7 @@ export function widgetSnapshot(
     const { day, start } = dayNow()
     const view = scopeSlot(all, dayKey(day, start))
     const lines = Object.values(view.rows)
-      .filter((r) => r.parentId === null && !view.archived.has(r.id) && !r.divider && (!isBlank(r) || childrenOf(index, r.id).length > 0))
+      .filter((r) => r.parentId === null && !view.archived.has(r.id) && !r.divider && dayPlace(r, { day, start, part: null })?.part !== 'upcoming' && (!isBlank(r) || childrenOf(index, r.id).length > 0))
       .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
     const items: WidgetItem[] = []
     let open = 0

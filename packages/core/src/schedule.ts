@@ -18,10 +18,46 @@ export function scheduleHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], row
   return null
 }
 
-// Whether a top-level row of the day's view is one of its scheduled ones.
+// Where the heading of what is to come goes: the first top-level row given to a later day.
+export function upcomingHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows, key: string | null): string | null {
+  const day = parseDayKey(key)
+  if (!day) return null
+  for (const f of flat) if (f.depth === 0 && dayPlace(rows[f.id], day)?.part === 'upcoming') return f.id
+  return null
+}
+
+// Whether a top-level row of the day's view is under one of its headings (it has an hour in
+// the day, or is to come): not one of the day's own.
 export function isScheduled(r: NodeRow | undefined, key: string | null): boolean {
   const day = parseDayKey(key)
-  return !!day && dayPlace(r, day)?.part === 'scheduled'
+  const part = day ? dayPlace(r, day)?.part : undefined
+  return part === 'scheduled' || part === 'upcoming'
+}
+
+// The Inbox leaves out what Today holds (Kevin, 2026-11-30: anything scheduled is hidden
+// from the Inbox): its top-level lines that are in the day's view, each with what is under
+// it. The rows stay the Inbox's; they are only not drawn there. `keep` is a line that stays
+// whatever its slot (the one being typed in: a hour typed at its front would take it away).
+export function hideScheduled(rows: Rows, key: string, keep: string | null = null): Rows {
+  const day = parseDayKey(key)
+  if (!day) return rows
+  const gone = new Set<string>()
+  for (const id in rows) {
+    const r = rows[id]!
+    if (r.parentId === null && id !== keep && !r.due && dayPlace(r, day) !== null) gone.add(id)
+  }
+  if (gone.size === 0) return rows
+  const out: Record<string, NodeRow> = {}
+  const under = (r: NodeRow): boolean => {
+    let cur: NodeRow | undefined = r
+    for (let n = 0; cur && n < 1000; n++) {
+      if (gone.has(cur.id)) return true
+      cur = cur.parentId === null ? undefined : rows[cur.parentId]
+    }
+    return false
+  }
+  for (const id in rows) if (!under(rows[id]!)) out[id] = rows[id]!
+  return out
 }
 
 // How many of the day's own lines are waiting: its top-level lines with no hour in the day,

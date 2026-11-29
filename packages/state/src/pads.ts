@@ -1,7 +1,7 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { apply, applyAll, categoryShown, dayNow, openPad, openToday, revealRow, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
@@ -42,7 +42,10 @@ export function padList(all: Rows): PadItem[] {
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
   // hour yet.
   const { day, start } = dayNow()
-  const fixed = FIXED_PADS.map((name) => (name === 'Inbox' ? item(null, name, name) : { ...item(null, name, name), count: unscheduledCount(all, dayKey(day, start)), subs: [] }))
+  // The Inbox's count leaves out what Today holds, as its view does.
+  const key = dayKey(day, start)
+  const inbox = () => ({ ...item(null, 'Inbox', 'Inbox'), count: padLines(index, null, true).filter((r) => !slotHolds(r, key)).length })
+  const fixed = FIXED_PADS.map((name) => (name === 'Inbox' ? inbox() : { ...item(null, name, name), count: unscheduledCount(all, key), subs: [] }))
   return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
 }
 

@@ -5,7 +5,8 @@
 // keys and toolbar as anywhere else. Return in the line, Add or Escape keeps it; Cancel
 // takes it all back, and so does a line left without a word.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { isLive, slotChip, type Place } from '@hissypad/core'
+import { isLive, type Place } from '@hissypad/core'
+import { slotWords } from '@hissypad/state'
 import {
   cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, placeFromKey, placeKey, placeList, usePad,
 } from '@hissypad/state'
@@ -115,8 +116,8 @@ export function CreateDialog({ depth, onClose, onOpen }: { depth: number; onClos
               {places.map((p) => <option key={p.key} value={p.key}>{categoryPrefix(p.category)}{p.label}</option>)}
             </select>
           </label>
-          {slot && <span className="slot" title="The hour this line is in">{slotChip(slot)}</span>}
-          {due && <span className="slot" title="Out on a boomerang until this day">Out until {dueWords(due)}</span>}
+          {slot && <span className="slot" title="The hour this line is in">{slotWords(slot)}</span>}
+          {due && <span className="slot" title="Out until this day, then back in the Inbox">Out until {dueWords(due)}</span>}
           <button type="button" className="sort-hour" onClick={seeInPad} disabled={!row || !can} title="Add it and see it in its pad" aria-label="See it in the pad"><PadIcon /></button>
         </div>
         <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])}>

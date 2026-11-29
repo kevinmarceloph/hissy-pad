@@ -51,8 +51,8 @@ describe('sort', () => {
   })
 
   it('the defaults are actions, not pads: left is a boomerang until tomorrow, right gives the line to today', () => {
-    expect(SORT_DEFAULT_NAME).toEqual({ left: 'Boomerang', right: 'Today' })
-    expect(sortTarget(all(), 'left')).toEqual({ padId: null, subId: null, name: 'Boomerang', exists: true, isDefault: true, act: 'boomerang', day: inDays(1) })
+    expect(SORT_DEFAULT_NAME).toEqual({ left: 'Later', right: 'Today' })
+    expect(sortTarget(all(), 'left')).toEqual({ padId: null, subId: null, name: 'Later', exists: true, isDefault: true, act: 'boomerang', day: inDays(1) })
     expect(sortTarget(all(), 'right')).toEqual({ padId: null, subId: null, name: 'Today', exists: true, isDefault: true, act: 'today', day: today() })
     expect(sortTarget(all(), 'left', 'main')).toMatchObject({ name: 'Inbox', act: 'pad', isDefault: false })
   })
@@ -163,7 +163,7 @@ describe('sort', () => {
     // Turned back into a plain line, the choice falls back to the default.
     usePad.setState({ selection: [b] })
     cmdSetKind('plain')
-    expect(sortTarget(all(), 'left')).toMatchObject({ name: 'Boomerang', isDefault: true })
+    expect(sortTarget(all(), 'left')).toMatchObject({ name: 'Later', isDefault: true })
   })
 
   it('a chosen pad or the Inbox is the target, remembered on the device; a deleted choice falls back', async () => {
@@ -182,7 +182,7 @@ describe('sort', () => {
     await loadSortTargets()
     expect(useSort.getState()).toEqual({ left: work, right: null })
     expect(await mem.getMeta('sort.left')).toBe(work)
-    expect(sortTarget(all(), 'left', 'gone')).toMatchObject({ name: 'Boomerang', isDefault: true })
+    expect(sortTarget(all(), 'left', 'gone')).toMatchObject({ name: 'Later', isDefault: true })
   })
 
   it('sorting from inside a pad sends lines out of it: to the Inbox when the side points there, on top', () => {
@@ -255,7 +255,7 @@ describe('sort', () => {
     session = sortSessionSend(session, 'skip')
     expect(sortSessionCard(session)).toEqual({ id: null, index: 4 })
     expect(sortSessionSend(session, 'left')).toBe(session) // no card: nothing happens
-    expect(sortSummary(session)).toBe('1 done, 1 to Boomerang, 1 skipped')
+    expect(sortSummary(session)).toBe('1 done, 1 to Later, 1 skipped')
     session = sortSessionBack(session)
     expect(sortSessionCard(session).id).toBe(id('D'))
     expect(sortSessionBack(sortSessionStart())).toEqual(sortSessionStart())
@@ -321,7 +321,7 @@ describe('sort', () => {
     expect(sortSessionCard(session).id).toBeNull()
     expect(sortSessionProgress(session)).toEqual({ at: 5, total: 4, left: 0 })
     expect(all()[id('A')]!.slot).toBe(today())
-    expect(sortSummary(session)).toBe('1 to Today, 1 to Boomerang, 2 skipped')
+    expect(sortSummary(session)).toBe('1 to Today, 1 to Later, 2 skipped')
     // Back unwinds in order: the send, then each cycle, which also takes its copy off the queue.
     session = sortSessionBack(session)
     session = sortSessionBack(session)
@@ -348,7 +348,7 @@ describe('sort', () => {
     session = sortSessionSendLeftToNew(session, 'Someday')
     expect(sortTarget(all(), 'left').name).toBe('Someday')
     session = sortSessionSend(session, 'left')
-    expect(sortSummary(session)).toBe('1 to Boomerang, 1 to Work, 2 to Someday')
+    expect(sortSummary(session)).toBe('1 to Later, 1 to Work, 2 to Someday')
     // With nothing left to sort, picking only sets the target.
     expect(sortSessionSendLeftTo(session, 'main')).toEqual(session)
     expect(useSort.getState().left).toBe('main')

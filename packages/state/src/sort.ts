@@ -8,13 +8,13 @@ import { create } from 'zustand'
 import {
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
-  isLegacyName, boomerang, dayPlace, setSlot,
+  isLegacyName, boomerang, dayPlace, setSlot, slotKey, todayKey,
 } from '@hissypad/core'
-import { apply, applyAll, dayNow, getLocalStore, usePad, zoomTo } from './store'
+import { apply, applyAll, dayNow, getLocalStore, slotWords, usePad, zoomTo } from './store'
 import { undo } from './history'
 import { stopEditing } from './selection'
 import { MAIN_PAD_NAME, ensureLine, placeName } from './pads'
-import { lastBoomerangDue, loadBoomerangDistance } from './boomerang'
+import { dueWords, lastBoomerangDays, lastBoomerangDue, loadBoomerangDistance, setBoomerangDistance } from './boomerang'
 import { log } from './log'
 
 export type SortSide = 'left' | 'right'
@@ -26,14 +26,15 @@ export type SortDir = SortSide | 'up' | 'cycle' | 'skip' | 'archive'
 // right side was fixed to Today from 2026-11-24 until 2026-11-27, when its choice came back.
 export type SortChoice = string | 'main' | null
 
-export const SORT_DEFAULT_NAME: Record<SortSide, string> = { left: 'Boomerang', right: 'Today' }
+export const SORT_DEFAULT_NAME: Record<SortSide, string> = { left: 'Later', right: 'Today' }
 const KEY: Record<SortSide, string> = { left: 'sort.left', right: 'sort.right' }
 
 export const useSort = create<Record<SortSide, SortChoice>>(() => ({ left: null, right: null }))
 
 export async function loadSortTargets(): Promise<void> {
   const store = getLocalStore()
-  const [left, right] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right), loadBoomerangDistance()])
+  const [left, right, hour] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right), store.getMeta(HOUR_KEY), loadBoomerangDistance()])
+  useSortHour.setState({ hour: hour === 'now' || hour === 'next' ? hour : 'none' })
   useSort.setState({ left: left || null, right: right || null })
 }
 
@@ -80,6 +81,7 @@ export interface SortTarget {
   // today, with no hour.
   act: 'pad' | 'today' | 'boomerang'
   day?: string
+  slot?: string | null // 'today' only: the hour the line is put in, by the side's setting; null for the day with no hour
 }
 
 // A side's target as things stand. A chosen pad that is gone (deleted here or on another
@@ -94,8 +96,53 @@ export function sortTarget(all: Rows, side: SortSide, choice: SortChoice = useSo
   }
   const { day } = dayNow()
   if (side === 'left') return { padId: null, subId: null, name: SORT_DEFAULT_NAME.left, exists: true, isDefault: true, act: 'boomerang', day: lastBoomerangDue(day) }
-  return { padId: null, subId: null, name: SORT_DEFAULT_NAME.right, exists: true, isDefault: true, act: 'today', day }
+  return { padId: null, subId: null, name: SORT_DEFAULT_NAME.right, exists: true, isDefault: true, act: 'today', day, slot: sortHourSlot() }
 }
+
+// ---- each side's setting ------------------------------------------------------------------
+// The defaults can be set (Kevin, 2026-11-30): the left side's day (how far a card is sent
+// out: the boomerang picker's last answer, or one of these) and the right side's hour (none,
+// the hour it is, or the next one). Kept per device.
+export type SortHour = 'none' | 'now' | 'next'
+const HOUR_KEY = 'sort.hour'
+export const useSortHour = create<{ hour: SortHour }>(() => ({ hour: 'none' }))
+export function setSortHour(hour: SortHour) {
+  useSortHour.setState({ hour })
+  void getLocalStore().setMeta(HOUR_KEY, hour).catch(() => {})
+}
+// The hour the right side puts a card in now, as a slot; null for no hour.
+export function sortHourSlot(now: Date = new Date()): string | null {
+  const { hour } = useSortHour.getState()
+  if (hour === 'none') return null
+  const at = hour === 'next' ? new Date(now.getTime() + 3_600_000) : now
+  return slotKey(todayKey(at), at.getHours())
+}
+
+export interface SortSetting { key: string; label: string; on: boolean }
+// A side's setting in a few words, for the button over the side's own: the day a card is
+// out until, the hour it is put in, or "Pad" when the side sends to a pad.
+export function sortSettingLabel(target: SortTarget): string {
+  if (target.act === 'boomerang' && target.day) return dueWords(target.day)
+  if (target.act === 'today') return target.slot ? slotWords(target.slot).replace(/^Today /, '') : 'No hour'
+  return 'Pad'
+}
+// What a side's default can be set to. `on` marks the one in force.
+export function sortSettings(side: SortSide): SortSetting[] {
+  if (side === 'left') {
+    const days = lastBoomerangDays()
+    return [[1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week'], [30, 'In a month']].map(([n, label]) => ({ key: `d:${n}`, label: label as string, on: days === n }))
+  }
+  const { hour } = useSortHour.getState()
+  return ([['none', 'No hour'], ['now', 'The hour it is'], ['next', 'The next hour']] as const).map(([k, label]) => ({ key: `h:${k}`, label, on: hour === k }))
+}
+// Set one of those. The side goes back to its default (Later on the left, Today on the right).
+export function setSortSetting(side: SortSide, key: string) {
+  if (key.startsWith('d:')) setBoomerangDistance(Number(key.slice(2)))
+  else if (key.startsWith('h:')) setSortHour(key.slice(2) as SortHour)
+  else return
+  setSortTarget(null, side)
+}
+
 
 // The pad being sorted as a pad of its own, whatever the store is zoomed into: the sort
 // screen zooms into the card on screen (its sub items are the pad's own rows there), so
@@ -137,7 +184,12 @@ export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<Sor
   } else if (target.act === 'today' && target.day) {
     // A line that has hours in the day keeps them: it is in Today already.
     const { start } = dayNow()
-    if (dayPlace(out[id], { day: target.day, start, part: null })?.late !== 0) {
+    const place = dayPlace(out[id], { day: target.day, start, part: null })
+    if (target.slot) {
+      // The side's setting is an hour: the line goes in it.
+      out = setSlot(out, ctx, [id], target.slot)
+      moved = out !== all
+    } else if (!place || place.late !== 0 || place.part === 'upcoming') {
       out = setSlot(out, ctx, [id], target.day)
       moved = out !== all
     }

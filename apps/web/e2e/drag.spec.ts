@@ -189,7 +189,7 @@ test('lines out on a boomerang drag within their day in the Inbox', async ({ pag
   await typeOutline(page, ['one', 'two', 'three', 'four'])
   const send = async (text: string, choice: RegExp) => {
     await bullet(page, text).click()
-    await page.getByRole('button', { name: /^Boomerang/ }).click()
+    await page.getByRole('button', { name: /^Later/ }).click()
     await page.getByRole('button', { name: choice }).click()
     // The line stays on screen, under its day, and is let go of.
     await expect(page.getByRole('status')).toContainText('1 line is out until')

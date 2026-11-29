@@ -248,13 +248,13 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
         {repeating
           ? 'How often a new one of it is made.'
           : run
-          ? `${slotLabel(slotOf(run.from, run.to), today)}: let go to pick.`
+          ? `${slotLabel(slotOf(run.from, run.to), today, start)}: let go to pick.`
           : over !== null
-            ? `${slotLabel(slotOf(over, over), today)}.`
+            ? `${slotLabel(slotOf(over, over), today, start)}.`
             : chosen
-              ? `Picked ${slotLabel(chosen, today)}. Tap an hour to add it or take it out.`
+              ? `Picked ${slotLabel(chosen, today, start)}. Tap an hour to add it or take it out.`
               : value && current
-                ? `${template ? 'The next one is in' : templated ? 'Its copies are in' : 'Now in'} ${templated && !template ? slotHoursLabel(value) : slotLabel(value, today)}. Tap the hours, or swipe across several.`
+                ? `${template ? 'The next one is in' : templated ? 'Its copies are in' : 'Now in'} ${templated && !template ? slotHoursLabel(value) : slotLabel(value, today, start)}. Tap the hours, or swipe across several.`
                 : templated
                   ? 'Each new one is put in the hours picked, on its day. Tap the hours, or swipe across several.'
                   : 'Tap the hours, or swipe across several.'}
@@ -381,7 +381,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
           style={[styles.action, styles.confirm, { borderColor: theme.ink, backgroundColor: chosen ? theme.ink : 'transparent' }]}
           activeStyle={{ opacity: 0.85 }}>
           <Text numberOfLines={1} style={[styles.body, { color: chosen ? theme.paper : theme.ink, fontWeight: '700' }]}>
-            {chosen ? (templated ? `Each one at ${slotHoursLabel(chosen)}` : `Put in ${slotLabel(chosen, today)}`) : 'Pick an hour'}
+            {chosen ? (templated ? `Each one at ${slotHoursLabel(chosen)}` : `Put in ${slotLabel(chosen, today, start)}`) : 'Pick an hour'}
           </Text>
         </Tap>
       </View>

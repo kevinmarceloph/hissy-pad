@@ -10,10 +10,10 @@ import { LineIcon } from '../app/icons'
 
 // Today's second section: the lines with an hour, kept in the order of their hours
 // (core/schedule.ts). Drawn before the first of them.
-export function ScheduledHead() {
+export function ScheduledHead({ title = 'Scheduled' }: { title?: string }) {
   return (
     <div className="due-head is-first">
-      <h2><LineIcon icon="hour" /> Scheduled</h2>
+      <h2><LineIcon icon="hour" /> {title}</h2>
     </div>
   )
 }
@@ -53,7 +53,7 @@ export function DueHead({ due, first }: { due: string; first: boolean }) {
   }
   return (
     <div className={first ? 'due-head is-first' : 'due-head'}>
-      {first && <h2><LineIcon icon="boomerang" /> Boomerang</h2>}
+      {first && <h2><LineIcon icon="boomerang" /> Later</h2>}
       <h3>{due <= today ? 'Due back' : dueLabel(due, today)}</h3>
     </div>
   )

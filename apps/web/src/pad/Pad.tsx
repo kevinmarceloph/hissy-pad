@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, scopeCategory, slotShown } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, upcomingHead, scopeCategory, slotShown } from '@hissypad/core'
 import { categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   todayShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
@@ -238,6 +238,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const isToday = usePad(todayShown)
   const dayId = usePad((s) => s.dayId)
   const scheduled = useMemo(() => (embedded || !isToday ? null : scheduleHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
+  // And one before the lines given to a later day, which come last.
+  const upcoming = useMemo(() => (embedded || !isToday ? null : upcomingHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
 
   const lone = visible.length === 1 && rows[visible[0]!.id]!.text === ''
 
@@ -248,6 +250,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           <Fragment key={id}>
           {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} />}
           {id === scheduled && <ScheduledHead />}
+          {id === upcoming && <ScheduledHead title="Upcoming" />}
           {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} />}
           {id === NEW_ROW ? (
             <div className="new-row" style={{ '--depth': depth } as React.CSSProperties} aria-hidden="true">+</div>

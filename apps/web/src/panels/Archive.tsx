@@ -8,7 +8,7 @@ import {
   ARCHIVE_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
   redo, unarchivedLabel, undo, usePad, type ArchiveLine, type ArchiveSelection,
 } from '@hissypad/state'
-import { slotChip } from '@hissypad/core'
+import { slotWords } from '@hissypad/state'
 import { useLineCategory } from '@hissypad/state/hours'
 import { markClass } from '../pad/CatMark'
 import { Styled } from '../pad/Row'
@@ -45,7 +45,7 @@ function Line({ line, selected, covered, found, onTap }: { line: ArchiveLine; se
       )}
       <div className="text">
         {row.text.trim() === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : row.divider ? <span className="divider-label"><Styled text={row.text} /></span> : <Styled text={row.text} />}
-        {row.slot && <span className="slot" data-slot={row.slot} title="The hour this line is in">{slotChip(row.slot)}</span>}
+        {row.slot && <span className="slot" data-slot={row.slot} title="The hour this line is in">{slotWords(row.slot)}</span>}
       </div>
       {chip && <span className={line.isPad || line.sourceLive ? 'src' : 'src is-gone'} title={where}>{chip}</span>}
     </div>

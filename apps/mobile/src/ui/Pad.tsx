@@ -6,7 +6,7 @@ import { Animated, Keyboard, LayoutAnimation, Modal, Platform, Pressable, Refres
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scheduleHead, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scheduleHead, upcomingHead, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
 import { apply, categoryShown, closeCategory, cmdApplyBoomerang, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
@@ -205,6 +205,7 @@ export function Pad() {
   const isToday = usePad(todayShown)
   const dayId = usePad((s) => s.dayId)
   const scheduled = useMemo(() => (hourOpen || !isToday ? null : scheduleHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
+  const upcoming = useMemo(() => (hourOpen || !isToday ? null : upcomingHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
 
   // A jump to a line (a sub-pad, a search hit, Sort's pad icon): scroll it to the top. The pad
   // may have just been switched, so wait a beat for the rows to be laid out. `room` is space
@@ -731,6 +732,7 @@ export function Pad() {
               <Fragment key={id}>
               {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} theme={theme} />}
               {id === scheduled && <ScheduledHead theme={theme} />}
+              {id === upcoming && <ScheduledHead theme={theme} title="Upcoming" />}
               {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} theme={theme} />}
               {id === NEW_ROW ? (
                 <View style={[s.newRow, { marginLeft: depth * INDENT, backgroundColor: theme.accentSoft }]}>

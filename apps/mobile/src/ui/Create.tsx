@@ -14,7 +14,8 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { AppState, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { menu } from './Menu'
-import { isLive, MAIN_PLACE, slotChip, type Place } from '@hissypad/core'
+import { isLive, MAIN_PLACE, type Place } from '@hissypad/core'
+import { slotWords } from '@hissypad/state'
 import {
   cmdAppendAtEnd, cmdCreateBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, placeFromKey, placeList, placeName, usePad,
   WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY,
@@ -193,13 +194,13 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                   In <Text style={{ color: theme.ink, textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: theme.inkMute }}>{where}</Text> ▾
                 </Text>
               </Pressable>
-              {slot && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotChip(slot)}</Text>}
+              {slot && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotWords(slot)}</Text>}
               {due && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>Out until {dueWords(due)}</Text>}
               <Pressable
                 onPress={() => cmdPickSlot([ensure()])}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={slot ? `Hour: ${slotChip(slot)}, change` : 'Put in an hour'}
+                accessibilityLabel={slot ? `Hour: ${slotWords(slot)}, change` : 'Put in an hour'}
                 style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
               >
                 <HoursIcon color={theme.inkSoft} />
@@ -219,7 +220,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                 onPress={() => cmdPickBoomerang([ensure()])}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={due ? `Out until ${dueWords(due)}, change` : 'Boomerang: send out until a later day'}
+                accessibilityLabel={due ? `Out until ${dueWords(due)}, change` : 'Later: send out until a later day'}
                 style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
                 >
                 <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} />

@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { parseSlot, slotLabel, todayKey } from '@hissypad/core'
+import { parseSlot } from '@hissypad/core'
+import { slotWords } from '@hissypad/state'
 import { cmdOpenHit, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
 import { cmdSlotPut, inSlot, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge, HitMark } from '@hissypad/ui'
@@ -23,7 +24,7 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
   const hour = assign === null ? null : parseSlot(assign)
-  const what = hour && assign ? `Find a line for ${slotLabel(assign, todayKey())}` : 'Search every pad'
+  const what = hour && assign ? `Find a line for ${slotWords(assign)}` : 'Search every pad'
   const result = useMemo(() => {
     if (!visible) return { groups: [], total: 0 }
     const found = search(all, query, padId, undefined, archived && assign === null)

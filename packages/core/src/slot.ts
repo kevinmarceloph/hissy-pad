@@ -124,13 +124,16 @@ export function slotDoingHour(rows: Rows, ctx: OpCtx, ids: Iterable<string>, hou
 //   - its slot is that day (part 'own'), or has an hour in it (part 'scheduled');
 //   - or it is late: all of its slot is before the day, it is still open (or was crossed
 //     out during the day), and it is not archived. It is one of the day's own, and the row
-//     says how late ("Yesterday").
+//     says how late ("Yesterday");
+//   - or it is to come: its slot is after the day (part 'upcoming'). The whole day's view
+//     lists those last, earliest first, so that a line with a day or an hour always has a
+//     place to be seen: the Inbox leaves out what Today holds (Kevin, 2026-11-30).
 const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
 export function daySlot(slot: string | null | undefined): string | null {
   return slot && DAY_ONLY.test(slot) ? slot : null
 }
 
-export type DayPart = 'own' | 'scheduled'
+export type DayPart = 'own' | 'scheduled' | 'upcoming'
 export interface DayKey {
   day: string
   start: number
@@ -144,7 +147,7 @@ export function parseDayKey(key: string | null | undefined): DayKey | null {
   if (!key) return null
   let k = dayKeys.get(key)
   if (k === undefined) {
-    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled))?$/.exec(key)
+    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|upcoming))?$/.exec(key)
     k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayPart | undefined) ?? null } : null
     if (dayKeys.size > 64) dayKeys.clear()
     dayKeys.set(key, k)
@@ -168,7 +171,7 @@ function daysApart(a: string, b: string): number {
 export interface DayPlace {
   part: DayPart
   late: number  // days late; 0 for a line given to the day itself
-  first: string // the first hour it has in the day ('' for one of the day's own)
+  first: string // what it is ordered by: '' for one of the day's own, the first hour it has in the day, '~' and its day or hour for one to come
 }
 // Where a line sits in a day's view; null when it is not in it.
 export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
@@ -177,7 +180,7 @@ export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
   let was: string
   if (only) {
     if (only === k.day) return { part: 'own', late: 0, first: '' }
-    if (only > k.day) return null
+    if (only > k.day) return { part: 'upcoming', late: 0, first: `~${only}` }
     was = only
   } else {
     if (onRepeatDay(r.slot)) return null
@@ -187,7 +190,8 @@ export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
     const to = slotKey(addDays(k.day, 1), k.start)
     const first = hours.find((h) => h >= from && h < to)
     if (first) return { part: 'scheduled', late: 0, first }
-    if (hours.some((h) => h >= to)) return null
+    const next = hours.find((h) => h >= to)
+    if (next) return { part: 'upcoming', late: 0, first: `~${next}` }
     was = drawnDay(hours.at(-1)!, k.start)
   }
   if (r.deletedAt !== null) return null
@@ -551,7 +555,9 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
   const tag = (r: NodeRow): string => {
     if (!dayOf) return slot
     const above = beside(r.rank, 'above')
-    return above && dayPlace(above, dayOf)?.part === 'scheduled' ? above.slot! : dayOf.day
+    // (A line to come is shared with the same way: a line typed under it is for its day.)
+    const part = above ? dayPlace(above, dayOf)?.part : undefined
+    return above && (part === 'scheduled' || part === 'upcoming') ? above.slot! : dayOf.day
   }
   // The hour's own lines that the op moved among themselves, with the rank each takes in
   // its pad. Lines that share a parent there keep the order the view now has them in.
@@ -681,9 +687,12 @@ export function slotHoursLabel(slot: string | null | undefined): string {
     .join(', ')
 }
 
+// `today` is the day as Hours draws it, and `start` the hour its days start at: an hour
+// before the day start belongs to the day before, so at 1am, with days that start at 6am,
+// 1am is "Today 1am" and not tomorrow's (Kevin, 2026-11-30).
 // `nowHour` (an hour key) says "Now" in place of the day when that day's only run of hours
 // covers it: "Now 3pm", "Now 2pm-5pm" (Kevin, 2026-11-30). Chips get it through slotChip.
-export function slotLabel(slot: string, today?: string, nowHour?: string): string {
+export function slotLabel(slot: string, today?: string, start = 0, nowHour?: string): string {
   const only = daySlot(slot)
   if (only) {
     if (today && only === today) return 'Today'
@@ -696,11 +705,12 @@ export function slotLabel(slot: string, today?: string, nowHour?: string): strin
   for (const p of slotRuns(slot)) {
     const hour = p.hours > 1 ? `${hourWord(p.hour)}-${hourWord((p.hour + p.hours) % 24)}` : hourWord(p.hour)
     const now = nowHour !== undefined && slotCovers(slotKey(p.day, p.hour, p.hours), nowHour)
+    const day = p.hour < start ? shiftDay(p.day, -1) : p.day
     const last = days[days.length - 1]
-    if (last?.day === p.day) {
+    if (last?.day === day) {
       last.hours.push(hour)
       last.now = false
-    } else days.push({ day: p.day, hours: [hour], now })
+    } else days.push({ day, hours: [hour], now })
   }
   // Hours kept for the copies of a template's line have no day to say.
   if (onRepeatDay(slot)) return slotHoursLabel(slot)
@@ -717,10 +727,10 @@ export function slotLabel(slot: string, today?: string, nowHour?: string): strin
 }
 
 // How a line's chip reads at this moment: slotLabel with "Now" for the hour the clock is in.
-// `day` is the day a day with no hour is read against (Hours' day); the calendar's by default.
-export function slotChip(slot: string, day?: string, now: Date = new Date()): string {
-  const today = todayKey(now)
-  return slotLabel(slot, daySlot(slot) ? (day ?? today) : today, slotKey(today, now.getHours()))
+// `day` is Hours' day (the calendar's by default) and `start` the hour its days start at:
+// every day word is read against them (slotLabel).
+export function slotChip(slot: string, day?: string, now: Date = new Date(), start = 0): string {
+  return slotLabel(slot, day ?? todayKey(now), start, slotKey(todayKey(now), now.getHours()))
 }
 
 // True once every hour a slot covers has ended, device local time: a line still open in it

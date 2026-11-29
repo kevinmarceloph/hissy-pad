@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, createClock, createMemoryStore, inheritPadCategory, isPadNode, isScheduled, dayKey, parseDayKey, todayKey, settleBoomerangs, settleRepeats, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, createClock, createMemoryStore, inheritPadCategory, isPadNode, isScheduled, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleBoomerangs, settleRepeats, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeCategory, scopeNode, scopePad, scopeSlot, unscopeCategory, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart,
 } from '@hissypad/core'
@@ -150,6 +150,12 @@ export function setDayClock(fn: (() => { day: string; start: number }) | null) {
   refreshDay()
 }
 export const dayNow = () => dayClock()
+// A slot in words, by the day Hours is in: the one way every screen says it.
+// (With "Now" for the hour the clock is in: slotChip.)
+export function slotWords(slot: string): string {
+  const { day, start } = dayClock()
+  return slotChip(slot, day, new Date(), start)
+}
 const dayKeyNow = (part: TodayPart | null = null) => {
   const { day, start } = dayClock()
   return dayKey(day, start, part)
@@ -157,6 +163,7 @@ const dayKeyNow = (part: TodayPart | null = null) => {
 // Whether the Today tab is what the Pads side shows (a part opened from Hours comes and goes
 // over it).
 let todayTab = false
+let lastDay = ''
 
 // The hour or the day whose lines are on screen in place of a pad's: what scopeSlot was asked for.
 export function shownSlot(s: Pick<PadState, 'slotId' | 'zoomId' | 'dayId'> = get()): string | null {
@@ -170,8 +177,11 @@ export function categoryShown(s: Pick<PadState, 'catId' | 'zoomId' | 'slotId'> =
 
 // A pad as the store shows it. The Inbox's holds the lines that are out on a boomerang too,
 // under its own, as rows (core/boomerang.ts); Sort and the counts read scopePad itself.
+// The Inbox leaves out its lines that Today holds (hideScheduled): anything with a day or
+// an hour is seen in Today, not here. The line being typed in stays until it is let go of.
 function padView(all: Rows, padId: PadId): Rows {
-  return scopePad(all, padId, padId === null)
+  const rows = scopePad(all, padId, padId === null)
+  return padId === null ? hideScheduled(rows, dayKeyNow(), get().editing?.id ?? null) : rows
 }
 
 // Write whatever differs between two versions of the table to local storage as dirty.
@@ -317,7 +327,11 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
     }
   }
   const newPast = merge ? [...past.slice(0, -1), entry] : [...past.slice(-UNDO_LIMIT + 1), entry]
-  set({ all: nextAll, rows: view(nextAll, padId), past: newPast, future: [] })
+  const shown = view(nextAll, padId)
+  // A line an edit took out of the view (given a day in the Inbox, say) is let go of.
+  const { selection, anchorId, focusId } = get()
+  const gone = selection.some((id) => !(id in shown))
+  set({ all: nextAll, rows: shown, past: newPast, future: [], ...(gone ? { selection: selection.filter((id) => id in shown), anchorId: anchorId && anchorId in shown ? anchorId : null, focusId: focusId && focusId in shown ? focusId : null } : null) })
   log(`op:${label}`, {
     changed: changed.map((r) => ({ before: rowBrief(all[r.id]), after: rowBrief(nextAll[r.id]) })),
     merged: merge,
@@ -465,7 +479,15 @@ export function openToday() {
 // The day moved on (its start passed, or the setting changed): the day on screen follows.
 export function refreshDay() {
   const { dayId, partId, all, padId, load } = get()
-  if (dayId === null || load !== 'ready') return
+  if (load !== 'ready') return
+  const now = dayKeyNow()
+  const moved = now !== lastDay
+  lastDay = now
+  if (dayId === null) {
+    // The Inbox leaves out what the day holds: it follows the day too.
+    if (moved && padId === null) set({ rows: view(all, padId) })
+    return
+  }
   const next = dayKeyNow(partId)
   if (next !== dayId) set({ dayId: next, rows: view(all, padId, undefined, undefined, undefined, next) })
 }
