@@ -15,6 +15,8 @@ const ANDROID = Platform.OS === 'android'
 
 // How long after a line changes place a blur still counts as the move's doing.
 const MOVE_BLUR_MS = 400
+// How close a text change has to be to a Backspace for the key to count as a deletion.
+const BACKSPACE_WINDOW_MS = 60
 
 interface Props {
   row: NodeRow
@@ -85,6 +87,10 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
     // Do not reset the draft here: it is seeded on mount and keystrokes may already have
     // landed by the time this effect runs.
     const pos = editing!.caret === 'end' ? row.text.length : Math.min(editing!.caret, row.text.length)
+    // The caret we know of is where it is being put, not where the last edit left it (or the
+    // 0 it starts at): onSelectionChange can come late, and a Backspace before it read as one
+    // at the start of the line and merged the line into the one above.
+    sel.current = { start: pos, end: pos }
     setPendingSel({ start: pos, end: pos })
     // Hand the selection back to the native input right after it has been applied; a
     // controlled selection left in place holds back typed text until the next event.
@@ -93,18 +99,38 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditing, editing?.rev])
 
+  // When the text last changed: a Backspace that deleted a character is not one at the start.
+  const changedAt = useRef(0)
+  const backTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (backTimer.current) clearTimeout(backTimer.current) }, [])
+
   function onChange(text: string) {
+    changedAt.current = Date.now()
     setDraft(cmdTextChanged(row.id, text))
   }
 
   function onKeyPress(e: TextInputKeyPressEvent) {
-    if (e.nativeEvent.key === 'Backspace' && sel.current.start === 0 && sel.current.end === 0) {
+    if (e.nativeEvent.key !== 'Backspace' || sel.current.start !== 0 || sel.current.end !== 0) return
+    // The caret we track can be behind the real one, so a merge also needs the key to have
+    // deleted nothing: no text change just before it (Android reports the change first) or
+    // just after it (iOS reports the key first).
+    const at = Date.now()
+    if (at - changedAt.current < BACKSPACE_WINDOW_MS) return
+    if (backTimer.current) clearTimeout(backTimer.current)
+    backTimer.current = setTimeout(() => {
+      backTimer.current = null
+      if (changedAt.current >= at) return
+      if (usePad.getState().editing?.id !== row.id) return
       cmdBackspaceAtStart(row.id)
-    }
+    }, BACKSPACE_WINDOW_MS)
   }
 
   function onSelectionChange(e: TextInputSelectionChangeEvent) {
-    sel.current = e.nativeEvent.selection
+    const next = e.nativeEvent.selection
+    // While the caret is being placed, a report of anywhere else is the input's own caret
+    // from before the placement landed (0 on a fresh mount), not the user's.
+    if (pendingSel && (next.start !== pendingSel.start || next.end !== pendingSel.end)) return
+    sel.current = next
     if (pendingSel) setPendingSel(undefined)
   }
 
