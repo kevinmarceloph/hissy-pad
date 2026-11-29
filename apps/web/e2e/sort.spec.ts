@@ -89,8 +89,8 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await shot('5-all-sorted')
   await page.getByRole('button', { name: 'Pad', exact: true }).click()
 
-  expect(await tabs(page)).toEqual(['Today', 'Inbox', 'Later'])
-  expect(await padLines(page, 'Later')).toBe('call the dentist')
+  expect(await tabs(page)).toEqual(['Today', 'Inbox'])
   expect(await padLines(page, 'Today')).toBe('~water the plants\nplan the trip\n  book flights\n  renew passport')
-  expect(await padLines(page, 'Inbox')).toBe('read chapter 13')
+  // Left is the Inbox: the first card stayed where it was.
+  expect(await padLines(page, 'Inbox')).toBe('call the dentist\nread chapter 13')
 })

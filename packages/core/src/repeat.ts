@@ -1,5 +1,5 @@
 // Recurring items, after Things (Kevin, 2026-11-27). A line made recurring gets a template:
-// a copy of it, with everything under it, kept under Later for good in a section of its own
+// a copy of it, with everything under it, kept at the root for good in a section of its own
 // below the days of the boomerangs. The template carries the rule in `repeat` (JSON) and is
 // "out" forever (`due` is FOREVER), so no pad's own lines count it and Sort never deals it,
 // the way they leave out a boomerang. What the user works on are instances: copies of the
@@ -260,7 +260,7 @@ function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' |
   return out
 }
 
-// Make a line recurring: its template goes under Later, at the end, and the line itself is
+// Make a line recurring: its template goes to the root, at the end, and the line itself is
 // the first instance. A line with an hour starts the count on that hour's day and gives
 // every instance the same hours; any other starts today. Pad rows and templates are left
 // alone. Returns the template's id, '' when nothing was made.
@@ -283,7 +283,7 @@ export function makeRepeat(all: Rows, ctx: OpCtx, id: string, choice: RepeatChoi
   const next: Record<string, NodeRow> = { ...out }
   for (const c of copies) next[c.id] = c
   next[top.id] = { ...next[top.id]!, due: FOREVER, repeat: formatRepeat(rule) }
-  // As it is now: placing the template may have re-ranked it, when the line is in Later itself.
+  // As it is now: placing the template may have re-ranked it, when the line is at the root itself.
   next[id] = { ...next[id]!, origin: top.id, updatedAt: ctx.now() }
   return { rows: next, templateId: top.id }
 }
@@ -329,7 +329,7 @@ export function setRepeatSlot(all: Rows, ctx: OpCtx, templateId: string, slot: s
   return writeRule(all, ctx, templateId, { ...was, slot, at: day })
 }
 
-// A template is an ordinary line of Later again. Its instances stay as they are.
+// A template is an ordinary line of the Inbox again. Its instances stay as they are.
 export function stopRepeat(all: Rows, ctx: OpCtx, templateId: string): Rows {
   const t = all[templateId]
   if (!t || !t.repeat) return all
@@ -355,13 +355,13 @@ export function unlinkRepeat(all: Rows, ctx: OpCtx, ids: Iterable<string>, today
 }
 
 // Keep the templates where they belong. Over the rows given (all of them when none are):
-//   1. A template is a top-level line of Later, out for good: `due` is FOREVER, it is in
+//   1. A template is a top-level line of the root, out for good: `due` is FOREVER, it is in
 //      no hour and on no pin. One that is anywhere else (nested, moved to another pad, made
 //      a pad) is no template any more: it loses its rule.
 //   2. A line out for good with no rule is not out.
 //   3. A line under a template that is put in an hour keeps the hours and not the day
 //      (REPEAT_DAY in slot.ts); taken out from under it, it is in no hour.
-// settleBoomerangs then keeps them last under Later, as the group of the furthest day.
+// settleBoomerangs then keeps them last at the root, as the group of the furthest day.
 // The store runs it before that, after every edit and every sync merge.
 export function settleRepeats(all: Rows, ctx: OpCtx, touched?: Iterable<string>): Rows {
   let out = all

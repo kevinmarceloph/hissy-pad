@@ -64,6 +64,10 @@ export function listPads(all: Rows): NodeRow[] {
 // would have the two builds make and remove one for as long as both are open. Whatever such
 // a build still puts under it is moved to the Inbox (settleFixedPads).
 const LEGACY_PADS = ['later']
+// A name no pad can be given: a pad row of that name would be out of sight and emptied.
+export function isLegacyName(name: string): boolean {
+  return LEGACY_PADS.includes(name.trim().toLowerCase())
+}
 export function isLegacyPad(r: NodeRow | undefined): r is NodeRow {
   return isLive(r) && r.pad && r.parentId === null && LEGACY_PADS.includes(r.text.trim().toLowerCase())
 }
@@ -105,8 +109,8 @@ function lift(r: NodeRow): NodeRow {
 // is not a pad, with its subtree. For another pad: its subtree, children lifted to the
 // root. Orphans (a parent missing or deleted, including a deleted pad) sit at the root of
 // the main pad, as buildIndex already places them. A boomeranged line (`due` set, kept
-// under Later until its day) is left out, so Sort and the cards never see it; with `withOut`
-// it is kept: Later's own view, where those lines are rows under its own (boomerang.ts).
+// at the root until its day) is left out, so Sort and the cards never see it; with `withOut`
+// it is kept: the Inbox's own view, where those lines are rows under its own (boomerang.ts).
 export function scopePad(all: Rows, padId: PadId, withOut = false): Rows {
   const index = buildIndex(all)
   const out: Record<string, NodeRow> = {}
@@ -173,6 +177,7 @@ export function createPad(all: Rows, ctx: OpCtx, name: string): { rows: Rows; pa
 export function lineToPad(all: Rows, ctx: OpCtx, id: string): { rows: Rows; name: string } | null {
   const row = all[id]
   if (!isLive(row) || (row.pad && row.parentId === null)) return null
+  if (isLegacyName(row.text.replace(/\s*\n\s*/g, ' '))) return null
   const last = childrenOf(buildIndex(all), null).filter((r) => r.id !== id).at(-1)
   const moved = moveNodes(all, ctx, [id], { parentId: null, afterId: last?.id ?? null })
   const name = row.text.replace(/\s*\n\s*/g, ' ').trim() || 'Untitled pad'
@@ -194,10 +199,10 @@ export function padToLine(all: Rows, ctx: OpCtx, padId: string, into: Place): Ro
 
 // ---- Fixed pads ----------------------------------------------------------------------
 //
-// Since 2026-11-24 the tabs start with three that are always there and never move: Today,
-// Inbox, Later. Inbox is the root level itself (the old Main, renamed), so it cannot be made
+// Since 2026-11-24 the tabs start with ones that are always there and never move: Today
+// and Inbox (and Later, until 2026-11-29: see isLegacyPad). Inbox is the root level itself (the old Main, renamed), so it cannot be made
 // twice and whatever reaches the root (the watch, an older build, an orphan) is already in
-// it. Today and Later are ordinary pad rows found by their names, the first in root order, so
+// it. Today is an ordinary pad row found by its name, the first in root order, so
 // every device picks the same one. A pad named Inbox (the widget made one, and for a few hours
 // the Inbox was such a pad) is folded into the root.
 
@@ -214,7 +219,7 @@ export function isFixedName(name: string): boolean {
   return FIXED_PADS.some((n) => nameKey(n) === nameKey(name)) || LEGACY_PADS.includes(nameKey(name))
 }
 
-// Which fixed pad this is: null (the root) is Inbox; a row is Today or Later when it is the
+// Which fixed pad this is: null (the root) is Inbox; a row is Today when it is the
 // first pad of that name. null for anything else.
 export function fixedPadOf(all: Rows, id: string | null): FixedPad | null {
   if (id === null) return 'Inbox'
@@ -227,7 +232,7 @@ export function findFixedPad(all: Rows, name: RowPad): NodeRow | undefined {
   return listPads(all).find((p) => nameKey(p.text) === nameKey(name))
 }
 
-// Bring the table in line with the rule above, in one pass: make Today or Later when missing,
+// Bring the table in line with the rule above, in one pass: make Today when missing,
 // fold a second pad of either name into the first, and fold every pad named Inbox into the
 // root. Folding moves the pad's lines to the bottom of the other one, in order, and deletes
 // the emptied pad row. Returns `all` itself when there was nothing to do.
@@ -424,7 +429,7 @@ function padRowOf(all: Rows, id: string): string | null {
 // (Return, a paste) takes it when it has none of its own, a sub item does not; and a line of
 // the pad that comes up to the top level (a dedent) takes it the same way. Of the lines that
 // moved, only those `ids` (the rows an edit placed) get it; what came along under them keeps
-// its own. A pad row, a line out on a boomerang (kept under Later, not in it), a move within
+// its own. A pad row, a line out on a boomerang (kept at the root, not in a pad), a move within
 // one pad and a pad with no category are left alone.
 export function inheritPadCategory(before: Rows, after: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   let out = after

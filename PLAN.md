@@ -494,6 +494,18 @@ Kevin: keep the HissyPad name at the top left, put each mode's own control at th
 - Hours has no menu of its own on the phone: Recurring plans and its settings (when a day starts, the chimes) open from the menu's screen as sheets (`RecurringApp`, `HoursSettingsApp` in `packages/ui`). Recurring plans stay until recurring items replace them.
 - The web is as it was, its Hours menu included. Open: what desktop web and mobile web should do.
 
+## Boomerangs are the Inbox's, 2026-11-29
+
+Kevin, 2026-11-29: Today and Later are to be views, not pads; the only pads are the Inbox and the ones the user makes. First half, built 2026-11-29: Later is gone. The lines that are out sit at the root, under the Inbox's own lines, in their groups by day, and the Inbox's view shows them the way Later's did (the same code, pointed at the root: `boomerang.ts`, `scopePad(all, null, true)`). A line comes back to the top of the Inbox. A recurring item's template is out for good in the same place. Sort's left side goes to the Inbox by default.
+
+Getting there without losing days again:
+
+- A build from before takes `due` off a line that is out anywhere but under Later, and a phone runs the old build once more after every update. So the day and the rule are kept on the server in columns that build does not read (`out_until`, `repeat_rule`; `wire.ts` maps them to `due` and `repeat` on the row; the server moves a write to the old columns over). `PULL_EPOCH` 10.
+- The Later pad row is not removed: a build from before makes a new one when it finds none, and the two builds would make and remove one for as long as both were open. It stays alive and out of sight, with its name taken, and `settleFixedPads` moves what is put under it to the Inbox: a line with a day keeps it, one of Later's own goes out for a week.
+- Not done: the watch still lists a pad named Later (empty now) and shows the lines that are out among the Inbox's (`Rows.swift` reads neither column).
+
+Second half, not built: Today as a view of every line given to today (a day with no hour is the new choice in Hour...), carried over with a red "Yesterday" while it is open.
+
 ## Boomerangs come back to Later, 2026-11-27
 
 - Kevin: a line that comes back from a boomerang lands at the top of Later's own lines, under its pins, with its dot, not in the Inbox. The same for "Back now" (`comeBack` in `core/boomerang.ts`: the target is the Later pad row, the root only if there is none). The line never leaves Later: it loses its `due` and moves from its day's group to the top.

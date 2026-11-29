@@ -1,7 +1,7 @@
 // Today has two sections (Kevin, 2026-11-27): its own lines, in the order they are given,
 // and under them "Scheduled": the top-level lines put in an hour, always in the order of
 // their hours, so a line given an hour goes to its place by itself. It is built the way
-// Later keeps its days (boomerang.ts): by the order of the pad's top-level lines.
+// The Inbox keeps its days (boomerang.ts): by the order of the pad's top-level lines.
 //
 // A pinned line stays with the pins whatever its hour, and only a top-level line counts: a
 // line under another rides with it. A line in several hours goes by the first.

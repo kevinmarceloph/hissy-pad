@@ -7,7 +7,7 @@ import { categoryName } from '@hissypad/core/hours'
 import type { FixedPad, PadId } from '@hissypad/core'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
-import { CalendarIcon, HoursIcon, SortIcon } from '../app/icons'
+import { HoursIcon, SortIcon } from '../app/icons'
 
 // The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort.
 const FIXED_ICON: Record<FixedPad, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon }

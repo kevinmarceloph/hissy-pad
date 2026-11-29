@@ -183,25 +183,25 @@ test('a line drags by its category icon too, and a tap on the icon still selects
   await expect(row).toHaveAttribute('aria-selected', 'true')
 })
 
-// In Later the lines out on a boomerang are rows in groups by day: a drag moves a line
+// In the Inbox the lines out on a boomerang are rows in groups by day: a drag moves a line
 // within its day, and a line dropped outside its day goes back to the edge of it.
-test('lines out on a boomerang drag within their day in Later', async ({ page }, info) => {
+test('lines out on a boomerang drag within their day in the Inbox', async ({ page }, info) => {
   await typeOutline(page, ['one', 'two', 'three', 'four'])
   const send = async (text: string, choice: RegExp) => {
     await bullet(page, text).click()
     await page.getByRole('button', { name: /^Boomerang/ }).click()
     await page.getByRole('button', { name: choice }).click()
-    await expect(bullet(page, text)).toHaveCount(0)
+    // The line stays on screen, under its day, and is let go of.
+    await expect(page.getByRole('status')).toContainText('1 line is out until')
   }
   await send('one', /^Tomorrow/)
   await send('two', /^Tomorrow/)
   await send('three', /^Tomorrow/)
   await send('four', /^In 3 days/)
-  await page.getByRole('tab', { name: /^Later/ }).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   const lines = async () => (await outline(page)).split('\n').filter((l) => l !== '').join('\n')
   expect(await lines()).toBe('one\ntwo\nthree\nfour')
-  if (process.env.BOOMERANG_SHOTS) await page.screenshot({ path: `${process.env.BOOMERANG_SHOTS}/10-later-rows-${info.project.name}.png` })
+  if (process.env.BOOMERANG_SHOTS) await page.screenshot({ path: `${process.env.BOOMERANG_SHOTS}/10-inbox-rows-${info.project.name}.png` })
 
   const touch = info.project.name === 'phone'
   const one = (await bullet(page, 'one').boundingBox())!

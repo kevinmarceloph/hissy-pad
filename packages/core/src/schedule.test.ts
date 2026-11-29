@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { scheduleHead, scheduledKey, settleSchedule, isTodayPad } from './schedule'
 import { dedent, insertAt, moveNodes } from './ops'
 import { buildIndex, childrenOf, flatten } from './tree'
-import { findFixedPad, scopePad, settleFixedPads } from './pads'
+import { createPad, findFixedPad, scopePad, settleFixedPads } from './pads'
 import { togglePinned, settlePins } from './pins'
 import { idOf, pad, testCtx } from './testing'
 import type { Rows } from './types'
@@ -120,10 +120,11 @@ describe('scheduleHead', () => {
 })
 
 describe('isTodayPad', () => {
-  it('knows Today from the Inbox and Later', () => {
-    const { rows, t } = table('a')
+  it('knows Today from the Inbox and another pad', () => {
+    const { ctx, rows, t } = table('a')
     expect(isTodayPad(rows, t)).toBe(true)
     expect(isTodayPad(rows, null)).toBe(false)
-    expect(isTodayPad(rows, findFixedPad(rows, 'Later')!.id)).toBe(false)
+    const work = createPad(rows, ctx, 'Work')
+    expect(isTodayPad(work.rows, work.padId)).toBe(false)
   })
 })

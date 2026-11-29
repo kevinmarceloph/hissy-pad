@@ -1,5 +1,5 @@
 // A category as a view of the store (Kevin, 2026-11-27): every line in the category, from
-// every pad, in groups by pad (Today, the Inbox, Later, then the other pads as their tabs
+// every pad, in groups by pad (Today, the Inbox, then the other pads as their tabs
 // run), each with the lines over it and everything under it, whatever category those are
 // in. That is the point: a line in a category under one that is not, or the other way
 // round, is seen here and can be put right. The store shows it the way it shows an open
@@ -28,7 +28,7 @@ export interface CategoryView {
   heads: ReadonlyMap<string, PadId>
 }
 
-// The pads in the order of their tabs: Today, the Inbox (null), Later, then the others.
+// The pads in the order of their tabs: Today, the Inbox (null), then the others.
 function padOrder(all: Rows): PadId[] {
   const today = findFixedPad(all, 'Today')
   return [...(today ? [today.id] : []), null, ...listPads(all).filter((p) => p.id !== today?.id).map((p) => p.id)]

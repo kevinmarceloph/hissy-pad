@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { findFixedPad, FOREVER, idOf, parseRepeat } from '@hissypad/core'
+import { findFixedPad, FOREVER, idOf, parseRepeat, shape } from '@hissypad/core'
 import { cmdComeBack, cmdPickBoomerang, deliverBoomerangs, setBoomerangPickerOpener, stopBoomerangTimer, targetDue } from './boomerang'
 import { cmdMoveToPad } from './pads'
 import { cmdToggleDone } from './commands'
@@ -13,7 +13,7 @@ import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
 const id = (text: string) => idOf(all(), text)
-const later = () => findFixedPad(all(), 'Later')!.id
+const today = () => findFixedPad(all(), 'Today')!.id
 // Tuesday 2026-12-01, 10am.
 const NOW = new Date(2026, 11, 1, 10)
 const weekly = { mode: 'every', n: 1, unit: 'w', keep: 'reuse' } as const
@@ -30,11 +30,13 @@ afterEach(() => {
 })
 
 describe('recurring items', () => {
-  it('makes a line recurring: a template under Later, the line its first instance, one undo step', () => {
+  it('makes a line recurring: a template at the end of the root, the line its first instance, one undo step', () => {
     const a = id('A')
     const t = cmdMakeRepeat(a, weekly, NOW)
     expect(tableShape()).toBe(`A\n  a1\nB\n>${FOREVER} A`)
-    expect(all()[t]!.parentId).toBe(later())
+    expect(all()[t]!.parentId).toBeNull()
+    // The Inbox shows it under its own lines, and its own lines leave it out.
+    expect(shape(usePad.getState().rows)).toBe(`A\n  a1\nB\n>${FOREVER} A\n  a1`)
     expect(repeatOf(a)).toMatchObject({ role: 'instance', templateId: t })
     expect(repeatOf(t)?.role).toBe('template')
     expect(repeatWords(t, NOW)).toBe('Every week, next Tue, Dec 8')
@@ -52,7 +54,7 @@ describe('recurring items', () => {
     cmdSetRepeat(a, { mode: 'every', n: 3, unit: 'd', keep: 'add' }, NOW)
     expect(parseRepeat(all()[t]!.repeat)).toMatchObject({ n: 3, unit: 'd', keep: 'add', next: '2026-12-04' })
     cmdStopRepeat(t)
-    expect(tableShape()).toBe('A\n  a1\nB\n@Later\n  A\n    a1')
+    expect(tableShape()).toBe('A\n  a1\nB\nA\n  a1')
     expect(repeatOf(a)).toBeNull()
     expect(repeatMark(all(), a, NOW)).toBe('')
   })
@@ -61,7 +63,7 @@ describe('recurring items', () => {
     const a = id('A')
     const t = cmdMakeRepeat(a, weekly, NOW)
     expect(cmdOpenTemplate(a)).toBe(true)
-    expect(usePad.getState().padId).toBe(later())
+    expect(usePad.getState().padId).toBeNull()
     expect(usePad.getState().selection).toEqual([t])
     cmdUnlinkRepeat([a], NOW)
     expect(repeatOf(a)).toBeNull()
@@ -85,17 +87,17 @@ describe('recurring items', () => {
     expect(tableShape()).toBe(`~A\n  a1\nB\n@Today\n  *A\n    a1\n>${FOREVER} A`)
   })
 
-  it('a template dragged out of Later, or called back, is an ordinary line again', () => {
+  it('a template moved out of the root, or called back, is an ordinary line again', () => {
     const t = cmdMakeRepeat(id('A'), weekly, NOW)
-    openPad(later())
+    openPad(null)
     select([t], t)
-    cmdMoveToPad(null)
+    cmdMoveToPad(today())
     expect([all()[t]!.repeat, all()[t]!.due]).toEqual([null, null])
-    // The move left Later empty, so a blank line was made for it: a step of its own.
-    while (all()[t]!.repeat === null && usePad.getState().past.length) undo()
+    expect(tableShape()).toBe('A\n  a1\nB\n@Today\n  A\n    a1')
+    undo()
     expect(repeatOf(t)?.role).toBe('template')
     expect(cmdComeBack([t])).toBe(1)
-    expect(tableShape()).toBe('A\n  a1\nB\n@Later\n  A\n    a1')
+    expect(tableShape()).toBe('A\n  a1\nA\n  a1\nB')
   })
 
   it('the hour picker on a template sets the hours of its instances, and the day picker opens on no day', () => {

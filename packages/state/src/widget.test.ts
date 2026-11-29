@@ -24,21 +24,19 @@ describe('the widget', () => {
   it('the snapshot lists the pads in tab order with their open top-level lines; the Inbox (the root) is the default', () => {
     let snap = widgetSnapshot()
     const today = findFixedPad(all(), 'Today')!.id
-    const later = findFixedPad(all(), 'Later')!.id
     expect(snap.pads).toEqual([
       { ...empty(today), name: 'Today' },
       { id: WIDGET_MAIN, name: 'Inbox', count: 4, items: [
         { id: id('A'), text: 'A', subs: 0 }, { id: id('B'), text: 'B', subs: 2 }, { id: id('C'), text: 'C', subs: 0 }, { id: id('D'), text: 'D', subs: 0 },
       ] },
-      { ...empty(later), name: 'Later' },
     ])
-    expect(snap).toMatchObject({ v: 1, inbox: WIDGET_MAIN, left: 'Later', right: 'Today' })
+    expect(snap).toMatchObject({ v: 1, inbox: WIDGET_MAIN, left: 'Inbox', right: 'Today' })
     cmdNewPad('Work')
     openPad(null)
     select([id('C')], id('C'))
     cmdToggleDone()
     snap = widgetSnapshot()
-    expect(snap.pads.map((p) => [p.name, p.count])).toEqual([['Today', 0], ['Inbox', 3], ['Later', 0], ['Work', 0]])
+    expect(snap.pads.map((p) => [p.name, p.count])).toEqual([['Today', 0], ['Inbox', 3], ['Work', 0]])
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap) // plain JSON, as it travels
   })
 
@@ -67,7 +65,7 @@ describe('the widget', () => {
     cmdMoveToPad(work)
     const depth = usePad.getState().past.length
     expect(cmdWidgetActions([{ id: id('A'), dir: 'left' }, { id: id('B'), dir: 'up' }, { id: id('C'), dir: 'right' }])).toBe(3)
-    expect(whole()).toBe('\nD\n@Today\n  C\n  ~B\n    B1\n    B2\n@Later\n  A\n@Work\n  ')
+    expect(whole()).toBe('A\n\nD\n@Today\n  C\n  ~B\n    B1\n    B2\n@Work\n  ')
     expect(usePad.getState().past).toHaveLength(depth + 3)
     expect(usePad.getState().padId).toBeNull() // the pad shown does not change
     undo()
@@ -95,7 +93,7 @@ describe('the widget', () => {
     // Each add is one undo step, and none makes a pad.
     undo()
     expect(whole().startsWith('from siri\n')).toBe(true)
-    expect(listPads(all()).map((p) => p.text)).toEqual(['Today', 'Later', 'Work'])
+    expect(listPads(all()).map((p) => p.text)).toEqual(['Today', 'Work'])
   })
 
   it('a line added through Siri keeps the id it was given, so a later press on it finds it', () => {

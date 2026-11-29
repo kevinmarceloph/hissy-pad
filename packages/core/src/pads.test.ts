@@ -5,6 +5,7 @@ import { toggleDone } from './ops'
 import { createPad, findFixedPad, fixedPadOf, isFixedName, settleFixedPads, freshStart, lineToPad, padToLine, MAIN_PLACE, isPlace, isSubPad, listSubPads, moveToPlace, placeOf, listPads, padCounts, padLines, movePad, moveToPad, resolveSides, scopePad, sendTo, sideRows, unscopeRow } from './pads'
 import { dedent, insertAt, remove, setText } from './ops'
 import { changedRows } from './sync/store'
+import type { NodeRow } from './types'
 
 // A table with a main pad (A, B with children) and a second pad "Work" (W1, W2 with a child).
 function table() {
@@ -270,15 +271,62 @@ describe('fresh start', () => {
 })
 
 describe('fixed pads', () => {
-  it('settling makes Today and Later and leaves the root lines where they are (the root is the Inbox); a second settle does nothing', () => {
+  it('settling makes Today and leaves the root lines where they are (the root is the Inbox); a second settle does nothing', () => {
     const { rows, ctx, w } = table()
     const out = settleFixedPads(rows, ctx)
-    expect(shape(out)).toBe('A\nB\n  B1\n  B2\nC\n@Work\n  W1\n  W2\n    W2a\n@Today\n@Later')
+    expect(shape(out)).toBe('A\nB\n  B1\n  B2\nC\n@Work\n  W1\n  W2\n    W2a\n@Today')
     expect(fixedPadOf(out, null)).toBe('Inbox')
-    expect(fixedPadOf(out, findFixedPad(out, 'Later')!.id)).toBe('Later')
+    expect(fixedPadOf(out, findFixedPad(out, 'Today')!.id)).toBe('Today')
     expect(fixedPadOf(out, w)).toBeNull()
     expect(settleFixedPads(out, ctx)).toBe(out)
     expect([isFixedName(' today '), isFixedName('INBOX'), isFixedName('Work')]).toEqual([true, true, false])
+  })
+
+  it('Later is a pad no more: its name is still taken, and its row is alive and out of sight', () => {
+    const ctx = testCtx()
+    const made = createPad(pad('A', ctx), ctx, 'Later')
+    const out = settleFixedPads(made.rows, ctx)
+    expect([isFixedName('Later'), isFixedName(' later ')]).toEqual([true, true])
+    expect(out[made.padId]!.deletedAt).toBeNull()
+    expect(listPads(out).map((p) => p.text)).toEqual(['Today'])
+    expect(fixedPadOf(out, made.padId)).toBeNull()
+    expect(padCounts(out).has(made.padId)).toBe(false)
+    // An empty Later is left as it is.
+    expect(out[made.padId]).toBe(made.rows[made.padId])
+  })
+
+  it('what is under a Later row goes to the end of the root: a line that is out keeps its day, a plain line is sent out for a week', () => {
+    const ctx = testCtx()
+    let rows = pad('A\nB', ctx)
+    const legacy = createPad(rows, ctx, 'Later')
+    const later = legacy.padId
+    rows = legacy.rows
+    const put = (text: string, after: string | null, patch: Partial<NodeRow> = {}) => {
+      const res = insertAt(rows, ctx, { parentId: later, afterId: after }, text)
+      rows = { ...res.rows, [res.newId]: { ...res.rows[res.newId]!, ...patch } }
+      return res.newId
+    }
+    const own = put('own', null, { slot: '2026-10-28T09', pinned: true })
+    const sub = insertAt(rows, ctx, { parentId: own, afterId: null }, 'own1')
+    rows = sub.rows
+    const out1 = put('out', own, { due: '2026-12-01' })
+    const tpl = put('tpl', out1, { due: '9999-12-31', repeat: '{"mode":"every","n":1,"unit":"w"}' })
+    // Stamped by a clock at noon, so the day is the same in every time zone the tests run in.
+    const at = { ...ctx, now: () => '2026-10-28T12:00:00.000Z' }
+    const out = settleFixedPads(rows, at)
+    expect(shape(out)).toBe('A\nB\n@Later\n@Today\n>2026-11-04 own\n  own1\n>2026-12-01 out\n>9999-12-31 tpl')
+    expect([out[own]!.parentId, out[out1]!.parentId, out[tpl]!.parentId]).toEqual([null, null, null])
+    expect([out[own]!.slot, out[own]!.pinned]).toEqual([null, false])
+    expect([out[sub.newId]!.parentId, out[sub.newId]!.due]).toEqual([own, null])
+    expect(out[tpl]!.repeat).toBe(rows[tpl]!.repeat)
+    // The row stays, alive and empty, and is no pad to the app.
+    expect(out[later]!.deletedAt).toBeNull()
+    expect(shape(scopePad(out, later))).toBe('')
+    expect(listPads(out).map((p) => p.text)).toEqual(['Today'])
+    // The Inbox does not count them, and its own view holds them under its lines.
+    expect(shape(scopePad(out, null))).toBe('A\nB')
+    expect(shape(scopePad(out, null, true))).toBe('A\nB\n>2026-11-04 own\n  own1\n>2026-12-01 out\n>9999-12-31 tpl')
+    expect(settleFixedPads(out, at)).toBe(out)
   })
 
   it('a pad named Inbox is folded into the root and a second Today into the first, whatever the case', () => {
@@ -294,9 +342,8 @@ describe('fixed pads', () => {
     const today = mk('Today', 't1')
     mk('Inbox', 'i2')
     mk('today', 't2')
-    mk('Later')
     rows = settleFixedPads(rows, ctx)
-    expect(shape(rows)).toBe('loose\ni1\ni2\n@Today\n  t1\n  t2\n@Later')
+    expect(shape(rows)).toBe('loose\ni1\ni2\n@Today\n  t1\n  t2')
     expect(findFixedPad(rows, 'Today')!.id).toBe(today)
     expect(Object.values(rows).filter((r) => r.deletedAt !== null).map((r) => r.text).sort()).toEqual(['Inbox', 'inbox', 'today'])
   })

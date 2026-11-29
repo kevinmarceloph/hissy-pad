@@ -12,7 +12,7 @@ import { categoryPrefix, cmdOpenCategories, lineCategories, useCategoryChoices, 
 import { CategoryBadge } from '@hissypad/ui'
 import { activeCategories, categoryName } from '@hissypad/core/hours'
 import { serif, type Theme } from '../theme'
-import { CalendarIcon, HoursIcon, PlusIcon } from './TopIcons'
+import { HoursIcon, PlusIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
 
 // Today is the day (Hours' clock), Inbox is what is still to sort (Sort's tray). Drawn at 0.8 of the toolbar size, beside the name.

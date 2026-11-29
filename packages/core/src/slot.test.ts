@@ -131,14 +131,14 @@ describe('the order of an hour\'s lines', () => {
   const pad = (id: string, name: string, rank: string): NodeRow => ({ ...row(id, null), text: name, rank, pad: true })
   const inPad = (id: string, padId: string, rank: string): NodeRow => ({ ...row(id, H), parentId: padId, rank })
 
-  it('goes by pad (Today, the Inbox, Later, then the rest), then down the pad', () => {
+  it('goes by pad (Today, the Inbox, then the rest as their tabs run), then down the pad', () => {
     const all = table(
-      pad('pl', 'Later', 'a1'), pad('pt', 'Today', 'a2'), pad('pw', 'Work', 'a3'),
-      inPad('w1', 'pw', 'a0'), inPad('l1', 'pl', 'a0'), inPad('t2', 'pt', 'b0'), inPad('t1', 'pt', 'a0'),
+      pad('ph', 'Home', 'a1'), pad('pt', 'Today', 'a2'), pad('pw', 'Work', 'a3'),
+      inPad('w1', 'pw', 'a0'), inPad('h1', 'ph', 'a0'), inPad('t2', 'pt', 'b0'), inPad('t1', 'pt', 'a0'),
       { ...row('i1', H), rank: 'z9' }, { ...row('i0', H, true), rank: 'a0' },
     )
     // A crossed-out line keeps its place: i0 is done and still comes before i1.
-    expect(slotLines(all, H).map((r) => r.id)).toEqual(['t1', 't2', 'i0', 'i1', 'l1', 'w1'])
+    expect(slotLines(all, H).map((r) => r.id)).toEqual(['t1', 't2', 'i0', 'i1', 'h1', 'w1'])
     // The same table gives the same map, without walking it again.
     expect(lineOrder(all)).toBe(lineOrder(all))
   })

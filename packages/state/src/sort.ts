@@ -8,6 +8,7 @@ import { create } from 'zustand'
 import {
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, listPads, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
+  isLegacyName,
 } from '@hissypad/core'
 import { apply, applyAll, getLocalStore, usePad, zoomTo } from './store'
 import { undo } from './history'
@@ -55,7 +56,7 @@ export function swipeDir(dx: number, dy: number, threshold = SWIPE_DISTANCE): So
 // being sorted. Returns its id ('' for a blank name).
 export function cmdSortNewTarget(name: string, side: SortSide = 'left'): string {
   const clean = name.trim()
-  if (!clean) return ''
+  if (!clean || isLegacyName(clean)) return ''
   let id = ''
   applyAll((all, ctx) => {
     const made = createPad(all, ctx, clean)

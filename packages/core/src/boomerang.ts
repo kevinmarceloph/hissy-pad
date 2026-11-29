@@ -20,14 +20,14 @@ import { lastPinned, moveNodes } from './ops'
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 // The day of a line that is out for good: a recurring item's template (repeat.ts). It never
-// comes, and as the furthest day its group is the last under Later.
+// comes, and as the furthest day its group is the last at the root.
 export const FOREVER = '9999-12-31'
 
 export function isBoomeranged(r: NodeRow | undefined): r is NodeRow {
   return isLive(r) && !!r.due && !r.pad
 }
 
-// Send lines (each with what is under it) out until `due`. They go under Later, to the end
+// Send lines (each with what is under it) out until `due`. They go to the root, to the end
 // of that day's group, out of their hour and off their pin; a line already out only changes
 // its day (and so its group). Pad rows are never sent. Returns `all` itself for a day that is not one.
 export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: string): Rows {
@@ -52,19 +52,19 @@ export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: str
   return settleBoomerangs(out, ctx)
 }
 
-// Keep Later's lines in their groups. The rules, over Later's top-level lines:
+// Keep the root's lines in their groups. The rules, over the root's lines (pad rows aside):
 //
-//   1. Only a top-level line of Later is out: a line nested under another (or moved to
+//   1. Only a top-level line of the root is out: a line nested under another (or moved to
 //      another pad) loses its `due` and rides with what it is under. A line that is out is
 //      never pinned.
 //   2. A line with no day that sits among the lines that are out joins the day of the line
 //      above it, if it is new or came from inside a line that was out (Enter in a group, a
 //      paste, a sub item dedented). `prev` is the table before the edit; without it (after
 //      a sync merge) nothing joins.
-//   3. Later's own lines rank first, then the lines that are out, earliest day first. A line
+//   3. the Inbox's own lines rank first, then the lines that are out, earliest day first. A line
 //      found out of place goes to the near edge of where it belongs: a line dragged out of
-//      its day's group snaps back to that group's top or bottom, and one of Later's own
-//      lines dropped among the groups goes back to the end of Later's own.
+//      its day's group snaps back to that group's top or bottom, and one of the Inbox's own
+//      lines dropped among the groups goes back to the end of the Inbox's own.
 //
 // The store runs it after every edit (in the same undo step) and every sync merge, as it
 // does settlePins. Returns `all` itself when nothing needed fixing.
@@ -142,7 +142,7 @@ export function joins(prev: Rows, id: string, later: string | null, grouped: (r:
   return false
 }
 
-// Where a day's heading goes in Later's view: the id of the first top-level row of each
+// Where a day's heading goes in the Inbox's view: the id of the first top-level row of each
 // group, with its day. `flat` is the rows as drawn.
 export function dueHeads(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows): Map<string, string> {
   const out = new Map<string, string>()
@@ -156,7 +156,7 @@ export function dueHeads(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: R
   return out
 }
 
-// Bring lines back to the top of Later's own lines now (under its pins), in the order given.
+// Bring lines back to the top of the Inbox's own lines now (under its pins), in the order given.
 // `fresh` marks them as just arrived (a delivery); a line called back by hand needs no dot.
 export function comeBack(all: Rows, ctx: OpCtx, ids: readonly string[], fresh = false): Rows {
   const back = ids.filter((id) => isBoomeranged(all[id]))
@@ -167,7 +167,7 @@ export function comeBack(all: Rows, ctx: OpCtx, ids: readonly string[], fresh = 
   return out
 }
 
-// The boomeranged lines, earliest day first; within a day, as they sit under Later.
+// The boomeranged lines, earliest day first; within a day, as they sit at the root.
 function byDay(all: Rows): NodeRow[] {
   const index = buildIndex(all)
   const place = new Map<string, number>()
@@ -187,7 +187,7 @@ export interface BoomerangGroup {
   lines: NodeRow[]
 }
 
-// What Later shows under its own lines: the lines that are out, grouped by the day they
+// What the Inbox shows under its own lines: the lines that are out, grouped by the day they
 // come back.
 export function boomerangGroups(all: Rows): BoomerangGroup[] {
   const out: BoomerangGroup[] = []
@@ -206,7 +206,7 @@ export function dayStartAt(day: string, start: number): Date {
 }
 
 // Every line whose day has come (`today` is the day that holds this moment, by the day start)
-// goes back to the top of Later's own lines, marked fresh: earlier days above later ones. Each row
+// goes back to the top of the Inbox's own lines, marked fresh: earlier days above later ones. Each row
 // is stamped with the moment its day started, not with now, so every device that makes the
 // delivery writes the same thing, and a device that wakes up days later never overwrites
 // what was done to the line since. A row edited after that moment (it was sent out again

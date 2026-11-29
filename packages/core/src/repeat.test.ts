@@ -18,7 +18,6 @@ function table(outline: string) {
   const rows = settleFixedPads(pad(outline, ctx), ctx)
   return { ctx, rows }
 }
-const later = (rows: Rows) => findFixedPad(rows, 'Later')!.id
 const today = (rows: Rows) => findFixedPad(rows, 'Today')!.id
 const rule = (rows: Rows, id: string) => parseRepeat(rows[id]!.repeat)!
 // A line made recurring, settled as the store does it.
@@ -76,18 +75,19 @@ describe('derivedId', () => {
 })
 
 describe('makeRepeat', () => {
-  it('copies the line and what is under it to a template under Later, and links the line to it', () => {
+  it('copies the line and what is under it to a template at the end of the root, and links the line to it', () => {
     const { rows, id, t } = made('A\n  a1\n  a2\nB', weekly)
-    expect(shape(rows)).toBe(`A\n  a1\n  a2\nB\n@Today\n@Later\n  >${FOREVER} A\n    a1\n    a2`)
+    expect(shape(rows)).toBe(`A\n  a1\n  a2\nB\n@Today\n>${FOREVER} A\n  a1\n  a2`)
     expect(rows[id]!.origin).toBe(t)
     expect(rule(rows, t)).toMatchObject({ mode: 'every', n: 1, unit: 'w', keep: 'reuse', from: TODAY, next: '2026-12-08', slot: null })
     expect(repeatLink(rows, id)).toMatchObject({ role: 'instance', templateId: t })
     expect(repeatLink(rows, t)).toMatchObject({ role: 'template', templateId: t })
     expect(repeatLink(rows, idOf(rows, 'B'))).toBe(null)
     // The template is in no pad's lines or count, like a line out on a boomerang.
-    expect(shape(scopePad(rows, later(rows)))).toBe('')
-    expect(padCounts(rows).get(later(rows))).toBe(0)
-    expect(shape(scopePad(rows, later(rows), true))).toBe(`>${FOREVER} A\n  a1\n  a2`)
+    expect(shape(scopePad(rows, null))).toBe('A\n  a1\n  a2\nB')
+    expect(padCounts(rows).get(null)).toBe(2)
+    // The Inbox's own view holds it, under the Inbox's lines.
+    expect(shape(scopePad(rows, null, true))).toBe(`A\n  a1\n  a2\nB\n>${FOREVER} A\n  a1\n  a2`)
   })
 
   it('starts the count on the day of the line\'s hour and keeps the hours', () => {
@@ -101,13 +101,13 @@ describe('makeRepeat', () => {
     const { rows, t, ctx } = made('A', weekly, { done: true, doneAt: '2026-12-01T03:00:00.000Z', pinned: true })
     expect([rows[t]!.done, rows[t]!.pinned]).toEqual([false, false])
     expect(makeRepeat(rows, ctx, t, weekly, TODAY, 0).rows).toBe(rows)
-    expect(makeRepeat(rows, ctx, later(rows), weekly, TODAY, 0).rows).toBe(rows)
+    expect(makeRepeat(rows, ctx, today(rows), weekly, TODAY, 0).rows).toBe(rows)
   })
 
   it('sits under the days of the boomerangs', () => {
     const { rows: base, ctx } = made('A\nB', weekly)
     const rows = boomerang(base, ctx, [idOf(base, 'B')], '2026-12-20')
-    expect(shape(scopePad(rows, later(rows), true))).toBe(`>2026-12-20 B\n>${FOREVER} A`)
+    expect(shape(scopePad(rows, null, true))).toBe(`A\n>2026-12-20 B\n>${FOREVER} A`)
   })
 })
 
@@ -171,7 +171,7 @@ describe('deliverRepeats: every', () => {
     const fresh = (out: Rows) => Object.values(out).filter((r) => !(r.id in rows)).sort((a, b) => (a.id < b.id ? -1 : 1))
     expect(fresh(one)).toEqual(fresh(two))
     expect(fresh(one).length).toBe(2)
-    expect(one[later(one)]).toBe(rows[later(rows)])
+    expect(one[today(one)]).toBe(rows[today(rows)])
     expect(deliverRepeats(one, ctx, '2026-12-08', 0)).toBe(one)
   })
 
@@ -258,10 +258,11 @@ describe('the rule', () => {
     expect(repeatNote(waiting.rows, waiting.t, TODAY, 0)).toBe('A day after it is done')
   })
 
-  it('stops: the template is a line of Later again, and its instance an ordinary line', () => {
+  it('stops: the template is a line of the Inbox again, and its instance an ordinary line', () => {
     const { rows, ctx, id, t } = made('A', weekly)
     const out = settleBoomerangs(settleRepeats(stopRepeat(rows, ctx, t), ctx), ctx)
-    expect(shape(scopePad(out, later(out)))).toBe('A')
+    expect(shape(scopePad(out, null))).toBe('A\nA')
+    expect([out[t]!.repeat, out[t]!.due]).toEqual([null, null])
     expect(repeatLink(out, id)).toBe(null)
     expect(deliverRepeats(out, ctx, '2026-12-08', 0)).toBe(out)
   })
@@ -278,7 +279,7 @@ describe('the rule', () => {
 })
 
 describe('settleRepeats', () => {
-  it('a template moved out of Later, or under another line, is no template any more', () => {
+  it('a template moved into a pad, or under another line, is no template any more', () => {
     const { rows, ctx, t } = made('A\nB', weekly)
     const moved = moveNodes(rows, ctx, [t], { parentId: idOf(rows, 'B'), afterId: null })
     const out = settleBoomerangs(settleRepeats(moved, ctx, [t]), ctx, rows, [t])

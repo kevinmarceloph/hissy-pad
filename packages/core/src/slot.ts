@@ -178,7 +178,7 @@ export function slotDoneExtra(all: Rows): Record<string, number> {
 }
 
 // Where every live line stands in the whole table, as one number: pad order first (Today,
-// the Inbox, Later, then the other pads as their tabs run), then down the pad as it reads.
+// the Inbox, then the other pads as their tabs run), then down the pad as it reads.
 // It is how an hour orders its lines, which may come from several pads (Kevin, 2026-11-25:
 // an hour keeps no order of its own). Kept per table: the same rows give the same map.
 const orders = new WeakMap<Rows, Map<string, number>>()

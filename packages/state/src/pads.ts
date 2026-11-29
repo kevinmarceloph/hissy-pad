@@ -1,7 +1,7 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, findFixedPad, fixedPadOf, isFixedName, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, findFixedPad, fixedPadOf, isFixedName, isLegacyName, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { apply, applyAll, categoryShown, openPad, revealRow, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
@@ -117,8 +117,9 @@ export function ensureLine(): string | null {
 // A new pad, opened at once with its first blank line ready to type into. Returns its id. A
 // fixed pad's name opens that pad instead ('' for the Inbox, which is the root level).
 export function cmdNewPad(name: string): string {
-  const hit = isFixedName(name) ? FIXED_PADS.find((n) => n.toLowerCase() === name.trim().toLowerCase())! : null
-  const existing = hit === 'Inbox' ? '' : hit ? findFixedPad(usePad.getState().all, hit)?.id : undefined
+  const hit = isFixedName(name) ? (FIXED_PADS.find((n) => n.toLowerCase() === name.trim().toLowerCase()) ?? null) : null
+  // Later was a pad once and its name is still taken: what it held is in the Inbox now.
+  const existing = hit === 'Inbox' || isLegacyName(name) ? '' : hit ? findFixedPad(usePad.getState().all, hit)?.id : undefined
   if (existing !== undefined) {
     openPad(existing || null)
     return existing

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { dayStartAt, findFixedPad, idOf, shape } from '@hissypad/core'
+import { dayStartAt, idOf, shape } from '@hissypad/core'
 import {
   boomerangChoices, boomerangList, cmdApplyBoomerang, cmdBoomerang, cmdClearFresh, cmdComeBack, cmdPickBoomerang, deliverBoomerangs,
   setBoomerangPickerOpener, stopBoomerangTimer, targetDue,
@@ -57,14 +57,14 @@ describe('boomerang commands', () => {
     setBoomerangPickerOpener(() => {})
     cmdBoomerang('2026-12-01', [id('C')])
     cmdPickBoomerang([id('C')])
-    expect(cmdApplyBoomerang(null, '2026-11-25')).toBe('Back in Later.')
-    expect(tableShape()).toBe('A\n  a1\nB\n@Later\n  C')
+    expect(cmdApplyBoomerang(null, '2026-11-25')).toBe('Back in the Inbox.')
+    expect(tableShape()).toBe('C\nA\n  a1\nB')
   })
 
   it('comes back by hand', () => {
     cmdBoomerang('2026-12-01', [id('C')])
     expect(cmdComeBack([id('C')])).toBe(1)
-    expect(tableShape()).toBe('A\n  a1\nB\n@Later\n  C')
+    expect(tableShape()).toBe('C\nA\n  a1\nB')
   })
 
   it('offers days counted from today', () => {
@@ -84,7 +84,7 @@ describe('delivery', () => {
     // 5am on the day: with a day that starts at 6 it is still the day before.
     expect(await deliverBoomerangs(new Date(2026, 11, 1, 5))).toBe(0)
     expect(await deliverBoomerangs(new Date(2026, 11, 1, 6))).toBe(1)
-    expect(tableShape()).toBe('A\n  a1\nC\n@Later\n  *B')
+    expect(tableShape()).toBe('*B\nA\n  a1\nC')
     expect(usePad.getState().past.length).toBe(undoDepth)
     expect(usePad.getState().all[id('B')]!.updatedAt).toBe(dayStartAt('2026-12-01', 6).toISOString())
   })
@@ -92,33 +92,31 @@ describe('delivery', () => {
   it('the dot goes when the line is touched, or pressed', async () => {
     cmdBoomerang('2026-12-01', [id('B'), id('C')])
     await deliverBoomerangs(new Date(2026, 11, 2, 12))
-    expect(tableShape()).toBe('A\n  a1\n@Later\n  *B\n  *C')
-    openPad(findFixedPad(usePad.getState().all, 'Later')!.id)
+    expect(tableShape()).toBe('*B\n*C\nA\n  a1')
     edit(id('B'))
     cmdSetText(id('B'), 'B!')
     cmdClearFresh(id('C'))
-    expect(tableShape()).toBe('A\n  a1\n@Later\n  B!\n  C')
+    expect(tableShape()).toBe('B!\nC\nA\n  a1')
   })
 
   it('crossing it out counts as touching it', async () => {
     cmdBoomerang('2026-12-01', [id('B')])
     await deliverBoomerangs(new Date(2026, 11, 2, 12))
-    openPad(findFixedPad(usePad.getState().all, 'Later')!.id)
     select([id('B')], id('B'))
     cmdToggleDone()
     expect(usePad.getState().all[id('B')]!.fresh).toBe(false)
   })
 })
 
-// Later shows what is out as rows under its own lines: the pad's commands work on them, and
+// The Inbox shows what is out as rows under its own lines: the pad's commands work on them, and
 // a line stays in its day's group.
-describe('Later\'s view', () => {
+describe('the Inbox\'s view', () => {
   const view = () => shape(usePad.getState().rows)
   beforeEach(() => {
     cmdBoomerang('2026-12-05', [id('C')])
     cmdBoomerang('2026-12-01', [id('A')])
     cmdBoomerang('2026-12-01', [id('B')])
-    openPad(findFixedPad(usePad.getState().all, 'Later')!.id)
+    openPad(null)
   })
 
   it('holds the lines that are out, by day, and Sort\'s rows do not', async () => {
@@ -141,7 +139,7 @@ describe('Later\'s view', () => {
     expect(view()).toBe('>2026-12-01 B\n>2026-12-01 A\n  a1\n>2026-12-05 C')
   })
 
-  it('Enter in a group makes a line of that day; a line at the end is Later\'s own', () => {
+  it('Enter in a group makes a line of that day; a line at the end is the Inbox\'s own', () => {
     cmdEnter(id('B'), 1)
     cmdSetText(usePad.getState().editing!.id, 'new')
     expect(view()).toBe('>2026-12-01 A\n  a1\n>2026-12-01 B\n>2026-12-01 new\n>2026-12-05 C')

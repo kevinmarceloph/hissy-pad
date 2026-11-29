@@ -62,12 +62,12 @@ describe('sort', () => {
     expect(screen.queryByRole('tablist')).toBeNull()
     const pick = () => screen.getByRole('combobox', { name: 'Pad to sort' }) as HTMLSelectElement
     // Each pad says how many top-level lines it holds, sub items left out.
-    expect([...pick().options].map((o) => o.text)).toEqual(['Today (0)', 'Inbox (2)', 'Later (0)'])
+    expect([...pick().options].map((o) => o.text)).toEqual(['Today (0)', 'Inbox (2)'])
     await user.selectOptions(pick(), 'Inbox (2)')
     expect(pick()).toHaveDisplayValue('Inbox (2)')
     expect(card().value).toBe('A')
-    await user.selectOptions(pick(), 'Later (0)')
-    expect(pick()).toHaveDisplayValue('Later (0)')
+    await user.selectOptions(pick(), 'Today (0)')
+    expect(pick()).toHaveDisplayValue('Today (0)')
     expect(screen.getByText('Nothing to sort in this pad.')).toBeInTheDocument()
   })
 
@@ -77,21 +77,23 @@ describe('sort', () => {
     await user.click(button('Sort'))
     expect(card().value).toBe('A')
     expect(screen.getByText(/4 to go/)).toBeInTheDocument()
+    // Left is the Inbox, where the card already is: it stays put and the next one is dealt.
+    expect(button('Left: Inbox')).toBeInTheDocument()
     await user.keyboard('{ArrowLeft}')
     expect(card().value).toBe('B')
     expect(screen.getByRole('tree')).toHaveTextContent('B1') // its sub items, as the pad's rows
     await user.click(button('Right: Today'))
     await user.keyboard('{ArrowUp}')
-    expect(whole()).toBe('D\n@Today\n  ~C\n  B\n    B1\n@Later\n  A')
+    expect(whole()).toBe('A\nD\n@Today\n  ~C\n  B\n    B1')
     await user.click(button('Back'))
     expect(card().value).toBe('C')
-    expect(whole()).toBe('C\nD\n@Today\n  B\n    B1\n@Later\n  A')
+    expect(whole()).toBe('A\nC\nD\n@Today\n  B\n    B1')
     await user.keyboard('s{ArrowRight}')
     expect(screen.getByText('All sorted.')).toBeInTheDocument()
-    expect(screen.getByText('2 to Today, 1 to Later, 1 skipped')).toBeInTheDocument()
+    expect(screen.getByText('2 to Today, 1 to Inbox, 1 skipped')).toBeInTheDocument()
     await user.click(button('Pad'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    expect(shape(usePad.getState().rows)).toBe('C')
+    expect(shape(usePad.getState().rows)).toBe('A\nC')
   })
 
   it('the card edits before it goes: text, a new sub item, and arrows inside a field do not sort', async () => {
@@ -139,10 +141,13 @@ describe('sort', () => {
     }
     drag(40, 0)
     expect(whole()).toBe('A\nB')
+    expect(card().value).toBe('A')
+    // Left is the Inbox, so the card stays where it is and the next one is dealt.
     drag(-140, 10)
-    expect(whole()).toBe('B\n@Later\n  A')
+    expect(card().value).toBe('B')
+    expect(whole()).toBe('A\nB')
     drag(20, -150)
-    expect(whole()).toBe('\n@Today\n  ~B\n@Later\n  A')
+    expect(whole()).toBe('A\n@Today\n  ~B')
   })
 
   it('picking a left pad sends the card there and keeps it for the next ones', async () => {
@@ -178,13 +183,17 @@ describe('sort', () => {
   it('the cog beside the right button picks its pad and sends the card there; up follows it', async () => {
     const user = userEvent.setup()
     await mount('A\nB\nC')
+    await user.click(button('New pad'))
+    await user.type(screen.getByLabelText('Pad name'), 'Someday')
+    await user.click(button('Create'))
+    await user.click(screen.getByRole('tab', { name: 'Inbox' }))
     await user.click(button('Sort'))
     expect(button('Right: Today')).toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Pad for a right or up swipe'), 'Later')
-    expect(button('Right: Later')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Pad for a right or up swipe'), 'Someday')
+    expect(button('Right: Someday')).toBeInTheDocument()
     expect(card().value).toBe('B')
     await user.keyboard('{ArrowUp}')
-    expect(whole()).toBe('C\n@Later\n  ~B\n  A')
+    expect(whole()).toBe('C\n@Someday\n  ~B\n  A\n  ')
   })
 
   it('down cycles: the card goes to the bottom of the pad and is dealt again at the end; it still counts as to go', async () => {
@@ -208,7 +217,7 @@ describe('sort', () => {
     expect(card().value).toBe('C')
     await user.keyboard('{ArrowRight}{ArrowLeft}{ArrowLeft}')
     expect(screen.getByText('All sorted.')).toBeInTheDocument()
-    expect(screen.getByText('1 to Today, 2 to Later')).toBeInTheDocument()
+    expect(screen.getByText('1 to Today, 2 to Inbox')).toBeInTheDocument()
   })
 
   it("the card's top right shows the hour it is in and an Hours-icon button that opens the picker for that line", async () => {

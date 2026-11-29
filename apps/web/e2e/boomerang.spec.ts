@@ -4,9 +4,9 @@ const SHOTS = process.env.BOOMERANG_SHOTS // a directory: save screenshots of ea
 
 // Boomerang, end to end in a real browser: the floating button is on screen with the others
 // (five round buttons and the switch on one line of a phone), the picker sends the line out
-// until tomorrow, and Later has it as a row under its own lines, under the day's heading;
-// the same button's picker calls it back, to the top of Later.
-test('a line goes out on a boomerang from the floating button, and Later lists it', async ({ page }, info) => {
+// until tomorrow, and the Inbox has it as a row under its own lines, under the day's heading;
+// the same button's picker calls it back, to the top of the Inbox.
+test('a line goes out on a boomerang from the floating button, and the Inbox lists it', async ({ page }, info) => {
   await page.goto('/#pads')
   await page.getByRole('button', { name: 'Select line' }).first().click()
 
@@ -35,17 +35,19 @@ test('a line goes out on a boomerang from the floating button, and Later lists i
   await expect(page.getByRole('status')).toContainText('1 line is out until tomorrow')
   await expect(page.locator('.row .text').first()).not.toHaveText('Welcome to HissyPad')
 
-  await page.getByRole('tab', { name: /^Later/ }).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   const out = page.locator('.row', { has: page.locator('.text', { hasText: /^Welcome to HissyPad$/ }) })
   await expect(out).toBeVisible()
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/3-later-${info.project.name}.png` })
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/3-inbox-${info.project.name}.png` })
 
-  await out.getByRole('button', { name: 'Select line' }).click()
+  // It is still a row of the pad shown, but it has been let go of.
+  await expect(out).toHaveAttribute('aria-selected', 'false')
+  await out.locator('.bullet').click()
   await page.getByRole('button', { name: /^Boomerang/ }).click()
   await page.getByRole('button', { name: 'Back now' }).click()
+  await expect(page.getByRole('status')).toContainText('Back in the Inbox.')
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
-  // Back at the top of Later's own lines.
+  // Back at the top of the Inbox.
   await expect(page.locator('.row .text').first()).toHaveText('Welcome to HissyPad')
 })
 
@@ -61,7 +63,7 @@ test('Sort\'s card sends its line out on a boomerang and deals the next one', as
   await expect(page.getByRole('status')).toContainText('1 line is out until')
   await expect(text).toHaveValue('Today')
   await page.goto('/#pads')
-  await page.getByRole('tab', { name: /^Later/ }).click()
+  await expect(page.getByRole('tab', { name: /^Inbox/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('heading', { name: 'Boomerang' })).toBeVisible()
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad$/ })).toBeVisible()
 })
@@ -77,7 +79,6 @@ test('the new item\'s card sends the item out from the start, and can call it ba
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/5-create-card-${info.project.name}.png` })
   await card.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.locator('.row .text').first()).not.toHaveText('renew the passport')
-  await page.getByRole('tab', { name: /^Later/ }).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   const out = page.locator('.row', { has: page.locator('.text', { hasText: /^renew the passport$/ }) })
 
@@ -86,7 +87,7 @@ test('the new item\'s card sends the item out from the start, and can call it ba
   await page.getByRole('button', { name: /^Boomerang/ }).click()
   await page.getByRole('button', { name: 'Back now' }).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
-  // Back at the top of Later's own lines.
+  // Back at the top of the Inbox.
   await expect(page.locator('.row .text').first()).toHaveText('renew the passport')
 })
 
@@ -118,11 +119,11 @@ test('a card floats hour, category, boomerang and move, and keeps the pad icon a
   expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Boomerang: send out until a later day', 'Move to…'])
   await card.locator('.sort-text').fill('buy stamps')
   await card.getByRole('button', { name: 'Move to…' }).click()
-  await page.getByRole('menuitem', { name: 'Later' }).click()
+  await page.getByRole('menuitem', { name: 'Today' }).click()
   await expect(card.getByLabel('Where the new item goes')).toHaveValue(/.+/)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/7-create-buttons-${info.project.name}.png` })
   await card.getByRole('button', { name: 'Add', exact: true }).click()
-  await page.getByRole('tab', { name: /^Later/ }).click()
+  await page.getByRole('tab', { name: /^Today/ }).click()
   await expect(page.locator('.row .text').first()).toHaveText('buy stamps')
 })
 

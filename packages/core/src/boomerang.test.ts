@@ -11,17 +11,26 @@ function table(outline: string) {
   const rows = settleFixedPads(pad(outline, ctx), ctx)
   return { ctx, rows }
 }
-const later = (rows: Rows) => findFixedPad(rows, 'Later')!.id
+const today = (rows: Rows) => findFixedPad(rows, 'Today')!.id
 
 describe('boomerang', () => {
-  it('sends a line with what is under it out of its pad, under Later, with its day', () => {
+  it('sends a line with what is under it out of its pad, to the end of the root, with its day', () => {
     const { ctx, rows } = table('A\n  a1\nB')
     const out = boomerang(rows, ctx, [idOf(rows, 'A')], '2026-12-01')
-    expect(shape(out)).toBe('B\n@Today\n@Later\n  >2026-12-01 A\n    a1')
-    // No pad shows it: not the Inbox, not Later; and Later's count leaves it out.
+    expect(shape(out)).toBe('B\n@Today\n>2026-12-01 A\n  a1')
+    // No pad shows it as one of its lines: not the Inbox, not Today; and the Inbox's count leaves it out.
     expect(shape(scopePad(out, null))).toBe('B')
-    expect(shape(scopePad(out, later(out)))).toBe('')
-    expect(padCounts(out).get(later(out))).toBe(0)
+    expect(shape(scopePad(out, today(out)))).toBe('')
+    expect(padCounts(out).get(null)).toBe(1)
+    // The Inbox's own view holds it, under the Inbox's lines.
+    expect(shape(scopePad(out, null, true))).toBe('B\n>2026-12-01 A\n  a1')
+  })
+
+  it('sends a line of another pad to the root', () => {
+    const { ctx, rows } = table('A')
+    const made = insertAt(rows, ctx, { parentId: today(rows), afterId: null }, 'T')
+    const out = boomerang(made.rows, ctx, [made.newId], '2026-12-01')
+    expect(shape(out)).toBe('A\n@Today\n>2026-12-01 T')
   })
 
   it('takes the line out of its hour and off its pin, and groups by day', () => {
@@ -40,16 +49,17 @@ describe('boomerang', () => {
     const again = boomerang(out, ctx, [idOf(rows, 'A')], '2026-12-05')
     expect(again[idOf(rows, 'A')]!.rank).toBe(out[idOf(rows, 'A')]!.rank)
     expect(again[idOf(rows, 'A')]!.due).toBe('2026-12-05')
-    expect(boomerang(rows, ctx, [later(rows)], '2026-12-01')).toBe(rows)
+    expect(boomerang(rows, ctx, [today(rows)], '2026-12-01')).toBe(rows)
     expect(boomerang(rows, ctx, [idOf(rows, 'A')], 'soon')).toBe(rows)
   })
 
-  it('comes back by hand to the top of Later, with no dot', () => {
+  it('comes back by hand to the top of the Inbox, with no dot', () => {
     const { ctx, rows } = table('A\nB')
-    let out = insertAt(rows, ctx, { parentId: later(rows), afterId: null }, 'L').rows
-    out = comeBack(boomerang(out, ctx, [idOf(rows, 'B')], '2026-12-01'), ctx, [idOf(rows, 'B')])
-    expect(shape(scopePad(out, null))).toBe('A')
-    expect(shape(scopePad(out, later(out)))).toBe('B\nL')
+    const sent = boomerang(rows, ctx, [idOf(rows, 'B')], '2026-12-01')
+    expect(shape(scopePad(sent, null))).toBe('A')
+    const out = comeBack(sent, ctx, [idOf(rows, 'B')])
+    expect(shape(scopePad(out, null))).toBe('B\nA')
+    expect(out[idOf(rows, 'B')]!.due).toBeNull()
     expect(out[idOf(rows, 'B')]!.fresh).toBe(false)
   })
 })
@@ -63,8 +73,8 @@ describe('deliverDue', () => {
     rows = boomerang(rows, ctx, [idOf(rows, 'C')], '2026-12-09')
     expect(deliverDue(rows, ctx, '2026-11-30', 6)).toBe(rows)
     const out = deliverDue(rows, ctx, '2026-12-02', 6)
-    expect(shape(scopePad(out, null))).toBe('^P')
-    expect(shape(scopePad(out, later(out)))).toBe('*B\n*A')
+    expect(shape(scopePad(out, null))).toBe('^P\n*B\n*A')
+    expect(shape(scopePad(out, null, true))).toBe('^P\n*B\n*A\n>2026-12-09 C')
     expect(boomerangGroups(out).map((g) => g.due)).toEqual(['2026-12-09'])
   })
 
@@ -98,23 +108,22 @@ describe('dueLabel', () => {
   })
 })
 
-// Later's own view (scopePad with the lines that are out): rows like any other, in groups.
+// The Inbox's own view (scopePad with the lines that are out): rows like any other, in groups.
 describe('settleBoomerangs', () => {
   function out3() {
     const { ctx, rows: base } = table('own\nA\n  a1\nB\nC')
     let rows = boomerang(base, ctx, [idOf(base, 'C')], '2026-12-05')
     rows = boomerang(rows, ctx, [idOf(base, 'A')], '2026-12-01')
     rows = boomerang(rows, ctx, [idOf(base, 'B')], '2026-12-01')
-    rows = moveNodes(rows, ctx, [idOf(base, 'own')], { parentId: later(rows), afterId: null })
     rows = settleBoomerangs(rows, ctx)
-    return { ctx, rows, l: later(rows), id: (t: string) => idOf(rows, t) }
+    return { ctx, rows, l: null, id: (t: string) => idOf(rows, t) }
   }
-  const view = (rows: Rows) => shape(scopePad(rows, later(rows), true))
+  const view = (rows: Rows) => shape(scopePad(rows, null, true))
 
-  it('keeps the groups in day order under Later\'s own lines, whatever order they were sent in', () => {
+  it('keeps the groups in day order under the Inbox\'s own lines, whatever order they were sent in', () => {
     const { rows } = out3()
     expect(view(rows)).toBe('own\n>2026-12-01 A\n  a1\n>2026-12-01 B\n>2026-12-05 C')
-    const flat = flatten(buildIndex(scopePad(rows, later(rows), true)), true)
+    const flat = flatten(buildIndex(scopePad(rows, null, true)), true)
     expect([...dueHeads(flat, rows)]).toEqual([[idOf(rows, 'A'), '2026-12-01'], [idOf(rows, 'C'), '2026-12-05']])
     expect(settleBoomerangs(rows, testCtx())).toBe(rows)
   })
@@ -130,7 +139,7 @@ describe('settleBoomerangs', () => {
     expect(view(settleBoomerangs(next, ctx, prev))).toBe('own\n>2026-12-01 B\n>2026-12-01 A\n  a1\n>2026-12-05 C')
     next = moveNodes(rows, ctx, [id('C')], { parentId: l, afterId: null })
     expect(view(settleBoomerangs(next, ctx, prev))).toBe(view(rows))
-    // One of Later's own lines dropped among the groups goes back to the end of its own.
+    // One of the Inbox's own lines dropped among the groups goes back to the end of its own.
     next = moveNodes(rows, ctx, [id('own')], { parentId: l, afterId: id('A') })
     expect(view(settleBoomerangs(next, ctx, prev))).toBe(view(rows))
   })
@@ -139,12 +148,12 @@ describe('settleBoomerangs', () => {
     const { ctx, rows, l, id } = out3()
     const made = insertAt(rows, ctx, { parentId: l, afterId: id('A') }, 'new')
     expect(view(settleBoomerangs(made.rows, ctx, rows))).toBe('own\n>2026-12-01 A\n  a1\n>2026-12-01 new\n>2026-12-01 B\n>2026-12-05 C')
-    // After a sync merge (no table from before) nothing joins: it is one of Later's own.
+    // After a sync merge (no table from before) nothing joins: it is one of the Inbox's own.
     expect(view(settleBoomerangs(made.rows, ctx))).toBe('own\nnew\n>2026-12-01 A\n  a1\n>2026-12-01 B\n>2026-12-05 C')
 
     const scoped = scopePad(rows, l, true)
     const lifted = dedent(scoped, ctx, [id('a1')])
-    const back = { ...rows, [id('a1')]: { ...lifted[id('a1')]!, parentId: l } }
+    const back = { ...rows, [id('a1')]: lifted[id('a1')]! }
     expect(view(settleBoomerangs(back, ctx, rows))).toBe('own\n>2026-12-01 A\n>2026-12-01 a1\n>2026-12-01 B\n>2026-12-05 C')
 
     const nested = indent(scoped, ctx, [id('B')])
@@ -152,9 +161,9 @@ describe('settleBoomerangs', () => {
     expect(view(settleBoomerangs(under, ctx, rows))).toBe('own\n>2026-12-01 A\n  a1\n  B\n>2026-12-05 C')
   })
 
-  it('a line that left Later has no day, and one that is out is never pinned', () => {
+  it('a line that left the root for a pad has no day, and one that is out is never pinned', () => {
     const { ctx, rows, id } = out3()
-    const moved = moveNodes(rows, ctx, [id('B')], { parentId: null, afterId: null })
+    const moved = moveNodes(rows, ctx, [id('B')], { parentId: today(rows), afterId: null })
     expect(settleBoomerangs(moved, ctx, rows)[id('B')]!.due).toBeNull()
     const pinned = { ...rows, [id('C')]: { ...rows[id('C')]!, pinned: true } }
     expect(settleBoomerangs(pinned, ctx, rows)[id('C')]!.pinned).toBe(false)

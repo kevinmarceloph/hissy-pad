@@ -95,6 +95,8 @@ export {
   fixedPadOf,
   findFixedPad,
   settleFixedPads,
+  isLegacyName,
+  isLegacyPad,
   scopeNode,
   inheritPadCategory,
 } from './pads'

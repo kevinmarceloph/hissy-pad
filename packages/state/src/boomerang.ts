@@ -27,13 +27,16 @@ export function cmdBoomerang(due: string, ids: readonly string[] = targets()): n
   const before = usePad.getState().all
   const after = applyAll((all, ctx) => boomerang(all, ctx, ids, due), { label: 'cmdBoomerang' })
   if (after === before) return 0
+  // A line sent out from the Inbox is still a row of the pad shown, under its day: it is let
+  // go of all the same, or the next line picked would be sent out with it.
+  const sent = new Set(ids.filter((id) => after[id]?.due === due))
   const { rows, selection, editing } = usePad.getState()
-  if (selection.some((id) => !(id in rows))) clearSelection()
-  if (editing && !(editing.id in rows)) stopEditing()
-  return ids.filter((id) => after[id]?.due === due).length
+  if (selection.some((id) => !(id in rows) || sent.has(id))) clearSelection()
+  if (editing && (!(editing.id in rows) || sent.has(editing.id))) stopEditing()
+  return sent.size
 }
 
-// From Later's section: back to the top of Later's own lines now.
+// From the Inbox's Boomerang section: back to the top of the Inbox now.
 export function cmdComeBack(ids: readonly string[]): number {
   const n = ids.filter((id) => isBoomeranged(usePad.getState().all[id])).length
   if (n) applyAll((all, ctx) => comeBack(all, ctx, ids), { label: 'cmdComeBack' })

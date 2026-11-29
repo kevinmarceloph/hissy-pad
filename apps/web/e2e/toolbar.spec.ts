@@ -19,9 +19,9 @@ test('the Move to… menu opens above the toolbar, fully on screen, and moves th
   await button.scrollIntoViewIfNeeded()
   await button.click()
 
-  // Every pad but the open one: the fixed Today and Later, and the three made above.
+  // Every pad but the open one: the fixed Today, and the three made above.
   const items = page.getByRole('menuitem')
-  await expect(items).toHaveText(['Today', 'Later', 'Work', 'Ideas', 'A pad with a much longer name than the others'])
+  await expect(items).toHaveText(['Today', 'Work', 'Ideas', 'A pad with a much longer name than the others'])
   const view = page.viewportSize()!
   const anchor = (await button.boundingBox())!
   for (const item of await items.all()) {
@@ -57,11 +57,11 @@ test('the Move to… menu closes on Escape and on a click elsewhere', async ({ p
   const button = page.getByRole('button', { name: 'Move to…' })
   await button.scrollIntoViewIfNeeded()
   await button.click()
-  await expect(page.getByRole('menuitem')).toHaveCount(3)
+  await expect(page.getByRole('menuitem')).toHaveCount(2) // Today and Work
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menuitem')).toHaveCount(0)
   await button.click()
-  await expect(page.getByRole('menuitem')).toHaveCount(3)
+  await expect(page.getByRole('menuitem')).toHaveCount(2) // Today and Work
   await page.locator('h1').click()
   await expect(page.getByRole('menuitem')).toHaveCount(0)
 })
