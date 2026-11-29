@@ -19,7 +19,7 @@
 import type { NodeRow, OpCtx, Rows } from './types'
 import { buildIndex, childrenOf, descendantIds, isLive } from './tree'
 import { insertAt, lastPinned, moveNodes, remove } from './ops'
-import { createPad, findFixedPad } from './pads'
+import { findFixedPad } from './pads'
 import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
 import { settleSchedule } from './schedule'
@@ -268,12 +268,7 @@ export function makeRepeat(all: Rows, ctx: OpCtx, id: string, choice: RepeatChoi
   const row = all[id]
   if (!isLive(row) || row.pad || row.repeat) return { rows: all, templateId: '' }
   let out = all
-  let later = findFixedPad(out, 'Later')?.id
-  if (!later) {
-    const made = createPad(out, ctx, 'Later')
-    out = made.rows
-    later = made.padId
-  }
+  const later = null // the root: a template is out for good, among the Inbox's boomerangs
   const day = slotStartDay(row.slot, start)
   const from = day && day > today ? day : today
   const base = { ...clean(choice), from }
@@ -369,14 +364,15 @@ export function unlinkRepeat(all: Rows, ctx: OpCtx, ids: Iterable<string>, today
 // settleBoomerangs then keeps them last under Later, as the group of the furthest day.
 // The store runs it before that, after every edit and every sync merge.
 export function settleRepeats(all: Rows, ctx: OpCtx, touched?: Iterable<string>): Rows {
-  const later = findFixedPad(all, 'Later')?.id
   let out = all
   const ids = touched ? [...touched] : Object.keys(all)
+  let tree: ReturnType<typeof buildIndex> | null = null
+  const atRoot = (id: string) => ((tree ??= buildIndex(all)).parentOf.get(id) ?? null) === null
   for (const id of ids) {
     const r = out[id]
     if (!r || r.deletedAt !== null) continue
     if (r.repeat) {
-      if (r.pad || !later || r.parentId !== later || !parseRepeat(r.repeat)) out = { ...out, [id]: { ...r, repeat: null, due: r.due === FOREVER ? null : r.due, updatedAt: ctx.now() } }
+      if (r.pad || !atRoot(id) || !parseRepeat(r.repeat)) out = { ...out, [id]: { ...r, repeat: null, due: r.due === FOREVER ? null : r.due, updatedAt: ctx.now() } }
       else if (r.due !== FOREVER || r.slot !== null || r.pinned) out = { ...out, [id]: { ...r, due: FOREVER, slot: null, pinned: false, updatedAt: ctx.now() } }
     } else if (r.due === FOREVER) out = { ...out, [id]: { ...r, due: null, updatedAt: ctx.now() } }
   }

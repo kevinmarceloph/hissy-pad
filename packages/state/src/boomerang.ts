@@ -86,7 +86,7 @@ export function dueWords(due: string, now: Date = new Date()): string {
 export function cmdApplyBoomerang(due: string | null, today: string): string {
   const ids = picked.length ? picked : targets()
   picked = []
-  if (due === null) return cmdComeBack(ids) ? 'Back in Later.' : ''
+  if (due === null) return cmdComeBack(ids) ? 'Back in the Inbox.' : ''
   const n = cmdBoomerang(due, ids)
   void armDelivery()
   if (n === 0) return ''

@@ -1,21 +1,21 @@
 // Boomerang: a line sent out of the pads until a later day. It carries the day in `due`
-// ('YYYY-MM-DD', no hour) and is kept, with everything under it, as a child of the Later pad
-// row. No pad's own lines count it (padLines) and Sort never deals it (scopePad leaves out a
-// row with `due`), but Later's view shows it (scopePad with `out`): under Later's own lines,
-// grouped by day, as rows like any other, so they can be edited, nested and moved.
+// ('YYYY-MM-DD', no hour) and is kept, with everything under it, at the root, where the
+// Inbox's lines are (under the Later pad row until 2026-11-29). No pad's own lines count it
+// (padLines) and Sort never deals it (scopePad leaves out a row with `due`), but the Inbox's
+// view shows it (scopePad with `out`): under the Inbox's own lines, grouped by day, as rows
+// like any other, so they can be edited, nested and moved.
 //
-// What keeps the groups is the order of Later's top-level lines (settleBoomerangs): its own
+// What keeps the groups is the order of the root's lines (settleBoomerangs): the Inbox's own
 // lines first, then the lines that are out, earliest day first. A line that is out keeps its
 // day wherever it is dragged: it only moves within its day's group.
 //
 // When its day starts (at the hour a day starts at in Hours), the line comes back to the top
-// of Later's own lines with `fresh` set, which the pad draws as a dot before the line, the way Things
+// of the Inbox with `fresh` set, which the pad draws as a dot before the line, the way Things
 // marks what turned up in Today. The dot goes when the line is next touched (the store
 // clears `fresh` on any edit to the row) or the dot itself is pressed.
 import type { NodeRow, OpCtx, Rows } from './types'
-import { buildIndex, childrenOf, isLive, topmost, type FlatRow } from './tree'
+import { buildIndex, childrenOf, isLive, topmost, type FlatRow, type TreeIndex } from './tree'
 import { lastPinned, moveNodes } from './ops'
-import { createPad, findFixedPad } from './pads'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -36,18 +36,13 @@ export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: str
   const tops = topmost(buildIndex(all), ids).filter((id) => isLive(all[id]) && !all[id]!.pad && !all[id]!.repeat)
   if (tops.length === 0) return all
   let out = all
-  let later = findFixedPad(out, 'Later')?.id
-  if (!later) {
-    const made = createPad(out, ctx, 'Later')
-    out = made.rows
-    later = made.padId
-  }
-  const moving = tops.filter((id) => !out[id]!.due || out[id]!.parentId !== later)
+  const index = buildIndex(out)
+  const moving = tops.filter((id) => !out[id]!.due || (index.parentOf.get(id) ?? null) !== null)
   if (moving.length) {
-    // After everything under Later, its own lines included: out of the way of the pad's ranks.
+    // After everything at the root, the Inbox's own lines included: out of the way of their ranks.
     const gone = new Set(moving)
-    const last = childrenOf(buildIndex(out), later).filter((r) => !gone.has(r.id)).at(-1)
-    out = moveNodes(out, ctx, moving, { parentId: later, afterId: last?.id ?? null })
+    const last = childrenOf(index, null).filter((r) => !gone.has(r.id)).at(-1)
+    out = moveNodes(out, ctx, moving, { parentId: null, afterId: last?.id ?? null })
   }
   for (const id of tops) {
     const r = out[id]!
@@ -74,17 +69,19 @@ export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: str
 // The store runs it after every edit (in the same undo step) and every sync merge, as it
 // does settlePins. Returns `all` itself when nothing needed fixing.
 export function settleBoomerangs(all: Rows, ctx: OpCtx, prev?: Rows, touched?: Iterable<string>): Rows {
-  const later = findFixedPad(all, 'Later')?.id
+  const later = null
   let out = all
-  // Rule 1.
+  // Rule 1. The root is where the tree has a line, not where its row says: a line whose
+  // parent is gone is at the root too.
   const check = touched ?? Object.keys(all)
+  let index: TreeIndex | null = null
+  const atRoot = (id: string) => ((index ??= buildIndex(all)).parentOf.get(id) ?? null) === null
   for (const id of check) {
     const r = out[id]
     if (!isLive(r) || !r.due) continue
-    if (r.pad || !later || r.parentId !== later) out = { ...out, [id]: { ...r, due: null, updatedAt: ctx.now() } }
+    if (r.pad || !atRoot(id)) out = { ...out, [id]: { ...r, due: null, updatedAt: ctx.now() } }
     else if (r.pinned) out = { ...out, [id]: { ...r, pinned: false, updatedAt: ctx.now() } }
   }
-  if (!later) return out
   let sibs = childrenOf(buildIndex(out), later).filter((s) => !s.pad)
   if (!sibs.some((s) => s.due)) return out
   // Rule 2.
@@ -104,7 +101,7 @@ export function settleBoomerangs(all: Rows, ctx: OpCtx, prev?: Rows, touched?: I
 // can be: the rows left where they are make a longest run already in order, and each of
 // the others goes to the near edge of where it belongs. Today's Scheduled section is kept
 // by it too (schedule.ts). Returns `all` itself when they are in order.
-export function keepGroups(all: Rows, ctx: OpCtx, parent: string, sibs: readonly NodeRow[], key: (r: NodeRow) => string): Rows {
+export function keepGroups(all: Rows, ctx: OpCtx, parent: string | null, sibs: readonly NodeRow[], key: (r: NodeRow) => string): Rows {
   let out = all
   if (sibs.every((s, i) => i === 0 || key(sibs[i - 1]!) <= key(s))) return out
   const best: number[] = []
@@ -132,7 +129,7 @@ export function keepGroups(all: Rows, ctx: OpCtx, parent: string, sibs: readonly
 
 // Rule 2's test: the row is new, or before the edit it was somewhere under a line that was
 // out (`grouped`: a top-level line of the pad that is in a group).
-export function joins(prev: Rows, id: string, later: string, grouped: (r: NodeRow) => boolean = (r) => !!r.due): boolean {
+export function joins(prev: Rows, id: string, later: string | null, grouped: (r: NodeRow) => boolean = (r) => !!r.due): boolean {
   let r = prev[id]
   if (!isLive(r)) return true
   if (r.parentId === later) return false
@@ -164,8 +161,7 @@ export function dueHeads(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: R
 export function comeBack(all: Rows, ctx: OpCtx, ids: readonly string[], fresh = false): Rows {
   const back = ids.filter((id) => isBoomeranged(all[id]))
   if (back.length === 0) return all
-  const later = findFixedPad(all, 'Later')?.id ?? null
-  let out = moveNodes(all, ctx, back, { parentId: later, afterId: lastPinned(all, later, new Set(back)) })
+  let out = moveNodes(all, ctx, back, { parentId: null, afterId: lastPinned(all, null, new Set(back)) })
   // A template called back is an ordinary line again: its rule goes with its day.
   for (const id of back) out = { ...out, [id]: { ...out[id]!, due: null, repeat: null, fresh, updatedAt: ctx.now() } }
   return out

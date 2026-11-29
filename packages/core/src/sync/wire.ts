@@ -19,7 +19,14 @@ export interface WireNode {
   category?: string | null // same: added 2026-11-24
   pinned?: boolean // same: added 2026-11-25
   count_hidden?: boolean // same: added 2026-11-25
-  due?: string | null // same: added 2026-11-25
+  // `due` and `repeat` are kept in the two columns under them since 2026-11-29, when the
+  // lines that are out moved from under Later to the root. A build from before then takes
+  // the day off a line that is out anywhere but under Later, and the rule off a template:
+  // it reads `due` and `repeat`, finds nothing there, and leaves the lines alone. The
+  // server moves what such a build writes there into the new columns (the migration).
+  due?: string | null // same: added 2026-11-25; not written since 2026-11-29
+  out_until?: string | null // the day a line is out until (`due` on the row)
+  repeat_rule?: string | null // a template's rule (`repeat` on the row)
   fresh?: boolean // same: added 2026-11-25
   divider?: boolean // same: added 2026-11-27
   repeat?: string | null // same: added 2026-11-27
@@ -48,9 +55,9 @@ export function toWire(raw: NodeRow): WireNode {
     category: r.category,
     pinned: r.pinned,
     count_hidden: r.countHidden,
-    due: r.due,
+    out_until: r.due,
     fresh: r.fresh,
-    repeat: r.repeat,
+    repeat_rule: r.repeat,
     origin: r.origin,
     updated_at: r.updatedAt,
     deleted_at: r.deletedAt,
@@ -77,9 +84,9 @@ export function fromWire(w: WireNode): { row: NodeRow; syncedAt: string } {
       category: w.category ?? null,
       pinned: w.pinned === true,
       countHidden: w.count_hidden === true,
-      due: w.due ?? null,
+      due: w.out_until ?? w.due ?? null,
       fresh: w.fresh === true,
-      repeat: w.repeat ?? null,
+      repeat: w.repeat_rule ?? w.repeat ?? null,
       origin: w.origin ?? null,
       updatedAt: new Date(w.updated_at).toISOString(),
       deletedAt: w.deleted_at === null ? null : new Date(w.deleted_at).toISOString(),

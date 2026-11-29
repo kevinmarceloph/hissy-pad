@@ -31,9 +31,7 @@ export interface CategoryView {
 // The pads in the order of their tabs: Today, the Inbox (null), Later, then the others.
 function padOrder(all: Rows): PadId[] {
   const today = findFixedPad(all, 'Today')
-  const later = findFixedPad(all, 'Later')
-  const fixed = new Set([today?.id, later?.id])
-  return [...(today ? [today.id] : []), null, ...(later ? [later.id] : []), ...listPads(all).filter((p) => !fixed.has(p.id)).map((p) => p.id)]
+  return [...(today ? [today.id] : []), null, ...listPads(all).filter((p) => p.id !== today?.id).map((p) => p.id)]
 }
 
 // The ids the view holds: the category's lines, the lines over them, the lines under them.

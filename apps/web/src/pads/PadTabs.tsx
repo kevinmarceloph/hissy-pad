@@ -9,14 +9,13 @@ import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { CalendarIcon, HoursIcon, SortIcon } from '../app/icons'
 
-// The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort,
-// Later is the calendar.
-const FIXED_ICON: Record<FixedPad, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon, Later: CalendarIcon }
+// The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort.
+const FIXED_ICON: Record<FixedPad, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon }
 
 
 type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }
 
-// The pads as a row of tabs under the title. Today, Inbox and Later are always first, each
+// The pads as a row of tabs under the title. Today and Inbox are always first, each
 // with its icon, and cannot be renamed, moved or deleted; clicking the open tab of any
 // other pad opens its name, place and delete.
 //

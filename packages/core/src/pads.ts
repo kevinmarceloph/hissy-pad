@@ -55,7 +55,17 @@ export function isPlace(all: Rows, place: Place): boolean {
 
 // The pads other than the main one, in root order. Each pad's name is its node's text.
 export function listPads(all: Rows): NodeRow[] {
-  return childrenOf(buildIndex(all), null).filter((r) => r.pad)
+  return childrenOf(buildIndex(all), null).filter((r) => r.pad && !isLegacyPad(r))
+}
+
+// Later was a pad until 2026-11-29: the lines out on a boomerang were kept under it. They
+// are the Inbox's now (boomerang.ts), and the row is left where it is, alive and out of
+// sight: a build from before then makes a new Later whenever it finds none, so removing it
+// would have the two builds make and remove one for as long as both are open. Whatever such
+// a build still puts under it is moved to the Inbox (settleFixedPads).
+const LEGACY_PADS = ['later']
+export function isLegacyPad(r: NodeRow | undefined): r is NodeRow {
+  return isLive(r) && r.pad && r.parentId === null && LEGACY_PADS.includes(r.text.trim().toLowerCase())
 }
 
 // A pad's top-level lines that hold something: text, or sub items under a blank line.
@@ -110,7 +120,7 @@ export function scopePad(all: Rows, padId: PadId, withOut = false): Rows {
   }
   if (padId === null) {
     for (const r of childrenOf(index, null)) {
-      if (r.pad || r.due) continue
+      if (r.pad || (r.due && !withOut)) continue
       out[r.id] = r.parentId === null ? r : lift(r)
       take(r)
     }
@@ -191,17 +201,17 @@ export function padToLine(all: Rows, ctx: OpCtx, padId: string, into: Place): Ro
 // every device picks the same one. A pad named Inbox (the widget made one, and for a few hours
 // the Inbox was such a pad) is folded into the root.
 
-export const FIXED_PADS = ['Today', 'Inbox', 'Later'] as const
+export const FIXED_PADS = ['Today', 'Inbox'] as const
 export type FixedPad = (typeof FIXED_PADS)[number]
 // The fixed pads that are pad rows.
 export type RowPad = Exclude<FixedPad, 'Inbox'>
-export const ROW_PADS: readonly RowPad[] = ['Today', 'Later']
+export const ROW_PADS: readonly RowPad[] = ['Today']
 
 const nameKey = (s: string) => s.trim().toLowerCase()
 
 // A name the fixed pads own: a new pad or a rename to it is refused.
 export function isFixedName(name: string): boolean {
-  return FIXED_PADS.some((n) => nameKey(n) === nameKey(name))
+  return FIXED_PADS.some((n) => nameKey(n) === nameKey(name)) || LEGACY_PADS.includes(nameKey(name))
 }
 
 // Which fixed pad this is: null (the root) is Inbox; a row is Today or Later when it is the
@@ -236,6 +246,29 @@ export function settleFixedPads(all: Rows, ctx: OpCtx): Rows {
     else for (const dup of same.slice(1)) fold(dup.id, same[0]!.id)
   }
   for (const p of listPads(out).filter((r) => nameKey(r.text) === 'inbox')) fold(p.id, null)
+  return drainLater(out, ctx)
+}
+
+// What is still under a Later pad row goes to the Inbox: a line that is out keeps its day
+// (a template its rule), and one of Later's own lines, which has none, is sent out for a
+// week from now, so it comes back to be looked at instead of landing in the Inbox today.
+// settleBoomerangs, run after this, puts them in their groups.
+function drainLater(all: Rows, ctx: OpCtx): Rows {
+  let out = all
+  const index = buildIndex(all)
+  for (const pad of childrenOf(index, null).filter(isLegacyPad)) {
+    const lines = childrenOf(index, pad.id).map((r) => r.id)
+    if (lines.length === 0) continue
+    const last = childrenOf(buildIndex(out), null).at(-1)?.id ?? null
+    out = moveNodes(out, ctx, lines, { parentId: null, afterId: last })
+    const at = new Date(ctx.now())
+    const week = new Date(at.getFullYear(), at.getMonth(), at.getDate() + 7)
+    const due = `${week.getFullYear()}-${String(week.getMonth() + 1).padStart(2, '0')}-${String(week.getDate()).padStart(2, '0')}`
+    for (const id of lines) {
+      const r = out[id]!
+      if (!r.due && !r.pad) out = { ...out, [id]: { ...r, due, slot: null, pinned: false, updatedAt: ctx.now() } }
+    }
+  }
   return out
 }
 

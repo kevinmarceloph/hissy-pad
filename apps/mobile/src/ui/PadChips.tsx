@@ -15,12 +15,11 @@ import { serif, type Theme } from '../theme'
 import { CalendarIcon, HoursIcon, PlusIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
 
-// Today is the day (Hours' clock), Inbox is what is still to sort (Sort's tray), Later is
-// the calendar. Drawn at 0.8 of the toolbar size, beside the name.
+// Today is the day (Hours' clock), Inbox is what is still to sort (Sort's tray). Drawn at 0.8 of the toolbar size, beside the name.
 function FixedIcon({ pad, color, ground }: { pad: FixedPad; color: string; ground: string }) {
   return (
     <View style={s.glyph}>
-      {pad === 'Today' ? <HoursIcon color={color} /> : pad === 'Later' ? <CalendarIcon color={color} /> : <LineIcon icon="move" color={color} ground={ground} />}
+      {pad === 'Today' ? <HoursIcon color={color} /> : <LineIcon icon="move" color={color} ground={ground} />}
     </View>
   )
 }

@@ -197,12 +197,9 @@ export function lineOrder(all: Rows): Map<string, number> {
     }
   }
   const today = findFixedPad(all, 'Today')
-  const later = findFixedPad(all, 'Later')
-  const fixed = new Set([today?.id, later?.id])
   if (today) walk(today.id, false)
   walk(null, true)
-  if (later) walk(later.id, false)
-  for (const p of listPads(all)) if (!fixed.has(p.id)) walk(p.id, false)
+  for (const p of listPads(all)) if (p.id !== today?.id) walk(p.id, false)
   orders.set(all, order)
   return order
 }

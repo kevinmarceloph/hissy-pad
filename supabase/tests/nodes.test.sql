@@ -135,14 +135,14 @@ select is((select count_hidden from public.nodes where id = 'aaaaaaaa-0000-0000-
 select is((select due from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'due defaults to null');
 select is((select fresh from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'fresh defaults to false');
 update public.nodes set due = '2026-12-01', fresh = true, updated_at = '2026-11-25T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-select is((select due from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-01', 'due round-trips');
+select is((select out_until from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-01', 'a day written to due (a build from before 2026-11-29) is kept in out_until');
 select is((select fresh from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'fresh round-trips');
 
 -- repeat and origin (recurring items): a template's rule, and the template an instance came from.
 select is((select repeat from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'repeat defaults to null');
 select is((select origin from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'origin defaults to null');
 update public.nodes set repeat = '{"mode":"every","n":1,"unit":"w"}', origin = 'aaaaaaaa-0000-0000-0000-000000000002', updated_at = '2026-11-27T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-select is((select repeat from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '{"mode":"every","n":1,"unit":"w"}', 'repeat round-trips');
+select is((select repeat_rule from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '{"mode":"every","n":1,"unit":"w"}', 'a rule written to repeat is kept in repeat_rule');
 select is((select origin from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'aaaaaaaa-0000-0000-0000-000000000002', 'origin round-trips');
 
 select * from finish();

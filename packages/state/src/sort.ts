@@ -19,11 +19,12 @@ export type SortSide = 'left' | 'right'
 export type SortDir = SortSide | 'up' | 'cycle' | 'skip' | 'archive'
 
 // Where a side sends its lines: a pad's id, a sub-pad's row id, 'main', or null for the
-// default (the pad named "Later" or "Today", made the first time a line is sent to it). The
+// default (the Inbox on the left; on the right the pad named "Today", made the first time a
+// line is sent to it). The
 // right side was fixed to Today from 2026-11-24 until 2026-11-27, when its choice came back.
 export type SortChoice = string | 'main' | null
 
-export const SORT_DEFAULT_NAME: Record<SortSide, string> = { left: 'Later', right: 'Today' }
+export const SORT_DEFAULT_NAME: Record<SortSide, string> = { left: 'Inbox', right: 'Today' }
 const KEY: Record<SortSide, string> = { left: 'sort.left', right: 'sort.right' }
 
 export const useSort = create<Record<SortSide, SortChoice>>(() => ({ left: null, right: null }))
@@ -84,6 +85,8 @@ export function sortTarget(all: Rows, side: SortSide, choice: SortChoice = useSo
     return { ...place, name: placeName(all, place), exists: true, isDefault: false }
   }
   const want = SORT_DEFAULT_NAME[side]
+  // The left side's default is the Inbox, the root level (a pad named Later until 2026-11-29).
+  if (want === MAIN_PAD_NAME) return { padId: null, subId: null, name: MAIN_PAD_NAME, exists: true, isDefault: true }
   const hit = listPads(all).find((p) => p.text.trim().toLowerCase() === want.toLowerCase())
   return hit ? { padId: hit.id, subId: null, name: hit.text.trim(), exists: true, isDefault: true } : { padId: null, subId: null, name: want, exists: false, isDefault: true }
 }

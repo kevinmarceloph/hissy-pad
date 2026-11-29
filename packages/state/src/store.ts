@@ -137,10 +137,10 @@ export function categoryShown(s: Pick<PadState, 'catId' | 'zoomId' | 'slotId'> =
   return s.zoomId === null && s.slotId === null ? s.catId : null
 }
 
-// A pad as the store shows it. Later's holds the lines that are out on a boomerang too,
+// A pad as the store shows it. The Inbox's holds the lines that are out on a boomerang too,
 // under its own, as rows (core/boomerang.ts); Sort and the counts read scopePad itself.
 function padView(all: Rows, padId: PadId): Rows {
-  return scopePad(all, padId, fixedPadOf(all, padId) === 'Later')
+  return scopePad(all, padId, padId === null)
 }
 
 // Write whatever differs between two versions of the table to local storage as dirty.
@@ -495,7 +495,7 @@ export function todayShown(s: Pick<PadState, 'all' | 'padId' | 'zoomId' | 'slotI
   return s.zoomId === null && s.slotId === null && s.catId === null && s.partId === null && isTodayPad(s.all, s.padId)
 }
 
-// The last of the shown pad's own top-level lines: in Later, above the lines that are out
+// The last of the shown pad's own top-level lines: in the Inbox, above the lines that are out
 // on a boomerang; in Today, above the Scheduled section. "At the end of the pad" means
 // after this one, or a new line there would join a day or an hour.
 export function lastOwn(rows: Rows): NodeRow | undefined {

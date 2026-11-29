@@ -83,7 +83,9 @@ export const CURSOR_KEY = 'sync.cursor'
 // 7: 2026-11-25. The `due` and `fresh` columns (Boomerang), the same again.
 // 8: 2026-11-27. The `divider` column (a section divider), the same again.
 // 9: 2026-11-27. The `repeat` and `origin` columns (recurring items), the same again.
-export const PULL_EPOCH = '9'
+// 10: 2026-11-29. `due` and `repeat` moved to the `out_until` and `repeat_rule` columns: a
+// build from before reads neither, so it holds lines that are out as lines that are not.
+export const PULL_EPOCH = '10'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
