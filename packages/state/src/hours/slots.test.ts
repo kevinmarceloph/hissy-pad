@@ -7,6 +7,7 @@ import { edit, select, stopEditing } from '../selection';
 import { redo, undo } from '../history';
 import { cmdDeleteSelection, cmdSetText } from '../commands';
 import { dayOf } from '@hissypad/core/hours';
+import { cmdSetCategory } from './line-categories';
 import { cmdApplySlot, cmdFindForSlot, cmdPickSlot, cmdSetSlot, cmdSlotAdd, cmdSlotFresh, cmdSlotPut, cmdSlotUnarchive, inSlot, linesInSlot, setSlotFinder, setSlotPickerOpener, targetSlot } from './slots';
 
 const SLOT = slotKey('2026-11-23', 9);
@@ -87,6 +88,31 @@ describe('lines in an hour', () => {
     expect(shape(usePad.getState().rows)).toBe('A\n  B\n~C, again\nD');
     undo();
     expect(usePad.getState().all[c]!.deletedAt).not.toBeNull();
+  });
+
+  it('edits an archived line of an open hour as it is: another hour, out of this one, a category', () => {
+    select([id('A'), id('C'), id('D')]);
+    cmdSetSlot(SLOT);
+    const c = id('C');
+    select([c]);
+    cmdDeleteSelection();
+    openSlot(SLOT);
+    select([c]);
+    cmdSetCategory('cat1');
+    expect(usePad.getState().all[c]).toMatchObject({ category: 'cat1', deletedAt: expect.any(String) });
+    cmdSetSlot(slotKey('2026-11-23', 10));
+    expect(usePad.getState().all[c]).toMatchObject({ slot: slotKey('2026-11-23', 10), deletedAt: expect.any(String) });
+    expect(shape(usePad.getState().rows)).toBe('A\n  B\nD');
+    undo();
+    expect(shape(usePad.getState().rows)).toBe('A\n  B\nC\nD');
+    select([c]);
+    cmdSetSlot(null);
+    expect(usePad.getState().all[c]).toMatchObject({ slot: null, deletedAt: expect.any(String) });
+    expect(linesInSlot('2026-11-23', 9).map((r) => r.text)).toEqual(['A', 'D']);
+    // Outside an open hour an archived line is out of reach, as before.
+    openSlot(null);
+    cmdSetSlot(SLOT, [c]);
+    expect(usePad.getState().all[c]!.slot).toBeNull();
   });
 
   it('starts an hour fresh: the lines not crossed out leave it, marked as back', () => {

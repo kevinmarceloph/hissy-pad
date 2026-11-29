@@ -23,9 +23,12 @@ export function cmdSetSlot(slot: string | null, ids: readonly string[] = targets
   // A recurring item's template is in no hour itself: its hours are its instances', kept in its rule.
   const start = hoursIfOpen()?.day.getState().start ?? DAY_START_DEFAULT;
   const today = dayOf(new Date(), start);
+  // An open hour lists its archived lines: they go to another hour, or out of this one, as
+  // they are, still archived (Kevin, 2026-11-29).
+  const archived = usePad.getState().slotId !== null;
   if (ids.length) {
     applyAll((all, ctx) => {
-      let out = setSlot(all, ctx, ids.filter((id) => !isTemplate(all[id])), slot);
+      let out = setSlot(all, ctx, ids.filter((id) => !isTemplate(all[id])), slot, archived);
       for (const id of ids) if (isTemplate(all[id])) out = setRepeatSlot(out, ctx, id, slot, today, start);
       // Hours set on a recurring item, or on a line under it, are its template's too: the
       // next one comes with them.

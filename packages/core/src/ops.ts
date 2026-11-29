@@ -170,9 +170,13 @@ export function sharedState(rows: Rows, ids: Iterable<string>): LineState | null
 }
 
 // Give lines one of Hours' categories (its id), or take theirs away with null.
-export function setCategory(rows: Rows, ctx: OpCtx, ids: Iterable<string>, category: string | null): Rows {
+// `archived` lets it reach an archived line too (an open hour still lists them).
+export function setCategory(rows: Rows, ctx: OpCtx, ids: Iterable<string>, category: string | null, archived = false): Rows {
   let out = rows
-  for (const id of ids) if (isLive(out[id]) && out[id]!.category !== category) out = patch(out, ctx, id, { category })
+  for (const id of ids) {
+    const r = out[id]
+    if (r && (archived || isLive(r)) && r.category !== category) out = { ...out, [id]: { ...r, category, updatedAt: ctx.now() } }
+  }
   return out
 }
 
@@ -209,7 +213,7 @@ export function classifyByEmoji(rows: Rows, ctx: OpCtx, ids: Iterable<string>, i
 }
 
 // Assign lines to an hour of a day in Hours (slot.ts), or take them out of it with null.
-// `archived` lets it reach an archived line too (Hours' × on one it still lists).
+// `archived` lets it reach an archived line too (an open hour still lists them).
 export function setSlot(rows: Rows, ctx: OpCtx, ids: Iterable<string>, slot: string | null, archived = false): Rows {
   let out = rows
   for (const id of ids) {

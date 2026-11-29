@@ -107,7 +107,9 @@ export function cmdOpenCategories(): string | null {
 // null. Returns how many lines it was asked about.
 export function cmdSetCategory(category: string | null, ids: readonly string[] = targets()): number {
   // The whole table: the line may not be in the view (a card shows only what is under its line).
-  if (ids.length) applyAll((all, ctx) => setCategory(all, ctx, [...ids], category), { label: 'cmdSetCategory' });
+  // An open hour lists its archived lines, and they take a category as they are.
+  const archived = usePad.getState().slotId !== null;
+  if (ids.length) applyAll((all, ctx) => setCategory(all, ctx, [...ids], category, archived), { label: 'cmdSetCategory' });
   return ids.length;
 }
 
