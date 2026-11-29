@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { AppState, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { menu } from './Menu'
-import { isLive, MAIN_PLACE, slotLabel, todayKey, type Place } from '@hissypad/core'
+import { isLive, MAIN_PLACE, slotChip, type Place } from '@hissypad/core'
 import {
   cmdAppendAtEnd, cmdCreateBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, placeFromKey, placeList, placeName, usePad,
   WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY,
@@ -193,13 +193,13 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                   In <Text style={{ color: theme.ink, textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: theme.inkMute }}>{where}</Text> ▾
                 </Text>
               </Pressable>
-              {slot && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotLabel(slot, todayKey())}</Text>}
+              {slot && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotChip(slot)}</Text>}
               {due && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>Out until {dueWords(due)}</Text>}
               <Pressable
                 onPress={() => cmdPickSlot([ensure()])}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={slot ? `Hour: ${slotLabel(slot, todayKey())}, change` : 'Put in an hour'}
+                accessibilityLabel={slot ? `Hour: ${slotChip(slot)}, change` : 'Put in an hour'}
                 style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
               >
                 <HoursIcon color={theme.inkSoft} />

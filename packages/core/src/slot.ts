@@ -681,7 +681,9 @@ export function slotHoursLabel(slot: string | null | undefined): string {
     .join(', ')
 }
 
-export function slotLabel(slot: string, today?: string): string {
+// `nowHour` (an hour key) says "Now" in place of the day when that day's only run of hours
+// covers it: "Now 3pm", "Now 2pm-5pm" (Kevin, 2026-11-30). Chips get it through slotChip.
+export function slotLabel(slot: string, today?: string, nowHour?: string): string {
   const only = daySlot(slot)
   if (only) {
     if (today && only === today) return 'Today'
@@ -690,25 +692,35 @@ export function slotLabel(slot: string, today?: string): string {
     const [y = 1970, m = 1, d = 1] = only.split('-').map(Number)
     return new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })
   }
-  const days: { day: string; hours: string[] }[] = []
+  const days: { day: string; hours: string[]; now: boolean }[] = []
   for (const p of slotRuns(slot)) {
     const hour = p.hours > 1 ? `${hourWord(p.hour)}-${hourWord((p.hour + p.hours) % 24)}` : hourWord(p.hour)
+    const now = nowHour !== undefined && slotCovers(slotKey(p.day, p.hour, p.hours), nowHour)
     const last = days[days.length - 1]
-    if (last?.day === p.day) last.hours.push(hour)
-    else days.push({ day: p.day, hours: [hour] })
+    if (last?.day === p.day) {
+      last.hours.push(hour)
+      last.now = false
+    } else days.push({ day: p.day, hours: [hour], now })
   }
   // Hours kept for the copies of a template's line have no day to say.
   if (onRepeatDay(slot)) return slotHoursLabel(slot)
   const near = today ? { [shiftDay(today, -1)]: 'Yesterday', [today]: 'Today', [shiftDay(today, 1)]: 'Tomorrow' } : {}
   return days
-    .map(({ day, hours }) => {
-      const word = near[day]
+    .map(({ day, hours, now }) => {
+      const word = now ? 'Now' : near[day]
       if (word) return `${word} ${hours.join(', ')}`
       const [y = 1970, m = 1, d = 1] = day.split('-').map(Number)
       const name = new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })
       return `${name}, ${hours.join(', ')}`
     })
     .join('; ')
+}
+
+// How a line's chip reads at this moment: slotLabel with "Now" for the hour the clock is in.
+// `day` is the day a day with no hour is read against (Hours' day); the calendar's by default.
+export function slotChip(slot: string, day?: string, now: Date = new Date()): string {
+  const today = todayKey(now)
+  return slotLabel(slot, daySlot(slot) ? (day ?? today) : today, slotKey(today, now.getHours()))
 }
 
 // True once every hour a slot covers has ended, device local time: a line still open in it

@@ -46,13 +46,11 @@ export function useScheme(): 'light' | 'dark' {
 // An open hour's lines are the pad itself: the store shows that hour (openSlot, asked for
 // by the shared screen), so these are the pad's own rows, keys, drag and undo, and the
 // app's SelectionBar is the toolbar. `embedded`: no hint, tail or floating +.
-// A line's chip for the hour it is in says nothing inside that hour, so it is left out
-// there; a run of hours, or another hour on a line further in, still shows.
-// One of Today's two sections (Hours' Unscheduled and Schedule) is drawn the same way; its
-// lines keep their chips.
-const hourLines = (what: { slot: string } | { part: string }) => (
+// Every line keeps its chip there, its own hour's too: "Now 1am" in the hour it is now
+// (Kevin, 2026-11-30). One of Today's two sections (Hours' Unscheduled and Schedule) is
+// drawn the same way.
+const hourLines = () => (
   <div className="hour-lines">
-    {'slot' in what && <style>{`.hour-lines .slot[data-slot="${what.slot}"] { display: none; }`}</style>}
     <Pad embedded />
   </div>
 )

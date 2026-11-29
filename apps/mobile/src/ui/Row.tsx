@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native'
 import type { NodeRow } from '@hissypad/core'
 import { apply, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
-import { daySlot, inlineSpans, scopeSlot, smallCapsRuns, slotLabel, slotPast, todayKey, toggleCollapsed } from '@hissypad/core'
+import { inlineSpans, scopeSlot, smallCapsRuns, slotChip, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -29,12 +29,9 @@ interface Props {
   theme: Theme
   onLayout: (id: string, e: LayoutChangeEvent) => void
   onBulletLongPress: (id: string, x: number, y: number) => void
-  // The hour these rows are drawn in (an open hour in Hours): a line's chip for that very
-  // hour says nothing there and is left out.
-  inSlot?: string | null
 }
 
-export const Row = memo(function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, theme, onLayout, onBulletLongPress, inSlot = null }: Props) {
+export const Row = memo(function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, theme, onLayout, onBulletLongPress }: Props) {
   const isEditing = editing?.id === row.id
   // In an open hour, an archived line of the hour is drawn among the others (core's slotShown).
   const archived = usePad((st) => { const slot = shownSlot(st); return slot !== null && scopeSlot(st.all, slot).archived.has(row.id) })
@@ -246,9 +243,9 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
                 </Text>
               )
             })}
-            {row.slot && row.slot !== inSlot && (
+            {row.slot && (
               // The hour this line is in (Hours), in words, small, after the text.
-              <Text style={[s.slot, { color: theme.inkSoft }, !row.done && slotPast(row.slot, new Date(), dayNow().start) && { color: theme.accent, fontWeight: '700' }]}>{'\u2002'}{slotLabel(row.slot, daySlot(row.slot) ? dayNow().day : todayKey())}</Text>
+              <Text style={[s.slot, { color: theme.inkSoft }, !row.done && slotPast(row.slot, new Date(), dayNow().start) && { color: theme.accent, fontWeight: '700' }]}>{'\u2002'}{slotChip(row.slot, dayNow().day)}</Text>
             )}
             {repeat !== '' && <Text style={[s.slot, { color: theme.inkSoft }]}>{'\u2002'}{repeat}</Text>}
             {folded && (

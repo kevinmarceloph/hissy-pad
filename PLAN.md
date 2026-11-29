@@ -663,3 +663,8 @@ Kevin: "fully remove recurring plans now". They came over from Oras-oras (words,
 - Out of the server: `recurring_plans` is dropped (migration `20261130000000_drop_recurring_plans.sql`). A build from before still asks for the table: its pushes all go through (each table is tried), but its pull stops at the missing table, which comes before `hour_entries`, and its sync line says so until it updates. Nothing writes `hour_entries` from a screen since 2026-11-27, so what it misses is nothing new; the web updates itself on the next load and the phones with the OTA update.
 - On a device: rows of the old `recurring` table stay in the local hours store, unread (`HoursStore.open` leaves a table it does not know alone).
 - The older notes above that mention recurring plans are history.
+
+
+## The hour chip says Now, 2026-11-30
+
+Kevin: show the hour chip in the hour view too, and call the hour it is now "Now 1am", not "Today 1am". A line's chip is no longer hidden inside its own hour (the web's `.hour-lines` style and the phone's `inSlot` are gone). `slotChip` in `core/slot.ts` is what every chip shows: `slotLabel` with "Now" in place of the day when that day's only run of hours covers the hour the clock is in ("Now 2pm-5pm" for a run, "Today 9am, 3pm" for hours apart). Search, the hour picker and the toasts still say "Today".

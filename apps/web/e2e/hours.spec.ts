@@ -19,8 +19,8 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await page.getByRole('button', { name: /Show every hour$/ }).click()
   await page.getByRole('button', { name: /, now: Write the proposal$/ }).click()
   await expect(rows).toHaveCount(1)
-  // The line's chip for this very hour is left out of the hour's own list.
-  await expect(rows.first().locator('.slot')).toBeHidden()
+  // The line keeps its chip in its own hour, which is the hour it is now: "Now 1am".
+  await expect(rows.first().locator('.slot')).toHaveText(/^Now \d{1,2}(am|pm)$/)
 
   // The pad's keys: Return opens the next line right under this one, Tab puts it inside.
   await rows.first().locator('.text').click()

@@ -58,7 +58,6 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
           theme={theme}
           onLayout={noop}
           onBulletLongPress={noop}
-          inSlot={slot}
         />
       ))}
       {onAdd && (

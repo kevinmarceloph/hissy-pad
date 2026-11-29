@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPEAT_DAY, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotLabel, slotLeftovers, slotLines, slotProgress, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
+import { REPEAT_DAY, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
 import type { NodeRow, Rows } from './types'
 import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
@@ -54,6 +54,13 @@ describe('a run of hours', () => {
     expect(slotLabel('2026-11-24T14+3', '2026-11-24')).toBe('Today 2pm-5pm')
     expect(slotLabel('2026-11-24T22+4', '2026-11-24')).toBe('Today 10pm-2am')
     expect(slotLabel('2026-11-24T09', '2026-11-24')).toBe('Today 9am')
+    expect(slotLabel('2026-11-24T09', '2026-11-24', '2026-11-24T09')).toBe('Now 9am')
+    expect(slotLabel('2026-11-24T14+3', '2026-11-24', '2026-11-24T15')).toBe('Now 2pm-5pm')
+    expect(slotLabel('2026-11-23T22+4', '2026-11-24', '2026-11-24T01')).toBe('Now 10pm-2am')
+    expect(slotLabel('2026-11-24T14', '2026-11-24', '2026-11-24T15')).toBe('Today 2pm')
+    expect(slotLabel('2026-11-24T09,2026-11-24T15', '2026-11-24', '2026-11-24T15')).toBe('Today 9am, 3pm')
+    expect(slotChip('2026-11-24T15', undefined, new Date(2026, 10, 24, 15, 20))).toBe('Now 3pm')
+    expect(slotChip('2026-11-24', '2026-11-24', new Date(2026, 10, 24, 15, 20))).toBe('Today')
     expect(slotLabel('2026-11-23T09', '2026-11-24')).toBe('Yesterday 9am')
     expect(slotLabel('2026-11-25T14+2', '2026-11-24')).toBe('Tomorrow 2pm-4pm')
     // Across a month and a year end.

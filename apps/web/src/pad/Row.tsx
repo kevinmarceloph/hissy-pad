@@ -7,7 +7,7 @@ import {
 } from '@hissypad/state'
 import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissypad/state'
 import { apply } from '@hissypad/state'
-import { daySlot, scopeSlot, slotLabel, slotPast, todayKey, inlineSpans, toggleCollapsed, URL_RE } from '@hissypad/core'
+import { daySlot, scopeSlot, slotChip, slotPast, inlineSpans, toggleCollapsed, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
@@ -268,7 +268,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
             const { day, start } = dayNow()
             const late = !row.done && slotPast(row.slot, new Date(), start)
             const dayOnly = daySlot(row.slot) !== null
-            return <span className={late ? 'slot is-late' : 'slot'} data-slot={row.slot} title={late ? (dayOnly ? 'Its day is over and it is not done (toolbar: Hour…)' : 'Its hour is over and it is not done (toolbar: Hour…)') : dayOnly ? 'The day this line is for, with no hour (toolbar: Hour…)' : 'The hour this line is in (toolbar: Hour…)'}>{slotLabel(row.slot, dayOnly ? day : todayKey())}</span>
+            return <span className={late ? 'slot is-late' : 'slot'} data-slot={row.slot} title={late ? (dayOnly ? 'Its day is over and it is not done (toolbar: Hour…)' : 'Its hour is over and it is not done (toolbar: Hour…)') : dayOnly ? 'The day this line is for, with no hour (toolbar: Hour…)' : 'The hour this line is in (toolbar: Hour…)'}>{slotChip(row.slot, day)}</span>
           })()}
           {repeat && <span className="slot repeat" title={row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
           {folded && (

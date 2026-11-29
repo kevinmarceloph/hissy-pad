@@ -5,7 +5,7 @@
 // as the web's screen.
 import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { inlineSpans, slotLabel, todayKey } from '@hissypad/core'
+import { inlineSpans, slotChip } from '@hissypad/core'
 import {
   ARCHIVE_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
   unarchivedLabel, usePad, type ArchiveLine, type ArchiveSelection,
@@ -65,7 +65,7 @@ const Line = memo(function Line({ line, selected, covered, found, theme, onTap }
             </Text>
           )
         })}
-        {row.slot && <Text style={[s.slot, { color: theme.inkSoft }]}>{' '}{slotLabel(row.slot, todayKey())}</Text>}
+        {row.slot && <Text style={[s.slot, { color: theme.inkSoft }]}>{' '}{slotChip(row.slot)}</Text>}
       </Text>
       {chip && (
         <View style={[s.src, { borderColor: theme.rule }, gone && s.srcGone]}>

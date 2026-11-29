@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type Compone
 import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { askText, menu } from './Menu'
 import * as Haptics from 'expo-haptics'
-import { scopePad, slotLabel, todayKey } from '@hissypad/core'
+import { scopePad, slotChip } from '@hissypad/core'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
@@ -232,12 +232,12 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
               {stamp('Cycle', stampDown, s.stampDown)}
               <View style={s.top}>
                 <Text style={[s.count, { color: theme.inkMute }]}>{progress.at} of {progress.total}</Text>
-                {row.slot && <Text style={[s.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotLabel(row.slot, todayKey())}</Text>}
+                {row.slot && <Text style={[s.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotChip(row.slot)}</Text>}
                 <Pressable
                   onPress={() => cmdPickSlot([id])}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={row.slot ? `Hour: ${slotLabel(row.slot, todayKey())}, change` : 'Put in an hour'}
+                  accessibilityLabel={row.slot ? `Hour: ${slotChip(row.slot)}, change` : 'Put in an hour'}
                   style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
                 >
                   <HoursIcon color={theme.inkSoft} />

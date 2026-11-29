@@ -7,7 +7,7 @@
 // send is one undo step; Back takes the last card back. The pad icon on the card leaves Sort
 // for the pad, scrolled so the line is at the top.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { scopePad, slotLabel, todayKey } from '@hissypad/core'
+import { scopePad, slotChip } from '@hissypad/core'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { GearIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
@@ -62,7 +62,7 @@ export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, on
   if (busy) return null
   return (
     <div className="fab card-fab">
-      <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotLabel(slot, todayKey())}, change` : 'Put in an hour'}><HoursIcon /></button>
+      <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotChip(slot)}, change` : 'Put in an hour'}><HoursIcon /></button>
       <button type="button" className="round" onClick={onCategory} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
       <button type="button" className="round" onClick={onBoomerang} title="Boomerang: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Boomerang: send out until a later day'}><LineIcon icon="boomerang" /></button>
       {places.length > 0 && (
@@ -332,7 +332,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             <span className="stamp stamp-down" style={{ opacity: pull('cycle') }} aria-hidden="true">Cycle</span>
             <div className="sort-top">
               <p className="sort-count">{progress.at} of {progress.total}</p>
-              {row.slot && <span className="slot" title="The hour this line is in">{slotLabel(row.slot, todayKey())}</span>}
+              {row.slot && <span className="slot" title="The hour this line is in">{slotChip(row.slot)}</span>}
               <button type="button" className="sort-hour" onClick={() => { if (cmdOpenHit(id)) onClose() }} title="See it in the pad" aria-label="See it in the pad"><PadIcon /></button>
             </div>
             <CardLine category={category} onCategory={() => cmdPickCategory([id])}>
