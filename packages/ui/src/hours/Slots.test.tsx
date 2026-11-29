@@ -17,6 +17,8 @@ import { SlotPicker } from './SlotPicker';
 const clock = () => new Date(2026, 10, 19, 14, 25);
 const all = () => usePad.getState().all;
 const id = (text: string) => idOf(all(), text);
+// The Inbox's lines, top down.
+const tops = () => Object.values(all()).filter((r) => r.parentId === null && r.deletedAt === null).sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((r) => r.text);
 const cross = (line: string) => applyAll((rows, ctx) => setDone(rows, ctx, [line], true, true));
 
 // The host's editor, reduced to what matters here: it draws the store's rows.
@@ -143,7 +145,9 @@ describe('the pad\'s lines in an hour', () => {
     const made = usePad.getState().editing!.id;
     await act(async () => void cmdSetText(made, 'renew passport'));
     expect(all()[made]).toMatchObject({ text: 'renew passport', slot: '2026-11-19T14' });
-    expect(all()[all()[made]!.parentId!]).toMatchObject({ pad: true, text: 'Today' });
+    // It is a line of the Inbox, at its top: Today is no pad to hold it.
+    expect(all()[made]!.parentId).toBeNull();
+    expect(tops()[0]).toBe('renew passport');
     expect(screen.getByLabelText('2pm, now: renew passport')).toBeTruthy();
     expect(screen.queryByText('Nothing in this hour. Tap here to add a line.')).toBeNull();
     // The next tap opens a line after it.
@@ -172,8 +176,8 @@ describe('the pad\'s lines in an hour', () => {
       cross(id('call the bank'));
     });
     await fireEvent.press(screen.getByLabelText(/^Fresh start/));
-    expect(all()[id('send invoice')]).toMatchObject({ slot: null, fresh: true });
-    expect(all()[id('buy milk')]).toMatchObject({ slot: null, fresh: true });
+    expect(all()[id('send invoice')]).toMatchObject({ slot: '2026-11-19', fresh: true });
+    expect(all()[id('buy milk')]).toMatchObject({ slot: '2026-11-19', fresh: true });
     expect(all()[id('call the bank')]).toMatchObject({ slot: '2026-11-19T14', done: true });
     expect(screen.getByLabelText('2pm, now: call the bank, done')).toBeTruthy();
     expect(screen.getByLabelText(/^Fresh start/)).toHaveAttribute('aria-disabled', 'true');
@@ -198,7 +202,7 @@ describe('SlotPicker', () => {
     await render(<SlotPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);
     expect(screen.getByText('Which hour is this line for?')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: '2pm, now' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'No hour' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Not scheduled' })).toHaveAttribute('aria-disabled', 'true');
     // Nothing is picked yet, so there is nothing to confirm.
     expect(screen.getByRole('button', { name: 'Pick an hour' })).toHaveAttribute('aria-disabled', 'true');
     await fireEvent.press(screen.getByLabelText('The day after'));
@@ -260,8 +264,39 @@ describe('SlotPicker', () => {
     await render(<SlotPicker value="2026-11-21T08" count={3} onPick={onPick} onCancel={() => {}} clock={clock} />);
     expect(screen.getByText('Which hour are these 3 lines for?')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: '8am' })).toHaveAttribute('aria-checked', 'true');
-    await fireEvent.press(screen.getByRole('button', { name: 'No hour' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Not scheduled' }));
     expect(onPick).toHaveBeenCalledWith(null);
+  });
+
+  it('gives the line to the day on screen with no hour, from the footer', async () => {
+    const onPick = vi.fn();
+    await render(<SlotPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);
+    // The footer: out of every day, or the day on screen with no hour.
+    expect(screen.getByRole('button', { name: 'Not scheduled' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Today, no hour' })).not.toHaveAttribute('aria-disabled', 'true');
+    // The button follows the day the picker is on.
+    await fireEvent.press(screen.getByLabelText('The day after'));
+    expect(screen.queryByRole('button', { name: 'Today, no hour' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Tomorrow, no hour' }));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith('2026-11-20');
+  });
+
+  it('opens on the day of a line that has a day and no hour, with that day\'s button off', async () => {
+    const onPick = vi.fn();
+    await render(<SlotPicker value="2026-11-21" onPick={onPick} onCancel={() => {}} clock={clock} />);
+    expect(screen.getByRole('navigation', { name: 'Days' })).toHaveTextContent(dayDate('2026-11-21'));
+    // No hour of the day is checked, and the day is the one it has already.
+    expect(screen.queryByRole('checkbox', { checked: true })).toBeNull();
+    const same = screen.getByRole('button', { name: /, no hour$/ });
+    expect(same).toHaveAttribute('aria-disabled', 'true');
+    await fireEvent.press(same);
+    expect(onPick).not.toHaveBeenCalled();
+    // It can still be taken out of the day, and another day's button is on.
+    expect(screen.getByRole('button', { name: 'Not scheduled' })).not.toHaveAttribute('aria-disabled', 'true');
+    await fireEvent.press(screen.getByLabelText('The day before'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Tomorrow, no hour' }));
+    expect(onPick).toHaveBeenCalledWith('2026-11-20');
   });
 
   // A swipe as the mouse makes it: down on one hour, moved, up. jsdom has no layout, so the

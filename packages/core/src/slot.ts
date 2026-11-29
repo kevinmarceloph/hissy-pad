@@ -481,8 +481,7 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
 //   - a line made at the root is new, and in this hour: in its pad it is the line after the
 //     hour's line above it in the view, so Return on a line opens the next one right under
 //     it. With none above it, it is the line before the hour's line below it ("add a line
-//     above" on the first one). In an empty hour it goes to the top of Today (of the pad
-//     given, with no Today yet).
+//     above" on the first one). In an empty hour or day it goes to the top of the Inbox.
 // Anything else (a line under another, one of the hour's own moved in under a line) is
 // stored as the op left it. A row that ends up as the table has it is left out.
 // An archived line the view shows stays archived whatever the op did to it, and a line put
@@ -650,11 +649,19 @@ export function slotProgress(all: Rows, slot: string): { top: NodeRow | undefine
 
 // What "Fresh start" on an hour does (Kevin, 2026-11-27): every line put in the hour that
 // is not crossed out, archived ones left alone, with the slot it has once this hour is
-// taken off it. A line in a run of hours keeps the others.
-export function slotLeftovers(all: Rows, slot: string): { id: string; slot: string | null }[] {
+// taken off it. A line in a run of hours keeps the others. With `start` (the hour days start
+// at), a line in no other hour keeps the hour's day, with no hour: it leaves the hour, not
+// the day, and is still in that day's Today (2026-11-29).
+export function slotLeftovers(all: Rows, slot: string, start?: number): { id: string; slot: string | null }[] {
   return slotLines(all, slot, true)
     .filter((r) => r.deletedAt === null && !r.done)
-    .map((r) => ({ id: r.id, slot: slotOfHours(slotHours(r.slot).filter((h) => h !== slot)) }))
+    .map((r) => ({ id: r.id, slot: slotWithout(r.slot, slot, start) }))
+}
+
+// A line's slot once one hour is taken off it: its other hours, or with `start` the hour's
+// day alone, else nothing.
+export function slotWithout(slot: string | null | undefined, hourKey: string, start?: number): string | null {
+  return slotOfHours(slotHours(slot).filter((h) => h !== hourKey)) ?? (start === undefined ? null : drawnDay(hourKey, start))
 }
 
 function hourWord(hour: number): string {

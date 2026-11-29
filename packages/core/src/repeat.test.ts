@@ -5,8 +5,8 @@ import {
 } from './repeat'
 import { boomerang, comeBack, FOREVER, settleBoomerangs } from './boomerang'
 import { insertAt, moveNodes, remove, setDone, setSlot } from './ops'
-import { slotLabel } from './slot'
-import { findFixedPad, padCounts, scopePad, settleFixedPads } from './pads'
+import { dayKey, scopeSlot, slotLabel } from './slot'
+import { createPad, padCounts, scopePad, settleFixedPads } from './pads'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { NodeRow, OpCtx, Rows } from './types'
 
@@ -18,7 +18,8 @@ function table(outline: string) {
   const rows = settleFixedPads(pad(outline, ctx), ctx)
   return { ctx, rows }
 }
-const today = (rows: Rows) => findFixedPad(rows, 'Today')!.id
+// The top-level lines of a day's view (Today on that day), in its order.
+const dayTops = (rows: Rows, day: string) => Object.values(scopeSlot(rows, dayKey(day, 0)).rows).filter((r) => r.parentId === null).sort((a, b) => (a.rank < b.rank ? -1 : 1))
 const rule = (rows: Rows, id: string) => parseRepeat(rows[id]!.repeat)!
 // A line made recurring, settled as the store does it.
 function made(outline: string, choice: RepeatChoice, patch: Partial<NodeRow> = {}) {
@@ -77,7 +78,7 @@ describe('derivedId', () => {
 describe('makeRepeat', () => {
   it('copies the line and what is under it to a template at the end of the root, and links the line to it', () => {
     const { rows, id, t } = made('A\n  a1\n  a2\nB', weekly)
-    expect(shape(rows)).toBe(`A\n  a1\n  a2\nB\n@Today\n>${FOREVER} A\n  a1\n  a2`)
+    expect(shape(rows)).toBe(`A\n  a1\n  a2\nB\n>${FOREVER} A\n  a1\n  a2`)
     expect(rows[id]!.origin).toBe(t)
     expect(rule(rows, t)).toMatchObject({ mode: 'every', n: 1, unit: 'w', keep: 'reuse', from: TODAY, next: '2026-12-08', slot: null })
     expect(repeatLink(rows, id)).toMatchObject({ role: 'instance', templateId: t })
@@ -101,7 +102,8 @@ describe('makeRepeat', () => {
     const { rows, t, ctx } = made('A', weekly, { done: true, doneAt: '2026-12-01T03:00:00.000Z', pinned: true })
     expect([rows[t]!.done, rows[t]!.pinned]).toEqual([false, false])
     expect(makeRepeat(rows, ctx, t, weekly, TODAY, 0).rows).toBe(rows)
-    expect(makeRepeat(rows, ctx, today(rows), weekly, TODAY, 0).rows).toBe(rows)
+    const work = createPad(rows, ctx, 'Work')
+    expect(makeRepeat(work.rows, ctx, work.padId, weekly, TODAY, 0).rows).toBe(work.rows)
   })
 
   it('sits under the days of the boomerangs', () => {
@@ -118,11 +120,14 @@ describe('deliverRepeats: every', () => {
     expect(nextRepeatDay(rows, 0)).toBe('2026-12-08')
   })
 
-  it('reuse: the instance still open comes back to the top of Today, fresh, and the rule moves on', () => {
-    const { rows, ctx, id, t } = made('A\n  a1\nB', weekly)
+  it('reuse: the instance still open comes back to the top of the Inbox, fresh, given to the day, and the rule moves on', () => {
+    const { rows, ctx, id, t } = made('B\nA\n  a1', weekly)
+    expect(shape(scopePad(rows, null))).toBe('B\nA\n  a1')
     const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
-    expect(shape(scopePad(out, today(out)))).toBe('*A\n  a1')
-    expect(shape(scopePad(out, null))).toBe('B')
+    expect(shape(scopePad(out, null))).toBe('*A\n  a1\nB')
+    // No hours in the rule: its slot is the day alone, so it is one of that day's own lines.
+    expect(out[id]!.slot).toBe('2026-12-08')
+    expect(dayTops(out, '2026-12-08').map((r) => r.id)).toEqual([id])
     expect(rule(out, t).next).toBe('2026-12-15')
     expect(out[id]!.updatedAt).toBe(new Date(2026, 11, 8, 0).toISOString())
   })
@@ -133,34 +138,47 @@ describe('deliverRepeats: every', () => {
     const kid = Object.values(rows).find((r) => r.parentId === t)!
     rows = { ...rows, [kid.id]: { ...kid, text: 'a1 edited' } }
     const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
-    expect(shape(scopePad(out, today(out)))).toBe('*A\n  a1 edited')
-    expect(shape(scopePad(out, null))).toBe('~A\n  a1')
+    expect(shape(scopePad(out, null))).toBe('*A\n  a1 edited\n~A\n  a1')
     const copy = out[derivedId(t, '2026-12-08')]!
-    expect([copy.origin, copy.done, copy.due, copy.repeat]).toEqual([t, false, null, null])
+    expect([copy.origin, copy.done, copy.due, copy.repeat, copy.parentId, copy.slot]).toEqual([t, false, null, null, null, '2026-12-08'])
+    expect(dayTops(out, '2026-12-08').map((r) => r.id)).toEqual([copy.id])
   })
 
   it('replace: the one still open is archived for a fresh copy', () => {
     const { rows, ctx, id, t } = made('A', { ...weekly, keep: 'replace' })
     const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
     expect(out[id]!.deletedAt).not.toBe(null)
-    expect(shape(scopePad(out, null))).toBe('')
-    expect(shape(scopePad(out, today(out)))).toBe('*A')
-    expect(out[derivedId(t, '2026-12-08')]!.origin).toBe(t)
+    expect(shape(scopePad(out, null))).toBe('*A')
+    expect(out[derivedId(t, '2026-12-08')]).toMatchObject({ origin: t, parentId: null, slot: '2026-12-08' })
   })
 
   it('add: every missed day makes its own, the old ones left alone', () => {
-    const { rows, ctx, t } = made('A', { mode: 'every', n: 1, unit: 'd', keep: 'add' })
+    const { rows, ctx, id, t } = made('A', { mode: 'every', n: 1, unit: 'd', keep: 'add' })
     const out = deliverRepeats(rows, ctx, '2026-12-03', 0)
-    expect(shape(scopePad(out, null))).toBe('A')
-    expect(shape(scopePad(out, today(out)))).toBe('*A\n*A')
+    // Each lands at the top, so the newest day is first; each is given to its own day.
+    expect(shape(scopePad(out, null))).toBe('*A\n*A\nA')
+    expect(Object.values(scopePad(out, null)).sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((r) => r.slot)).toEqual(['2026-12-03', '2026-12-02', null])
+    expect(out[id]).toBe(rows[id])
+    // On the 3rd the one of the 2nd is a day late, and still in the day.
+    expect(dayTops(out, '2026-12-03').map((r) => r.id)).toEqual([derivedId(t, '2026-12-03'), derivedId(t, '2026-12-02')])
     expect(rule(out, t).next).toBe('2026-12-04')
   })
 
   it('reuse and replace make up for missed days once', () => {
-    const { rows, ctx, t } = made('A', { mode: 'every', n: 1, unit: 'd', keep: 'reuse' })
+    const { rows, ctx, id, t } = made('A', { mode: 'every', n: 1, unit: 'd', keep: 'reuse' })
     const out = deliverRepeats(rows, ctx, '2026-12-20', 0)
-    expect(shape(scopePad(out, today(out)))).toBe('*A')
+    expect(shape(scopePad(out, null))).toBe('*A')
+    expect(out[id]!.slot).toBe('2026-12-20')
     expect(rule(out, t).next).toBe('2026-12-21')
+  })
+
+  it('an instance lands under the pins of the Inbox', () => {
+    const { rows: base, ctx, id, t } = made('P\nA', weekly)
+    const p = idOf(base, 'P')
+    const rows = done({ ...base, [p]: { ...base[p]!, pinned: true } }, ctx, id, '2026-12-02T03:00:00.000Z')
+    const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
+    expect(shape(scopePad(out, null))).toBe('^P\n*A\n~A')
+    expect(out[derivedId(t, '2026-12-08')]!.slot).toBe('2026-12-08')
   })
 
   it('writes the same rows on every device, and nothing the second time', () => {
@@ -171,18 +189,23 @@ describe('deliverRepeats: every', () => {
     const fresh = (out: Rows) => Object.values(out).filter((r) => !(r.id in rows)).sort((a, b) => (a.id < b.id ? -1 : 1))
     expect(fresh(one)).toEqual(fresh(two))
     expect(fresh(one).length).toBe(2)
-    expect(one[today(one)]).toBe(rows[today(rows)])
+    // The copy is the 8th's on both, whatever day the device woke up on.
+    expect(fresh(one).filter((r) => r.parentId === null).map((r) => r.slot)).toEqual(['2026-12-08'])
     expect(deliverRepeats(one, ctx, '2026-12-08', 0)).toBe(one)
   })
 
-  it('puts an instance with hours in them, in Today\'s Scheduled section', () => {
-    const { rows: base, ctx, id } = made('A\nB', weekly, { slot: '2026-12-01T09' })
-    let rows = moveNodes(base, ctx, [idOf(base, 'B')], { parentId: today(base), afterId: null })
+  it('puts an instance with hours in them on its day, at the top of the Inbox: one of the day\'s scheduled lines', () => {
+    const { rows: base, ctx, id, t } = made('A\nB', weekly, { slot: '2026-12-01T09' })
+    const b = idOf(base, 'B')
+    let rows: Rows = { ...base, [b]: { ...base[b]!, slot: '2026-12-08' } }
     rows = done(rows, ctx, id, '2026-12-01T10:00:00.000Z')
     const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
-    const top = scopePad(out, today(out))
-    expect(shape(top)).toBe('B\n*A')
-    expect(Object.values(top).find((r) => r.text === 'A')!.slot).toBe('2026-12-08T09')
+    const copy = derivedId(t, '2026-12-08')
+    expect(shape(scopePad(out, null))).toBe('*A\n~A\nB')
+    expect(out[copy]).toMatchObject({ parentId: null, slot: '2026-12-08T09' })
+    // The day lists its own line first, then the one with an hour.
+    expect(dayTops(out, '2026-12-08').map((r) => r.id)).toEqual([b, copy])
+    expect(scopeSlot(out, dayKey('2026-12-08', 0, 'scheduled')).rows[copy]).toBeDefined()
   })
 
   it('leaves an archived template and one with a broken rule alone', () => {
@@ -209,8 +232,8 @@ describe('deliverRepeats: after', () => {
     expect(nextRepeatDay(rows, 0)).toBe('2026-12-07')
     expect(deliverRepeats(rows, ctx, '2026-12-06', 0)).toBe(rows)
     const out = deliverRepeats(rows, ctx, '2026-12-07', 0)
-    expect(shape(scopePad(out, today(out)))).toBe('*A')
-    expect(out[derivedId(t, '2026-12-07')]!.origin).toBe(t)
+    expect(shape(scopePad(out, null))).toBe('*A\n~A')
+    expect(out[derivedId(t, '2026-12-07')]).toMatchObject({ origin: t, slot: '2026-12-07' })
     // That one is open, so nothing more comes.
     expect(deliverRepeats(out, ctx, '2026-12-30', 0)).toBe(out)
   })
@@ -273,8 +296,7 @@ describe('the rule', () => {
     expect(out[id]!.origin).toBe(null)
     expect(rule(out, t).next).toBe('2026-12-05')
     const next = deliverRepeats(out, ctx, '2026-12-05', 0)
-    expect(shape(scopePad(next, today(next)))).toBe('*A')
-    expect(shape(scopePad(next, null))).toBe('A')
+    expect(shape(scopePad(next, null))).toBe('*A\nA')
   })
 })
 

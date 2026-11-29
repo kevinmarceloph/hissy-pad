@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { shape } from '@hissypad/core'
 import { App } from '../app/App'
-import { resetStore, tableShape, usePad } from '@hissypad/state'
+import { cmdNewPad, dayNow, openPad, resetStore, tableShape, usePad } from '@hissypad/state'
 import { cmdSetSlot, setSlotPickerOpener } from '@hissypad/state/hours'
 import { slotKey, slotLabel, todayKey } from '@hissypad/core'
+import { shiftDay } from '@hissypad/core/hours'
 
 async function mount(outline: string) {
   resetStore(outline)
@@ -16,6 +17,12 @@ async function mount(outline: string) {
 const whole = () => tableShape()
 const card = () => screen.getByRole('textbox', { name: 'Line text' }) as HTMLTextAreaElement
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
+// The sides' defaults send a line away without moving it to a pad: right gives it to today
+// with no hour, left sends it out on a boomerang until tomorrow (one day, until the picker
+// is used with another distance).
+const today = () => dayNow().day
+const tomorrow = () => shiftDay(dayNow().day, 1)
+const slotOf = (text: string) => Object.values(usePad.getState().all).find((r) => r.text === text && r.deletedAt === null)!.slot
 
 describe('sort', () => {
   beforeEach(() => {
@@ -58,17 +65,23 @@ describe('sort', () => {
     resetStore('A\n  A1\n  A2\nB')
     render(<App />)
     await screen.findByRole('tree')
+    act(() => {
+      cmdNewPad('Work')
+      openPad(null)
+    })
     await user.click(button('Sort'))
     expect(screen.queryByRole('tablist')).toBeNull()
     const pick = () => screen.getByRole('combobox', { name: 'Pad to sort' }) as HTMLSelectElement
-    // Each pad says how many top-level lines it holds, sub items left out.
-    expect([...pick().options].map((o) => o.text)).toEqual(['Today (0)', 'Inbox (2)'])
-    await user.selectOptions(pick(), 'Inbox (2)')
+    // Each pad says how many top-level lines it holds, sub items left out. Today is a view,
+    // not a pad: there is nothing of its own to sort, so it is not in the list.
+    expect([...pick().options].map((o) => o.text)).toEqual(['Inbox (2)', 'Work (0)'])
     expect(pick()).toHaveDisplayValue('Inbox (2)')
     expect(card().value).toBe('A')
-    await user.selectOptions(pick(), 'Today (0)')
-    expect(pick()).toHaveDisplayValue('Today (0)')
+    await user.selectOptions(pick(), 'Work (0)')
+    expect(pick()).toHaveDisplayValue('Work (0)')
     expect(screen.getByText('Nothing to sort in this pad.')).toBeInTheDocument()
+    await user.selectOptions(pick(), 'Inbox (2)')
+    expect(card().value).toBe('A')
   })
 
   it('arrow keys and buttons send cards left, right and up; Back takes one back; the end shows a tally', async () => {
@@ -77,23 +90,29 @@ describe('sort', () => {
     await user.click(button('Sort'))
     expect(card().value).toBe('A')
     expect(screen.getByText(/4 to go/)).toBeInTheDocument()
-    // Left is the Inbox, where the card already is: it stays put and the next one is dealt.
-    expect(button('Left: Inbox')).toBeInTheDocument()
+    // Left is a boomerang: the card leaves the pad until tomorrow and the next one is dealt.
+    expect(button('Left: Boomerang')).toBeInTheDocument()
     await user.keyboard('{ArrowLeft}')
     expect(card().value).toBe('B')
+    expect(whole()).toBe(`B\n  B1\nC\nD\n>${tomorrow()} A`)
     expect(screen.getByRole('tree')).toHaveTextContent('B1') // its sub items, as the pad's rows
+    // Right is Today: the line is given to the day and stays where it is. Up crosses it out too.
     await user.click(button('Right: Today'))
     await user.keyboard('{ArrowUp}')
-    expect(whole()).toBe('A\nD\n@Today\n  ~C\n  B\n    B1')
+    expect(whole()).toBe(`B\n  B1\n~C\nD\n>${tomorrow()} A`)
+    expect([slotOf('B'), slotOf('B1'), slotOf('C'), slotOf('D')]).toEqual([today(), null, today(), null])
     await user.click(button('Back'))
     expect(card().value).toBe('C')
-    expect(whole()).toBe('A\nC\nD\n@Today\n  B\n    B1')
+    expect(whole()).toBe(`B\n  B1\nC\nD\n>${tomorrow()} A`)
+    expect(slotOf('C')).toBeNull()
     await user.keyboard('s{ArrowRight}')
     expect(screen.getByText('All sorted.')).toBeInTheDocument()
-    expect(screen.getByText('2 to Today, 1 to Inbox, 1 skipped')).toBeInTheDocument()
+    expect(screen.getByText('2 to Today, 1 to Boomerang, 1 skipped')).toBeInTheDocument()
+    expect(slotOf('D')).toBe(today())
     await user.click(button('Pad'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    expect(shape(usePad.getState().rows)).toBe('A\nC')
+    // The Inbox still holds what was given to today; the line that is out sits under them.
+    expect(shape(usePad.getState().rows)).toBe(`B\n  B1\nC\nD\n>${tomorrow()} A`)
   })
 
   it('the card edits before it goes: text, a new sub item, and arrows inside a field do not sort', async () => {
@@ -111,7 +130,10 @@ describe('sort', () => {
     await user.keyboard('{Escape}{ArrowUp}')
     expect(card().value).toBe('!A')
     await user.keyboard('{Escape}{ArrowRight}')
-    expect(whole()).toBe('B\n@Today\n  !A\n    first step\n    second\n      deep')
+    // Sent right: the line is given to today where it is, with what was put under it.
+    expect(whole()).toBe('!A\n  first step\n  second\n    deep\nB')
+    expect(slotOf('!A')).toBe(today())
+    expect(slotOf('first step')).toBeNull()
     expect(card().value).toBe('B')
   })
 
@@ -142,12 +164,14 @@ describe('sort', () => {
     drag(40, 0)
     expect(whole()).toBe('A\nB')
     expect(card().value).toBe('A')
-    // Left is the Inbox, so the card stays where it is and the next one is dealt.
+    // Left is a boomerang, so the card goes out until tomorrow and the next one is dealt.
     drag(-140, 10)
     expect(card().value).toBe('B')
-    expect(whole()).toBe('A\nB')
+    expect(whole()).toBe(`B\n>${tomorrow()} A`)
+    // Up: given to today and crossed out, in its place.
     drag(20, -150)
-    expect(whole()).toBe('A\n@Today\n  ~B')
+    expect(whole()).toBe(`~B\n>${tomorrow()} A`)
+    expect(slotOf('B')).toBe(today())
   })
 
   it('picking a left pad sends the card there and keeps it for the next ones', async () => {
@@ -162,7 +186,9 @@ describe('sort', () => {
     expect(card().value).toBe('B')
     expect(button('Left: Someday')).toBeInTheDocument()
     await user.keyboard('{ArrowRight}{ArrowLeft}')
-    expect(whole()).toBe('\n@Today\n  B\n@Someday\n  C\n  A\n  ')
+    // B went right, to today: it stays in the Inbox with the day on it.
+    expect(whole()).toBe('B\n@Someday\n  C\n  A\n  ')
+    expect(slotOf('B')).toBe(today())
   })
 
   it('New pad… in the left select makes a pad on the spot and sends the card to it; Cancel changes nothing', async () => {
@@ -217,16 +243,25 @@ describe('sort', () => {
     expect(card().value).toBe('C')
     await user.keyboard('{ArrowRight}{ArrowLeft}{ArrowLeft}')
     expect(screen.getByText('All sorted.')).toBeInTheDocument()
-    expect(screen.getByText('1 to Today, 2 to Inbox')).toBeInTheDocument()
+    expect(screen.getByText('1 to Today, 2 to Boomerang')).toBeInTheDocument()
+    expect(whole()).toBe(`C\n>${tomorrow()} A\n>${tomorrow()} B`)
+    expect(slotOf('C')).toBe(today())
   })
 
   it("the card's top right shows the hour it is in and an Hours-icon button that opens the picker for that line", async () => {
     const user = userEvent.setup()
-    await mount('A\nB')
-    const a = Object.values(usePad.getState().rows).find((r) => r.text === 'A')!
+    await mount('A\nB\nC')
+    const line = (text: string) => Object.values(usePad.getState().rows).find((r) => r.text === text)!
+    const a = line('A')
     const slot = slotKey(todayKey(), 15)
-    cmdSetSlot(slot, [a.id])
+    // A line that has an hour already is sorted: it is not dealt.
+    cmdSetSlot(slot, [line('C').id])
     await user.click(button('Sort'))
+    expect(screen.getByText(/2 to go/)).toBeInTheDocument()
+    expect(card().value).toBe('A')
+    expect(button('Put in an hour')).toBeInTheDocument()
+    // The card on screen is given an hour: it says it.
+    act(() => void cmdSetSlot(slot, [a.id]))
     expect(screen.getByText(slotLabel(slot, todayKey()))).toBeInTheDocument()
     const asked: string[][] = []
     setSlotPickerOpener((ids) => asked.push([...ids]))

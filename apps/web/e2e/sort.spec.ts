@@ -50,7 +50,11 @@ async function padLines(page: Page, name: string): Promise<string> {
   await page.getByRole('tab', { name }).click()
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('.row')]
-      .map((r) => '  '.repeat(Number(r.style.getPropertyValue('--depth'))) + (r.classList.contains('is-done') ? '~' : '') + (r.querySelector('.text')?.textContent ?? '').replace(/​/g, ''))
+      .map((r) => {
+        // The line's words, without the chip that says its day or hour.
+        const words = [...(r.querySelector('.text')?.childNodes ?? [])].filter((n) => !(n instanceof HTMLElement && n.classList.contains('slot'))).map((n) => n.textContent ?? '').join('')
+        return '  '.repeat(Number(r.style.getPropertyValue('--depth'))) + (r.classList.contains('is-done') ? '~' : '') + words.replace(/​/g, '')
+      })
       .join('\n'),
   )
 }
@@ -89,8 +93,13 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await shot('5-all-sorted')
   await page.getByRole('button', { name: 'Pad', exact: true }).click()
 
+  // No pad was made: right gives a line to today and left sends it out on a boomerang.
   expect(await tabs(page)).toEqual(['Today', 'Inbox'])
-  expect(await padLines(page, 'Today')).toBe('~water the plants\nplan the trip\n  book flights\n  renew passport')
-  // Left is the Inbox: the first card stayed where it was.
-  expect(await padLines(page, 'Inbox')).toBe('call the dentist\nread chapter 13')
+  // Today shows the two that went right and up, in the Inbox's order.
+  expect(await padLines(page, 'Today')).toBe('plan the trip\n  book flights\n  renew passport\n~water the plants')
+  // They stayed in the Inbox, each with the day on its chip. The first card is out until
+  // tomorrow: a row under the Inbox's own lines, under its day.
+  expect(await padLines(page, 'Inbox')).toBe('plan the trip\n  book flights\n  renew passport\n~water the plants\nread chapter 13\ncall the dentist')
+  await expect(page.locator('.row .slot')).toHaveText(['Today', 'Today'])
+  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
 })

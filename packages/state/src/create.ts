@@ -4,8 +4,8 @@
 // is something to keep, and the store zooms into it, so the pad's own rows, keys and
 // toolbar edit what is under it. Closing the card keeps the line; Cancel, or a line left
 // blank with nothing under it, takes back every op since the card opened.
-import { buildIndex, childrenOf, descendantIds, insertAt, isBlank, isLive, isPlace, isSubPad, MAIN_PLACE, moveToPlace, remove, setText, type Place, type Rows } from '@hissypad/core'
-import { applyAll, usePad, zoomTo } from './store'
+import { buildIndex, childrenOf, descendantIds, insertAt, isBlank, isLive, isPlace, isSubPad, MAIN_PLACE, moveToPlace, remove, setSlot, setText, type Place, type Rows } from '@hissypad/core'
+import { applyAll, dayNow, usePad, zoomTo } from './store'
 import { dropLastOp } from './history'
 import { cmdOpenHit } from './search'
 import { log } from './log'
@@ -14,14 +14,19 @@ const get = () => usePad.getState()
 
 // Open the card: nothing is being edited or selected behind it. Returns the undo stack's
 // length, which cmdCreateEnd goes back to when the card is cancelled.
-export function cmdCreateBegin(): number {
+// `forDay`: the item is for today (Today's widget asked for it). It is too when Today is
+// what is on screen: a line made there is a line of the Inbox given to the day.
+let forToday = false
+export function cmdCreateBegin(forDay = false): number {
+  forToday = forDay || get().dayId !== null
   usePad.setState({ editing: null, selection: [], anchorId: null, focusId: null })
   return get().past.length
 }
 
 // The place the card opens on: the pad shown.
 export function createDefaultPlace(): Place {
-  return { padId: get().padId, subId: null }
+  // Under Today the pad is whichever was open before it: an item made for today is the Inbox's.
+  return { padId: get().dayId !== null ? null : get().padId, subId: null }
 }
 
 // Make the line at the top of `place` (the Inbox when the place is gone) and zoom into it.
@@ -32,7 +37,7 @@ export function cmdCreateItem(place: Place, text: string): string {
     const at = isPlace(all, place) ? place : MAIN_PLACE
     const res = insertAt(all, ctx, { parentId: at.subId ?? at.padId, afterId: null }, text)
     id = res.newId
-    return res.rows
+    return forToday ? setSlot(res.rows, ctx, [id], dayNow().day) : res.rows
   }, { label: 'cmdCreateItem' })
   zoomTo(id)
   log('create:item', { id: id.slice(0, 8) })

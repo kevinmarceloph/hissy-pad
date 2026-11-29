@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { NO_CATEGORY } from '@hissypad/core'
-import { padList, subName, usePad } from '@hissypad/state'
+import { isPadItemOpen, padList, subName, usePad } from '@hissypad/state'
 import { useLineCategory } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 
@@ -9,9 +9,11 @@ import { CatMark } from '../pad/CatMark'
 export function DeskHead({ view }: { view: 'pad' | 'category' }) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
+  const dayId = usePad((s) => s.dayId)
   const catId = usePad((s) => s.catId)
   const category = useLineCategory(catId)
-  const pad = useMemo(() => padList(all).find((p) => p.id === padId), [all, padId])
+  // Today's item has no id, like the Inbox's: which is open goes by the day on screen.
+  const pad = useMemo(() => padList(all).find((p) => isPadItemOpen(p, { padId, dayId })), [all, padId, dayId])
   if (view === 'category') {
     if (catId === null) return null
     return (

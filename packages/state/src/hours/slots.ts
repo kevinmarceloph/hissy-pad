@@ -1,7 +1,7 @@
 // Lines of the pad inside an hour. A line carries the slot it is assigned to (core/slot.ts);
 // these are the commands the pad's toolbar and the Hours screen run on it. They go through
 // the pad's own store, so each one is an undo step and syncs like any other edit.
-import { daySlot, mirrorHours, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, todayKey, type NodeRow } from '@hissypad/core';
+import { daySlot, slotWithout, mirrorHours, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, todayKey, type NodeRow } from '@hissypad/core';
 import { DAY_START_DEFAULT, dayOf } from '@hissypad/core/hours';
 
 import { applyAll, setClassifier, usePad } from '../store';
@@ -39,6 +39,26 @@ export function cmdSetSlot(slot: string | null, ids: readonly string[] = targets
 }
 
 // The slot the targets share, null when they have none or differ: what the picker opens on.
+// "Out of this hour", in an open hour: the lines leave the hour and keep its day, with no
+// hour (their other hours, if they have any). Outside an open hour it is "Not scheduled".
+export function cmdOutOfHour(ids: readonly string[] = targets()): number {
+  const hour = usePad.getState().slotId;
+  if (hour === null) return cmdSetSlot(null, ids);
+  const start = hoursIfOpen()?.day.getState().start ?? DAY_START_DEFAULT;
+  let n = 0;
+  applyAll((all, ctx) => {
+    let out = all;
+    for (const id of ids) {
+      const r = out[id];
+      if (!r || isTemplate(r)) continue;
+      out = setSlot(out, ctx, [id], slotWithout(r.slot, hour, start), true);
+      n++;
+    }
+    return out;
+  }, { label: 'cmdOutOfHour' });
+  return n;
+}
+
 export function targetSlot(ids: readonly string[] = targets()): string | null {
   const { all } = usePad.getState();
   // A template's are the hours its next instance goes in (on today, for one whose next day
@@ -73,11 +93,13 @@ export function inSlot(id: string, slot: string): boolean {
 // how many lines left.
 export function cmdSlotFresh(day: string, hour: number): number {
   const slot = slotKey(day, hour);
-  const left = slotLeftovers(usePad.getState().all, slot);
+  // A line that leaves the hour keeps the day: it is still Today's, with no hour.
+  const start = hoursIfOpen()?.day.getState().start ?? DAY_START_DEFAULT;
+  const left = slotLeftovers(usePad.getState().all, slot, start);
   if (left.length === 0) return 0;
   applyAll((all, ctx) => {
     let out = all;
-    for (const { id, slot: rest } of slotLeftovers(all, slot)) {
+    for (const { id, slot: rest } of slotLeftovers(all, slot, start)) {
       out = setSlot(out, ctx, [id], rest);
       out = { ...out, [id]: { ...out[id]!, fresh: true, updatedAt: ctx.now() } };
     }

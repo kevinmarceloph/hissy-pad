@@ -1,7 +1,7 @@
 import { resetStore, tableShape } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { idOf, shape } from '@hissypad/core'
-import { loadPad, openPad, usePad } from './store'
+import { dayNow, loadPad, openPad, openToday, todayShown, usePad } from './store'
 import { undo } from './history'
 import { cmdAppendAtEnd, cmdEnter, cmdIndent, cmdSetText } from './commands'
 import { cmdNewPad } from './pads'
@@ -28,6 +28,48 @@ describe('a new item on its card', () => {
     expect(st().zoomId).toBeNull()
     expect(tableShape()).toBe('New\nA\n  A1\nB')
     expect(shape(st().rows)).toBe('New\nA\n  A1\nB')
+  })
+
+  it('an item made from a pad has no day', () => {
+    const depth = cmdCreateBegin()
+    const item = cmdCreateItem(createDefaultPlace(), 'N')
+    cmdCreateEnd(depth, item, true)
+    expect(st().all[item]!.slot).toBeNull()
+  })
+
+  it('under the Today view the card opens on the Inbox, and the item is given to today', () => {
+    const work = cmdNewPad('Work')
+    openToday()
+    expect(st().padId).toBe(work)
+    expect(createDefaultPlace()).toEqual({ padId: null, subId: null })
+    const depth = cmdCreateBegin()
+    const item = cmdCreateItem(createDefaultPlace(), 'N')
+    expect(st().all[item]).toMatchObject({ parentId: null, slot: dayNow().day })
+    expect(st().zoomId).toBe(item)
+    expect(todayShown()).toBe(false)
+    expect(cmdCreateEnd(depth, item, true)).toBe(item)
+    // Back in the day's view, which holds the new item.
+    expect(todayShown()).toBe(true)
+    expect(shape(st().rows)).toBe('N')
+    expect(tableShape()).toBe('N\nA\n  A1\nB\n@Work\n  ')
+    // Sent to another pad on the card, it is still today's.
+    const d2 = cmdCreateBegin()
+    const other = cmdCreateItem({ padId: work, subId: null }, 'M')
+    expect(st().all[other]).toMatchObject({ parentId: work, slot: dayNow().day })
+    cmdCreateEnd(d2, other, false)
+    expect(shape(st().rows)).toBe('N')
+  })
+
+  it('an item asked for today (the widget\'s Today +) is given to today from any pad, and the next one is not', () => {
+    const depth = cmdCreateBegin(true)
+    const item = cmdCreateItem(createDefaultPlace(), 'N')
+    expect(st().all[item]).toMatchObject({ parentId: null, slot: dayNow().day })
+    cmdCreateEnd(depth, item, true)
+    const d2 = cmdCreateBegin()
+    const plain = cmdCreateItem(createDefaultPlace(), 'P')
+    expect(st().all[plain]!.slot).toBeNull()
+    cmdCreateEnd(d2, plain, true)
+    expect(tableShape()).toBe('P\nN\nA\n  A1\nB')
   })
 
   it('edits the sub items with the pad\'s own commands, bounded to the item', () => {

@@ -504,7 +504,39 @@ Getting there without losing days again:
 - The Later pad row is not removed: a build from before makes a new one when it finds none, and the two builds would make and remove one for as long as both were open. It stays alive and out of sight, with its name taken, and `settleFixedPads` moves what is put under it to the Inbox: a line with a day keeps it, one of Later's own goes out for a week.
 - Not done: the watch still lists a pad named Later (empty now) and shows the lines that are out among the Inbox's (`Rows.swift` reads neither column).
 
-Second half, not built: Today as a view of every line given to today (a day with no hour is the new choice in Hour...), carried over with a red "Yesterday" while it is open.
+Second half: "Today is a view", below.
+
+## Today is a view, 2026-11-29
+
+Kevin, 2026-11-29: Today is not a pad but a view of everything given to today; a day with no hour is the new choice in Hour…; a line still open when its day ends stays in Today with a red "Yesterday". The goal further on is to merge it into the Hours tab; for now it keeps its tab, where more is to come.
+
+- The slot of a line given to a day with no hour is the day alone (`'YYYY-MM-DD'`). No new column: a build from before reads it as no hours and leaves it alone.
+- The view is the hour's view asked for a day (`core/slot.ts`: `dayKey`, `dayPlace`, `scopeSlot`, `unscopeSlot`), so every pad command works in it the way it does in an open hour. Its own lines first, by pad, then "Scheduled" by hour. Late lines are among its own, with how late on their chip.
+- The store has `dayId` for it; the Today tab is remembered per device; Hours' Unscheduled and Schedule are its two parts.
+- The Today pad row is kept, out of sight, as Later's is, and emptied into the Inbox with the day as the slot. Kevin's 16 lines went that way on the first device to open the new build.
+- Sort (Kevin, the same day): the two sides send a card away by default. Left: out on a boomerang, as far as the picker's last answer (kept per device; tomorrow until one is given). Right: to today, with no hour. Either side can still be pointed at a pad. A line with a day or an hour is not dealt again.
+- The widgets: the snapshot gives Today as an entry of its own from the day's view, its + makes an Inbox line given to the day. The Swift side matches by name and id, so installed builds follow.
+- Not done: the Categories mode does not bring the Today tab back when it is left (Sort does). The watch: next section.
+
+## The watch, a review and a plan, 2026-11-29
+
+Reviewed against the apps on 2026-11-29 (read only, nothing built). What it does: a list of pads with counts, a pad's open top-level lines, add a line, edit its text, cross it out; Siri's add; its own sync client (`apps/mobile/targets/watch`), or the phone's widget snapshot when it has no account. Its three writes name their columns, so it never drops a column it does not know.
+
+Wrong today:
+
+1. The Inbox lists rows that are not its lines: lines out on a boomerang, recurring templates and section dividers (`Outline.pads` reads none of `out_until`, `repeat_rule`, `divider`; the rule is `padLines`). All can be crossed out there.
+2. It lists the old Today and Later rows as pads and adds lines under them. The apps move those to the Inbox (given to today, or out for a week from Later).
+3. It has no Today: the lines given to the day show only in their pads, unmarked.
+4. It does not read `header`: a sub-pad's header is a line that can be crossed out.
+
+The plan, smallest safe step first:
+
+1. Done with the Today view (over the air): the widget snapshot's Today.
+2. A build: `Rows.swift` reads `divider`, `header`, `out_until`, `repeat_rule`, `slot`, `done_at`, `doing`, `pinned`; lists pads as `listPads` does and lines as `padLines` does; an add to a pad that is gone or hidden goes to the Inbox; a divider or a template is not crossed out; `PadSync` pulls before it pushes and takes a pull whole, with an epoch of its own that reads every row once more. New fields are optional when read from disk: a field that is not makes the saved copy unreadable and drops the unsent adds and edits with it. Tests: a Swift package over the four Foundation-only files, fed the same JSON cases as a Vitest test, so the two cannot drift.
+3. Today on the watch: `dayPlace` in Swift, the day start from `hour_settings`, a Today entry first, its "New line" an Inbox line given to the day.
+4. Later, by what is wanted: the doing state, section headings, a list of what is out, the hour it is now.
+
+To decide (Kevin): whether the watch's Today holds the scheduled and the late lines or only the day's own; whether "New line" there, or Siri, adds for today; whether lines that are out are listed or hidden; headings or nothing for headers and dividers; a doing state or done only; whether the snapshot fallback is worth keeping; step 2 alone as a quick build, or with step 3.
 
 ## Boomerangs come back to Later, 2026-11-27
 

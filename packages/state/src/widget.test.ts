@@ -1,36 +1,41 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findFixedPad, idOf, listPads, setCategory, setSlot } from '@hissypad/core'
-import { applyAll, loadPad, usePad } from './store'
+import { idOf, listPads, setCategory, setSlot } from '@hissypad/core'
+import { shiftDay } from '@hissypad/core/hours'
+import { applyAll, dayNow, loadPad, usePad } from './store'
 import { undo } from './history'
 import { cmdNewPad, cmdMoveToPad } from './pads'
 import { select } from './selection'
 import { openPad } from './store'
 import { cmdToggleDone } from './commands'
 import { setSortTarget } from './sort'
-import { cmdAddToPad, cmdWidgetActions, widgetHourKey, widgetPadName, widgetSnapshot, WIDGET_INBOX, WIDGET_MAIN } from './widget'
+import { loadBoomerangDistance } from './boomerang'
+import { cmdAddToPad, cmdWidgetActions, widgetHourKey, widgetPadName, widgetSnapshot, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY } from './widget'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
 const whole = () => tableShape()
 const id = (text: string) => idOf(all(), text)
 const empty = (padId: string) => ({ id: padId, count: 0, items: [] })
+const day = () => dayNow().day
 
 describe('the widget', () => {
   beforeEach(async () => {
     resetStore('A\nB\n  B1\n  B2\n\nC\nD')
     await loadPad()
+    await loadBoomerangDistance()
   })
 
   it('the snapshot lists the pads in tab order with their open top-level lines; the Inbox (the root) is the default', () => {
     let snap = widgetSnapshot()
-    const today = findFixedPad(all(), 'Today')!.id
+    // Today is a view, not a pad: it has a key of its own.
+    expect(WIDGET_TODAY).toBe('today')
     expect(snap.pads).toEqual([
-      { ...empty(today), name: 'Today' },
+      { ...empty(WIDGET_TODAY), name: 'Today' },
       { id: WIDGET_MAIN, name: 'Inbox', count: 4, items: [
         { id: id('A'), text: 'A', subs: 0 }, { id: id('B'), text: 'B', subs: 2 }, { id: id('C'), text: 'C', subs: 0 }, { id: id('D'), text: 'D', subs: 0 },
       ] },
     ])
-    expect(snap).toMatchObject({ v: 1, inbox: WIDGET_MAIN, left: 'Inbox', right: 'Today' })
+    expect(snap).toMatchObject({ v: 1, inbox: WIDGET_MAIN, left: 'Boomerang', right: 'Today' })
     cmdNewPad('Work')
     openPad(null)
     select([id('C')], id('C'))
@@ -38,6 +43,39 @@ describe('the widget', () => {
     snap = widgetSnapshot()
     expect(snap.pads.map((p) => [p.name, p.count])).toEqual([['Today', 0], ['Inbox', 3], ['Work', 0]])
     expect(JSON.parse(JSON.stringify(snap))).toEqual(snap) // plain JSON, as it travels
+  })
+
+  it('Today in the snapshot is the day\'s view: its own lines from every pad, then the ones with an hour, and never the Inbox\'s other lines', () => {
+    const work = cmdNewPad('Work')
+    const w = cmdAddToPad(work, 'w1')
+    openPad(null)
+    applyAll((rows, ctx) => {
+      let out = setSlot(rows, ctx, [id('B'), w], day())
+      out = setSlot(out, ctx, [id('D')], `${day()}T15`)
+      out = setSlot(out, ctx, [id('A')], `${day()}T09`)
+      return setSlot(out, ctx, [id('C')], `${shiftDay(day(), 1)}T09`)
+    }, { label: 'test' })
+    select([id('B')], id('B'))
+    cmdToggleDone()
+    const today = widgetSnapshot().pads[0]!
+    expect(today).toEqual({ id: WIDGET_TODAY, name: 'Today', count: 3, items: [
+      { id: id('B'), text: 'B', subs: 2, state: 'done' }, { id: w, text: 'w1', subs: 0 },
+      { id: id('A'), text: 'A', subs: 0 }, { id: id('D'), text: 'D', subs: 0 },
+    ] })
+    // The lines are still listed in their pads.
+    expect(widgetSnapshot().pads.map((p) => [p.name, p.count])).toEqual([['Today', 3], ['Inbox', 3], ['Work', 1]])
+  })
+
+  it('Today\'s + makes a line at the top of the Inbox, given to today', () => {
+    cmdNewPad('Work')
+    const made = cmdAddToPad(WIDGET_TODAY, ' for today ')
+    expect(all()[made]).toMatchObject({ text: 'for today', parentId: null, slot: day() })
+    expect(whole()).toBe('for today\nA\nB\n  B1\n  B2\n\nC\nD\n@Work\n  ')
+    expect(widgetPadName(WIDGET_TODAY)).toBe('Today')
+    expect(widgetSnapshot().pads[0]).toMatchObject({ id: WIDGET_TODAY, count: 1, items: [{ id: made, text: 'for today' }] })
+    expect(listPads(all()).map((p) => p.text)).toEqual(['Work'])
+    undo()
+    expect(all()[made]!.deletedAt).not.toBeNull()
   })
 
   it('long pads and long lines are cut to what a widget can show', () => {
@@ -65,19 +103,31 @@ describe('the widget', () => {
     cmdMoveToPad(work)
     const depth = usePad.getState().past.length
     expect(cmdWidgetActions([{ id: id('A'), dir: 'left' }, { id: id('B'), dir: 'up' }, { id: id('C'), dir: 'right' }])).toBe(3)
-    expect(whole()).toBe('A\n\nD\n@Today\n  C\n  ~B\n    B1\n    B2\n@Work\n  ')
+    // Left sends A out until tomorrow; up gives B to today, crossed out, where it is; right gives C to today.
+    expect(whole()).toBe(`\nC\nD\n@Work\n  ~B\n    B1\n    B2\n  \n>${shiftDay(day(), 1)} A`)
+    expect(all()[id('B')]).toMatchObject({ parentId: work, slot: day(), done: true })
+    expect(all()[id('C')]).toMatchObject({ parentId: null, slot: day() })
     expect(usePad.getState().past).toHaveLength(depth + 3)
     expect(usePad.getState().padId).toBeNull() // the pad shown does not change
     undo()
-    expect(all()[id('C')]!.parentId).toBeNull()
+    expect(all()[id('C')]).toMatchObject({ parentId: null, slot: null })
   })
 
   it('a press on a line that is gone, pressed twice, or malformed is skipped', () => {
     expect(cmdWidgetActions([{ id: 'missing', dir: 'left' }, { id: id('A'), dir: 'sideways' as 'left' }, null as never])).toBe(0)
+    const depth = usePad.getState().past.length
+    cmdWidgetActions([{ id: id('A'), dir: 'right' }, { id: id('A'), dir: 'right' }])
+    cmdWidgetActions([{ id: id('A'), dir: 'up' }, { id: id('A'), dir: 'up' }])
+    // The second press of each changed nothing: one undo step for right, one for up.
+    expect(usePad.getState().past).toHaveLength(depth + 2)
+    expect(whole()).toBe('~A\nB\n  B1\n  B2\n\nC\nD')
+    expect(all()[id('A')]).toMatchObject({ done: true, slot: day(), parentId: null })
+  })
+
+  it('a second press of the same button is not counted as applied', () => {
     expect(cmdWidgetActions([{ id: id('A'), dir: 'right' }, { id: id('A'), dir: 'right' }])).toBe(1)
     expect(cmdWidgetActions([{ id: id('A'), dir: 'up' }, { id: id('A'), dir: 'up' }])).toBe(1)
-    expect(whole()).toBe('B\n  B1\n  B2\n\nC\nD\n@Today\n  ~A')
-    expect(all()[id('A')]).toMatchObject({ done: true })
+    expect(cmdWidgetActions([{ id: id('B'), dir: 'left' }, { id: id('B'), dir: 'left' }])).toBe(1)
   })
 
   it('+ adds a line at the top of the pad the widget shows; Main, the old Inbox key or a pad that is gone mean the Inbox', () => {
@@ -93,7 +143,7 @@ describe('the widget', () => {
     // Each add is one undo step, and none makes a pad.
     undo()
     expect(whole().startsWith('from siri\n')).toBe(true)
-    expect(listPads(all()).map((p) => p.text)).toEqual(['Today', 'Work'])
+    expect(listPads(all()).map((p) => p.text)).toEqual(['Work'])
   })
 
   it('a line added through Siri keeps the id it was given, so a later press on it finds it', () => {
@@ -103,7 +153,8 @@ describe('the widget', () => {
       { dir: 'up', id: given },
     ])).toBe(2)
     expect(all()[given]).toMatchObject({ text: 'call mum', done: true })
-    expect(all()[given]!.parentId).toBe(findFixedPad(all(), 'Today')!.id)
+    // Up gives it to today where it is, in the Inbox.
+    expect(all()[given]).toMatchObject({ parentId: null, slot: day() })
     // The same add delivered twice, a blank one and a malformed one do nothing; an id
     // that is not a uuid still adds the line, under a fresh id.
     expect(cmdWidgetActions([
@@ -113,7 +164,7 @@ describe('the widget', () => {
     ])).toBe(0)
     expect(cmdWidgetActions([{ dir: 'add', id: 'not-a-uuid', pad: WIDGET_MAIN, text: 'loose' }])).toBe(1)
     expect(all()['not-a-uuid']).toBeUndefined()
-    expect(whole().startsWith('loose\nA\n')).toBe(true)
+    expect(whole().startsWith('loose\n~call mum\nA\n')).toBe(true)
   })
 
   it('a Done from the watch crosses the line out where it is, once', () => {

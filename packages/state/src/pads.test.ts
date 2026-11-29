@@ -1,12 +1,12 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shape, idOf, listPads } from '@hissypad/core'
-import { getLocalStore, loadPad, openPad, usePad } from './store'
+import { shape, idOf, listPads, setSlot } from '@hissypad/core'
+import { applyAll, dayNow, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
 import { redo, undo } from './history'
 import { select } from './selection'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetPadCount, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetPadCount, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -73,9 +73,9 @@ describe('pads in the store', () => {
     expect(padList(usePad.getState().all).map((p) => p.count)).toEqual([0, 3, 2]) // Today; A, B, C; w1, w2 (B1 is nested, the blank line is not counted)
     expect(cmdDeletePad(w)).toBe(2) // w1 and w2; the blank first line is not counted
     expect(usePad.getState().padId).toBeNull()
-    expect(listPads(usePad.getState().all).map((p) => p.text)).toEqual(['Today'])
+    expect(listPads(usePad.getState().all).map((p) => p.text)).toEqual([])
     undo()
-    expect(listPads(usePad.getState().all).map((r) => r.text)).toEqual(['Today', 'Werk'])
+    expect(listPads(usePad.getState().all).map((r) => r.text)).toEqual(['Werk'])
     expect(openPad(w)).toBe(true)
     expect(shown()).toBe('w1\nw2\n')
     redo()
@@ -123,7 +123,7 @@ describe('pads in the store', () => {
     openPad(null)
     undo()
     expect(main()).toBe('A\nB\n  B1\nC')
-    expect(listPads(usePad.getState().all).map((p) => p.text)).toEqual(['Today'])
+    expect(listPads(usePad.getState().all).map((p) => p.text)).toEqual([])
   })
 
   it('a remembered pad reopens on load; a missing one falls back to the Inbox', async () => {
@@ -177,7 +177,7 @@ describe('pads in the store', () => {
     select([id('\u{1F525} \u2014 urgent things')], id('\u{1F525} \u2014 urgent things'))
     cmdSetKind('header')
     const all = usePad.getState().all
-    expect(padList(all).find((p) => p.id === null)!.subs.map((s) => s.name)).toEqual(['\u{1F525}'])
+    expect(padList(all).find((p) => p.fixed === 'Inbox')!.subs.map((s) => s.name)).toEqual(['\u{1F525}'])
     expect(placeList(all).map((p) => p.label)).toContain(`${MAIN_PAD_NAME} ${PLACE_ARROW} \u{1F525}`)
     expect(subName('\u2014 all dash')).toBe('\u2014 all dash')
     expect(subName('a - b')).toBe('a - b')
@@ -193,7 +193,8 @@ describe('pads in the store', () => {
     select([id('w2')], id('w2'))
     cmdSetKind('header')
     const all = () => usePad.getState().all
-    expect(placeList(all()).map((p) => p.label)).toEqual(['Today', 'Inbox', 'Inbox → B', 'Work', 'Work → w2'])
+    // Today is a view, not a place a line is moved to.
+    expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Inbox → B', 'Work', 'Work → w2'])
     expect(padList(all()).map((p) => p.subs.map((s) => `${s.name}:${s.count}`))).toEqual([[], ['B:1'], ['w2:0']])
     expect(placeFromKey(all(), 'main')).toEqual({ padId: null, subId: null })
     expect(placeFromKey(all(), id('B'))).toEqual({ padId: null, subId: id('B') })
@@ -237,6 +238,72 @@ describe('pads in the store', () => {
   })
 })
 
+describe('the Today tab in the list of pads', () => {
+  const all = () => usePad.getState().all
+  const id = (t: string) => idOf(all(), t)
+  const day = () => dayNow().day
+  beforeEach(async () => {
+    reset('A\nB\n  B1\nC')
+    await loadPad()
+  })
+
+  it('is first, with no id, and counts the day\'s own open lines from every pad', () => {
+    const work = cmdNewPad('Work')
+    const ids = importOutline('w1\nw2', 'top')
+    const today = () => padList(all())[0]!
+    expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null })
+    expect(padList(all()).map((p) => [p.name, p.fixed, p.id])).toEqual([['Today', 'Today', null], ['Inbox', 'Inbox', null], ['Work', null, work]])
+    // A from the Inbox and w1 from Work are given to the day, and so is B1, a line under one
+    // that is not: it is one of the day's own lines there. w2 has an hour in it.
+    applyAll((rows, ctx) => setSlot(setSlot(rows, ctx, [id('A'), ids[0]!, id('B1')], day()), ctx, [ids[1]!], `${day()}T10`))
+    expect(today().count).toBe(3)
+    // The Inbox and Work count their lines as before, given to a day or not.
+    expect(padList(all()).map((p) => p.count)).toEqual([3, 3, 2])
+    // A header given to the day is no sub-pad of Today.
+    select([id('B')], id('B'))
+    openPad(null)
+    select([id('B')], id('B'))
+    cmdSetKind('header')
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('B')], day()))
+    expect(today().subs).toEqual([])
+  })
+
+  it('has a key of its own, is the open tab while the view is shown, and opens the view', () => {
+    const work = cmdNewPad('Work')
+    const [today, inbox, pad] = padList(all())
+    expect([today!, inbox!, pad!].map(padKey)).toEqual(['today', 'main', work])
+    expect([today!, inbox!, pad!].map((p) => isPadItemOpen(p))).toEqual([false, false, true])
+    openPadItem(today!)
+    expect(todayShown()).toBe(true)
+    // The pad under the view is not the open tab while Today is.
+    expect(usePad.getState().padId).toBe(work)
+    expect([today!, inbox!, pad!].map((p) => isPadItemOpen(p))).toEqual([true, false, false])
+    openPadItem(inbox!)
+    expect(todayShown()).toBe(false)
+    expect(usePad.getState().padId).toBeNull()
+    expect([today!, inbox!, pad!].map((p) => isPadItemOpen(p))).toEqual([false, true, false])
+    openPadItem(pad!)
+    expect(usePad.getState().padId).toBe(work)
+  })
+
+  it('is no place to move a line to, no pad to make, and no name to take', () => {
+    const work = cmdNewPad('Work')
+    expect(placeList(all()).map((p) => [p.label, p.key])).toEqual([['Inbox', 'main'], ['Work', work]])
+    expect(placeFromKey(all(), 'today')).toBeNull()
+    const rows = Object.keys(all()).length
+    const steps = usePad.getState().past.length
+    expect(cmdNewPad('Today')).toBe('')
+    expect(todayShown()).toBe(true)
+    expect(Object.keys(all())).toHaveLength(rows)
+    expect(usePad.getState().past).toHaveLength(steps)
+    expect(listPads(all()).map((p) => p.text)).toEqual(['Work'])
+    cmdRenamePad(work, 'Today')
+    cmdRenamePad(work, ' today ')
+    expect(all()[work]!.text).toBe('Work')
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Work'])
+  })
+})
+
 describe('a pad count on and off', () => {
   beforeEach(async () => {
     initPrefs({ get: () => null, set: () => {} })
@@ -256,21 +323,22 @@ describe('a pad count on and off', () => {
     expect(padList(usePad.getState().all).map((p) => [p.name, p.countShown])).toEqual([['Today', true], ['Inbox', true], ['Work', false]])
     undo()
     expect(usePad.getState().all[w]!.countHidden).toBe(false)
-    const today = padList(usePad.getState().all)[0]!.id!
-    cmdSetPadCount(today, false)
-    expect(usePad.getState().all[today]!.countHidden).toBe(false)
+    // Today and the Inbox are no rows: there is nothing to hide a count on.
+    expect(padList(usePad.getState().all).slice(0, 2).map((p) => [p.fixed, p.id])).toEqual([['Today', null], ['Inbox', null]])
   })
 
   it('what a device hid before it synced moves onto the pad rows once, out of undo; fixed pads are skipped', async () => {
     const w = cmdNewPad('Work')
-    const today = padList(usePad.getState().all)[0]!.id!
     await new Promise((r) => setTimeout(r, 0))
-    const saved: Record<string, string> = { 'hissypad.prefs': JSON.stringify({ hiddenCounts: [w, 'Today', today, 'gone'] }) }
+    const rows = Object.keys(usePad.getState().all).length
+    const saved: Record<string, string> = { 'hissypad.prefs': JSON.stringify({ hiddenCounts: [w, 'Today', 'main', 'gone'] }) }
     initPrefs({ get: (k) => saved[k] ?? null, set: (k, v) => { if (v === null) delete saved[k]; else saved[k] = v } })
     usePad.setState({ all: {}, rows: {}, padId: null, load: 'loading', past: [], future: [] })
     await loadPad()
     expect(usePad.getState().all[w]!.countHidden).toBe(true)
-    expect(usePad.getState().all[today]!.countHidden).toBe(false)
+    // What is no pad row is skipped: nothing is made for it, and the fixed tabs show theirs.
+    expect(Object.keys(usePad.getState().all)).toHaveLength(rows)
+    expect(padList(usePad.getState().all).map((p) => [p.name, p.countShown])).toEqual([['Today', true], ['Inbox', true], ['Work', false]])
     expect(await getLocalStore().dirtyIds()).toContain(w)
     expect(usePad.getState().past).toHaveLength(0)
     expect(JSON.parse(saved['hissypad.prefs']!)).toEqual({})

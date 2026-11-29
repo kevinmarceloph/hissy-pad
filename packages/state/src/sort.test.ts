@@ -1,13 +1,16 @@
 import { resetStore, tableShape } from './testing'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { idOf, listPads } from '@hissypad/core'
-import { loadPad, openPad, usePad, zoomTo } from './store'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { idOf, listPads, shape, testCtx } from '@hissypad/core'
+import { shiftDay } from '@hissypad/core/hours'
+import { dayNow, loadPad, openPad, openToday, setSortMode, todayShown, usePad, zoomTo } from './store'
+import { cmdApplyBoomerang, loadBoomerangDistance, stopBoomerangTimer } from './boomerang'
+import { select } from './selection'
 import { undo } from './history'
 import { cmdNewPad } from './pads'
 import { cmdAppendAtEnd, cmdSetKind, cmdSetText } from './commands'
 import { cmdOpenHit } from './search'
 import {
-  cmdSortAddSub, cmdSortBack, cmdSortNewTarget, sortSessionBack, sortSessionProgress, sortSessionSendLeftTo, sortSessionSendLeftToNew, sortSessionSendTo, sortSessionCard, sortSessionSend, sortSessionStart, sortSummary, swipeDir, cmdSortRemoveSub, cmdSortSend, cmdSortSetText, loadSortTargets, setSortTarget, sortQueue, sortTarget, useSort,
+  cmdSortAddSub, cmdSortBack, cmdSortNewTarget, sendToTarget, SORT_DEFAULT_NAME, sortSessionBack, sortSessionProgress, sortSessionSendLeftTo, sortSessionSendLeftToNew, sortSessionSendTo, sortSessionCard, sortSessionSend, sortSessionStart, sortSummary, swipeDir, cmdSortRemoveSub, cmdSortSend, cmdSortSetText, loadSortTargets, setSortTarget, sortQueue, sortTarget, useSort,
 } from './sort'
 
 const reset = resetStore
@@ -15,19 +18,30 @@ const reset = resetStore
 const all = () => usePad.getState().all
 const whole = () => tableShape()
 const id = (text: string) => idOf(all(), text)
+// The day Hours is in, and the days after it.
+const today = () => dayNow().day
+const inDays = (n: number) => shiftDay(today(), n)
 
 describe('sort', () => {
   let mem: ReturnType<typeof reset>
   beforeEach(async () => {
     mem = reset('A\nB\n  B1\n\nC\nD')
     await loadPad()
+    // How far the boomerang picker last sent a line is kept per device: back to one day.
+    await loadBoomerangDistance()
   })
+  afterEach(() => stopBoomerangTimer())
 
-  it('queues the top-level lines, without spacers and crossed-out lines', () => {
+  it('queues the top-level lines, without spacers, crossed-out lines and lines that have a day or an hour', () => {
     expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['A', 'B', 'C', 'D'])
     cmdSortSend(id('C'), 'up')
-    openPad(sortTarget(all(), 'right').padId)
-    expect(sortQueue()).toEqual([])
+    expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['A', 'B', 'D'])
+    // A line given to today is sorted already: it stays in its pad and out of the queue.
+    cmdSortSend(id('A'), 'right')
+    expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['B', 'D'])
+    // So is one put in an hour.
+    usePad.setState({ all: { ...all(), [id('B')]: { ...all()[id('B')]!, slot: `${inDays(2)}T09` } } })
+    expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['D'])
   })
 
   it('leaves pinned lines out of the queue', () => {
@@ -36,26 +50,92 @@ describe('sort', () => {
     expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['A', 'C', 'D'])
   })
 
-  it('left goes to the Inbox (a line already there stays put), right to Today, up to Today crossed out; each line lands on top with its subtree', () => {
-    expect(sortTarget(all(), 'left')).toEqual({ padId: null, subId: null, name: 'Inbox', exists: true, isDefault: true })
-    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Inbox', moved: false })
-    cmdSortSend(id('B'), 'right')
-    cmdSortSend(id('C'), 'up')
-    cmdSortSend(id('D'), 'right')
-    expect(whole()).toBe('A\n\n@Today\n  D\n  ~C\n  B\n    B1')
-    expect(all()[id('C')]!.doneAt).not.toBeNull()
-    expect(listPads(all())).toHaveLength(1)
-    expect(sortTarget(all(), 'right')).toMatchObject({ name: 'Today', exists: true, isDefault: true })
+  it('the defaults are actions, not pads: left is a boomerang until tomorrow, right gives the line to today', () => {
+    expect(SORT_DEFAULT_NAME).toEqual({ left: 'Boomerang', right: 'Today' })
+    expect(sortTarget(all(), 'left')).toEqual({ padId: null, subId: null, name: 'Boomerang', exists: true, isDefault: true, act: 'boomerang', day: inDays(1) })
+    expect(sortTarget(all(), 'right')).toEqual({ padId: null, subId: null, name: 'Today', exists: true, isDefault: true, act: 'today', day: today() })
+    expect(sortTarget(all(), 'left', 'main')).toMatchObject({ name: 'Inbox', act: 'pad', isDefault: false })
   })
 
-  it('a default pad that is not there yet (before the store settles) is made by the first send', () => {
-    const today = listPads(all()).find((p) => p.text === 'Today')!
-    usePad.setState({ all: { ...all(), [today.id]: { ...today, deletedAt: today.updatedAt } } })
-    expect(sortTarget(all(), 'right')).toMatchObject({ name: 'Today', exists: false })
+  it('left sends the card out until tomorrow, right gives it to today where it is, up gives it to today crossed out; no pad is made', () => {
+    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Boomerang', moved: true })
+    expect(cmdSortSend(id('B'), 'right')).toMatchObject({ pad: 'Today', moved: true })
+    cmdSortSend(id('C'), 'up')
+    cmdSortSend(id('D'), 'right')
+    // B, C and D are where they were, in the Inbox; A is out.
+    expect(whole()).toBe(`B\n  B1\n\n~C\nD\n>${inDays(1)} A`)
+    expect(all()[id('A')]).toMatchObject({ parentId: null, due: inDays(1), slot: null })
+    expect(all()[id('B')]).toMatchObject({ parentId: null, slot: today(), due: null, done: false })
+    expect(all()[id('B1')]).toMatchObject({ parentId: id('B'), slot: null })
+    expect(all()[id('C')]).toMatchObject({ parentId: null, slot: today(), done: true })
+    expect(all()[id('C')]!.doneAt).not.toBeNull()
+    expect(all()[id('D')]).toMatchObject({ parentId: null, slot: today() })
+    expect(listPads(all())).toHaveLength(0)
+    expect(Object.values(all()).some((r) => r.pad)).toBe(false)
+    // The day's view holds the three, the crossed-out one included.
+    openToday()
+    expect(shape(usePad.getState().rows)).toBe('B\n  B1\n~C\nD')
+  })
+
+  it('the left default goes as far as the boomerang picker last sent a line', () => {
+    select([id('D')], id('D'))
+    expect(cmdApplyBoomerang(inDays(3), today())).toContain('1 line is out until')
+    expect(sortTarget(all(), 'left')).toMatchObject({ act: 'boomerang', day: inDays(3) })
+    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Boomerang', moved: true })
+    expect(all()[id('A')]).toMatchObject({ due: inDays(3), parentId: null })
+    expect(whole()).toBe(`B\n  B1\n\nC\n>${inDays(3)} D\n>${inDays(3)} A`)
+  })
+
+  it('right from inside a pad leaves the card in that pad, given to today, and a new session leaves it out', () => {
+    const work = cmdNewPad('Work')
+    openPad(null)
+    setSortTarget(work, 'right')
     cmdSortSend(id('A'), 'right')
-    expect(whole()).toBe('B\n  B1\n\nC\nD\n@Today\n  A')
-    // The left side's default is the Inbox, which is always there.
-    expect(sortTarget(all(), 'left')).toMatchObject({ name: 'Inbox', exists: true })
+    cmdSortSend(id('C'), 'right')
+    setSortTarget(null, 'right')
+    openPad(work)
+    expect(sortSessionStart().queue).toEqual([id('C'), id('A')])
+    expect(cmdSortSend(id('A'), 'right')).toMatchObject({ pad: 'Today', moved: true })
+    expect(all()[id('A')]).toMatchObject({ parentId: work, slot: today() })
+    expect(whole()).toBe('B\n  B1\n\nD\n@Work\n  C\n  A\n  ')
+    expect(sortSessionStart().queue).toEqual([id('C')])
+    // A line already given to today is not given again: nothing moved.
+    expect(cmdSortSend(id('A'), 'right')).toMatchObject({ pad: 'Today', moved: false })
+    // One with an hour in the day keeps the hour.
+    usePad.setState({ all: { ...all(), [id('C')]: { ...all()[id('C')]!, slot: `${today()}T23` } } })
+    openPad(work)
+    expect(cmdSortSend(id('C'), 'right')).toMatchObject({ moved: false })
+    expect(all()[id('C')]!.slot).toBe(`${today()}T23`)
+    // Left from inside a pad sends the line out of it.
+    cmdSortSend(id('A'), 'left')
+    expect(all()[id('A')]).toMatchObject({ parentId: null, due: inDays(1) })
+  })
+
+  it('a boomerang target crosses a line out on the way up and does not send it out', () => {
+    const res = sendToTarget(all(), testCtx(), id('A'), 'up', sortTarget(all(), 'left'), null)
+    expect(res.moved).toBe(false)
+    expect(res.rows[id('A')]).toMatchObject({ done: true, due: null, parentId: null })
+  })
+
+  it('Sort deals a pad: the Today view steps aside on the way in and is back on the way out', () => {
+    setSortMode(false)
+    cmdSortSend(id('A'), 'right')
+    openToday()
+    expect(todayShown()).toBe(true)
+    setSortMode(true)
+    expect(todayShown()).toBe(false)
+    expect(usePad.getState().dayId).toBeNull()
+    expect(usePad.getState().padId).toBeNull()
+    expect(shape(usePad.getState().rows)).toBe('A\nB\n  B1\n\nC\nD')
+    expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['B', 'C', 'D'])
+    setSortMode(false)
+    expect(todayShown()).toBe(true)
+    expect(shape(usePad.getState().rows)).toBe('A')
+    // With a pad open, nothing comes back.
+    openPad(null)
+    setSortMode(true)
+    setSortMode(false)
+    expect(todayShown()).toBe(false)
   })
 
   it('each send is one undo step, pad creation included, and Back also drops edits made since', () => {
@@ -83,7 +163,7 @@ describe('sort', () => {
     // Turned back into a plain line, the choice falls back to the default.
     usePad.setState({ selection: [b] })
     cmdSetKind('plain')
-    expect(sortTarget(all(), 'left')).toMatchObject({ name: 'Inbox', isDefault: true })
+    expect(sortTarget(all(), 'left')).toMatchObject({ name: 'Boomerang', isDefault: true })
   })
 
   it('a chosen pad or the Inbox is the target, remembered on the device; a deleted choice falls back', async () => {
@@ -102,15 +182,19 @@ describe('sort', () => {
     await loadSortTargets()
     expect(useSort.getState()).toEqual({ left: work, right: null })
     expect(await mem.getMeta('sort.left')).toBe(work)
-    expect(sortTarget(all(), 'left', 'gone')).toMatchObject({ name: 'Inbox', isDefault: true })
+    expect(sortTarget(all(), 'left', 'gone')).toMatchObject({ name: 'Boomerang', isDefault: true })
   })
 
-  it('sorting from inside a pad sends lines out of it: left, back to the top of the Inbox', () => {
+  it('sorting from inside a pad sends lines out of it: to the Inbox when the side points there, on top', () => {
+    const work = cmdNewPad('Work')
+    openPad(null)
+    setSortTarget(work, 'right')
     cmdSortSend(id('A'), 'right')
-    openPad(sortTarget(all(), 'right').padId)
+    openPad(work)
     expect(sortQueue()).toHaveLength(1)
-    cmdSortSend(id('A'), 'left')
-    expect(whole()).toBe('A\nB\n  B1\n\nC\nD\n@Today\n  ')
+    setSortTarget('main')
+    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Inbox', moved: true })
+    expect(whole()).toBe('A\nB\n  B1\n\nC\nD\n@Work\n  ')
   })
 
   it('the card edits: text, a sub item at the bottom, removing one', () => {
@@ -120,8 +204,10 @@ describe('sort', () => {
     expect(whole()).toBe('A\nBee\n  B1\n  B2\n\nC\nD')
     cmdSortRemoveSub(sub)
     expect(whole()).toBe('A\nBee\n  B1\n\nC\nD')
+    // Right gives it to today: the card and what is under it stay where they are.
     cmdSortSend(id('Bee'), 'right')
-    expect(whole()).toBe('A\n\nC\nD\n@Today\n  Bee\n    B1')
+    expect(whole()).toBe('A\nBee\n  B1\n\nC\nD')
+    expect(all()[id('Bee')]!.slot).toBe(today())
   })
 
   it('the card on screen is zoomed into: its sub items are the pad\'s rows, and the sort goes on from the pad', () => {
@@ -154,7 +240,7 @@ describe('sort', () => {
     expect(sortTarget(all(), 'left')).toMatchObject({ padId: someday, name: 'Someday', isDefault: false })
     cmdSortSend(id('A'), 'left')
     expect(all()[id('A')]!.parentId).toBe(someday)
-    expect(listPads(all()).map((p) => p.text)).toEqual(['Today', 'Someday'])
+    expect(listPads(all()).map((p) => p.text)).toEqual(['Someday'])
   })
 
   it('a session walks the queue, skips a card that left mid-sort, steps back, and sums up', () => {
@@ -164,12 +250,12 @@ describe('sort', () => {
     session = sortSessionSend(session, 'left')
     session = sortSessionSend(session, 'up')
     expect(sortSessionCard(session)).toEqual({ id: id('C'), index: 2 })
-    cmdSortSend(id('C'), 'right') // C leaves by another route (a sync, another screen)
+    cmdSortSend(id('C'), 'left') // C leaves by another route (a sync, another screen): out on a boomerang
     expect(sortSessionCard(session)).toEqual({ id: id('D'), index: 3 })
     session = sortSessionSend(session, 'skip')
     expect(sortSessionCard(session)).toEqual({ id: null, index: 4 })
     expect(sortSessionSend(session, 'left')).toBe(session) // no card: nothing happens
-    expect(sortSummary(session)).toBe('1 done, 1 to Inbox, 1 skipped')
+    expect(sortSummary(session)).toBe('1 done, 1 to Boomerang, 1 skipped')
     session = sortSessionBack(session)
     expect(sortSessionCard(session).id).toBe(id('D'))
     expect(sortSessionBack(sortSessionStart())).toEqual(sortSessionStart())
@@ -182,7 +268,7 @@ describe('sort', () => {
     session = sortSessionSend(session, 'archive')
     expect(all()[a]!.deletedAt).not.toBeNull()
     expect(session.sent.at(-1)).toMatchObject({ dir: 'archive', moved: false })
-    expect(listPads(all())).toHaveLength(1) // Today; no pad is made for a delete
+    expect(listPads(all())).toHaveLength(0) // no pad is made for a delete
     expect(sortSummary(session)).toBe('1 archived')
     session = sortSessionBack(session)
     expect(all()[a]!.deletedAt).toBeNull()
@@ -230,11 +316,12 @@ describe('sort', () => {
     // The last line cycled stays where it is, and comes round once more.
     session = sortSessionSend(session, 'cycle')
     expect(sortSessionCard(session).id).toBe(id('A'))
-    expect(whole()).toBe('B\n  B1\n\nC\nD\nA') // left is the Inbox: B stayed where it was
+    expect(whole()).toBe(`\nC\nD\nA\n>${inDays(1)} B`) // left is the boomerang: B is out until tomorrow
     session = sortSessionSend(session, 'right')
     expect(sortSessionCard(session).id).toBeNull()
     expect(sortSessionProgress(session)).toEqual({ at: 5, total: 4, left: 0 })
-    expect(sortSummary(session)).toBe('1 to Today, 1 to Inbox, 2 skipped')
+    expect(all()[id('A')]!.slot).toBe(today())
+    expect(sortSummary(session)).toBe('1 to Today, 1 to Boomerang, 2 skipped')
     // Back unwinds in order: the send, then each cycle, which also takes its copy off the queue.
     session = sortSessionBack(session)
     session = sortSessionBack(session)
@@ -261,7 +348,7 @@ describe('sort', () => {
     session = sortSessionSendLeftToNew(session, 'Someday')
     expect(sortTarget(all(), 'left').name).toBe('Someday')
     session = sortSessionSend(session, 'left')
-    expect(sortSummary(session)).toBe('1 to Inbox, 1 to Work, 2 to Someday')
+    expect(sortSummary(session)).toBe('1 to Boomerang, 1 to Work, 2 to Someday')
     // With nothing left to sort, picking only sets the target.
     expect(sortSessionSendLeftTo(session, 'main')).toEqual(session)
     expect(useSort.getState().left).toBe('main')

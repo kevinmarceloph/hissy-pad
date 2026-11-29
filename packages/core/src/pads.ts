@@ -289,7 +289,8 @@ function drainLater(all: Rows, ctx: OpCtx): Rows {
 export function movePad(all: Rows, ctx: OpCtx, padId: string, dir: -1 | 1): Rows {
   const root = childrenOf(buildIndex(all), null)
   // The fixed pads keep their places at the front of the tabs, wherever their rows sit.
-  const pads = root.filter((r) => r.pad && fixedPadOf(all, r.id) === null)
+  // The rows kept out of sight (the old Today and Later) are not tabs: not a step on the way.
+  const pads = root.filter((r) => r.pad && !isLegacyName(r.text))
   const i = pads.findIndex((r) => r.id === padId)
   const other = pads[i + dir]
   if (i < 0 || !other) return all

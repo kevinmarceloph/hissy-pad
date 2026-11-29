@@ -43,6 +43,21 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.getByRole('button', { name: 'Sort' })).toBeTruthy()
   })
 
+  it('opens Today from the side: it is the one marked, the Inbox is not, and the column says so', async () => {
+    const user = userEvent.setup()
+    await mount('a\nb')
+    await user.click(pads().getByRole('button', { name: /Today/ }))
+    expect(pads().getByRole('button', { name: /Today/ }).getAttribute('aria-current')).toBe('page')
+    expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy()
+    // Nothing is given to the day yet.
+    expect(texts()).toBe('')
+    await user.click(pads().getByRole('button', { name: /Inbox/ }))
+    expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
+    expect(pads().getByRole('button', { name: /Today/ }).getAttribute('aria-current')).toBeNull()
+    expect(texts()).toBe('a\nb')
+  })
+
   it('opens a pad from the side, from Sort too, and ends in the Pad mode', async () => {
     const user = userEvent.setup()
     await mount('a\nb')

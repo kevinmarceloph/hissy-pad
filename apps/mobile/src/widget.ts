@@ -25,7 +25,7 @@ import { AppState, Platform } from 'react-native'
 import { ExtensionStorage } from '@bacons/apple-targets'
 import {
   cmdWidgetActions, loadSortTargets, log, openPad, usePad, useSort, watchHandoffDue, watchSignedIn,
-  widgetSnapshot, WIDGET_MAIN,
+  widgetSnapshot, WIDGET_MAIN, WIDGET_TODAY, openToday,
   type WidgetAction, type WidgetCategory,
 } from '@hissypad/state'
 import { lineCategories } from '@hissypad/state/hours'
@@ -179,7 +179,9 @@ export function handleWidgetUrl(url: string): boolean {
   const pad = key ? decodeURIComponent(key) : WIDGET_MAIN
   const all = usePad.getState().all
   if (m[1] === 'pad') {
-    openPad(pad === WIDGET_MAIN || !all[pad] ? null : pad)
+    // Today is a view, not a pad.
+    if (pad === WIDGET_TODAY) openToday()
+    else openPad(pad === WIDGET_MAIN || !all[pad] ? null : pad)
     return true
   }
   openCreate(pad)

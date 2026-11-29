@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
-import { findFixedPad, idOf, insertAt, setDone, slotKey } from '@hissypad/core';
+import { idOf, insertAt, setDone, setSlot, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
-import { applyAll, loadPad, resetStore, usePad } from '@hissypad/state';
+import { applyAll, dayNow, loadPad, resetStore, usePad } from '@hissypad/state';
 import { cmdSetSlot, createCategoryStore, createDayStore, createFlagStore, createRecurringStore } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen } from '../testing/rntl';
@@ -97,19 +97,21 @@ describe('the focus screen', () => {
     expect(on.onGo).toHaveBeenLastCalledWith(null);
   });
 
-  it('counts Today\'s lines waiting for an hour, and leads to them and to the schedule', async () => {
+  it('counts the day\'s lines waiting for an hour, and leads to them and to the schedule', async () => {
     const on = await setup();
-    const today = findFixedPad(all(), 'Today')!.id;
+    // Today is a view of the lines given to the day the store is in (not this screen's clock).
+    const { day } = dayNow();
     await act(async () => {
       applyAll((rows, ctx) => {
         let out = rows;
-        for (const text of ['draft the post', 'water the plants', 'old news']) out = insertAt(out, ctx, { parentId: today, afterId: null }, text).rows;
+        for (const text of ['draft the post', 'water the plants', 'old news']) out = insertAt(out, ctx, { parentId: null, afterId: null }, text).rows;
+        out = setSlot(out, ctx, ['draft the post', 'water the plants', 'old news'].map((text) => idOf(out, text)), day);
         return setDone(out, ctx, [idOf(out, 'old news')], true, true);
       });
-      cmdSetSlot(slotKey('2026-11-19', 16), [id('water the plants')]);
+      cmdSetSlot(slotKey(day, 16), [id('water the plants')]);
     });
-    // One open line of Today with no hour: not the done one, not the one with an hour, and
-    // not the Inbox's.
+    // One open line given to the day with no hour: not the done one, not the one with an
+    // hour, and not the Inbox's lines that were given to no day.
     const waiting = screen.getByLabelText('Unscheduled: 1 line of Today with no hour');
     expect(waiting).toHaveTextContent('Unscheduled1');
     await fireEvent.press(waiting);
@@ -134,13 +136,14 @@ describe('the hour line of an hour still to come today', () => {
 describe('Today\'s two sections inside Hours', () => {
   async function setup(part: 'own' | 'scheduled') {
     const s = await stores();
-    const today = findFixedPad(all(), 'Today')!.id;
+    // Two lines of the Inbox given to the day, one of them then put in an hour of it.
+    const { day } = dayNow();
     applyAll((rows, ctx) => {
       let out = rows;
-      for (const text of ['draft the post', 'water the plants']) out = insertAt(out, ctx, { parentId: today, afterId: null }, text).rows;
-      return out;
+      for (const text of ['draft the post', 'water the plants']) out = insertAt(out, ctx, { parentId: null, afterId: null }, text).rows;
+      return setSlot(out, ctx, [idOf(out, 'draft the post'), idOf(out, 'water the plants')], day);
     });
-    cmdSetSlot(slotKey('2026-11-19', 16), [id('water the plants')]);
+    cmdSetSlot(slotKey(day, 16), [id('water the plants')]);
     const onBack = vi.fn();
     const view = await render(
       <StoresProvider {...s}>
@@ -149,21 +152,23 @@ describe('Today\'s two sections inside Hours', () => {
         </LinesContext.Provider>
       </StoresProvider>,
     );
-    return { onBack, view };
+    return { onBack, view, day };
   }
 
-  it('shows Today\'s lines with no hour as a pad, takes a tap for a new one, and goes back', async () => {
-    const { onBack } = await setup('own');
+  it('shows the day\'s lines with no hour as a pad, takes a tap for a new one, and goes back', async () => {
+    const { onBack, day } = await setup('own');
     expect(usePad.getState().partId).toBe('own');
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
     await fireEvent.press(screen.getByLabelText('Add a line to Today'));
+    // The new line is a line of the Inbox, given to the day with no hour.
     const made = usePad.getState().editing!.id;
-    expect(all()[made]).toMatchObject({ parentId: findFixedPad(all(), 'Today')!.id, slot: null });
+    expect(all()[made]).toMatchObject({ parentId: null, slot: day });
+    expect(Object.keys(usePad.getState().rows)).toContain(made);
     await fireEvent.press(screen.getByLabelText('Unscheduled. Back to the hour'));
     expect(onBack).toHaveBeenCalled();
   });
 
-  it('shows Today\'s lines with an hour as a pad, and gives the view back when it goes', async () => {
+  it('shows the day\'s lines with an hour as a pad, and gives the view back when it goes', async () => {
     const { view } = await setup('scheduled');
     expect(usePad.getState().partId).toBe('scheduled');
     expect(screen.getByTestId('host-rows').textContent).toBe('water the plants');

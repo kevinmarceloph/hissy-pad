@@ -7,10 +7,10 @@
 // targets/widget/*.swift is the other end).
 import {
   buildIndex, childrenOf, countLines, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, slotHours, slotKey,
-  slotTops, stateOf, todayKey,
+  slotTops, stateOf, todayKey, dayKey, scopeSlot, setSlot,
   type LineState, type NodeRow, type PadId, type Rows, type TreeIndex,
 } from '@hissypad/core'
-import { applyAll, usePad } from './store'
+import { applyAll, dayNow, usePad } from './store'
 import { doingState } from './commands'
 import { MAIN_PAD_NAME, padList } from './pads'
 import { padOf } from './lists'
@@ -19,6 +19,8 @@ import { log } from './log'
 
 // The root level's key in the snapshot, the Inbox (every other pad is keyed by its row id).
 export const WIDGET_MAIN = 'main'
+// Today in a snapshot: it is a view, not a pad, so it has a key of its own.
+export const WIDGET_TODAY = 'today'
 export const WIDGET_INBOX_NAME = MAIN_PAD_NAME
 const MAX_ITEMS = 25 // open lines per pad: the widget shows a handful; the watch lists them all
 const MAX_LINES = 50 // lines per pad, the crossed-out ones among them included
@@ -120,10 +122,27 @@ export function widgetSnapshot(
     }
     return { id: padKey(id), name, count: lines.filter((r) => !r.done).length, items }
   }
-  // The pads in tab order: Today, Inbox (the root), Later, then the others.
+  // Today is the lines given to the day, from every pad (its own first, then the ones with
+  // an hour), as the Today tab lists them: never the Inbox's lines.
+  const today = (): WidgetPad => {
+    const { day, start } = dayNow()
+    const view = scopeSlot(all, dayKey(day, start))
+    const lines = Object.values(view.rows)
+      .filter((r) => r.parentId === null && !view.archived.has(r.id) && !r.divider && (!isBlank(r) || childrenOf(index, r.id).length > 0))
+      .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
+    const items: WidgetItem[] = []
+    let open = 0
+    for (const r of lines) {
+      if (items.length >= MAX_LINES || open >= MAX_ITEMS) break
+      if (!r.done) open++
+      items.push(item(r))
+    }
+    return { id: WIDGET_TODAY, name: 'Today', count: lines.filter((r) => !r.done).length, items }
+  }
+  // The pads in tab order: Today, Inbox (the root), then the others.
   return {
     v: 1,
-    pads: padList(all).map((p) => pad(p.id, p.name)),
+    pads: padList(all).map((p) => (p.fixed === 'Today' ? today() : pad(p.id, p.name))),
     inbox: WIDGET_MAIN,
     left: sortTarget(all, 'left', choice.left).name,
     right: sortTarget(all, 'right', choice.right).name,
@@ -206,8 +225,10 @@ export function cmdWidgetActions(actions: readonly WidgetAction[]): number {
     // Already where it was sent, and nothing else to do: a second press of the same button.
     if (target.act === 'pad' && target.subId === null && target.padId === here && (a.dir !== 'up' || all[a.id]!.done)) continue
     const { id, dir } = a
+    // A press that changes nothing (the line is given to today already, or out already) is not counted.
+    const before = usePad.getState().all
     applyAll((rows, ctx) => sendToTarget(rows, ctx, id, dir, target, here).rows, { label: `widget:${dir}` })
-    n++
+    if (usePad.getState().all !== before) n++
   }
   if (n) log('widget:actions', { n, of: actions.length })
   return n
@@ -222,17 +243,19 @@ export function cmdAddToPad(key: string, text: string, id?: string): string {
   if (!clean) return ''
   let newId = ''
   applyAll((all, ctx) => {
-    const wanted = fromKey(key)
+    // Today's + makes a line of the Inbox given to the day.
+    const wanted = key === WIDGET_TODAY ? null : fromKey(key)
     const padId = wanted !== null && isPadNode(all[wanted]) ? wanted : null
     const res = insertAt(all, id ? { ...ctx, newId: () => id } : ctx, { parentId: padId, afterId: null }, clean)
     newId = res.newId
-    return res.rows
+    return key === WIDGET_TODAY ? setSlot(res.rows, ctx, [newId], dayNow().day) : res.rows
   }, { label: 'widget:add' })
   return newId
 }
 
 // The name to show for a snapshot pad key, for the app's "Add to …" prompt.
 export function widgetPadName(key: string, all: Rows = usePad.getState().all): string {
+  if (key === WIDGET_TODAY) return 'Today'
   const id = fromKey(key)
   return id !== null && isPadNode(all[id]) ? all[id].text.trim() || 'Untitled pad' : MAIN_PAD_NAME
 }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { findFixedPad, FOREVER, idOf, parseRepeat, shape } from '@hissypad/core'
+import { FOREVER, idOf, parseRepeat, shape } from '@hissypad/core'
 import { cmdComeBack, cmdPickBoomerang, deliverBoomerangs, setBoomerangPickerOpener, stopBoomerangTimer, targetDue } from './boomerang'
-import { cmdMoveToPad } from './pads'
+import { cmdMoveToPad, cmdNewPad } from './pads'
 import { cmdToggleDone } from './commands'
 import { undo } from './history'
 import { resetHours } from './hours'
@@ -13,7 +13,6 @@ import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
 const id = (text: string) => idOf(all(), text)
-const today = () => findFixedPad(all(), 'Today')!.id
 // Tuesday 2026-12-01, 10am.
 const NOW = new Date(2026, 11, 1, 10)
 const weekly = { mode: 'every', n: 1, unit: 'w', keep: 'reuse' } as const
@@ -80,24 +79,31 @@ describe('recurring items', () => {
     await deliverBoomerangs(new Date(2026, 11, 7, 23))
     expect(tableShape()).toBe(`~A\n  a1\nB\n>${FOREVER} A`)
     await deliverBoomerangs(new Date(2026, 11, 8, 0, 1))
-    expect(tableShape()).toBe(`~A\n  a1\nB\n@Today\n  *A\n    a1\n>${FOREVER} A`)
+    // The new one is at the top of the Inbox, given to its day with no hour (the rule has none).
+    expect(tableShape()).toBe(`*A\n  a1\n~A\n  a1\nB\n>${FOREVER} A`)
+    const made = Object.values(all()).filter((r) => r.origin === t && r.id !== a && r.deletedAt === null)
+    expect(made).toHaveLength(1)
+    expect(made[0]).toMatchObject({ parentId: null, slot: '2026-12-08', fresh: true, done: false })
+    expect(Object.values(all()).some((r) => r.pad)).toBe(false)
     expect(usePad.getState().past.length).toBe(depth)
     expect(parseRepeat(all()[t]!.repeat)!.next).toBe('2026-12-15')
     await deliverBoomerangs(new Date(2026, 11, 8, 9))
-    expect(tableShape()).toBe(`~A\n  a1\nB\n@Today\n  *A\n    a1\n>${FOREVER} A`)
+    expect(tableShape()).toBe(`*A\n  a1\n~A\n  a1\nB\n>${FOREVER} A`)
   })
 
   it('a template moved out of the root, or called back, is an ordinary line again', () => {
     const t = cmdMakeRepeat(id('A'), weekly, NOW)
+    const work = cmdNewPad('Work')
     openPad(null)
     select([t], t)
-    cmdMoveToPad(today())
+    cmdMoveToPad(work)
     expect([all()[t]!.repeat, all()[t]!.due]).toEqual([null, null])
-    expect(tableShape()).toBe('A\n  a1\nB\n@Today\n  A\n    a1')
+    // (A new pad starts with one blank line.)
+    expect(tableShape()).toBe('A\n  a1\nB\n@Work\n  A\n    a1\n  ')
     undo()
     expect(repeatOf(t)?.role).toBe('template')
     expect(cmdComeBack([t])).toBe(1)
-    expect(tableShape()).toBe('A\n  a1\nA\n  a1\nB')
+    expect(tableShape()).toBe('A\n  a1\nA\n  a1\nB\n@Work\n  ')
   })
 
   it('the hour picker on a template sets the hours of its instances, and the day picker opens on no day', () => {

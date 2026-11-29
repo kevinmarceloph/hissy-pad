@@ -11,7 +11,7 @@ import {
   cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
-import { cmdPickSlot, cmdSetSlot } from './hours/slots'
+import { cmdOutOfHour, cmdPickSlot } from './hours/slots'
 import { clearSelection } from './selection'
 import { usePad } from './store'
 import { cmdPickCategory } from './hours/line-categories'
@@ -163,12 +163,12 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   // Out of the pads until a later day, then back at the top of Later (boomerang.ts).
   { id: 'boomerang', group: 'pad', label: 'Boomerang…', name: 'Boomerang: send out until a later day', hint: 'Boomerang: out of the pads until a later day, then back in the Inbox', icon: 'boomerang', floats: true, run: cmdPickBoomerang },
   {
-    // The lines leave the hour and stay where they are in their pads (the same as Hour…,
-    // then No hour, in one press). The selection goes with them: they are out of view.
+    // The lines leave the hour and stay where they are in their pads, still given to the
+    // hour's day (with no hour). The selection goes with them: they are out of view.
     id: 'outOfHour', group: 'pad', label: 'Out of this hour', name: 'Take out of this hour', hint: 'Take out of this hour: the line stays in its pad', more: true,
     offered: (c) => c.hour,
     run: () => {
-      const n = cmdSetSlot(null)
+      const n = cmdOutOfHour()
       clearSelection()
       return n ? `Took ${lineCount(n)} out of the hour.` : undefined
     },

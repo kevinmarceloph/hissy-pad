@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { idOf, setDone, shape, slotCounts, slotKey, slotLabel, parseSlot } from '@hissypad/core';
+import { createPad, idOf, setDone, shape, slotCounts, slotKey, slotLabel, parseSlot } from '@hissypad/core';
 
 import { resetStore } from '../testing';
-import { applyAll, loadPad, openSlot, usePad } from '../store';
+import { applyAll, dayNow, loadPad, openPad, openSlot, openToday, usePad } from '../store';
 import { edit, select, stopEditing } from '../selection';
 import { redo, undo } from '../history';
 import { cmdDeleteSelection, cmdSetText } from '../commands';
@@ -123,7 +123,8 @@ describe('lines in an hour', () => {
     cmdSetSlot(slotKey('2026-11-23', 9, 2), [id('D')]);
     expect(cmdSlotFresh('2026-11-23', 9)).toBe(2);
     const all = usePad.getState().all;
-    expect(all[id('A')]).toMatchObject({ slot: null, fresh: true });
+    // A leaves the hour and keeps the day, with no hour.
+    expect(all[id('A')]).toMatchObject({ slot: '2026-11-23', fresh: true });
     expect(all[id('D')]).toMatchObject({ slot: slotKey('2026-11-23', 10), fresh: true });
     // What was done stays: it is what the hour was.
     expect(all[id('C')]).toMatchObject({ slot: SLOT, fresh: false });
@@ -155,17 +156,23 @@ describe('lines in an hour', () => {
     expect(usePad.getState().all[made]).toMatchObject({ slot: SLOT, deletedAt: null });
   });
 
-  it('adds a new line at the top of Today, already in the hour, whichever pad is open', () => {
+  it('adds a new line at the top of the Inbox, already in the hour, whichever pad is open', () => {
     const all = () => usePad.getState().all;
-    const today = Object.values(all()).find((r) => r.pad && r.text === 'Today')!;
+    // A pad of its own is open: the line is the Inbox's all the same.
+    applyAll((rows, ctx) => createPad(rows, ctx, 'Work').rows);
+    const work = Object.values(all()).find((r) => r.pad && r.text === 'Work')!;
+    openPad(work.id);
     const made = cmdSlotAdd('2026-11-23', 9, '  call the bank ');
-    expect(all()[made]).toMatchObject({ text: 'call the bank', slot: SLOT, parentId: today.id });
+    expect(all()[made]).toMatchObject({ text: 'call the bank', slot: SLOT, parentId: null });
     // The next one goes above it.
     const next = cmdSlotAdd('2026-11-23', 9, 'send invoice');
-    expect(all()[next]!.parentId).toBe(today.id);
+    expect(all()[next]!.parentId).toBeNull();
     expect(all()[next]!.rank < all()[made]!.rank).toBe(true);
-    // The open pad, the Inbox here, did not take either.
-    expect(shape(usePad.getState().rows).split('\n')[0]).toBe('A');
+    // The open pad did not take either, and no pad was made for them.
+    expect(usePad.getState().rows).toEqual({});
+    expect(Object.values(all()).filter((r) => r.pad).map((r) => r.text)).toEqual(['Work']);
+    openPad(null);
+    expect(shape(usePad.getState().rows).split('\n').slice(0, 3)).toEqual(['send invoice', 'call the bank', 'A']);
     expect(cmdSlotAdd('2026-11-23', 9, '   ')).toBe('');
   });
 
@@ -178,6 +185,31 @@ describe('lines in an hour', () => {
     stopEditing(); // the picker took focus
     expect(cmdApplySlot(SLOT)).toMatch(/^Put 1 line in /);
     expect(usePad.getState().rows[id('C')]?.slot).toBe(SLOT);
+    setSlotPickerOpener(null);
+  });
+
+  it('gives lines to a day with no hour, and says so', () => {
+    const day = dayNow().day;
+    const next = dayOf(new Date(Date.now() + 36 * 3_600_000), dayNow().start);
+    setSlotPickerOpener(() => {});
+    cmdPickSlot([id('C')]);
+    expect(cmdApplySlot(day)).toBe('1 line is for Today, with no hour.');
+    expect(usePad.getState().all[id('C')]!.slot).toBe(day);
+    expect(targetSlot([id('C')])).toBe(day);
+    // A day is no hour: no hour lists the line, and the day's view does.
+    expect(parseSlot(day)).toBeNull();
+    expect(slotCounts(usePad.getState().all)).toEqual({});
+    openToday();
+    expect(shape(usePad.getState().rows)).toBe('C');
+    openPad(null);
+    cmdPickSlot([id('C'), id('D')]);
+    expect(cmdApplySlot(next)).toMatch(/^2 lines are for .+, with no hour\.$/);
+    expect([id('C'), id('D')].map((line) => usePad.getState().all[line]!.slot)).toEqual([next, next]);
+    undo();
+    expect([id('C'), id('D')].map((line) => usePad.getState().all[line]!.slot)).toEqual([day, null]);
+    cmdPickSlot([id('C')]);
+    expect(cmdApplySlot(null)).toBe('Took 1 line out of its hour.');
+    expect(usePad.getState().all[id('C')]!.slot).toBeNull();
     setSlotPickerOpener(null);
   });
 

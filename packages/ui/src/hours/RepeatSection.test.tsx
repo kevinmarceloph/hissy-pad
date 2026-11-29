@@ -92,6 +92,25 @@ describe('the hour picker on a template', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Each one at 9am' }));
     expect(onPick).toHaveBeenCalledWith('2026-12-08T09');
   });
+
+  it('does not offer a day with no hour for a template or a line under one', async () => {
+    const line = id('water the plants');
+    const first = await render(<SlotPicker value={null} ids={[line]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    // An ordinary line can be given to the day on screen.
+    expect(screen.getByRole('button', { name: 'Today, no hour' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Repeat: Does not repeat' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Repeat: every week' }));
+    first.unmount();
+    // The template is in no day: its footer keeps "Not scheduled" and Cancel only.
+    const second = await render(<SlotPicker value={null} ids={[template().id]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    expect(screen.getByRole('button', { name: 'Not scheduled' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /, no hour$/ })).toBeNull();
+    second.unmount();
+    // Nor is a line under it: its hours are for the copies too.
+    const under = Object.values(all()).find((r) => r.parentId === template().id && r.text === 'the ferns')!;
+    await render(<SlotPicker value={null} ids={[under.id]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    expect(screen.queryByRole('button', { name: /, no hour$/ })).toBeNull();
+  });
 });
 
 describe('the days a schedule falls on', () => {

@@ -2,25 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { boomerang, boomerangGroups, clearFresh, comeBack, dayStartAt, deliverDue, dueHeads, dueLabel, settleBoomerangs } from './boomerang'
 import { dedent, indent, insertAt, moveNodes } from './ops'
 import { buildIndex, flatten } from './tree'
-import { padCounts, scopePad, settleFixedPads, findFixedPad } from './pads'
+import { createPad, padCounts, scopePad, settleFixedPads } from './pads'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { Rows } from './types'
 
 function table(outline: string) {
   const ctx = testCtx()
-  const rows = settleFixedPads(pad(outline, ctx), ctx)
+  const rows = settleFixedPads(createPad(pad(outline, ctx), ctx, 'Work').rows, ctx)
   return { ctx, rows }
 }
-const today = (rows: Rows) => findFixedPad(rows, 'Today')!.id
+const work = (rows: Rows) => idOf(rows, 'Work')
 
 describe('boomerang', () => {
   it('sends a line with what is under it out of its pad, to the end of the root, with its day', () => {
     const { ctx, rows } = table('A\n  a1\nB')
     const out = boomerang(rows, ctx, [idOf(rows, 'A')], '2026-12-01')
-    expect(shape(out)).toBe('B\n@Today\n>2026-12-01 A\n  a1')
-    // No pad shows it as one of its lines: not the Inbox, not Today; and the Inbox's count leaves it out.
+    expect(shape(out)).toBe('B\n@Work\n>2026-12-01 A\n  a1')
+    // No pad shows it as one of its lines: not the Inbox, not Work; and the Inbox's count leaves it out.
     expect(shape(scopePad(out, null))).toBe('B')
-    expect(shape(scopePad(out, today(out)))).toBe('')
+    expect(shape(scopePad(out, work(out)))).toBe('')
     expect(padCounts(out).get(null)).toBe(1)
     // The Inbox's own view holds it, under the Inbox's lines.
     expect(shape(scopePad(out, null, true))).toBe('B\n>2026-12-01 A\n  a1')
@@ -28,18 +28,21 @@ describe('boomerang', () => {
 
   it('sends a line of another pad to the root', () => {
     const { ctx, rows } = table('A')
-    const made = insertAt(rows, ctx, { parentId: today(rows), afterId: null }, 'T')
+    const made = insertAt(rows, ctx, { parentId: work(rows), afterId: null }, 'T')
     const out = boomerang(made.rows, ctx, [made.newId], '2026-12-01')
-    expect(shape(out)).toBe('A\n@Today\n>2026-12-01 T')
+    expect(shape(out)).toBe('A\n@Work\n>2026-12-01 T')
   })
 
   it('takes the line out of its hour and off its pin, and groups by day', () => {
     const { ctx, rows: base } = table('A\nB')
     let rows: Rows = { ...base, [idOf(base, 'A')]: { ...base[idOf(base, 'A')]!, slot: '2026-11-25T09', pinned: true } }
+    // A line given to a day with no hour is taken out of that day too.
+    rows = { ...rows, [idOf(base, 'B')]: { ...rows[idOf(base, 'B')]!, slot: '2026-11-25' } }
     rows = boomerang(rows, ctx, [idOf(rows, 'B')], '2026-12-02')
     rows = boomerang(rows, ctx, [idOf(rows, 'A')], '2026-12-01')
     const a = rows[idOf(rows, 'A')]!
     expect([a.slot, a.pinned, a.due]).toEqual([null, false, '2026-12-01'])
+    expect(rows[idOf(rows, 'B')]!.slot).toBeNull()
     expect(boomerangGroups(rows).map((g) => [g.due, g.lines.map((r) => r.text)])).toEqual([['2026-12-01', ['A']], ['2026-12-02', ['B']]])
   })
 
@@ -49,7 +52,7 @@ describe('boomerang', () => {
     const again = boomerang(out, ctx, [idOf(rows, 'A')], '2026-12-05')
     expect(again[idOf(rows, 'A')]!.rank).toBe(out[idOf(rows, 'A')]!.rank)
     expect(again[idOf(rows, 'A')]!.due).toBe('2026-12-05')
-    expect(boomerang(rows, ctx, [today(rows)], '2026-12-01')).toBe(rows)
+    expect(boomerang(rows, ctx, [work(rows)], '2026-12-01')).toBe(rows)
     expect(boomerang(rows, ctx, [idOf(rows, 'A')], 'soon')).toBe(rows)
   })
 
@@ -163,7 +166,7 @@ describe('settleBoomerangs', () => {
 
   it('a line that left the root for a pad has no day, and one that is out is never pinned', () => {
     const { ctx, rows, id } = out3()
-    const moved = moveNodes(rows, ctx, [id('B')], { parentId: today(rows), afterId: null })
+    const moved = moveNodes(rows, ctx, [id('B')], { parentId: work(rows), afterId: null })
     expect(settleBoomerangs(moved, ctx, rows)[id('B')]!.due).toBeNull()
     const pinned = { ...rows, [id('C')]: { ...rows[id('C')]!, pinned: true } }
     expect(settleBoomerangs(pinned, ctx, rows)[id('C')]!.pinned).toBe(false)

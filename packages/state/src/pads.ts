@@ -1,7 +1,7 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, unscheduledCount, dayKey, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { apply, applyAll, categoryShown, dayNow, openPad, openToday, revealRow, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
@@ -60,7 +60,8 @@ export function openPadItem(p: Pick<PadItem, 'id' | 'fixed'>) {
 }
 
 export function isFixedPad(all: Rows, padId: PadId): boolean {
-  return fixedPadOf(all, padId) !== null
+  // The rows of the old Today and Later are kept on purpose: not renamed, moved or removed.
+  return fixedPadOf(all, padId) !== null || (padId !== null && isLegacyPad(all[padId]))
 }
 
 // Every place a line can be sent to, for any list of pads: each pad, then its sub-pads as
