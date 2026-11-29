@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { idOf, listPads, setCategory, setSlot } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
-import { applyAll, dayNow, loadPad, usePad } from './store'
+import { applyAll, dayNow, loadPad, openToday, usePad } from './store'
 import { undo } from './history'
 import { cmdNewPad, cmdMoveToPad } from './pads'
 import { select } from './selection'
@@ -55,8 +55,11 @@ describe('the widget', () => {
       out = setSlot(out, ctx, [id('A')], `${day()}T09`)
       return setSlot(out, ctx, [id('C')], `${shiftDay(day(), 1)}T09`)
     }, { label: 'test' })
+    // B is crossed out where it is shown: in Today.
+    openToday()
     select([id('B')], id('B'))
     cmdToggleDone()
+    openPad(null)
     const today = widgetSnapshot().pads[0]!
     expect(today).toEqual({ id: WIDGET_TODAY, name: 'Today', count: 3, items: [
       { id: id('B'), text: 'B', subs: 2, state: 'done' }, { id: w, text: 'w1', subs: 0 },

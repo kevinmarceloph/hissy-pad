@@ -53,12 +53,12 @@ describe('sort', () => {
   it('the defaults are actions, not pads: left is a boomerang until tomorrow, right gives the line to today', () => {
     expect(SORT_DEFAULT_NAME).toEqual({ left: 'Later', right: 'Today' })
     expect(sortTarget(all(), 'left')).toEqual({ padId: null, subId: null, name: 'Later', exists: true, isDefault: true, act: 'boomerang', day: inDays(1) })
-    expect(sortTarget(all(), 'right')).toEqual({ padId: null, subId: null, name: 'Today', exists: true, isDefault: true, act: 'today', day: today() })
+    expect(sortTarget(all(), 'right')).toEqual({ padId: null, subId: null, name: 'Today', exists: true, isDefault: true, act: 'today', day: today(), slot: null })
     expect(sortTarget(all(), 'left', 'main')).toMatchObject({ name: 'Inbox', act: 'pad', isDefault: false })
   })
 
   it('left sends the card out until tomorrow, right gives it to today where it is, up gives it to today crossed out; no pad is made', () => {
-    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Boomerang', moved: true })
+    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Later', moved: true })
     expect(cmdSortSend(id('B'), 'right')).toMatchObject({ pad: 'Today', moved: true })
     cmdSortSend(id('C'), 'up')
     cmdSortSend(id('D'), 'right')
@@ -81,7 +81,7 @@ describe('sort', () => {
     select([id('D')], id('D'))
     expect(cmdApplyBoomerang(inDays(3), today())).toContain('1 line is out until')
     expect(sortTarget(all(), 'left')).toMatchObject({ act: 'boomerang', day: inDays(3) })
-    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Boomerang', moved: true })
+    expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Later', moved: true })
     expect(all()[id('A')]).toMatchObject({ due: inDays(3), parentId: null })
     expect(whole()).toBe(`B\n  B1\n\nC\n>${inDays(3)} D\n>${inDays(3)} A`)
   })
@@ -126,7 +126,10 @@ describe('sort', () => {
     expect(todayShown()).toBe(false)
     expect(usePad.getState().dayId).toBeNull()
     expect(usePad.getState().padId).toBeNull()
+    // The Inbox is back, whole: while Sort deals it nothing is left out of it (a card given an
+    // hour is still the card on screen). The queue leaves A out: it has a day.
     expect(shape(usePad.getState().rows)).toBe('A\nB\n  B1\n\nC\nD')
+    expect(whole()).toBe('A\nB\n  B1\n\nC\nD')
     expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['B', 'C', 'D'])
     setSortMode(false)
     expect(todayShown()).toBe(true)

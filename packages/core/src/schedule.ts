@@ -36,15 +36,18 @@ export function isScheduled(r: NodeRow | undefined, key: string | null): boolean
 
 // The Inbox leaves out what Today holds (Kevin, 2026-11-30: anything scheduled is hidden
 // from the Inbox): its top-level lines that are in the day's view, each with what is under
-// it. The rows stay the Inbox's; they are only not drawn there. `keep` is a line that stays
-// whatever its slot (the one being typed in: a hour typed at its front would take it away).
-export function hideScheduled(rows: Rows, key: string, keep: string | null = null): Rows {
+// it. The rows stay the Inbox's; they are only not drawn there. `keep` is the lines that
+// stay whatever their slot: the one being typed in (an hour typed at its front would take
+// it away) and the ones selected (a line marked doing, or given an hour, stays under the
+// hand until it is let go of).
+export function hideScheduled(rows: Rows, key: string, keep: string | null | ReadonlySet<string> = null): Rows {
   const day = parseDayKey(key)
   if (!day) return rows
+  const kept = (id: string) => (typeof keep === 'string' ? id === keep : keep !== null && keep.has(id))
   const gone = new Set<string>()
   for (const id in rows) {
     const r = rows[id]!
-    if (r.parentId === null && id !== keep && !r.due && dayPlace(r, day) !== null) gone.add(id)
+    if (r.parentId === null && !kept(id) && !r.due && dayPlace(r, day) !== null) gone.add(id)
   }
   if (gone.size === 0) return rows
   const out: Record<string, NodeRow> = {}

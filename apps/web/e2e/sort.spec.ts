@@ -97,9 +97,9 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   expect(await tabs(page)).toEqual(['Today', 'Inbox'])
   // Today shows the two that went right and up, in the Inbox's order.
   expect(await padLines(page, 'Today')).toBe('plan the trip\n  book flights\n  renew passport\n~water the plants')
-  // They stayed in the Inbox, each with the day on its chip. The first card is out until
-  // tomorrow: a row under the Inbox's own lines, under its day.
-  expect(await padLines(page, 'Inbox')).toBe('plan the trip\n  book flights\n  renew passport\n~water the plants\nread chapter 13\ncall the dentist')
   await expect(page.locator('.row .slot')).toHaveText(['Today', 'Today'])
+  // They are the Inbox's lines still, but it leaves out what Today holds. The first card is
+  // out until tomorrow: a row under the Inbox's own line, under its day.
+  expect(await padLines(page, 'Inbox')).toBe('read chapter 13\ncall the dentist')
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
 })

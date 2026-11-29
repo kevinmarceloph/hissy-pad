@@ -257,8 +257,9 @@ describe('the Today tab in the list of pads', () => {
     // that is not: it is one of the day's own lines there. w2 has an hour in it.
     applyAll((rows, ctx) => setSlot(setSlot(rows, ctx, [id('A'), ids[0]!, id('B1')], day()), ctx, [ids[1]!], `${day()}T10`))
     expect(today().count).toBe(3)
-    // The Inbox and Work count their lines as before, given to a day or not.
-    expect(padList(all()).map((p) => p.count)).toEqual([3, 3, 2])
+    // Work counts its lines as before, given to a day or not. The Inbox leaves out the ones
+    // the day holds (A), as its view does; B stays, with B1 under it.
+    expect(padList(all()).map((p) => p.count)).toEqual([3, 2, 2])
     // A header given to the day is no sub-pad of Today.
     select([id('B')], id('B'))
     openPad(null)

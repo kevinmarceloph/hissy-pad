@@ -48,9 +48,12 @@ test('a line given to today shows in the Today tab, and a line typed there is th
   await picker.getByRole('button', { name: 'Today, no hour' }).click()
   await expect(picker).toBeHidden()
   await expect(page.getByRole('status')).toContainText('1 line is for Today, with no hour.')
+  // It has a day now. It stays in the Inbox while it is selected, with the day on its chip,
+  // and leaves it for Today when it is let go of.
   await expect(dentist.locator('.slot')).toHaveText('Today')
   await expect(dentist.locator('.slot')).not.toHaveClass(/is-late/)
   await page.keyboard.press('Escape')
+  await expect(dentist).toHaveCount(0)
 
   // The Today tab counts it, and shows it and nothing else. No line has an hour: no heading.
   await expect(today.locator('.n')).toHaveText('1')
@@ -71,14 +74,13 @@ test('a line given to today shows in the Today tab, and a line typed there is th
   expect(await lines(page)).toEqual(['call the dentist', 'buy stamps'])
   await expect(today.locator('.n')).toHaveText('2')
 
-  // Back in the Inbox it is a line right after the one it was typed under, with the day on its chip.
+  // In Today the new line has the day on its chip. The Inbox leaves both out: they are its
+  // lines still, but anything with a day is Today's to show.
+  await expect(page.locator('.pad .row').filter({ hasText: 'buy stamps' }).locator('.slot')).toHaveText('Today')
   await inbox.click()
   await expect(inbox).toHaveAttribute('aria-selected', 'true')
   await expect(today).toHaveAttribute('aria-selected', 'false')
-  await expect(page.locator('.pad .row')).toHaveCount(3)
-  expect(await lines(page)).toEqual(['call the dentist', 'buy stamps', 'read chapter 13'])
-  const stamps = page.locator('.pad .row').filter({ hasText: 'buy stamps' })
-  await expect(stamps.locator('.slot')).toHaveText('Today')
+  expect(await lines(page)).toEqual(['read chapter 13'])
   await expect(page.locator('.pad .row').filter({ hasText: 'read chapter 13' }).locator('.slot')).toHaveCount(0)
 
   // The Today tab is still open after a reload.

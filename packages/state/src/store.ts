@@ -42,6 +42,7 @@ export interface PadState {
   slotId: string | null     // an hour shown as a pad of its own: `rows` is the lines put in it and what is under them (scopeSlot)
   dayId: string | null      // a day shown in place of the pad: Today, every line given to the day (scopeSlot with a day key, 'YYYY-MM-DD@6'), or one part of it
   partId: TodayPart | null  // the part of the day `dayId` shows, from Hours: its own lines, or its lines with an hour; null for the whole day (the Today tab) and for no day
+  archivedShown: boolean    // whether a day's or an hour's view lists its archived lines (a toggle, kept per device)
   catId: string | null      // a category shown in place of the pad: `rows` is its lines from every pad, with what is over and under them (scopeCategory)
   load: LoadState
   storageError: string | null
@@ -83,6 +84,8 @@ export function setSortMode(on: boolean) {
   }
   if (want !== undefined && want !== was && !openPad(want)) openPad(was)
   if (!on && dayBehind) openToday()
+  // The Inbox's view differs in and out of Sort (what Today holds is left out of it outside).
+  else if (get().padId === null && get().dayId === null) set({ rows: view(get().all, null) })
 }
 let dayBehind = false
 
@@ -113,6 +116,7 @@ export const usePad = create<PadState>(() => ({
   slotId: null,
   dayId: null,
   partId: null,
+  archivedShown: true,
   catId: null,
   load: 'loading',
   storageError: null,
@@ -130,16 +134,60 @@ export const usePad = create<PadState>(() => ({
 const get = usePad.getState
 const set = usePad.setState
 
+// The Inbox keeps a line that has a day or an hour for as long as it is selected or typed
+// in. When that ends, the Inbox's view is made again, and the line leaves for Today.
+usePad.subscribe((s, prev) => {
+  if (s.selection === prev.selection && s.editing === prev.editing) return
+  if (s.load !== 'ready' || s.padId !== null || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.catId !== null || sortMode) return
+  const rows = padView(s.all, null)
+  if (Object.keys(rows).length !== Object.keys(s.rows).length) set({ rows })
+})
+
 // What `rows` holds: the pad shown, or, while zoomed, the lines under the zoomed one, or,
 // while an hour is open, that hour's lines. One of the three at a time: a zoom and an open
 // hour each end the other. A category view stands where the pad does: a zoom or an open
 // hour is shown over it, and it is there again when they end.
 // A day (Today, or one of its parts from Hours) stands where the pad does too.
 function view(all: Rows, padId: PadId, zoomId: string | null = get().zoomId, slotId: string | null = get().slotId, catId: string | null = get().catId, dayId: string | null = get().dayId): Rows {
-  if (slotId !== null) return scopeSlot(all, slotId).rows
+  if (slotId !== null) return slotRows(all, slotId)
   if (zoomId !== null && isLive(all[zoomId])) return scopeNode(all, zoomId)
-  if (dayId !== null) return scopeSlot(all, dayId).rows
+  if (dayId !== null) return slotRows(all, dayId)
   return catId !== null ? scopeCategory(all, catId).rows : padView(all, padId)
+}
+
+// An hour's or a day's lines as the store shows them: with the archived ones (alive, with
+// their mark), or without them when the toggle hides them (Kevin, 2026-11-30).
+function slotRows(all: Rows, key: string): Rows {
+  const v = scopeSlot(all, key)
+  if (get().archivedShown || v.archived.size === 0) return v.rows
+  const out: Record<string, NodeRow> = {}
+  const hidden = (r: NodeRow): boolean => {
+    let cur: NodeRow | undefined = r
+    for (let n = 0; cur && n < 1000; n++) {
+      if (v.archived.has(cur.id)) return true
+      cur = cur.parentId === null ? undefined : v.rows[cur.parentId]
+    }
+    return false
+  }
+  for (const id in v.rows) if (!hidden(v.rows[id]!)) out[id] = v.rows[id]!
+  return out
+}
+
+// Show or hide the archived lines of a day's or an hour's view. Kept per device.
+export const ARCHIVED_KEY = 'view.archived'
+export function setArchivedShown(on: boolean) {
+  if (on === get().archivedShown) return
+  set({ archivedShown: on })
+  const { all, padId, selection, anchorId, focusId, editing } = get()
+  const rows = view(all, padId)
+  const live = (id: string | null) => (id !== null && id in rows ? id : null)
+  set({ rows, selection: selection.filter((id) => id in rows), anchorId: live(anchorId), focusId: live(focusId), editing: editing && editing.id in rows ? editing : null })
+  void local.setMeta(ARCHIVED_KEY, on ? '1' : '0').catch(() => {})
+}
+// How many archived lines the hour or day on screen has, shown or not: what the toggle says.
+export function archivedInView(s: Pick<PadState, 'all' | 'slotId' | 'zoomId' | 'dayId'> = get()): number {
+  const key = shownSlot(s)
+  return key === null ? 0 : scopeSlot(s.all, key).archived.size
 }
 
 // The day Hours is in, and the hour its days start at: handed in by the hours side, which
@@ -178,10 +226,14 @@ export function categoryShown(s: Pick<PadState, 'catId' | 'zoomId' | 'slotId'> =
 // A pad as the store shows it. The Inbox's holds the lines that are out on a boomerang too,
 // under its own, as rows (core/boomerang.ts); Sort and the counts read scopePad itself.
 // The Inbox leaves out its lines that Today holds (hideScheduled): anything with a day or
-// an hour is seen in Today, not here. The line being typed in stays until it is let go of.
+// an hour is seen in Today, not here. A line being typed in or selected stays until it is
+// let go of (the watcher under the store's making takes it out then).
 function padView(all: Rows, padId: PadId): Rows {
   const rows = scopePad(all, padId, padId === null)
-  return padId === null ? hideScheduled(rows, dayKeyNow(), get().editing?.id ?? null) : rows
+  // (Not while Sort deals the Inbox: a card given an hour is still the card on screen.)
+  if (padId !== null || sortMode) return rows
+  const { editing, selection } = get()
+  return hideScheduled(rows, dayKeyNow(), new Set(editing ? [...selection, editing.id] : selection))
 }
 
 // Write whatever differs between two versions of the table to local storage as dirty.
@@ -381,8 +433,9 @@ async function loadPadOnce() {
     sortMode = false
     otherPad = undefined
     lastCat = (await local.getMeta(CAT_KEY)) || null
+    const archivedShown = (await local.getMeta(ARCHIVED_KEY)) !== '0'
     todayTab = false
-    set({ all: state, rows: padView(state, padId), padId, dayId: null, partId: null, load: 'ready' })
+    set({ all: state, archivedShown, rows: padView(state, padId), padId, dayId: null, partId: null, load: 'ready' })
     if (remembered === TODAY_TAB) openToday()
     settleFixed()
     adoptLegacyCounts()

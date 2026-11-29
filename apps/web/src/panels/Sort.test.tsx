@@ -111,8 +111,9 @@ describe('sort', () => {
     expect(slotOf('D')).toBe(today())
     await user.click(button('Pad'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    // The Inbox still holds what was given to today; the line that is out sits under them.
-    expect(shape(usePad.getState().rows)).toBe(`B\n  B1\nC\nD\n>${tomorrow()} A`)
+    // The Inbox leaves out what was given to today (B and D are in Today); the line that is
+    // out sits under what is left.
+    expect(shape(usePad.getState().rows)).toBe(`C\n>${tomorrow()} A`)
   })
 
   it('the card edits before it goes: text, a new sub item, and arrows inside a field do not sort', async () => {

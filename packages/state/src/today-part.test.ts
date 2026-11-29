@@ -26,6 +26,9 @@ let work = ''
 beforeEach(async () => {
   resetStore('A\nP\nT')
   await loadPad()
+  // Pinned as the pad does it, in the Inbox, while the Inbox still shows it: once it is
+  // given to the day it is Today's to show.
+  apply((rows, ctx) => togglePinned(rows, ctx, [idOf(rows, 'P')]))
   work = cmdNewPad('Work')
   applyAll((rows, ctx) => {
     let out = rows
@@ -40,9 +43,7 @@ beforeEach(async () => {
     out = setSlot(out, ctx, [idOf(out, 'N')], H9())
     return setSlot(out, ctx, [idOf(out, 'P'), idOf(out, 'T'), idOf(out, 'U')], day())
   })
-  // Pinned as the pad does it, in the Inbox.
   openPad(null)
-  apply((rows, ctx) => togglePinned(rows, ctx, [idOf(rows, 'P')]))
   usePad.setState({ past: [], future: [] })
 })
 
@@ -178,6 +179,8 @@ describe('Today as a view of the store', () => {
     expect(count()).toBe(1)
     applyAll((rows, ctx) => setSlot(rows, ctx, [id('U')], day()))
     expect(count()).toBe(2)
+    // T is crossed out where it is shown: in Today, not in the Inbox.
+    openToday()
     select([id('T')], id('T'))
     cmdToggleDone()
     expect(count()).toBe(1)
@@ -203,7 +206,8 @@ describe('Today as a view of the store', () => {
     openPad(null)
     expect(todayShown()).toBe(false)
     expect(usePad.getState().dayId).toBeNull()
-    expect(view()).toBe('^P\nA\nT')
+    // The Inbox shows what has no day: P and T are Today's.
+    expect(view()).toBe('A')
   })
 })
 
@@ -220,7 +224,8 @@ describe('Today\'s two parts as views of the store', () => {
     // The pad open in the Pads tab is left as it was, and is back when the part closes.
     expect(usePad.getState().padId).toBeNull()
     closePart()
-    expect(view()).toBe('^P\nA\nT')
+    // The Inbox, less the lines given to the day.
+    expect(view()).toBe('A')
     expect(usePad.getState()).toMatchObject({ partId: null, dayId: null })
   })
 
@@ -289,5 +294,32 @@ describe('Today\'s two parts as views of the store', () => {
     openPad(work)
     expect(usePad.getState().partId).toBeNull()
     expect(usePad.getState().dayId).toBeNull()
+  })
+})
+
+// One toggle for an hour's and a day's archived lines (Kevin, 2026-11-30).
+describe('showing and hiding the archived lines of a day', () => {
+  it('leaves them out of the view when hidden, still counts them, and brings them back', async () => {
+    const { resetStore } = await import('./testing')
+    const { loadPad, openToday, setArchivedShown, archivedInView, usePad, dayNow, applyAll } = await import('./store')
+    const { remove, setSlot, idOf, shape } = await import('@hissypad/core')
+    resetStore('A\nB\n  B1\nC')
+    await loadPad()
+    const { day } = dayNow()
+    const all = () => usePad.getState().all
+    applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B')], day))
+    const b = idOf(all(), 'B')
+    applyAll((rows, ctx) => remove(rows, ctx, [b]))
+    openToday()
+    setArchivedShown(true)
+    expect(shape(usePad.getState().rows)).toBe('A\nB\n  B1')
+    expect(archivedInView()).toBe(2)
+    setArchivedShown(false)
+    expect(shape(usePad.getState().rows)).toBe('A')
+    expect(archivedInView()).toBe(2)
+    // Nothing is written: the rows are as they were.
+    expect(all()[b]!.deletedAt).not.toBeNull()
+    setArchivedShown(true)
+    expect(shape(usePad.getState().rows)).toBe('A\nB\n  B1')
   })
 })

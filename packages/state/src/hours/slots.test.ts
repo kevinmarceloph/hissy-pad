@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPad, idOf, setDone, shape, slotCounts, slotKey, slotLabel, parseSlot } from '@hissypad/core';
 
-import { resetStore } from '../testing';
+import { resetStore, tableShape } from '../testing';
 import { applyAll, dayNow, loadPad, openPad, openSlot, openToday, usePad } from '../store';
 import { edit, select, stopEditing } from '../selection';
 import { redo, undo } from '../history';
@@ -33,8 +33,10 @@ describe('lines in an hour', () => {
   it('an hour typed in front of a line puts it in that hour and leaves the rest of the text; one undo takes it back', () => {
     const today = dayOf(new Date(), 0);
     cmdSetText(id('C'), '3pm-5pm call');
-    const c = usePad.getState().rows[idOf(usePad.getState().rows, 'call')]!;
+    // The line has an hour now, so the Inbox no longer shows it: it is read from the table.
+    const c = usePad.getState().all[id('call')]!;
     expect(c.slot).toBe(slotKey(today, 15, 2));
+    expect(usePad.getState().rows[c.id]).toBeUndefined();
     cmdSetText(id('D'), '10am');
     expect(usePad.getState().rows[id('10am')]!.slot).toBeNull(); // no space after it yet: still being typed
     undo();
@@ -44,7 +46,14 @@ describe('lines in an hour', () => {
   it('assigns the selected lines, counts them by done and open, and undoes in one step', () => {
     select([id('A'), id('C')]);
     expect(cmdSetSlot(SLOT)).toBe(2);
-    expect(targetSlot()).toBe(SLOT);
+    // They stay in the Inbox for as long as they are selected, and leave it (for Today) when
+    // they are let go of.
+    expect(usePad.getState().selection).toEqual([id('A'), id('C')]);
+    expect(Object.keys(usePad.getState().rows)).toContain(id('A'));
+    const a = id('A');
+    usePad.setState({ selection: [], anchorId: null, focusId: null });
+    expect(Object.keys(usePad.getState().rows)).not.toContain(a);
+    expect(targetSlot([id('A'), id('C')])).toBe(SLOT);
     cross(id('C'));
     expect(slotCounts(usePad.getState().all)).toEqual({ [SLOT]: { done: 1, open: 1 } });
     // As the pad has them, crossed out or not.
@@ -60,8 +69,8 @@ describe('lines in an hour', () => {
     cmdSetSlot(SLOT);
     cmdSetSlot(null, [id('A')]);
     expect(usePad.getState().all[id('A')]!.slot).toBeNull();
-    select([id('D')]);
-    cmdSetSlot(null);
+    // D is out of the Inbox's view with its hour, so it is named, not selected there.
+    cmdSetSlot(null, [id('D')]);
     expect(slotCounts(usePad.getState().all)).toEqual({ [SLOT]: { done: 0, open: 1 } });
   });
 
@@ -70,6 +79,8 @@ describe('lines in an hour', () => {
     cmdSetSlot(SLOT);
     const c = id('C');
     cross(c);
+    // Lines with an hour are out of the Inbox: Today has them (late ones too), and is where C is archived.
+    openToday();
     select([c]);
     cmdDeleteSelection();
     expect(usePad.getState().all[c]!.deletedAt).not.toBeNull();
@@ -94,6 +105,8 @@ describe('lines in an hour', () => {
     select([id('A'), id('C'), id('D')]);
     cmdSetSlot(SLOT);
     const c = id('C');
+    // Out of the Inbox with its hour: archived from Today, which holds it.
+    openToday();
     select([c]);
     cmdDeleteSelection();
     openSlot(SLOT);
@@ -172,7 +185,9 @@ describe('lines in an hour', () => {
     expect(usePad.getState().rows).toEqual({});
     expect(Object.values(all()).filter((r) => r.pad).map((r) => r.text)).toEqual(['Work']);
     openPad(null);
-    expect(shape(usePad.getState().rows).split('\n').slice(0, 3)).toEqual(['send invoice', 'call the bank', 'A']);
+    // They are the Inbox's first lines in the table. Its view leaves them out: they have an hour.
+    expect(tableShape().split('\n').slice(0, 3)).toEqual(['send invoice', 'call the bank', 'A']);
+    expect(shape(usePad.getState().rows).split('\n')[0]).toBe('A');
     expect(cmdSlotAdd('2026-11-23', 9, '   ')).toBe('');
   });
 
@@ -184,7 +199,7 @@ describe('lines in an hour', () => {
     expect(opened).toEqual([[id('C')]]);
     stopEditing(); // the picker took focus
     expect(cmdApplySlot(SLOT)).toMatch(/^Put 1 line in /);
-    expect(usePad.getState().rows[id('C')]?.slot).toBe(SLOT);
+    expect(usePad.getState().all[id('C')]?.slot).toBe(SLOT);
     setSlotPickerOpener(null);
   });
 
@@ -219,7 +234,7 @@ describe('lines in an hour', () => {
     cmdPickSlot([id('D')]);
     expect(opened).toEqual([[id('D')]]);
     cmdApplySlot(SLOT);
-    expect(usePad.getState().rows[id('D')]?.slot).toBe(SLOT);
+    expect(usePad.getState().all[id('D')]?.slot).toBe(SLOT);
     setSlotPickerOpener(null);
   });
 });

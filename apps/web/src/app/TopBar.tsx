@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { usePad } from '@hissypad/state'
+import { archivedInView, setArchivedShown, usePad } from '@hissypad/state'
 import { cmdDeleteDone } from '@hissypad/state'
 import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
@@ -132,6 +132,10 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
 
   const liveCount = Object.values(rows).filter((r) => r.deletedAt === null).length
   const doneCount = Object.values(rows).filter((r) => r.deletedAt === null && r.done).length
+  // Today's archived lines, and whether they are listed.
+  const inDay = usePad((s) => s.dayId !== null && s.slotId === null && s.zoomId === null)
+  const archived = usePad(archivedInView)
+  const archivedShown = usePad((s) => s.archivedShown)
   // Fresh start is a way of looking at the pad, so the switcher still says Pad. The Archive
   // is no mode: nothing in the switcher is lit there.
   const mode = view === 'fresh' ? 'pad' : view
@@ -183,6 +187,12 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   )
   const rest = (
     <>
+      {/* In Today: show or hide the day's archived lines. */}
+      {view === 'pad' && inDay && archived > 0 && (
+        <button type="button" className="clear-done" aria-pressed={archivedShown} onClick={() => setArchivedShown(!archivedShown)} title={archivedShown ? 'Leave the archived lines of the day out' : 'List the archived lines of the day too'}>
+          {archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}
+        </button>
+      )}
       {view === 'pad' && doneCount > 0 && (
         <button type="button" className="clear-done" onClick={deleteDone} title="Archive every crossed-out line in this pad (undo brings them back)">
           Archive {doneCount} completed

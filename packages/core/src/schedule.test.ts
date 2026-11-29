@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isScheduled, scheduleHead, unscheduledCount } from './schedule'
+import { hideScheduled, isScheduled, scheduleHead, unscheduledCount, upcomingHead } from './schedule'
 import { dedent, insertAt, moveNodes, remove, setDone, setSlot } from './ops'
 import { buildIndex, childrenOf, flatten } from './tree'
 import { createPad } from './pads'
@@ -57,11 +57,16 @@ describe('the order of the day\'s view', () => {
     expect(view(rows)).toBe('a b c')
   })
 
-  it('leaves out a line of a later day, and a line in several hours goes by the first', () => {
-    const { rows, id } = table('a@09 b@08')
-    expect(view(patch(rows, id('b'), { slot: '2026-11-28T08' }))).toBe('a@09')
+  it('lists a line of a later day last, and a line in several hours goes by the first', () => {
+    const { rows, id } = table('a@09 b@08 c')
+    expect(view(rows)).toBe('c b@08 a@09')
+    const later = patch(rows, id('b'), { slot: '2026-11-28T08' })
+    expect(view(later)).toBe('c a@09 b@08')
+    // Its parts leave it out; the part of what is to come holds it alone.
+    expect([view(later, dayKey(DAY, 0, 'own')), view(later, dayKey(DAY, 0, 'scheduled')), view(later, dayKey(DAY, 0, 'upcoming'))]).toEqual(['c', 'a@09', 'b@08'])
     const apart = patch(rows, id('a'), { slot: `${DAY}T07,${DAY}T14` })
-    expect(view(apart).startsWith('a@')).toBe(true)
+    // Its own line first, then the one whose first hour is the earliest.
+    expect(view(apart).startsWith('c a@')).toBe(true)
   })
 
   it('a scheduled line dragged above the day\'s own stays in its place; one of the day\'s own dropped in the section stays with its own', () => {
@@ -145,6 +150,84 @@ describe('scheduleHead', () => {
   })
 })
 
+describe('upcomingHead', () => {
+  it('is the first top-level row of the view given to a later day, or null', () => {
+    const { rows: base, id } = table('a b@09 c d')
+    const rows = patch(patch(base, id('c'), { slot: '2026-11-29' }), id('d'), { slot: '2026-11-28T10' })
+    const shown = scopeSlot(rows, KEY).rows
+    const flat = flatten(buildIndex(shown), true)
+    // d is for the day before c's, so it is listed first.
+    expect(upcomingHead(flat, shown, KEY)).toBe(id('d'))
+    expect(scheduleHead(flat, shown, KEY)).toBe(id('b'))
+    // Its own part starts with it; the other parts have none.
+    const key = (part: 'own' | 'scheduled' | 'upcoming') => dayKey(DAY, 0, part)
+    const heads = (['own', 'scheduled', 'upcoming'] as const).map((part) => {
+      const rs = scopeSlot(rows, key(part)).rows
+      return upcomingHead(flatten(buildIndex(rs), true), rs, key(part))
+    })
+    expect(heads).toEqual([null, null, id('d')])
+    // None to come, no day on screen, or an hour's key: no heading.
+    const plain = scopeSlot(base, KEY).rows
+    expect(upcomingHead(flatten(buildIndex(plain), true), plain, KEY)).toBeNull()
+    expect(upcomingHead(flat, shown, null)).toBeNull()
+    expect(upcomingHead(flat, shown, `${DAY}T09`)).toBeNull()
+  })
+
+  it('skips a line to come that sits under another line', () => {
+    const { ctx, rows: base, id } = table('a b')
+    const sub = insertAt(base, ctx, { parentId: id('a'), afterId: null }, 'sub')
+    const rows = patch(patch(sub.rows, sub.newId, { slot: '2026-11-28' }), id('b'), { slot: '2026-11-30' })
+    const shown = scopeSlot(rows, KEY).rows
+    expect(upcomingHead(flatten(buildIndex(shown), false), shown, KEY)).toBe(id('b'))
+  })
+})
+
+describe('hideScheduled', () => {
+  const texts = (rows: Rows) => Object.values(rows).map((r) => r.text).sort().join(' ')
+
+  it('leaves out the top-level lines the day holds, with what is under them', () => {
+    const { ctx, rows: base, id } = table('plain today timed@09 late up donepast out parent typing')
+    let rows = patch(base, id('plain'), { slot: null })
+    rows = patch(rows, id('late'), { slot: '2026-11-25T09' })
+    rows = patch(rows, id('up'), { slot: '2026-11-29' })
+    // Crossed out on its own day: no day holds it any more.
+    rows = patch(rows, id('donepast'), { slot: '2026-11-25', done: true, doneAt: '2026-11-25T10:00:00.000Z' })
+    // Out on a boomerang: Later's, whatever its slot.
+    rows = patch(rows, id('out'), { due: '2026-12-05' })
+    rows = patch(rows, id('parent'), { slot: null })
+    // A sub item with an hour under a line with none stays with its line.
+    const kid = insertAt(rows, ctx, { parentId: id('parent'), afterId: null }, 'kid')
+    rows = patch(kid.rows, kid.newId, { slot: `${DAY}T10` })
+    // What is under a line the day holds goes with it, with or without a slot.
+    const under = insertAt(rows, ctx, { parentId: id('today'), afterId: null }, 'under')
+    const deep = insertAt(under.rows, ctx, { parentId: under.newId, afterId: null }, 'deep')
+    rows = deep.rows
+    const shown = hideScheduled(rows, KEY, id('typing'))
+    expect(texts(shown)).toBe('donepast kid out parent plain typing')
+    // The rows it keeps are the table's own, and the table is as it was.
+    expect(shown[id('plain')]).toBe(rows[id('plain')])
+    expect(id('today') in rows).toBe(true)
+    // Without the line to keep, that one goes too. A part's key asks for the whole day.
+    expect(texts(hideScheduled(rows, KEY))).toBe('donepast kid out parent plain')
+    expect(texts(hideScheduled(rows, dayKey(DAY, 0, 'own')))).toBe('donepast kid out parent plain')
+    // A late line crossed out during the day is still the day's.
+    const [y, m, d] = DAY.split('-').map(Number)
+    const during = patch(rows, id('donepast'), { doneAt: new Date(y!, m! - 1, d!, 9).toISOString() })
+    expect(texts(hideScheduled(during, KEY))).toBe('kid out parent plain')
+  })
+
+  it('gives the same rows back when nothing is hidden, or the key is no day', () => {
+    const { rows: base, id } = table('a b')
+    const none = patch(patch(base, id('a'), { slot: null }), id('b'), { slot: null })
+    expect(hideScheduled(none, KEY)).toBe(none)
+    expect(hideScheduled(base, KEY)).toEqual({})
+    expect(hideScheduled(base, `${DAY}T09`)).toBe(base)
+    // Only the line being typed in has a slot.
+    const one = patch(base, id('a'), { slot: null })
+    expect(hideScheduled(one, KEY, id('b'))).toBe(one)
+  })
+})
+
 describe('isScheduled', () => {
   it('knows a line with an hour in the day from one of the day\'s own', () => {
     const { rows, id } = table('a b@09')
@@ -152,7 +235,11 @@ describe('isScheduled', () => {
     expect(isScheduled(rows[id('a')], KEY)).toBe(false)
     // An hour of the day before is late: one of the day's own.
     expect(isScheduled({ ...rows[id('b')]!, slot: '2026-11-26T09' }, KEY)).toBe(false)
-    expect(isScheduled({ ...rows[id('b')]!, slot: '2026-11-28T09' }, KEY)).toBe(false)
+    expect(isScheduled({ ...rows[id('b')]!, slot: '2026-11-26' }, KEY)).toBe(false)
+    // A line to come is under a heading too: an hour of a later day, or a later day alone.
+    expect(isScheduled({ ...rows[id('b')]!, slot: '2026-11-28T09' }, KEY)).toBe(true)
+    expect(isScheduled({ ...rows[id('b')]!, slot: '2026-11-28' }, KEY)).toBe(true)
+    expect(isScheduled({ ...rows[id('b')]!, slot: null }, KEY)).toBe(false)
     expect(isScheduled(undefined, KEY)).toBe(false)
     expect(isScheduled(rows[id('b')], null)).toBe(false)
     expect(isScheduled(rows[id('b')], `${DAY}T09`)).toBe(false)
@@ -171,10 +258,16 @@ describe('unscheduledCount', () => {
     // A sub item is its line's, not counted for itself.
     const sub = insertAt(rows, ctx, { parentId: id('a'), afterId: null }, 'sub')
     rows = patch(sub.rows, sub.newId, { slot: DAY })
+    // Nor a line to come.
+    const up = insertAt(rows, ctx, { parentId: null, afterId: null }, 'up')
+    rows = patch(up.rows, up.newId, { slot: '2026-11-28' })
+    const soon = insertAt(rows, ctx, { parentId: null, afterId: null }, 'soon')
+    rows = patch(soon.rows, soon.newId, { slot: '2026-11-28T09' })
     expect(unscheduledCount(rows, KEY)).toBe(3) // a, b and the late one
     // The same with a part's key, and nothing for a key that is no day.
     expect(unscheduledCount(rows, dayKey(DAY, 0, 'scheduled'))).toBe(3)
     expect(unscheduledCount(rows, dayKey(DAY, 0, 'own'))).toBe(3)
+    expect(unscheduledCount(rows, dayKey(DAY, 0, 'upcoming'))).toBe(3)
     expect(unscheduledCount(rows, `${DAY}T09`)).toBe(0)
     expect(unscheduledCount(rows, dayKey('2026-11-20', 0))).toBe(0)
   })

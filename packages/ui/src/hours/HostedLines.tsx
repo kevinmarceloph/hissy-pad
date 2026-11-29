@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { slotDoneElsewhere, slotKey, slotLeftovers, slotProgress, type TodayPart } from '@hissypad/core';
-import { closePart, closeSlot, cmdAppendAtEnd, openPart, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
+import { scopeSlot, slotDoneElsewhere, slotKey, slotLeftovers, slotProgress, type TodayPart } from '@hissypad/core';
+import { closePart, closeSlot, cmdAppendAtEnd, openPart, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
 import { cmdFindForSlot, cmdSlotFresh, useLineCategory } from '@hissypad/state/hours';
 
 import { CategoryBadge } from './CategoryBadge';
@@ -62,6 +62,9 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   // What the row counts as ✕N, in the order it was crossed out (Kevin, 2026-11-25).
   const finished = useMemo(() => slotDoneElsewhere(all)[slot] ?? [], [all, slot]);
   const [listed, setListed] = useState(false);
+  // The hour's archived lines, shown or not (one toggle for the hours and for Today).
+  const archived = useMemo(() => scopeSlot(all, slot).archived.size, [all, slot]);
+  const archivedShown = usePad((s) => s.archivedShown);
   const count = useMemo(() => slotProgress(all, slot).count, [all, slot]);
   const total = count.done + count.open;
   // What Fresh start would take out of the hour: its lines that are not crossed out.
@@ -92,6 +95,12 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
             <Text style={[styles.small, styles.underline, { color: theme.inkSoft }]}>
               ✕{finished.length} done {listed ? '▴' : '▾'}
             </Text>
+          </Tap>
+        )}
+        {/* The hour's archived lines: listed with their mark, or left out. */}
+        {archived > 0 && (
+          <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text style={[styles.small, styles.underline, { color: theme.inkSoft }]}>{archivedShown ? 'Hide archived' : `Show ${archived} archived`}</Text>
           </Tap>
         )}
         <View style={styles.gap} />

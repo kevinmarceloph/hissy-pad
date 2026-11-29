@@ -88,6 +88,7 @@ test('at phone width the toolbar does not scroll, and the floating buttons are t
   // Done floats as a switch with three sides, not a button on the bar.
   await expect(bar.getByRole('button', { name: 'Done', exact: true })).toHaveCount(0)
   await page.getByRole('radio', { name: 'Doing' }).click()
+  // (Doing puts the line in the hour it is. It stays in the Inbox while it is selected.)
   await expect(page.locator('.row.is-doing')).toHaveCount(1)
   await page.getByRole('radio', { name: 'Done' }).click()
   await expect(page.locator('.row.is-done')).toHaveCount(2)
@@ -137,5 +138,6 @@ test('on a desktop the floating buttons sit above the bar, on screen', async ({ 
     expect(box.x + box.width).toBeLessThanOrEqual(Math.min(view.width, bar.x + bar.width + 1))
   }
   await page.getByRole('radio', { name: 'Doing' }).click()
+  // (Doing puts the line in the hour it is. It stays in the Inbox while it is selected.)
   await expect(page.locator('.row.is-doing')).toHaveCount(1)
 })

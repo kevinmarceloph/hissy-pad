@@ -518,6 +518,18 @@ Kevin, 2026-11-29: Today is not a pad but a view of everything given to today; a
 - The widgets: the snapshot gives Today as an entry of its own from the day's view, its + makes an Inbox line given to the day. The Swift side matches by name and id, so installed builds follow.
 - Not done: the Categories mode does not bring the Today tab back when it is left (Sort does). The watch: next section.
 
+## Later, the Inbox without what is scheduled, Sort's settings, 2026-11-30
+
+Kevin, 2026-11-30:
+
+- Anything scheduled is hidden from the Inbox. The lines stay the Inbox's rows and are left out of its view (whether they end up with no pad at all is not decided). Today lists them: its own, the ones with an hour, and now "Upcoming", the ones given to a later day, so none is out of every view.
+- Boomerang is called Later in everything the apps say. The code keeps its names.
+- Sort: the cog beside each side's button is a button over it that says the side's setting: the day a card is out until on the left (tomorrow, in 3 days, a week, a month, or whatever the Later picker last answered), the hour on the right (none, the hour it is, the next one), or "Pad". The left and right buttons are one row high again.
+- A slot is worded by Hours' day everywhere: at 1am, with days that start at 6am, 1am is "Today 1am". The picker counted from Hours' day and the rows from the calendar's, so the two disagreed until the day started.
+- The server's check on `slot` did not know a day with no hour, so a device holding one could not push; fixed the same night (`20261130010000_nodes_slot_day.sql`).
+
+A search hit on a line the Inbox leaves out opens Today. Not done: the right side's hour is one of three choices, not any hour of the picker.
+
 ## The watch, a review and a plan, 2026-11-29
 
 Reviewed against the apps on 2026-11-29 (read only, nothing built). What it does: a list of pads with counts, a pad's open top-level lines, add a line, edit its text, cross it out; Siri's add; its own sync client (`apps/mobile/targets/watch`), or the phone's widget snapshot when it has no account. Its three writes name their columns, so it never drops a column it does not know.
