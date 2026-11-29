@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addUnits, deliverRepeats, derivedId, makeRepeat, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
+  addUnits, deliverRepeats, derivedId, makeRepeat, mirrorHours, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
   setRepeat, setRepeatSlot, settleRepeats, shiftSlot, stopRepeat, unlinkRepeat, type RepeatChoice,
 } from './repeat'
 import { boomerang, comeBack, FOREVER, settleBoomerangs } from './boomerang'
-import { moveNodes, remove, setDone, setSlot } from './ops'
+import { insertAt, moveNodes, remove, setDone, setSlot } from './ops'
 import { slotLabel } from './slot'
 import { findFixedPad, padCounts, scopePad, settleFixedPads } from './pads'
 import { idOf, pad, shape, testCtx } from './testing'
@@ -420,5 +420,62 @@ describe('the days a schedule falls on', () => {
     const { rows, ctx, t } = made('A', weekly)
     expect(rule(rows, t).next).toBe('2026-12-08')
     expect(rule(setRepeat(rows, ctx, t, { ...weekly, on: [5] }, TODAY), t).next).toBe('2026-12-04')
+  })
+})
+
+describe('hours set on an instance', () => {
+  const kid = (rows: Rows, parent: string, text: string) => Object.values(rows).find((r) => r.parentId === parent && r.text === text)!
+
+  // Kevin, 2026-11-29: he set the hours of an item's lines by hand, on the item, and the
+  // template had none of them.
+  it('the template takes the hours it lacks from the last instance before it makes a copy', () => {
+    const { rows: base, ctx, id, t } = made('A\n  a1\n  a2\n  a3', weekly)
+    let rows: Rows = { ...base, [id]: { ...base[id]!, slot: '2026-12-01T11+10' } }
+    rows = setSlot(rows, ctx, [kid(rows, id, 'a1').id], '2026-12-01T11')
+    rows = setSlot(rows, ctx, [kid(rows, id, 'a3').id], '2026-12-01T16')
+    expect(kid(rows, t, 'a1').slot).toBe(null)
+    const out = deliverRepeats(done(rows, ctx, id, '2026-12-02T03:00:00.000Z'), ctx, '2026-12-08', 0)
+    const copy = derivedId(t, '2026-12-08')
+    expect(out[copy]!.slot).toBe('2026-12-08T11+10')
+    expect([kid(out, copy, 'a1').slot, kid(out, copy, 'a2').slot, kid(out, copy, 'a3').slot]).toEqual(['2026-12-08T11', null, '2026-12-08T16'])
+    // And the template has them from now on.
+    expect([kid(out, t, 'a1').slot, kid(out, t, 'a3').slot]).toEqual(['9999-01-01T11', '9999-01-01T16'])
+    expect(rule(out, t).slot).toBe('2026-12-01T11+10')
+  })
+
+  it('the template\'s own hours win over the last instance\'s', () => {
+    const { rows: base, ctx, id, t } = made('A\n  a1', weekly)
+    let rows = settleRepeats(setSlot(base, ctx, [kid(base, t, 'a1').id], '2026-12-01T07'), ctx)
+    rows = setSlot(rows, ctx, [kid(rows, id, 'a1').id], '2026-12-01T20')
+    const out = deliverRepeats(done(rows, ctx, id, '2026-12-02T03:00:00.000Z'), ctx, '2026-12-08', 0)
+    expect(kid(out, derivedId(t, '2026-12-08'), 'a1').slot).toBe('2026-12-08T07')
+  })
+
+  it('mirrors an hour set on a line of an instance onto the template\'s line, by its words and place', () => {
+    const { rows: base, ctx, id, t } = made('A\n  x\n    deep\n  x\n  y', weekly)
+    const xs = Object.values(base).filter((r) => r.parentId === id && r.text === 'x').sort((a, b) => (a.rank < b.rank ? -1 : 1))
+    const second = xs[1]!.id
+    const deep = kid(base, xs[0]!.id, 'deep').id
+    let rows = setSlot(base, ctx, [second, deep], '2026-12-01T15')
+    rows = mirrorHours(rows, ctx, [second, deep], 0)
+    const txs = Object.values(rows).filter((r) => r.parentId === t && r.text === 'x').sort((a, b) => (a.rank < b.rank ? -1 : 1))
+    expect([txs[0]!.slot, txs[1]!.slot]).toEqual([null, '9999-01-01T15'])
+    expect(kid(rows, txs[0]!.id, 'deep').slot).toBe('9999-01-01T15')
+    // Taken off the instance's line, it is off the template's.
+    rows = mirrorHours(setSlot(rows, ctx, [second], null), ctx, [second], 0)
+    expect(Object.values(rows).filter((r) => r.parentId === t && r.text === 'x').every((r) => r.slot === null)).toBe(true)
+  })
+
+  it('mirrors the instance\'s own hours into the rule, and leaves other lines alone', () => {
+    const { rows: base, ctx, id, t } = made('A\n  a1\nB', weekly)
+    let rows = mirrorHours(setSlot(base, ctx, [id], '2026-12-01T09+2'), ctx, [id], 0)
+    expect(rule(rows, t)).toMatchObject({ slot: '2026-12-01T09+2', at: TODAY, next: '2026-12-08' })
+    const b = idOf(rows, 'B')
+    const same = mirrorHours(setSlot(rows, ctx, [b], '2026-12-01T10'), ctx, [b], 0)
+    expect(same[t]).toBe(rows[t])
+    // A line the template has no line for is left to itself.
+    const added = insertAt(rows, ctx, { parentId: id, afterId: null }, 'new')
+    rows = setSlot(added.rows, ctx, [added.newId], '2026-12-01T10')
+    expect(mirrorHours(rows, ctx, [added.newId], 0)).toBe(rows)
   })
 })

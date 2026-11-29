@@ -149,3 +149,20 @@ describe('hours on a line under a template', () => {
     expect(all()[a1]!.slot).toBeNull()
   })
 })
+
+describe('hours set on an instance', () => {
+  it('are the template\'s too, in one undo step', () => {
+    const a = id('A')
+    const t = cmdMakeRepeat(a, weekly, NOW)
+    const a1 = Object.values(all()).find((r) => r.parentId === a)!.id
+    const t1 = Object.values(all()).find((r) => r.parentId === t)!.id
+    cmdSetSlot('2026-12-01T14', [a1])
+    expect(all()[a1]!.slot).toBe('2026-12-01T14')
+    expect(all()[t1]!.slot).toBe('9999-01-01T14')
+    undo()
+    expect([all()[a1]!.slot, all()[t1]!.slot]).toEqual([null, null])
+    cmdSetSlot('2026-12-01T09', [a])
+    expect(parseRepeat(all()[t]!.repeat)!.slot).toBe('2026-12-01T09')
+    expect(repeatMark(all(), t, NOW)).toBe('↻ Every week, next Tue, Dec 8 at 9am')
+  })
+})

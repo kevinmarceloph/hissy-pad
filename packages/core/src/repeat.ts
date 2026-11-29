@@ -408,6 +408,85 @@ export function inTemplate(all: Rows, id: string): boolean {
   return false
 }
 
+// ---- hours set on an instance ------------------------------------------------------------------
+
+// The line of a template that a line of one of its instances stands for: the same words at
+// the same place, step by step down from the top (the n-th of the lines that read the same,
+// or the first). An instance's rows are copies with ids of their own, and its lines may have
+// been added to or reordered since, so the words are what there is to go by. Null for a
+// line that is in no live instance, or that the template has no line for.
+function counterpart(all: Rows, index: ReturnType<typeof buildIndex>, id: string): { instance: NodeRow; templateId: string; lineId: string } | null {
+  const path: { text: string; nth: number }[] = []
+  let r = all[id]
+  for (let hops = 0; r && hops < 1000; hops++) {
+    if (r.origin && !r.repeat && isTemplate(all[r.origin])) break
+    const row: NodeRow = r
+    const parent = row.parentId
+    if (parent === null) return null
+    const same = childrenOf(index, parent).filter((s) => s.text === row.text)
+    path.unshift({ text: row.text, nth: Math.max(0, same.findIndex((s) => s.id === row.id)) })
+    r = all[parent]
+  }
+  if (!r || !isLive(r) || r.pad || !r.origin) return null
+  let line = r.origin
+  for (const step of path) {
+    const same = childrenOf(index, line).filter((s) => s.text === step.text)
+    const hit = same[step.nth] ?? same[0]
+    if (!hit) return null
+    line = hit.id
+  }
+  return { instance: r, templateId: r.origin, lineId: line }
+}
+
+// Hours given to lines of an instance (or taken off them) are the template's from then on
+// (Kevin, 2026-11-29: he had set the hours of an item's lines by hand and expected the next
+// one to come with them). The instance's own hours go in the rule, a line's on the
+// template's line that stands for it. Run by the command that sets an hour, after it.
+export function mirrorHours(all: Rows, ctx: OpCtx, ids: Iterable<string>, start: number): Rows {
+  let out = all
+  for (const id of ids) {
+    const index = buildIndex(out)
+    const at = counterpart(out, index, id)
+    if (!at) continue
+    const slot = out[id]!.slot
+    if (at.lineId === at.templateId) {
+      const rule = parseRepeat(out[at.templateId]!.repeat)!
+      const day = slotStartDay(slot, start)
+      out = writeRule(out, ctx, at.templateId, day ? { ...rule, slot, at: day } : { ...rule, slot: null })
+      continue
+    }
+    const line = out[at.lineId]!
+    const hours = kept(slot)
+    if (line.slot !== hours) out = { ...out, [line.id]: { ...line, slot: hours, updatedAt: ctx.now() } }
+  }
+  return out
+}
+
+// Before a new copy is made: what the template has no hours for, it takes from the last
+// instance (the one touched last), so hours set on an item's lines before the template
+// learned from them are not lost. Only empty places are filled: the template's own win.
+// Stamped like the delivery it is part of: with the moment the day started (`at`), or with
+// now for a row edited since.
+function learnHours(all: Rows, ctx: OpCtx, t: NodeRow, start: number, at: string): Rows {
+  const stamp = (r: NodeRow) => (at > r.updatedAt ? at : ctx.now())
+  const last = instancesOf(all, t.id).filter((r) => r.deletedAt === null).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : a.id < b.id ? -1 : 1))[0]
+  if (!last) return all
+  let out = all
+  const rule = parseRepeat(t.repeat)!
+  const day = slotStartDay(last.slot, start)
+  if (!rule.slot && day) out = writeRule(out, { ...ctx, now: () => stamp(t) }, t.id, { ...rule, slot: last.slot, at: day })
+  const index = buildIndex(out)
+  for (const id of descendantIds(index, last.id)) {
+    const r = out[id]!
+    if (!r.slot) continue
+    const at = counterpart(out, index, id)
+    if (!at || at.templateId !== t.id || at.lineId === t.id) continue
+    const line = out[at.lineId]!
+    if (!line.slot) out = { ...out, [line.id]: { ...line, slot: kept(r.slot), updatedAt: stamp(line) } }
+  }
+  return out
+}
+
 // ---- delivery ----------------------------------------------------------------------------------
 
 // An id made from two strings, the same on every device: a template's row and a day give
@@ -486,14 +565,25 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
   let out = all
   const templates = Object.values(all).filter(isTemplate).sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1))
   // The last one made ends up on top, so the list is walked from its end.
-  for (const t of templates.reverse()) {
-    const rule = parseRepeat(t.repeat)!
+  for (const first of templates.reverse()) {
+    let t = first
+    let rule = parseRepeat(t.repeat)!
+    // With something due, the template first takes the hours it lacks from the last instance.
+    const learn = (day: string) => {
+      out = learnHours(out, ctx, t, start, stampFor(day, start))
+      t = out[t.id]!
+      rule = parseRepeat(t.repeat)!
+    }
     if (rule.mode === 'after') {
       const day = afterDay(out, t, rule, start)
-      if (day && day <= today) out = spawn(out, t, rule, day, start)
+      if (day && day <= today) {
+        learn(day)
+        out = spawn(out, t, rule, day, start)
+      }
       continue
     }
     if (rule.next > today) continue
+    learn(rule.next)
     const days: string[] = []
     let next = rule.next
     for (let i = 0; next <= today && i < 5000; i++) {
@@ -523,7 +613,7 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
       out = spawn(out, t, rule, day, start)
     }
     const at = stampFor(days.at(-1)!, start)
-    out = writeRule(out, { ...ctx, now: () => (at > t.updatedAt ? at : ctx.now()) }, t.id, { ...rule, next })
+    out = writeRule(out, { ...ctx, now: () => (at > first.updatedAt ? at : ctx.now()) }, t.id, { ...rule, next })
   }
   return out === all ? all : settleSchedule(out, ctx)
 }
