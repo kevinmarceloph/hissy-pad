@@ -3,8 +3,8 @@
 // line: its pad opens, anything folded over it unfolds, and the line is selected. A text
 // toggle under the field adds the archived lines; going to one opens the Archive at it.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { parseSlot } from '@hissypad/core'
-import { slotWords } from '@hissypad/state'
+import { parseSlot, slotLabel } from '@hissypad/core'
+import { dayNow } from '@hissypad/state'
 import { cmdOpenHit, hitBullet, hitBulletSaid, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
 import { cmdSlotPut, inSlot } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
@@ -31,7 +31,7 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, onDone 
   }, [found, assign])
   const hits = useMemo(() => result.groups.flatMap((g) => g.hits), [result])
   const hour = assign === null ? null : parseSlot(assign)
-  const what = hour && assign ? `Find a line for ${slotWords(assign)}` : 'Search every pad'
+  const what = hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : 'Search every pad'
   const at = Math.min(active, hits.length - 1)
 
   useEffect(() => {
