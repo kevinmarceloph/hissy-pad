@@ -75,7 +75,7 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
   // deal). The view is keyed by the pad, so a new one starts over.
   function pickPad() {
     menu('Sort which pad?', undefined, [
-      ...padList(all).filter((p) => p.id !== padId).map((p) => ({ text: `${p.name} (${p.count})`, onPress: () => openPad(p.id) })),
+      ...padList(all).filter((p) => p.fixed !== 'Today' && p.id !== padId).map((p) => ({ text: `${p.name} (${p.count})`, onPress: () => openPad(p.id) })),
       { text: 'Cancel', style: 'cancel' as const },
     ])
   }

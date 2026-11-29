@@ -10,7 +10,6 @@
 import type { NodeRow, OpCtx, Rows } from './types'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, isBlank, isLive, topmost, type TreeIndex } from './tree'
 import { insertAt, moveNodes, remove, type Placement } from './ops'
-import { unscheduledCount } from './schedule'
 
 // null is the main pad (the root level).
 export type PadId = string | null
@@ -58,12 +57,15 @@ export function listPads(all: Rows): NodeRow[] {
   return childrenOf(buildIndex(all), null).filter((r) => r.pad && !isLegacyPad(r))
 }
 
+// Today was a pad until 2026-11-29 too: it is a view of every line given to the day now
+// (schedule.ts), and its row is kept the same way; what is put under it goes to the Inbox,
+// given to the day.
 // Later was a pad until 2026-11-29: the lines out on a boomerang were kept under it. They
 // are the Inbox's now (boomerang.ts), and the row is left where it is, alive and out of
 // sight: a build from before then makes a new Later whenever it finds none, so removing it
 // would have the two builds make and remove one for as long as both are open. Whatever such
 // a build still puts under it is moved to the Inbox (settleFixedPads).
-const LEGACY_PADS = ['later']
+const LEGACY_PADS = ['later', 'today']
 // A name no pad can be given: a pad row of that name would be out of sight and emptied.
 export function isLegacyName(name: string): boolean {
   return LEGACY_PADS.includes(name.trim().toLowerCase())
@@ -88,11 +90,7 @@ export function padLines(index: TreeIndex, padId: PadId, open = false): NodeRow[
 export function padCounts(all: Rows): Map<PadId, number> {
   const index = buildIndex(all)
   const out = new Map<PadId, number>([[null, padLines(index, null, true).length]])
-  const today = findFixedPad(all, 'Today')?.id
-  for (const p of listPads(all)) {
-    const lines = padLines(index, p.id, true)
-    out.set(p.id, p.id === today ? unscheduledCount(all) : lines.length)
-  }
+  for (const p of listPads(all)) out.set(p.id, padLines(index, p.id, true).length)
   return out
 }
 
@@ -209,8 +207,8 @@ export function padToLine(all: Rows, ctx: OpCtx, padId: string, into: Place): Ro
 export const FIXED_PADS = ['Today', 'Inbox'] as const
 export type FixedPad = (typeof FIXED_PADS)[number]
 // The fixed pads that are pad rows.
-export type RowPad = Exclude<FixedPad, 'Inbox'>
-export const ROW_PADS: readonly RowPad[] = ['Today']
+export type RowPad = never
+export const ROW_PADS: readonly RowPad[] = []
 
 const nameKey = (s: string) => s.trim().toLowerCase()
 
@@ -222,21 +220,15 @@ export function isFixedName(name: string): boolean {
 // Which fixed pad this is: null (the root) is Inbox; a row is Today when it is the
 // first pad of that name. null for anything else.
 export function fixedPadOf(all: Rows, id: string | null): FixedPad | null {
-  if (id === null) return 'Inbox'
-  if (!isPadNode(all[id])) return null
-  const name = ROW_PADS.find((n) => nameKey(n) === nameKey(all[id]!.text))
-  return name && findFixedPad(all, name)?.id === id ? name : null
-}
-
-export function findFixedPad(all: Rows, name: RowPad): NodeRow | undefined {
-  return listPads(all).find((p) => nameKey(p.text) === nameKey(name))
+  void all
+  return id === null ? 'Inbox' : null
 }
 
 // Bring the table in line with the rule above, in one pass: make Today when missing,
 // fold a second pad of either name into the first, and fold every pad named Inbox into the
 // root. Folding moves the pad's lines to the bottom of the other one, in order, and deletes
 // the emptied pad row. Returns `all` itself when there was nothing to do.
-export function settleFixedPads(all: Rows, ctx: OpCtx): Rows {
+export function settleFixedPads(all: Rows, ctx: OpCtx, today?: string): Rows {
   let out = all
   const fold = (from: string, into: PadId) => {
     const index = buildIndex(out)
@@ -245,13 +237,28 @@ export function settleFixedPads(all: Rows, ctx: OpCtx): Rows {
     if (lines.length) out = moveNodes(out, ctx, lines, { parentId: into, afterId: last })
     out = remove(out, ctx, [from])
   }
-  for (const name of ROW_PADS) {
-    const same = listPads(out).filter((p) => nameKey(p.text) === nameKey(name))
-    if (same.length === 0) out = createPad(out, ctx, name).rows
-    else for (const dup of same.slice(1)) fold(dup.id, same[0]!.id)
-  }
   for (const p of listPads(out).filter((r) => nameKey(r.text) === 'inbox')) fold(p.id, null)
-  return drainLater(out, ctx)
+  return drainLater(drainToday(out, ctx, today), ctx)
+}
+
+// What is still under a Today pad row goes to the top of the Inbox, given to the day: a
+// line with an hour keeps it, one with none is given `today` with no hour (the day as Hours
+// draws it; the calendar's when none is handed in). The row stays, as Later's does.
+function drainToday(all: Rows, ctx: OpCtx, today?: string): Rows {
+  let out = all
+  const index = buildIndex(all)
+  for (const pad of childrenOf(index, null).filter((r) => isLegacyPad(r) && nameKey(r.text) === 'today')) {
+    const lines = childrenOf(index, pad.id).map((r) => r.id)
+    if (lines.length === 0) continue
+    out = moveNodes(out, ctx, lines, { parentId: null, afterId: null })
+    const at = new Date(ctx.now())
+    const day = today ?? `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
+    for (const id of lines) {
+      const r = out[id]!
+      if (!r.slot && !r.pad && !r.due && !r.divider) out = { ...out, [id]: { ...r, slot: day, updatedAt: ctx.now() } }
+    }
+  }
+  return out
 }
 
 // What is still under a Later pad row goes to the Inbox: a line that is out keeps its day
@@ -261,7 +268,7 @@ export function settleFixedPads(all: Rows, ctx: OpCtx): Rows {
 function drainLater(all: Rows, ctx: OpCtx): Rows {
   let out = all
   const index = buildIndex(all)
-  for (const pad of childrenOf(index, null).filter(isLegacyPad)) {
+  for (const pad of childrenOf(index, null).filter((r) => isLegacyPad(r) && nameKey(r.text) === 'later')) {
     const lines = childrenOf(index, pad.id).map((r) => r.id)
     if (lines.length === 0) continue
     const last = childrenOf(buildIndex(out), null).at(-1)?.id ?? null

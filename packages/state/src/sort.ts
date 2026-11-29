@@ -6,14 +6,15 @@
 // the swipe itself is the app's.
 import { create } from 'zustand'
 import {
-  buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, listPads, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
+  buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
-  isLegacyName,
+  isLegacyName, boomerang, dayPlace, setSlot,
 } from '@hissypad/core'
-import { apply, applyAll, getLocalStore, usePad, zoomTo } from './store'
+import { apply, applyAll, dayNow, getLocalStore, usePad, zoomTo } from './store'
 import { undo } from './history'
 import { stopEditing } from './selection'
 import { MAIN_PAD_NAME, ensureLine, placeName } from './pads'
+import { lastBoomerangDue, loadBoomerangDistance } from './boomerang'
 import { log } from './log'
 
 export type SortSide = 'left' | 'right'
@@ -25,14 +26,14 @@ export type SortDir = SortSide | 'up' | 'cycle' | 'skip' | 'archive'
 // right side was fixed to Today from 2026-11-24 until 2026-11-27, when its choice came back.
 export type SortChoice = string | 'main' | null
 
-export const SORT_DEFAULT_NAME: Record<SortSide, string> = { left: 'Inbox', right: 'Today' }
+export const SORT_DEFAULT_NAME: Record<SortSide, string> = { left: 'Boomerang', right: 'Today' }
 const KEY: Record<SortSide, string> = { left: 'sort.left', right: 'sort.right' }
 
 export const useSort = create<Record<SortSide, SortChoice>>(() => ({ left: null, right: null }))
 
 export async function loadSortTargets(): Promise<void> {
   const store = getLocalStore()
-  const [left, right] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right)])
+  const [left, right] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right), loadBoomerangDistance()])
   useSort.setState({ left: left || null, right: right || null })
 }
 
@@ -71,25 +72,29 @@ export interface SortTarget {
   padId: PadId      // null = the main pad
   subId: string | null // a sub-pad of that pad, or null for the pad itself
   name: string      // "Today", or "Work → Today" for a sub-pad
-  exists: boolean   // false: the default pad, not made yet
+  exists: boolean   // always true since 2026-11-29 (a default was a pad made on the first send)
   isDefault: boolean
+  // What a send does. 'pad': the line moves to the top of the place. The two defaults send
+  // the line away without moving it to a pad (Kevin, 2026-11-29): 'boomerang' (left) sends
+  // it out until `day`, as far as the last line was sent; 'today' (right) gives it to `day`,
+  // today, with no hour.
+  act: 'pad' | 'today' | 'boomerang'
+  day?: string
 }
 
 // A side's target as things stand. A chosen pad that is gone (deleted here or on another
 // device) falls back to the default.
 export function sortTarget(all: Rows, side: SortSide, choice: SortChoice = useSort.getState()[side]): SortTarget {
   // 'main' is the root level, the Inbox.
-  if (choice === 'main') return { padId: null, subId: null, name: MAIN_PAD_NAME, exists: true, isDefault: false }
-  if (choice !== null && isPadNode(all[choice])) return { padId: choice, subId: null, name: all[choice].text || 'Untitled pad', exists: true, isDefault: false }
+  if (choice === 'main') return { padId: null, subId: null, name: MAIN_PAD_NAME, exists: true, isDefault: false, act: 'pad' }
+  if (choice !== null && isPadNode(all[choice])) return { padId: choice, subId: null, name: all[choice].text || 'Untitled pad', exists: true, isDefault: false, act: 'pad' }
   if (choice !== null && isSubPad(all, all[choice])) {
     const place = { padId: all[choice]!.parentId, subId: choice }
-    return { ...place, name: placeName(all, place), exists: true, isDefault: false }
+    return { ...place, name: placeName(all, place), exists: true, isDefault: false, act: 'pad' }
   }
-  const want = SORT_DEFAULT_NAME[side]
-  // The left side's default is the Inbox, the root level (a pad named Later until 2026-11-29).
-  if (want === MAIN_PAD_NAME) return { padId: null, subId: null, name: MAIN_PAD_NAME, exists: true, isDefault: true }
-  const hit = listPads(all).find((p) => p.text.trim().toLowerCase() === want.toLowerCase())
-  return hit ? { padId: hit.id, subId: null, name: hit.text.trim(), exists: true, isDefault: true } : { padId: null, subId: null, name: want, exists: false, isDefault: true }
+  const { day } = dayNow()
+  if (side === 'left') return { padId: null, subId: null, name: SORT_DEFAULT_NAME.left, exists: true, isDefault: true, act: 'boomerang', day: lastBoomerangDue(day) }
+  return { padId: null, subId: null, name: SORT_DEFAULT_NAME.right, exists: true, isDefault: true, act: 'today', day }
 }
 
 // The pad being sorted as a pad of its own, whatever the store is zoomed into: the sort
@@ -100,12 +105,13 @@ export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState())
 }
 
 // What there is to sort in the pad shown: its top-level lines, top to bottom, leaving out
-// crossed-out ones, pinned ones (they stay at the top on purpose), section dividers and
-// blank spacers with nothing under them.
+// crossed-out ones, pinned ones (they stay at the top on purpose), section dividers, blank
+// spacers with nothing under them, and lines that have a day or an hour: those are sorted
+// already (the right side's default gives a line to today and leaves it where it is).
 export function sortQueue(rows: Rows = sortRows()): string[] {
   const index = buildIndex(rows)
   return childrenOf(index, null)
-    .filter((r) => !r.done && !r.pinned && !r.divider && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
+    .filter((r) => !r.done && !r.pinned && !r.divider && !r.slot && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
     .map((r) => r.id)
 }
 
@@ -116,24 +122,33 @@ export interface SortResult {
   undoDepth: number // the undo stack's length before this card; cmdSortBack returns to it
 }
 
-// The move itself, on the whole table: `id` goes to the top of the target (a pad, made
-// on the spot when it is a default that does not exist yet, or a sub-pad) unless it is already in it,
+// The send itself, on the whole table: `id` goes to the top of the target (a pad or a
+// sub-pad) unless it is already in it, or is sent out on a boomerang, or is given to today,
 // and is crossed out when the direction is up. `here` is the pad the line is in now.
 export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<SortDir, 'skip' | 'cycle' | 'archive'>, target: SortTarget, here: PadId): { rows: Rows; moved: boolean } {
   let out = all
-  let padId = target.padId
   let moved = false
-  if (!target.exists) {
-    const made = createPad(out, ctx, target.name)
-    out = made.rows
-    padId = made.padId
-  }
-  // A sub-pad takes the line under its header; it is not sent into itself or sent again.
-  const parent = target.subId ?? padId
-  const there = target.subId !== null ? id === target.subId || out[id]?.parentId === target.subId : padId === here
-  if (!there) {
-    out = moveNodes(out, ctx, [id], { parentId: parent, afterId: null })
-    moved = true
+  if (target.act === 'boomerang' && target.day) {
+    // Up crosses the line out: a line that is done has nothing to come back for.
+    if (dir !== 'up') {
+      out = boomerang(out, ctx, [id], target.day)
+      moved = out !== all
+    }
+  } else if (target.act === 'today' && target.day) {
+    // A line that has hours in the day keeps them: it is in Today already.
+    const { start } = dayNow()
+    if (dayPlace(out[id], { day: target.day, start, part: null })?.late !== 0) {
+      out = setSlot(out, ctx, [id], target.day)
+      moved = out !== all
+    }
+  } else {
+    // A sub-pad takes the line under its header; it is not sent into itself or sent again.
+    const parent = target.subId ?? target.padId
+    const there = target.subId !== null ? id === target.subId || out[id]?.parentId === target.subId : target.padId === here
+    if (!there) {
+      out = moveNodes(out, ctx, [id], { parentId: parent, afterId: null })
+      moved = true
+    }
   }
   if (dir === 'up') out = setDone(out, ctx, [id], true)
   return { rows: out, moved }

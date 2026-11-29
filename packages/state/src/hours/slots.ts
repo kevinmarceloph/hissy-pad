@@ -1,7 +1,7 @@
 // Lines of the pad inside an hour. A line carries the slot it is assigned to (core/slot.ts);
 // these are the commands the pad's toolbar and the Hours screen run on it. They go through
 // the pad's own store, so each one is an undo step and syncs like any other edit.
-import { mirrorHours, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, fixedPadOf, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, todayKey, type NodeRow } from '@hissypad/core';
+import { daySlot, mirrorHours, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, todayKey, type NodeRow } from '@hissypad/core';
 import { DAY_START_DEFAULT, dayOf } from '@hissypad/core/hours';
 
 import { applyAll, setClassifier, usePad } from '../store';
@@ -114,15 +114,10 @@ export function cmdFindForSlot(day: string, hour: number) {
 export function cmdSlotAdd(day: string, hour: number, text: string): string {
   const clean = text.trim();
   if (!clean) return '';
-  const { padId } = usePad.getState();
   let id = '';
   applyAll((all, ctx) => {
-    let today: string | null = padId;
-    for (const key in all) {
-      const r = all[key]!;
-      if (r.pad && isLive(r) && fixedPadOf(all, r.id) === 'Today') today = r.id;
-    }
-    const made = insertAt(all, ctx, { parentId: today, afterId: null }, clean);
+    // The Inbox (the root): Today is a view of the lines given to the day, not a pad.
+    const made = insertAt(all, ctx, { parentId: null, afterId: null }, clean);
     id = made.newId;
     return setSlot(made.rows, ctx, [id], slotKey(day, hour));
   }, { label: 'cmdSlotAdd' });
@@ -165,5 +160,7 @@ export function cmdApplySlot(slot: string | null): string {
   picked = [];
   if (templates) return slot === null ? 'Its copies come with no hour.' : `Each copy goes in ${slotHoursLabel(slot)} of its day.`;
   const lines = `${n} ${n === 1 ? 'line' : 'lines'}`;
+  const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? DAY_START_DEFAULT);
+  if (slot !== null && daySlot(slot)) return `${lines} ${n === 1 ? 'is' : 'are'} for ${slotLabel(slot, today)}, with no hour.`;
   return slot === null ? `Took ${lines} out of ${n === 1 ? 'its' : 'their'} hour.` : `Put ${lines} in ${slotLabel(slot, todayKey())}.`;
 }

@@ -203,7 +203,8 @@ export function Pad() {
   const firstHead = heads.keys().next().value
   // In Today: a heading before the lines with an hour, which sit under the pad's own.
   const isToday = usePad(todayShown)
-  const scheduled = useMemo(() => (hourOpen || !isToday ? null : scheduleHead(displayed, rows)), [hourOpen, isToday, displayed, rows])
+  const dayId = usePad((s) => s.dayId)
+  const scheduled = useMemo(() => (hourOpen || !isToday ? null : scheduleHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
 
   // A jump to a line (a sub-pad, a search hit, Sort's pad icon): scroll it to the top. The pad
   // may have just been switched, so wait a beat for the rows to be laid out. `room` is space

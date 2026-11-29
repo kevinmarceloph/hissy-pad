@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { slotKey, slotProgress, unscheduledCount, type TodayPart } from '@hissypad/core';
+import { dayKey as dayViewKey, slotKey, slotProgress, unscheduledCount, type TodayPart } from '@hissypad/core';
 import { dayDate, dayKey, dayTitle, fromDayKey, hourLabel, hourShown, recurringAt, shiftDay, type Slot } from '@hissypad/core/hours';
-import { usePad } from '@hissypad/state';
+import { dayNow, usePad } from '@hissypad/state';
 
 import { Chevron } from './DayScreen';
 import { HostedLines, PartLines } from './HostedLines';
@@ -86,7 +86,8 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
   const before = stepSlot(slot, -1);
   const after = stepSlot(slot, 1);
   const go = (to: Slot) => onGo(sameSlot(to, slotNow(clock())) ? null : to);
-  const waiting = unscheduledCount(all);
+  const today = dayNow();
+  const waiting = unscheduledCount(all, dayViewKey(today.day, today.start));
   // On the phone: the app's name at the left of the first row, the hour at its right.
   const brand = useBrand();
 

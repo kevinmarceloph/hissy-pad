@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, scopeCategory, slotShown } from '@hissypad/core'
 import { categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
-  todayShown, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
+  todayShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
@@ -22,7 +22,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // In an hour the lines are lifted out of their lists: their numbers are the ones they have at home.
   // (The table as the hour reads it: its archived lines alive, so they keep their numbers too.)
   // The same in a category's view, where the lines over a line may have siblings left out.
-  const home = usePad((s) => (s.slotId !== null ? slotShown(s.all, s.slotId).table : categoryShown(s) !== null ? s.all : null))
+  const home = usePad((s) => { const slot = shownSlot(s); return slot !== null ? slotShown(s.all, slot).table : categoryShown(s) !== null ? s.all : null })
   // A category's view: the first line of each pad's group, where the pad's name is drawn.
   const catView = usePad((s) => {
     const cat = categoryShown(s)
@@ -236,7 +236,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const firstHead = heads.keys().next().value
   // In Today: a heading before the lines with an hour, which sit under the pad's own.
   const isToday = usePad(todayShown)
-  const scheduled = useMemo(() => (embedded || !isToday ? null : scheduleHead(displayed, rows)), [embedded, isToday, displayed, rows])
+  const dayId = usePad((s) => s.dayId)
+  const scheduled = useMemo(() => (embedded || !isToday ? null : scheduleHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
 
   const lone = visible.length === 1 && rows[visible[0]!.id]!.text === ''
 

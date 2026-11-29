@@ -19,10 +19,8 @@
 import type { NodeRow, OpCtx, Rows } from './types'
 import { buildIndex, childrenOf, descendantIds, isLive } from './tree'
 import { insertAt, lastPinned, moveNodes, remove } from './ops'
-import { findFixedPad } from './pads'
 import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
-import { settleSchedule } from './schedule'
 import { dayOf, shiftDay } from './hours/day'
 
 export type RepeatMode = 'every' | 'after'
@@ -595,7 +593,7 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
           const stamp = at > r.updatedAt ? at : ctx.now()
           const stamped = { ...ctx, now: () => stamp }
           out = moveNodes(out, stamped, [r.id], { parentId: today_, afterId: lastPinned(out, today_, new Set([r.id])) })
-          out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, slot: repeatSlot(rule, day), updatedAt: stamp } }
+          out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, slot: repeatSlot(rule, day) ?? day, updatedAt: stamp } }
           // The lines under it that are in an hour move to the same hours of the new day.
           for (const id of descendantIds(buildIndex(out), r.id)) {
             const d = out[id]!
@@ -611,14 +609,17 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
     const at = stampFor(days.at(-1)!, start)
     out = writeRule(out, { ...ctx, now: () => (at > first.updatedAt ? at : ctx.now()) }, t.id, { ...rule, next })
   }
-  return out === all ? all : settleSchedule(out, ctx)
+  return out
 }
 
 function stampFor(day: string, start: number): string {
   return dayStartAt(day, start).toISOString()
 }
+// An instance lands at the top of the Inbox (the root), given to its day: Today is a view
+// of the lines given to the day, not a pad (2026-11-29).
 function todayPad(all: Rows): string | null {
-  return findFixedPad(all, 'Today')?.id ?? null
+  void all
+  return null
 }
 
 // One instance of a template for a day. A row of that name already in the table (another
@@ -632,7 +633,7 @@ function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number):
   const top = placed.rows[id]!
   const next: Record<string, NodeRow> = { ...placed.rows }
   for (const c of copyTree(placed.rows, t.id, top, (src) => derivedId(src, day), at, (slot) => slotOnDay(slot, day, start))) if (c.id === id || !all[c.id]) next[c.id] = c
-  next[id] = { ...next[id]!, origin: t.id, fresh: true, slot: repeatSlot(rule, day) }
+  next[id] = { ...next[id]!, origin: t.id, fresh: true, slot: repeatSlot(rule, day) ?? day }
   return next
 }
 

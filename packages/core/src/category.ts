@@ -10,7 +10,7 @@
 // they are: a rank made between two lines of the view is a real rank in the pad.
 import { sameRow, type NodeRow, type Rows } from './types'
 import { buildIndex, childrenOf, isLive, type FlatRow, type TreeIndex } from './tree'
-import { findFixedPad, listPads, type PadId } from './pads'
+import { listPads, type PadId } from './pads'
 import { between, ranksBetween } from './rank'
 import type { SlotHome } from './slot'
 
@@ -30,8 +30,7 @@ export interface CategoryView {
 
 // The pads in the order of their tabs: Today, the Inbox (null), then the others.
 function padOrder(all: Rows): PadId[] {
-  const today = findFixedPad(all, 'Today')
-  return [...(today ? [today.id] : []), null, ...listPads(all).filter((p) => p.id !== today?.id).map((p) => p.id)]
+  return [null, ...listPads(all).map((p) => p.id)]
 }
 
 // The ids the view holds: the category's lines, the lines over them, the lines under them.

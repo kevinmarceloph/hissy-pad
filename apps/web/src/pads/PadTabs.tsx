@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, openPad, openSubPad, padList, padTopLines, placeList, subName, usePad } from '@hissypad/state'
+import { cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, padList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useCategoryChoices } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { categoryName } from '@hissypad/core/hours'
-import type { FixedPad, PadId } from '@hissypad/core'
+import type { FixedPad } from '@hissypad/core'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { HoursIcon, SortIcon } from '../app/icons'
@@ -27,7 +27,11 @@ export type SidePads = { active: boolean; go: (open: () => void) => void }
 export function PadTabs({ side }: { side?: SidePads } = {}) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
-  const pads = useMemo(() => padList(all), [all])
+  const dayId = usePad((s) => s.dayId)
+  // Today is a view, not a pad: which tab is open goes by the day on screen first.
+  const isOpen = (p: PadItem) => isPadItemOpen(p, { padId, dayId })
+  // The day's key is in the list's count, so the list follows the day too.
+  const pads = useMemo(() => padList(all), [all, dayId])
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -53,12 +57,12 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet])
 
-  function pick(id: PadId, fixed: boolean) {
-    if (id === padId) {
-      if (id !== null && !fixed) setSheet({ mode: 'edit', padId: id })
+  function pick(p: PadItem) {
+    if (isOpen(p)) {
+      if (p.id !== null && !p.fixed) setSheet({ mode: 'edit', padId: p.id })
       return
     }
-    openPad(id)
+    openPadItem(p)
   }
 
   function submit(e: FormEvent) {
@@ -229,16 +233,16 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
       <nav className="side-pads" aria-label="Pads">
         {pads.map((p) => {
           const Glyph = p.fixed ? FIXED_ICON[p.fixed] : null
-          const here = side.active && p.id === padId
+          const here = side.active && isOpen(p)
           return (
-            <div key={p.id ?? 'main'} className="side-group">
+            <div key={padKey(p)} className="side-group">
               <div className="side-row">
                 <button
                   type="button"
                   className="side-item"
                   aria-current={here ? 'page' : undefined}
                   title={`Open ${p.name}` + (p.count > 0 ? `: ${p.count} open ${p.count === 1 ? 'line' : 'lines'}` : '')}
-                  onClick={() => side.go(() => openPad(p.id))}
+                  onClick={() => side.go(() => openPadItem(p))}
                 >
                   {Glyph ? <span className="glyph"><Glyph /></span> : p.category ? <CatMark id={p.category} /> : <span className="glyph" aria-hidden="true" />}
                   <span className="name">{p.name}</span>
@@ -271,7 +275,7 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
     <nav className="pads" aria-label="Pads">
       <div role="tablist" aria-label="Pads" ref={tablist}>
         {pads.map((p) => {
-          const key = p.id ?? 'main'
+          const key = padKey(p)
           const Glyph = p.fixed ? FIXED_ICON[p.fixed] : null
           const showCounts = p.countShown
           return (
@@ -279,9 +283,9 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
               <button
                 type="button"
                 role="tab"
-                aria-selected={p.id === padId}
-                title={(p.id === padId && p.id !== null && !p.fixed ? 'Rename, fold in or delete this pad' : `Open ${p.name}`) + (p.count > 0 ? `: ${p.count} open ${p.count === 1 ? 'line' : 'lines'}` : '')}
-                onClick={() => pick(p.id, p.fixed !== null)}
+                aria-selected={isOpen(p)}
+                title={(isOpen(p) && p.id !== null && !p.fixed ? 'Rename, fold in or delete this pad' : `Open ${p.name}`) + (p.count > 0 ? `: ${p.count} open ${p.count === 1 ? 'line' : 'lines'}` : '')}
+                onClick={() => pick(p)}
               >
                 {Glyph && <span className="glyph"><Glyph /></span>}
                 <CatMark id={p.category} /><span className="name">{p.name}</span>

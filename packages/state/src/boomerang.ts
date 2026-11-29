@@ -6,7 +6,7 @@ import {
 } from '@hissypad/core'
 import { dayOf, shiftDay } from '@hissypad/core/hours'
 
-import { applyAll, applyQuiet, setAfterSettle, usePad } from './store'
+import { applyAll, applyQuiet, getLocalStore, refreshDay, setAfterSettle, setDayClock, usePad } from './store'
 import { clearSelection, holdEditing, stopEditing, targets } from './selection'
 import { hoursIfOpen, openHours } from './hours'
 
@@ -90,6 +90,7 @@ export function cmdApplyBoomerang(due: string | null, today: string): string {
   const ids = picked.length ? picked : targets()
   picked = []
   if (due === null) return cmdComeBack(ids) ? 'Back in the Inbox.' : ''
+  rememberDistance(today, due)
   const n = cmdBoomerang(due, ids)
   void armDelivery()
   if (n === 0) return ''
@@ -111,6 +112,31 @@ export function boomerangChoices(today: string): { label: string; due: string }[
   ]
 }
 
+// ---- how far the last line was sent --------------------------------------------------------------
+// Sort's left button sends a card out without asking for a day (Kevin, 2026-11-29): as far
+// as the picker's last answer was from its today (tomorrow until one is given). Kept per device.
+const DISTANCE_KEY = 'boomerang.days'
+let distance = 1
+function rememberDistance(today: string, due: string) {
+  const at = (d: string) => {
+    const [y = 1970, m = 1, n = 1] = d.split('-').map(Number)
+    return Date.UTC(y, m - 1, n)
+  }
+  const days = Math.round((at(due) - at(today)) / 86_400_000)
+  if (!(days >= 1)) return
+  distance = days
+  void getLocalStore().setMeta(DISTANCE_KEY, String(days)).catch(() => {})
+}
+export async function loadBoomerangDistance(): Promise<void> {
+  const days = Number(await getLocalStore().getMeta(DISTANCE_KEY).catch(() => null))
+  distance = days >= 1 ? Math.round(days) : 1
+}
+// The day that distance comes to from `today`.
+export function lastBoomerangDue(today: string): string {
+  return shiftDay(today, distance)
+}
+export const lastBoomerangDays = () => distance
+
 // ---- delivery ---------------------------------------------------------------------------------
 
 // Bring back every line whose day has started, and make the instances of the recurring
@@ -118,6 +144,8 @@ export function boomerangChoices(today: string): { label: string; due: string }[
 // the app comes to the front (refresh) and by a timer set for the next day start that has
 // something due. Left out of undo: it is not an edit. Returns how many came back.
 export async function deliverBoomerangs(now: Date = new Date()): Promise<number> {
+  // The day on screen (Today) follows the day start, whether or not anything is out.
+  refreshDay()
   if (boomerangGroups(usePad.getState().all).length === 0) return 0
   const start = await dayStart()
   const out = () => boomerangGroups(usePad.getState().all).reduce((n, g) => n + (g.due === FOREVER ? 0 : g.lines.length), 0)
@@ -162,3 +190,13 @@ export function stopBoomerangTimer() {
 }
 
 setAfterSettle(() => void deliverBoomerangs().catch(() => {}))
+
+// The store asks here which day it is: Hours' day, by its day start (midnight until Hours'
+// settings are read). A day that is on screen is looked at again every minute.
+setDayClock(() => {
+  const start = hoursIfOpen()?.day.getState().start ?? 0
+  return { day: boomerangToday(start), start }
+})
+void openHours().then(() => refreshDay()).catch(() => {})
+const tick = setInterval(() => refreshDay(), 60_000) as unknown as { unref?: () => void }
+tick.unref?.()

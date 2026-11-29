@@ -5,9 +5,9 @@ import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
-import { cmdClearFresh, redo, repeatMark, undo } from '@hissypad/state'
+import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissypad/state'
 import { apply } from '@hissypad/state'
-import { scopeSlot, slotLabel, slotPast, todayKey, inlineSpans, toggleCollapsed, URL_RE } from '@hissypad/core'
+import { daySlot, scopeSlot, slotLabel, slotPast, todayKey, inlineSpans, toggleCollapsed, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
@@ -183,7 +183,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
 
   const category = useLineCategory(row.category)
   // In an open hour, an archived line of the hour is drawn among the others (core's slotShown).
-  const archived = usePad((s) => s.slotId !== null && scopeSlot(s.all, s.slotId).archived.has(row.id))
+  const archived = usePad((s) => { const slot = shownSlot(s); return slot !== null && scopeSlot(s.all, slot).archived.has(row.id) })
   // A recurring item: its template says its rule after its text, an instance carries the mark.
   const repeat = usePad((s) => (row.repeat || row.origin ? repeatMark(s.all, row.id) : ''))
   // In its category's own pad a line shows no icon, only the bullet in the category's color.
@@ -264,8 +264,11 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
           ) : <Styled text={row.text} />}
           {row.slot && (() => {
             // An hour that is over while the line is not done: red, and bold so it does not rest on color alone.
-            const late = !row.done && slotPast(row.slot)
-            return <span className={late ? 'slot is-late' : 'slot'} data-slot={row.slot} title={late ? 'Its hour is over and it is not done (toolbar: Hour…)' : 'The hour this line is in (toolbar: Hour…)'}>{slotLabel(row.slot, todayKey())}</span>
+            // A day with no hour goes by the day as Hours draws it; an hour by the calendar.
+            const { day, start } = dayNow()
+            const late = !row.done && slotPast(row.slot, new Date(), start)
+            const dayOnly = daySlot(row.slot) !== null
+            return <span className={late ? 'slot is-late' : 'slot'} data-slot={row.slot} title={late ? (dayOnly ? 'Its day is over and it is not done (toolbar: Hour…)' : 'Its hour is over and it is not done (toolbar: Hour…)') : dayOnly ? 'The day this line is for, with no hour (toolbar: Hour…)' : 'The hour this line is in (toolbar: Hour…)'}>{slotLabel(row.slot, dayOnly ? day : todayKey())}</span>
           })()}
           {repeat && <span className="slot repeat" title={row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
           {folded && (

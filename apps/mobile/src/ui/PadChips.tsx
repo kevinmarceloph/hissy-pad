@@ -6,8 +6,8 @@
 import { useEffect, useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
-import { categoryCounts, NO_CATEGORY, type FixedPad, type PadId } from '@hissypad/core'
-import { cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, openCategory, openPad, openSubPad, subName, padList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { categoryCounts, NO_CATEGORY, type FixedPad } from '@hissypad/core'
+import { cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, padList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, cmdOpenCategories, lineCategories, useCategoryChoices, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import { activeCategories, categoryName } from '@hissypad/core/hours'
@@ -31,8 +31,11 @@ function ask(title: string, message: string | undefined, initial: string, onName
 export function PadChips({ theme }: { theme: Theme }) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
+  const dayId = usePad((s) => s.dayId)
   const shown = (p: PadItem) => p.countShown
-  const pads = useMemo(() => padList(all), [all])
+  // Today is a view, not a pad: which tab is open goes by the day on screen first.
+  const isOpen = (p: PadItem) => isPadItemOpen(p, { padId, dayId })
+  const pads = useMemo(() => padList(all), [all, dayId])
 
   function manage(id: string, name: string) {
     const lines = padTopLines(all, id)
@@ -84,26 +87,26 @@ export function PadChips({ theme }: { theme: Theme }) {
     ])
   }
 
-  function tap(id: PadId, name: string, fixed: boolean) {
-    if (id === padId) {
-      if (id !== null && !fixed) manage(id, name)
+  function tap(p: PadItem) {
+    if (isOpen(p)) {
+      if (p.id !== null && !p.fixed) manage(p.id, p.name)
       return
     }
-    openPad(id)
+    openPadItem(p)
   }
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.strip} contentContainerStyle={s.inner}>
       {pads.map((p, i) => {
-        const on = p.id === padId
+        const on = isOpen(p)
         const after = i > 0 && pads[i - 1]!.fixed !== null && p.fixed === null
         return (
-          <View key={p.id ?? 'main'} style={[s.tab, after && { marginLeft: 10 }]}>
+          <View key={padKey(p)} style={[s.tab, after && { marginLeft: 10 }]}>
             <Pressable
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               accessibilityLabel={p.name}
-              onPress={() => tap(p.id, p.name, p.fixed !== null)}
+              onPress={() => tap(p)}
               onLongPress={() => p.id !== null && !p.fixed && manage(p.id, p.name)}
               style={[s.chip, (p.fixed || p.category) && s.fixedChip, { borderBottomColor: on ? theme.accent : 'transparent' }]}
             >

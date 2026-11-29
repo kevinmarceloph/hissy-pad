@@ -8,7 +8,7 @@
 // (Kevin, 2026-11-25: tap hours that are apart). slotOfHours writes that form.
 import { sameRow, stateOf, type NodeRow, type OpCtx, type Rows } from './types'
 import { buildIndex, childrenOf, isBlank, isLive } from './tree'
-import { findFixedPad, listPads } from './pads'
+import { listPads } from './pads'
 import { setSlot } from './ops'
 import { between, ranksBetween } from './rank'
 
@@ -112,6 +112,108 @@ export function slotDoingHour(rows: Rows, ctx: OpCtx, ids: Iterable<string>, hou
   return out
 }
 
+// ---- a day with no hour, and a day as a view ---------------------------------------------------
+// A line can be given to a day with no hour (Kevin, 2026-11-29): its slot is the day alone,
+// 'YYYY-MM-DD', the day as Hours draws it (the one that starts at the day start, like a
+// boomerang's `due`). It parses as no hours, so everything that reads hours leaves it alone.
+//
+// Today is a view, not a pad: every line given to the day, from every pad. The view is the
+// hour's view (scopeSlot below) asked for a day: its key is the day and the hour it starts
+// at, 'YYYY-MM-DD@6', with ':own' or ':scheduled' after it for one of its two parts. A line
+// is in the day's view when
+//   - its slot is that day (part 'own'), or has an hour in it (part 'scheduled');
+//   - or it is late: all of its slot is before the day, it is still open (or was crossed
+//     out during the day), and it is not archived. It is one of the day's own, and the row
+//     says how late ("Yesterday").
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
+export function daySlot(slot: string | null | undefined): string | null {
+  return slot && DAY_ONLY.test(slot) ? slot : null
+}
+
+export type DayPart = 'own' | 'scheduled'
+export interface DayKey {
+  day: string
+  start: number
+  part: DayPart | null
+}
+export function dayKey(day: string, start: number, part: DayPart | null = null): string {
+  return `${day}@${start}${part ? `:${part}` : ''}`
+}
+const dayKeys = new Map<string, DayKey | null>()
+export function parseDayKey(key: string | null | undefined): DayKey | null {
+  if (!key) return null
+  let k = dayKeys.get(key)
+  if (k === undefined) {
+    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled))?$/.exec(key)
+    k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayPart | undefined) ?? null } : null
+    if (dayKeys.size > 64) dayKeys.clear()
+    dayKeys.set(key, k)
+  }
+  return k
+}
+
+// The day, as drawn, that an hour belongs to: an hour before the day start is the day before's.
+function drawnDay(hourKey: string, start: number): string {
+  const day = hourKey.slice(0, 10)
+  return Number(hourKey.slice(11, 13)) < start ? addDays(day, -1) : day
+}
+function daysApart(a: string, b: string): number {
+  const at = (d: string) => {
+    const [y = 1970, m = 1, n = 1] = d.split('-').map(Number)
+    return Date.UTC(y, m - 1, n)
+  }
+  return Math.round((at(b) - at(a)) / 86_400_000)
+}
+
+export interface DayPlace {
+  part: DayPart
+  late: number  // days late; 0 for a line given to the day itself
+  first: string // the first hour it has in the day ('' for one of the day's own)
+}
+// Where a line sits in a day's view; null when it is not in it.
+export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
+  if (!r || !r.slot || r.pad) return null
+  const only = daySlot(r.slot)
+  let was: string
+  if (only) {
+    if (only === k.day) return { part: 'own', late: 0, first: '' }
+    if (only > k.day) return null
+    was = only
+  } else {
+    if (onRepeatDay(r.slot)) return null
+    const hours = slotHours(r.slot)
+    if (hours.length === 0) return null
+    const from = slotKey(k.day, k.start)
+    const to = slotKey(addDays(k.day, 1), k.start)
+    const first = hours.find((h) => h >= from && h < to)
+    if (first) return { part: 'scheduled', late: 0, first }
+    if (hours.some((h) => h >= to)) return null
+    was = drawnDay(hours.at(-1)!, k.start)
+  }
+  if (r.deletedAt !== null) return null
+  if (r.done) {
+    const [y = 1970, m = 1, d = 1] = k.day.split('-').map(Number)
+    if (!r.doneAt || r.doneAt < new Date(y, m - 1, d, k.start).toISOString()) return null
+  }
+  return { part: 'own', late: daysApart(was, k.day), first: '' }
+}
+
+// How late a line is, as its row says it: "Yesterday", "2 days late". '' when it is not.
+export function lateLabel(r: NodeRow | undefined, key: string | null | undefined): string {
+  const k = parseDayKey(key)
+  const late = k ? (dayPlace(r, k)?.late ?? 0) : 0
+  return late === 0 ? '' : late === 1 ? 'Yesterday' : `${late} days late`
+}
+
+// Whether a view holds a line: an hour's (a single-hour key) the lines put in it, a day's
+// (a day key) the lines of that day.
+export function slotHolds(r: NodeRow, key: string): boolean {
+  const k = parseDayKey(key)
+  if (!k) return slotCovers(r.slot, key)
+  const p = dayPlace(r, k)
+  return p !== null && (k.part === null || p.part === k.part)
+}
+
 // Whether a line's slot takes in one hour (a single-hour key, as Hours asks for its rows).
 export function slotCovers(slot: string | null | undefined, hourKey: string): boolean {
   if (!slot) return false
@@ -196,10 +298,8 @@ export function lineOrder(all: Rows): Map<string, number> {
       walk(r.id, false)
     }
   }
-  const today = findFixedPad(all, 'Today')
-  if (today) walk(today.id, false)
   walk(null, true)
-  for (const p of listPads(all)) if (p.id !== today?.id) walk(p.id, false)
+  for (const p of listPads(all)) walk(p.id, false)
   orders.set(all, order)
   return order
 }
@@ -234,7 +334,7 @@ export function slotShown(all: Rows, slot: string): SlotShown {
   const tops: NodeRow[] = []
   for (const id in all) {
     const r = all[id]!
-    if (r.deletedAt !== null && !r.pad && slotCovers(r.slot, slot)) tops.push(r)
+    if (r.deletedAt !== null && !r.pad && slotHolds(r, slot)) tops.push(r)
   }
   let shown: SlotShown = { table: all, archived: NONE }
   if (tops.length > 0) {
@@ -278,7 +378,7 @@ export function slotLines(all: Rows, slot: string, blank = false): NodeRow[] {
   const list: NodeRow[] = []
   for (const id in table) {
     const r = table[id]!
-    if (isLive(r) && slotCovers(r.slot, slot) && (blank || !isBlank(r)) && !r.pad) list.push(all[id]!)
+    if (isLive(r) && slotHolds(r, slot) && (blank || !isBlank(r)) && !r.pad) list.push(all[id]!)
   }
   const order = lineOrder(table)
   const at = (r: NodeRow) => order.get(r.id) ?? Infinity
@@ -292,7 +392,7 @@ export function slotTops(all: Rows, slot: string, blank = false): NodeRow[] {
   return slotLines(all, slot, blank).filter((r) => {
     let up = r.parentId ? table[r.parentId] : undefined
     for (let n = 0; up && n < 64; n++) {
-      if (isLive(up) && !up.pad && (blank || !isBlank(up)) && slotCovers(up.slot, slot)) return false
+      if (isLive(up) && !up.pad && (blank || !isBlank(up)) && slotHolds(up, slot)) return false
       up = up.parentId ? table[up.parentId] : undefined
     }
     return true
@@ -336,7 +436,13 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
   if (had) return had
   const { table, archived } = slotShown(all, slot)
   // Empty lines too: one just made is empty until it is typed in.
-  const tops = slotTops(all, slot, true)
+  let tops = slotTops(all, slot, true)
+  // A day lists its own lines first, then the ones with an hour, earliest first.
+  const day = parseDayKey(slot)
+  if (day) {
+    const first = new Map(tops.map((t) => [t.id, dayPlace(table[t.id], day)?.first ?? '']))
+    tops = tops.map((t, i) => ({ t, i })).sort((a, b) => (first.get(a.t.id)! < first.get(b.t.id)! ? -1 : first.get(a.t.id)! > first.get(b.t.id)! ? 1 : a.i - b.i)).map((x) => x.t)
+  }
   const out: Record<string, NodeRow> = {}
   const homes = new Map<string, SlotHome>()
   const shown = new Set<string>()
@@ -394,7 +500,9 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
   }
   // New lines keep the order the view had them in, above what Today already holds.
   const made = changed.filter((r) => r.parentId === null && !homes.has(r.id) && !all[r.id])
-  const into = findFixedPad(all, 'Today')?.id ?? fallbackPad
+  // The Inbox (the root), since 2026-11-29; the Today pad before that.
+  void fallbackPad
+  const into = null
   let first = nextRank(into, null)
   const fresh = new Map<string, string>()
   for (const r of [...made].sort((a, b) => (a.rank < b.rank ? 1 : a.rank > b.rank ? -1 : 0))) {
@@ -437,6 +545,14 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
     const rank = between(last.get(`<${next.id}`) ?? prevRank(to.parentId, to.rank), to.rank)
     last.set(`<${next.id}`, rank)
     return { parentId: to.parentId, rank }
+  }
+  // What a line that joins the view is given: the hour, or for a day the day alone, unless
+  // the line above it there has an hour in the day, which it then shares.
+  const dayOf = parseDayKey(slot)
+  const tag = (r: NodeRow): string => {
+    if (!dayOf) return slot
+    const above = beside(r.rank, 'above')
+    return above && dayPlace(above, dayOf)?.part === 'scheduled' ? above.slot! : dayOf.day
   }
   // The hour's own lines that the op moved among themselves, with the rank each takes in
   // its pad. Lines that share a parent there keep the order the view now has them in.
@@ -490,9 +606,9 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
       if (home) back = { ...r, parentId: home.parentId, rank: placed.get(r.id) ?? home.rank }
       else {
         const place = after(r)
-        if (place) back = { ...r, ...place, slot }
-        else if (stored) back = { ...r, parentId: stored.parentId, rank: stored.rank, slot }
-        else back = { ...r, parentId: into, rank: fresh.get(r.id)!, slot }
+        if (place) back = { ...r, ...place, slot: tag(r) }
+        else if (stored) back = { ...r, parentId: stored.parentId, rank: stored.rank, slot: tag(r) }
+        else back = { ...r, parentId: into, rank: fresh.get(r.id)!, slot: tag(r) }
       }
     }
     const was = all[r.id]
@@ -559,6 +675,14 @@ export function slotHoursLabel(slot: string | null | undefined): string {
 }
 
 export function slotLabel(slot: string, today?: string): string {
+  const only = daySlot(slot)
+  if (only) {
+    if (today && only === today) return 'Today'
+    if (today && only === shiftDay(today, -1)) return 'Yesterday'
+    if (today && only === shiftDay(today, 1)) return 'Tomorrow'
+    const [y = 1970, m = 1, d = 1] = only.split('-').map(Number)
+    return new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })
+  }
   const days: { day: string; hours: string[] }[] = []
   for (const p of slotRuns(slot)) {
     const hour = p.hours > 1 ? `${hourWord(p.hour)}-${hourWord((p.hour + p.hours) % 24)}` : hourWord(p.hour)
@@ -582,7 +706,10 @@ export function slotLabel(slot: string, today?: string): string {
 
 // True once every hour a slot covers has ended, device local time: a line still open in it
 // is overdue, and its hour chip says so (Kevin, 2026-11-27).
-export function slotPast(slot: string | null | undefined, now: Date = new Date()): boolean {
+export function slotPast(slot: string | null | undefined, now: Date = new Date(), start = 0): boolean {
+  // A day with no hour is over once the day after it has started.
+  const only = daySlot(slot)
+  if (only) return slotKey(shiftDay(only, 1), start) <= slotKey(todayKey(now), now.getHours())
   const last = slotHours(slot).at(-1)
   return last !== undefined && last < slotKey(todayKey(now), now.getHours())
 }

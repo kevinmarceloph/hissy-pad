@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Platform, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { inTemplate, repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
+import { daySlot, inTemplate, repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, hourLabel, shiftDay, type Entry } from '@hissypad/core/hours';
 import { usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, slotPickerLines, type HoursStores } from '@hissypad/state/hours';
@@ -17,7 +17,8 @@ type Props = {
   value: string | null;
   // How many lines are being placed, for the heading.
   count?: number;
-  // An hour, a run of hours or hours that are apart were picked, or "No hour" (null).
+  // An hour, a run of hours or hours that are apart were picked, or a day with no hour
+  // ('YYYY-MM-DD': the line is for that day, any time), or "Not scheduled" (null).
   onPick(slot: string | null): void;
   onCancel(): void;
   // The lines being placed: the ones the toolbar opened the picker on, unless given. With
@@ -98,7 +99,8 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
   // A line under a template is worded the same way: its hours are for its copies.
   const [templated] = useState(() => lines.length > 0 && lines.every((id) => inTemplate(usePad.getState().all, id)));
   const opens = template && template.next > today ? template.next : today;
-  const day = picked ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
+  // A line given to a day with no hour opens on that day.
+  const day = picked ?? daySlot(value) ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
   const slots = useMemo(() => daySlots(day, start), [day, start]);
   // The swipe in progress, as places in the line: where it started and where the finger is.
   const [run, setRun] = useState<{ from: number; to: number } | null>(null);
@@ -357,8 +359,19 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
           onPress={() => onPick(null)}
           style={[styles.action, { borderColor: theme.line }]}
           activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
-          <Text style={[styles.body, { color: theme.ink }]}>No hour</Text>
+          <Text style={[styles.body, { color: theme.ink }]}>Not scheduled</Text>
         </Tap>
+        {/* The day on screen with no hour: the line is for that day, and shows in Today when it comes. */}
+        {!template && !templated && (
+          <Tap
+            disabled={value === day}
+            aria-label={`${dayTitle(day, now, start)}, no hour`}
+            onPress={() => onPick(day)}
+            style={[styles.action, { borderColor: theme.line }]}
+            activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
+            <Text numberOfLines={1} style={[styles.body, { color: theme.ink }]}>{dayTitle(day, now, start)}, no hour</Text>
+          </Tap>
+        )}
         <Tap onPress={onCancel} style={[styles.action, { borderColor: theme.line }]} activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
           <Text style={[styles.body, { color: theme.ink }]}>Cancel</Text>
         </Tap>

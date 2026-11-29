@@ -95,7 +95,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   // The pad being sorted. The store's own `rows` is what is under the card while it is zoomed into.
   const rows = useMemo(() => scopePad(all, padId), [all, padId])
   const choice = useSort()
-  const pads = useMemo(() => padList(all), [all])
+  const pads = useMemo(() => padList(all).filter((p) => p.fixed !== 'Today'), [all])
   const [session, setSession] = useState(() => sortSessionStart())
   const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null)
   const [ghost, setGhost] = useState<Ghost | null>(null)

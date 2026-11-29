@@ -1,8 +1,8 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, findFixedPad, fixedPadOf, isFixedName, isLegacyName, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
-import { apply, applyAll, categoryShown, openPad, revealRow, usePad } from './store'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, unscheduledCount, dayKey, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { apply, applyAll, categoryShown, dayNow, openPad, openToday, revealRow, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -38,13 +38,25 @@ export function padList(all: Rows): PadItem[] {
   const index = buildIndex(all)
   const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true).length, category: r.category }))
   const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id === null ? null : (all[id]?.category ?? null) })
-  const fixed = FIXED_PADS.flatMap((name) => {
-    if (name === 'Inbox') return [item(null, name, name)]
-    const r = findFixedPad(all, name)
-    return r ? [item(r.id, name, name)] : []
-  })
-  const taken = new Set(fixed.map((p) => p.id))
-  return [...fixed, ...listPads(all).filter((r) => !taken.has(r.id)).map((r) => item(r.id, r.text || 'Untitled pad', null))]
+  // Today is a view, not a pad: its id is null like the Inbox's, and `fixed` tells them
+  // apart (open it with openToday). Its count is the day's own open lines, the ones with no
+  // hour yet.
+  const { day, start } = dayNow()
+  const fixed = FIXED_PADS.map((name) => (name === 'Inbox' ? item(null, name, name) : { ...item(null, name, name), count: unscheduledCount(all, dayKey(day, start)), subs: [] }))
+  return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
+}
+
+// A tab of the list above: its key, whether it is the one on screen, and opening it. Today
+// is no pad (its id is null like the Inbox's), so the apps go through these three.
+export function padKey(p: Pick<PadItem, 'id' | 'fixed'>): string {
+  return p.fixed === 'Today' ? 'today' : (p.id ?? 'main')
+}
+export function isPadItemOpen(p: Pick<PadItem, 'id' | 'fixed'>, s: Pick<ReturnType<typeof usePad.getState>, 'padId' | 'dayId'> = usePad.getState()): boolean {
+  return p.fixed === 'Today' ? s.dayId !== null : s.dayId === null && p.id === s.padId
+}
+export function openPadItem(p: Pick<PadItem, 'id' | 'fixed'>) {
+  if (p.fixed === 'Today') openToday()
+  else openPad(p.id)
 }
 
 export function isFixedPad(all: Rows, padId: PadId): boolean {
@@ -71,7 +83,7 @@ export function placeName(all: Rows, place: Place): string {
 }
 
 export function placeList(all: Rows): PlaceItem[] {
-  return padList(all).flatMap((p) => [
+  return padList(all).filter((p) => p.fixed !== 'Today').flatMap((p) => [
     { padId: p.id, subId: null, key: placeKey({ padId: p.id, subId: null }), label: p.name, count: p.count, category: p.category },
     ...p.subs.map((s) => ({ padId: p.id, subId: s.id, key: s.id, label: `${p.name} ${PLACE_ARROW} ${s.name}`, count: s.count, category: s.category })),
   ])
@@ -119,10 +131,13 @@ export function ensureLine(): string | null {
 export function cmdNewPad(name: string): string {
   const hit = isFixedName(name) ? (FIXED_PADS.find((n) => n.toLowerCase() === name.trim().toLowerCase()) ?? null) : null
   // Later was a pad once and its name is still taken: what it held is in the Inbox now.
-  const existing = hit === 'Inbox' || isLegacyName(name) ? '' : hit ? findFixedPad(usePad.getState().all, hit)?.id : undefined
-  if (existing !== undefined) {
-    openPad(existing || null)
-    return existing
+  if (hit === 'Today' || name.trim().toLowerCase() === 'today') {
+    openToday()
+    return ''
+  }
+  if (hit === 'Inbox' || isLegacyName(name)) {
+    openPad(null)
+    return ''
   }
   let id = ''
   applyAll((all, ctx) => {

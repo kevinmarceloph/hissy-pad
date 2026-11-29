@@ -93,7 +93,6 @@ export {
   isFixedName,
   type FixedPad,
   fixedPadOf,
-  findFixedPad,
   settleFixedPads,
   isLegacyName,
   isLegacyPad,
@@ -102,7 +101,8 @@ export {
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { FOREVER, isBoomeranged, boomerang, comeBack, boomerangGroups, deliverDue, dayStartAt, clearFresh, dueLabel, dueHeads, settleBoomerangs, type BoomerangGroup } from './boomerang'
-export { settleSchedule, scheduleHead, scheduledKey, isTodayPad, scopeTodayPart, unscheduledCount, fitOwnPart, type TodayPart } from './schedule'
+export { scheduleHead, isScheduled, unscheduledCount, type TodayPart } from './schedule'
+export { daySlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'
 export { hourPrefix, slotByPrefix } from './hourprefix'
 export { parseOutline, insertOutline, toOutline, toOutlineHtml, dividerText, type OutlineLine, type OutlineFormat } from './paste'
