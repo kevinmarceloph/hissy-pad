@@ -170,7 +170,8 @@ describe('sync engine', () => {
     await a.edit((r, c) => insertAt(r, c, { parentId: null, afterId: null }, 'v1').rows)
     const release = remote.holdNextPush()
     const p = a.engine.sync()
-    await Promise.resolve()
+    // The pull comes first; wait until the push has taken its rows.
+    while (remote.pushes === 0) await Promise.resolve()
     wall.ms += 1000
     await a.edit((r, c) => setText(r, c, 'a-1', 'v2'))
     release()
@@ -195,6 +196,55 @@ describe('sync engine', () => {
     // Nothing new: a second pull accepts nothing and keeps the cursor.
     await b.engine.sync()
     expect(await b.local.getMeta('sync.cursor')).toBe(cursor)
+  })
+
+  it('hands over a pull whole, and nothing of one that failed half way', async () => {
+    const remote = createFakeRemote()
+    const wall = { ms: 1_000_000 }
+    const a = device('a', remote, wall)
+    for (let i = 0; i < 8; i++) await a.edit((r, c) => insertAt(r, c, { parentId: null, afterId: null }, `n${i}`).rows)
+    await a.engine.sync()
+
+    // Device b reads in pages of 3; the third page fails.
+    const clock = createClock(() => wall.ms)
+    const local = createMemoryStore()
+    const handed: number[] = []
+    let pulls = 0
+    let fail = true
+    const flaky = { ...remote, pull: async (since: string | null, limit: number) => {
+      if (++pulls === 3 && fail) throw new Error('offline')
+      return remote.pull(since, limit)
+    } }
+    const b = createSyncEngine({ local, remote: flaky, clock, getRows: () => ({}), applyRemote: (rows) => void handed.push(rows.length), pageSize: 3, cursorSlackMs: 0 })
+    await b.sync()
+    expect(b.status().state).toBe('error')
+    expect(handed).toEqual([])
+    expect(await local.getAll()).toEqual([])
+    expect(await local.getMeta('sync.cursor')).toBeNull()
+
+    fail = false
+    await b.sync()
+    expect(handed).toEqual([8])
+    expect(await local.getAll()).toHaveLength(8)
+  })
+
+  it('pulls before it pushes: what this device holds goes up after it has seen the account', async () => {
+    const remote = createFakeRemote()
+    const wall = { ms: 1_000_000 }
+    const a = device('a', remote, wall)
+    const b = device('b', remote, wall)
+    await a.edit((r, c) => insertAt(r, c, { parentId: null, afterId: null }, 'the account`s').rows)
+    await a.engine.sync()
+    await b.edit((r, c) => insertAt(r, c, { parentId: null, afterId: null }, 'made here').rows)
+    const seen: string[] = []
+    const push = remote.push
+    remote.push = async (rows) => {
+      seen.push(b.texts())
+      return push(rows)
+    }
+    await b.engine.sync()
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toContain('the account`s')
   })
 
   it('a realtime nudge schedules a sync, and overlapping requests run once more at most', async () => {

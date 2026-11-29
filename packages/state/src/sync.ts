@@ -23,39 +23,40 @@ export function setSyncTriggers(t: SyncTriggers) {
 
 // A device that started with the welcome sample and then signs in to an account that
 // already has a pad: the sample rows nobody touched are removed so they do not pile onto
-// the real pad. Lines the person edited stay.
-async function dropUntouchedSeed(incoming: readonly NodeRow[]) {
-  const local = getLocalStore()
-  const raw = await local.getMeta(SEED_KEY)
-  if (!raw) return
+// the real pad. Lines the person edited stay, and so does whatever holds a line that is not
+// the sample's (a line typed under the sample's Today): removing a row removes what is under
+// it. `raw` is what SEED_KEY held. Returns whether the sample is dealt with.
+function dropUntouchedSeed(raw: string | null, incoming: readonly NodeRow[]): boolean {
+  if (!raw) return false
   const seed = JSON.parse(raw) as Record<string, string>
   const foreign = incoming.some((r) => !(r.id in seed))
-  if (!foreign) return
+  if (!foreign) return false
   const rows = usePad.getState().all
-  // An edited line keeps its ancestors too, since removing a parent removes its subtree.
   const keep = new Set<string>()
-  for (const [id, at] of Object.entries(seed)) {
-    const r = rows[id]
-    if (!r || r.deletedAt !== null || r.updatedAt === at) continue
-    let cur: string | null = id
+  for (const r of Object.values(rows)) {
+    if (r.deletedAt !== null || (r.id in seed && r.updatedAt === seed[r.id])) continue
+    let cur: string | null = r.id
     while (cur && !keep.has(cur)) {
       keep.add(cur)
       cur = rows[cur]?.parentId ?? null
     }
   }
   const untouched = Object.keys(seed).filter((id) => rows[id]?.deletedAt === null && !keep.has(id))
-  await local.setMeta(SEED_KEY, '')
   if (untouched.length) {
     applyAll((r, ctx) => remove(r, ctx, untouched), { label: 'dropSeed' })
     log('seed:dropped', { n: untouched.length })
   }
+  return true
 }
 
-function mergeRemote(incoming: readonly NodeRow[]) {
+// One pull's rows, all of them (the engine never hands over part of a pull). The merge, the
+// sample's removal and the settling of the fixed pads happen in one step with nothing in
+// between: settled before the sample is gone, the sample's Today (first by rank) would take
+// the account's lines and then be removed.
+async function mergeRemote(incoming: readonly NodeRow[]) {
   log('sync:merge', { n: incoming.length, rows: incoming.slice(0, 8).map(rowBrief) })
-  // The fixed pads are settled once the seed is dealt with: before it, a seed Inbox and the
-  // account's Inbox would be folded into one, and dropping the seed would take both.
-  void dropUntouchedSeed(incoming).catch(() => {}).then(settleFixed)
+  const local = getLocalStore()
+  const seed = await local.getMeta(SEED_KEY).catch(() => null)
   const s = usePad.getState()
   const all: Record<string, NodeRow> = { ...s.all }
   for (const r of incoming) {
@@ -65,6 +66,8 @@ function mergeRemote(incoming: readonly NodeRow[]) {
     if (!cur || r.updatedAt >= cur.updatedAt) all[r.id] = r
   }
   setAll(all)
+  const dropped = dropUntouchedSeed(seed, incoming)
+  settleFixed()
   // Keep the selection and the editing line only if they are still in the pad shown
   // (a remote tombstone, or a move to another pad, takes them out).
   const rows = usePad.getState().rows
@@ -75,15 +78,17 @@ function mergeRemote(incoming: readonly NodeRow[]) {
     anchorId: s.anchorId && live(s.anchorId) ? s.anchorId : null,
     focusId: s.focusId && live(s.focusId) ? s.focusId : null,
   })
+  if (dropped) await local.setMeta(SEED_KEY, '').catch(() => {})
 }
 
-export function startSync(remote: Remote) {
+export function startSync(remote: Remote, opts: { pageSize?: number } = {}) {
   stopSync()
   engine = createSyncEngine({
     local: getLocalStore(),
     remote,
     clock,
     getRows: () => usePad.getState().all,
+    ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
     applyRemote: mergeRemote,
     onStatus: (status: SyncStatus) => {
       const prev = usePad.getState().sync

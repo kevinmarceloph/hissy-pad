@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createFakeRemote, createMemoryStore, pad, shape, idOf, insertAt } from '@hissypad/core'
+import { boomerang, createFakeRemote, createMemoryStore, findFixedPad, listPads, pad, scopePad, settleFixedPads, shape, idOf, insertAt, testCtx } from '@hissypad/core'
 import { apply, configureLocalStore, loadPad, usePad } from './store'
 import { refresh, startSync, stopSync, syncLine } from './sync'
 import { cmdSetText } from './commands'
@@ -72,6 +72,70 @@ describe('sync wiring', () => {
     expect(s).toContain('Oat milk, the barista one')
     expect(s).not.toContain('Welcome to HissyPad')
     expect(s).not.toContain('Kitchen towels')
+    stopSync()
+  })
+
+  // 2026-11-29: a phone that started on the sample signed in. Its first pull came in pages,
+  // the fixed pads were settled between two of them, the sample's Today (first by rank) took
+  // the account's and was then removed with the sample: Today's and Later's lines were left
+  // under deleted pads, and the lines that were out lost their days.
+  it('a device on the sample signs in: the account`s Today and Later come through whole', async () => {
+    const ctx = testCtx()
+    let theirs = pad('inbox one\ninbox two', ctx)
+    theirs = settleFixedPads(theirs, ctx)
+    const today = findFixedPad(theirs, 'Today')!.id
+    const later = findFixedPad(theirs, 'Later')!.id
+    for (const text of ['t1', 't2', 't3']) theirs = insertAt(theirs, ctx, { parentId: today, afterId: null }, text).rows
+    for (const text of ['out one', 'out two']) theirs = insertAt(theirs, ctx, { parentId: null, afterId: null }, text).rows
+    theirs = boomerang(theirs, ctx, [idOf(theirs, 'out one'), idOf(theirs, 'out two')], '2099-01-01')
+    const remote = createFakeRemote()
+    // The pads first, the way the oldest rows of an account come first.
+    await remote.push([theirs[today]!, theirs[later]!])
+    await remote.push(Object.values(theirs))
+
+    // No row of the sample may reach the account alive, and neither pad may be removed.
+    const bad: string[] = []
+    const push = remote.push
+    remote.push = async (rows) => {
+      for (const r of rows) {
+        if (!(r.id in theirs) && r.deletedAt === null) bad.push(`pushed ${r.text}`)
+        if ((r.id === today || r.id === later) && r.deletedAt !== null) bad.push(`removed ${r.text}`)
+      }
+      return push(rows)
+    }
+
+    configureLocalStore(createMemoryStore())
+    await loadPad() // seeds the sample, with a Today and a Later of its own
+    startSync(remote, { pageSize: 2 })
+    await new Promise((r) => setTimeout(r, 120))
+
+    const all = usePad.getState().all
+    expect(bad).toEqual([])
+    expect(findFixedPad(all, 'Today')!.id).toBe(today)
+    expect(findFixedPad(all, 'Later')!.id).toBe(later)
+    expect(listPads(all)).toHaveLength(2)
+    expect(shape(scopePad(all, today))).toBe('t3\nt2\nt1')
+    expect(shape(scopePad(all, null))).toBe('inbox one\ninbox two')
+    expect(Object.values(all).filter((r) => r.deletedAt === null && r.due === '2099-01-01').map((r) => [r.text, r.parentId === later]).sort()).toEqual([['out one', true], ['out two', true]])
+    expect(remote.rows.get(today)!.row.deletedAt).toBeNull()
+    expect(remote.rows.get(later)!.row.deletedAt).toBeNull()
+    stopSync()
+  })
+
+  it('a line typed under the sample`s Today is kept when the sample goes', async () => {
+    const remote = createFakeRemote()
+    configureLocalStore(createMemoryStore())
+    await loadPad()
+    const seedToday = findFixedPad(usePad.getState().all, 'Today')!.id
+    apply((rows, ctx) => insertAt(rows, ctx, { parentId: seedToday, afterId: null }, 'mine, typed signed out').rows)
+    const ctx = testCtx()
+    await remote.push(Object.values(settleFixedPads(pad('My real pad', ctx), ctx)))
+    startSync(remote)
+    await new Promise((r) => setTimeout(r, 120))
+    const all = usePad.getState().all
+    expect(listPads(all).map((p) => p.text).sort()).toEqual(['Later', 'Today'])
+    expect(shape(scopePad(all, findFixedPad(all, 'Today')!.id))).toBe('mine, typed signed out')
+    expect(shape(scopePad(all, null))).toBe('My real pad')
     stopSync()
   })
 

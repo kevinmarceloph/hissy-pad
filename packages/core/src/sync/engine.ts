@@ -1,7 +1,8 @@
 // Offline-first sync, per row, last write wins (PLAN.md, "Sync").
 //
+//   pull: everything whose server-side synced_at is past our cursor, merged by updated_at,
+//         all of it at once
 //   push: every dirty local row is upserted; the server keeps the newer updated_at
-//   pull: everything whose server-side synced_at is past our cursor, merged by updated_at
 //   nudge: a realtime event, a reconnect, a tab focus, a local edit: all just call requestSync
 //
 // The engine owns no UI state. It reads and writes the LocalStore, asks the app for the
@@ -38,7 +39,8 @@ export interface SyncEngineOptions {
   clock: Clock
   getRows: () => Rows
   // Remote rows that beat the local copy (or were unknown locally). Already persisted.
-  applyRemote: (rows: readonly NodeRow[]) => void
+  // Called once per pull, with all of them; the engine waits for it before it pushes.
+  applyRemote: (rows: readonly NodeRow[]) => void | Promise<void>
   onStatus?: (status: SyncStatus) => void
   pageSize?: number
   debounceMs?: number
@@ -136,13 +138,27 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
     const stored = repull ? null : await o.local.getMeta(CURSOR_KEY)
     let since = stored === null ? null : new Date(Date.parse(stored) - slack).toISOString()
     let newest = stored
+    // Every page is read before a single row is taken. A table that holds half of a pull is
+    // not one the app may act on: a line is there before its pad, a pad before its lines,
+    // and whatever tidies the table then (the fixed pads, the boomerangs) writes rows that
+    // win everywhere (2026-11-29: a first sign-in on a phone folded the account's Today and
+    // Later away between two pages). A pull that fails or is cut short leaves nothing behind
+    // and starts over from the same cursor.
+    const latest = new Map<string, NodeRow>()
     for (;;) {
       const page = await o.remote.pull(since, pageSize)
-      if (page.length === 0) break
+      for (const { row, syncedAt } of page) {
+        latest.set(row.id, row)
+        if (newest === null || syncedAt > newest) newest = syncedAt
+      }
+      if (page.length < pageSize) break
+      since = page.at(-1)!.syncedAt
+    }
+    if (latest.size) {
       const mine = o.getRows()
       const dirty = new Set(await o.local.dirtyIds())
       const accepted: NodeRow[] = []
-      for (const { row, syncedAt } of page) {
+      for (const row of latest.values()) {
         o.clock.observe(row.updatedAt)
         const local = mine[row.id]
         // Remote wins when it is strictly newer. Equal timestamps are normally our own
@@ -153,25 +169,24 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
         // pushed on the next pass.
         const stale = local !== undefined && row.updatedAt === local.updatedAt && !dirty.has(row.id) && !sameRow(row, local)
         if (!local || row.updatedAt > local.updatedAt || stale) accepted.push(row)
-        if (newest === null || syncedAt > newest) newest = syncedAt
       }
       if (accepted.length) {
         await o.local.upsertMany(accepted, { dirty: false })
-        o.applyRemote(accepted)
+        await o.applyRemote(accepted)
       }
-      if (newest !== null) await o.local.setMeta(CURSOR_KEY, newest)
-      if (page.length < pageSize) break
-      since = page.at(-1)!.syncedAt
     }
-    // Only once every row has been read through: a pull that failed half way starts over.
+    if (newest !== null && newest !== stored) await o.local.setMeta(CURSOR_KEY, newest)
     if (repull) await o.local.setMeta(EPOCH_KEY, PULL_EPOCH)
   }
 
   async function runOnce(): Promise<void> {
     emit({ state: 'syncing' })
     try {
-      await pushDirty()
+      // Pull, then push. A device that signs in holds rows the account has never seen (the
+      // welcome sample, with a Today and a Later of its own); pushed first, they reach the
+      // other devices before this one has learned they are not wanted.
       await pullNew()
+      await pushDirty()
       emit({ state: 'idle', lastSyncAt: new Date().toISOString(), error: null })
     } catch (e) {
       emit({ state: 'error', error: (e as Error).message, pending: (await o.local.dirtyIds().catch(() => [])).length })
