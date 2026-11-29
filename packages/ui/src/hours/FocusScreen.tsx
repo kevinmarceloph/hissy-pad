@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { dayKey as dayViewKey, slotKey, slotProgress, unscheduledCount, type TodayPart } from '@hissypad/core';
-import { dayDate, dayKey, dayTitle, fromDayKey, hourLabel, hourShown, recurringAt, shiftDay, type Slot } from '@hissypad/core/hours';
+import { dayDate, dayKey, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, type Slot } from '@hissypad/core/hours';
 import { dayNow, usePad } from '@hissypad/state';
 
 import { Chevron } from './DayScreen';
 import { HostedLines, PartLines } from './HostedLines';
 import { useBrand } from './host';
-import { useDay, useRecurring } from './provider';
+import { useDay } from './provider';
 import { Tap } from './Tap';
 import { GUTTER, LINE, MAX_WIDTH, ROW, serif, SIZE, SMALL, useTheme } from './theme';
 
@@ -56,7 +56,6 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
   const theme = useTheme();
   const now = useNow(clock);
   const start = useDay((s) => s.start);
-  const recurring = useRecurring((s) => s.list);
   const all = usePad((s) => s.all);
 
   const current = slotNow(now);
@@ -78,10 +77,10 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
   const hours = (n: number) => `${n} ${n === 1 ? 'hour' : 'hours'}`;
   const when = isNow ? 'Right now' : title === 'Today' ? (away < 0 ? `${hours(-away)} ago` : `In ${hours(away)}`) : title;
 
-  // What an hour beside this one holds, cut to a line: its first line, or its recurring plan.
+  // What an hour beside this one holds, cut to a line: its first line.
   const says = (s: Slot) => {
     const { top, more } = slotProgress(all, slotKey(s.day, s.hour));
-    return hourShown(top, more, recurringAt(recurring, s.day, s.hour)).title;
+    return hourShown(top, more).title;
   };
   const before = stepSlot(slot, -1);
   const after = stepSlot(slot, 1);

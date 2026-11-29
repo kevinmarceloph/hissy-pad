@@ -69,23 +69,21 @@ export function firstLine(text: string): string {
 }
 
 // What an hour's row says: the first line put in it, and how many more there are. With no
-// lines, what was written on the hour before 2026-11-27, or else the recurring plan that
-// covers it. The category and the state go the same way: the first line's (Kevin: first
-// item done = hour done), and never a mix.
+// lines, what was written on the hour before 2026-11-27. The category and the state go the
+// same way: the first line's (Kevin: first item done = hour done), and never a mix.
 export type HourShown = {
   title: string;
   // The other lines put in the hour, after the first: the row says "+2".
   more: number;
   category: string | null;
   state: HourState;
-  from: 'line' | 'old' | 'plan' | null;
+  from: 'line' | 'old' | null;
 };
 type TopLine = { text: string; category: string | null; done: boolean; doing?: boolean };
 
 export function hourShown(
   top: TopLine | undefined,
   more = 0,
-  plan?: { note: string; category: string | null },
   old?: Entry,
 ): HourShown {
   if (top) {
@@ -94,7 +92,6 @@ export function hourShown(
   if (old && (old.note.trim() !== '' || old.category !== null)) {
     return { title: firstLine(old.note), more: 0, category: old.category, state: old.state, from: 'old' };
   }
-  if (plan) return { title: firstLine(plan.note), more: 0, category: plan.category, state: 'open', from: 'plan' };
   return { title: '', more: 0, category: null, state: 'open', from: null };
 }
 

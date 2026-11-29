@@ -5,7 +5,6 @@ import type { CategoriesStore, CategoryState } from '@hissypad/state/hours';
 import { createStaticChimeStore, type ChimeState, type ChimeStore } from '@hissypad/state/hours';
 import type { DayState, DayStore } from '@hissypad/state/hours';
 import type { FlagState, FlagsStore } from '@hissypad/state/hours';
-import { createStaticRecurringStore, type RecurringPlansStore, type RecurringState } from '@hissypad/state/hours';
 import { hoursSyncLine, type HoursSyncStatus, type HoursSyncStore } from '@hissypad/state/hours';
 import { refresh, usePad } from '@hissypad/state';
 import { createStore } from 'zustand/vanilla';
@@ -14,7 +13,6 @@ type Stores = {
   day: DayStore;
   categories: CategoriesStore;
   flags: FlagsStore;
-  recurring: RecurringPlansStore;
   sync: HoursSyncStore;
   chimes: ChimeStore;
 };
@@ -25,21 +23,19 @@ type Props = {
   day: DayStore;
   categories: CategoriesStore;
   flags: FlagsStore;
-  recurring?: RecurringPlansStore;
   sync?: HoursSyncStore;
   chimes?: ChimeStore;
   children: ReactNode;
 };
 
-// `sync`, `chimes` and `recurring` are optional: without them the screens see a build with
-// no sync server, nothing that can chime and no recurring plans.
-export function StoresProvider({ day, categories, flags, recurring, sync, chimes, children }: Props) {
+// `sync` and `chimes` are optional: without them the screens see a build with no sync
+// server and nothing that can chime.
+export function StoresProvider({ day, categories, flags, sync, chimes, children }: Props) {
   const [localOnly] = useState<HoursSyncStore>(() => createStore(() => ({ status: null as HoursSyncStatus | null })));
   const [silent] = useState(() => createStaticChimeStore());
-  const [noPlans] = useState(() => createStaticRecurringStore());
   return (
     <StoresContext.Provider
-      value={{ day, categories, flags, recurring: recurring ?? noPlans, sync: sync ?? localOnly, chimes: chimes ?? silent }}>
+      value={{ day, categories, flags, sync: sync ?? localOnly, chimes: chimes ?? silent }}>
       {children}
     </StoresContext.Provider>
   );
@@ -61,10 +57,6 @@ export function useCategories<T>(selector: (state: CategoryState) => T): T {
 
 export function useFlags<T>(selector: (state: FlagState) => T): T {
   return useStore(useStores().flags, selector);
-}
-
-export function useRecurring<T>(selector: (state: RecurringState) => T): T {
-  return useStore(useStores().recurring, selector);
 }
 
 export function useChimes<T>(selector: (state: ChimeState) => T): T {

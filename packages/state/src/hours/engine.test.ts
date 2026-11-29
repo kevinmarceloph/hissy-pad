@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { SAMPLE_CATEGORIES, patchCategory } from '@hissypad/core/hours';
 import { applyPatch, type Entry } from '@hissypad/core/hours';
 import { SAMPLE_FLAGS, patchFlag } from '@hissypad/core/hours';
-import { EVERY_DAY, newRecurring, patchRecurring } from '@hissypad/core/hours';
 import { MemoryStore } from '@hissypad/core/hours';
 
 import { createSyncEngine, cursorKey, PULL_EPOCH, syncLine, type SyncStatus } from './engine';
@@ -95,27 +94,6 @@ describe('sync engine', () => {
     expect((await b.store.listFlags()).find((f) => f.id === 'halts')!.label).toBe('Hungry or tired');
     expect((await b.store.listDay(DAY))[0]).toMatchObject({ note: 'scrolled', category: 'drift', flags: ['halts'] });
     expect(await b.store.sync.flags.dirty()).toEqual([]);
-  });
-
-  it('syncs a recurring plan, its edits and its archiving', async () => {
-    const remote = createFakeRemote();
-    const a = device(remote);
-    const b = device(remote);
-    const sleep = newRecurring([], 'rsleep0001', { note: 'sleep', category: 'sleep', from: 2, to: 10, days: [...EVERY_DAY] }, new Date(2026, 10, 21, 10));
-    await a.store.putRecurring(sleep);
-    await a.engine.sync();
-    expect(remote.recurringRows.size).toBe(1);
-    expect(await a.store.sync.recurring.dirty()).toEqual([]);
-
-    await b.engine.sync();
-    expect(await b.store.listRecurring()).toEqual([sleep]);
-    expect(await b.store.sync.recurring.dirty()).toEqual([]);
-
-    // B shortens it and archives it; A hears.
-    await b.store.putRecurring(patchRecurring(sleep, { to: 9, archived: true }, sleep.updatedAt + 1000));
-    await b.engine.sync();
-    await a.engine.sync();
-    expect((await a.store.listRecurring())[0]).toMatchObject({ to: 9, archived: true });
   });
 
   it('settles the same hour on the newer write, whichever device syncs first', async () => {

@@ -63,7 +63,7 @@ export function SlotPicker({ scheme = null, ...props }: Props) {
 }
 
 // The hours' own stores, which the picker reads outside the Hours screen: the day start,
-// the categories, the recurring plans and the hours as stored.
+// the categories and the hours as stored.
 function useHours(): HoursStores | null {
   const [stores, setStores] = useState(hoursIfOpen);
   useEffect(() => {
@@ -127,7 +127,6 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
       drawHours(
         slots,
         stored.day === day ? stored.byHour : {},
-        stores?.recurring.getState().list ?? [],
         all,
         stores?.categories.getState().list ?? [],
         theme.palette,

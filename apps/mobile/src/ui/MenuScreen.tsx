@@ -1,6 +1,6 @@
 // The menu, as a screen of its own (Kevin, 2026-11-28): the bottom nav's fifth cell. It has
-// what the top bar's +, Search and hamburger had, and what Hours' own menu had (its settings
-// and the recurring plans), laid out to be read: the two things done most as tiles at the
+// what the top bar's +, Search and hamburger had, and what Hours' own menu had (its settings),
+// laid out to be read: the two things done most as tiles at the
 // top, then the lists to look at, then what is set up once, then the account.
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -14,7 +14,6 @@ export interface MenuActions {
   onDone(): void
   onArchive(): void
   onCategories(): void
-  onPlans(): void
   onSettings(): void
   onLog?: (() => void) | undefined // only where the debug log is on
 }
@@ -54,7 +53,6 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
       </>)}
       {group('Set up', <>
         {row('Categories', 'Names, icons and colors', actions.onCategories)}
-        {row('Recurring plans', 'Hours that repeat on chosen days', actions.onPlans)}
         {row('Hours settings', 'When a day starts, and the chimes', actions.onSettings, !actions.onLog)}
         {actions.onLog && row('Debug log', 'Every op, selection and sync step', actions.onLog, true)}
       </>)}

@@ -4,7 +4,7 @@
 import type { Category } from '@hissypad/core/hours';
 import type { Entry } from '@hissypad/core/hours';
 import type { Flag } from '@hissypad/core/hours';
-import type { RecurringPlan, Setting } from '@hissypad/core/hours';
+import type { Setting } from '@hissypad/core/hours';
 
 import type { Pulled, Remote, RemoteTable } from './engine';
 
@@ -14,7 +14,6 @@ export interface FakeRemote extends Remote {
   entryRows: Stored<Entry>;
   categoryRows: Stored<Category>;
   flagRows: Stored<Flag>;
-  recurringRows: Stored<RecurringPlan>;
   settingRows: Stored<Setting>;
   pushes: number;
   failNextPush(error: Error): void;
@@ -65,21 +64,18 @@ export function createFakeRemote(): FakeRemote {
   const entryRows: Stored<Entry> = new Map();
   const categoryRows: Stored<Category> = new Map();
   const flagRows: Stored<Flag> = new Map();
-  const recurringRows: Stored<RecurringPlan> = new Map();
   const settingRows: Stored<Setting> = new Map();
 
   const remote: FakeRemote = {
     entryRows,
     categoryRows,
     flagRows,
-    recurringRows,
     settingRows,
     pushes: 0,
     settings: table(settingRows, (r) => r.key),
     entries: table(entryRows, (e) => `${e.day}T${e.hour}`),
     categories: table(categoryRows, (c) => c.id),
     flags: table(flagRows, (f) => f.id),
-    recurring: table(recurringRows, (p) => p.id),
     failNextPush(error) {
       fail = error;
     },

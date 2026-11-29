@@ -11,14 +11,13 @@ import { BrandContext } from './host';
 import { FocusScreen, PartScreen } from './FocusScreen';
 import { LinesContext, type RenderLines } from './HostedLines';
 import { StoresProvider, useDay } from './provider';
-import { RecurringScreen } from './RecurringScreen';
 import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 
 // Flags are hidden since 2026-11-27 (Kevin: kept for a later version): FlagsScreen and the
 // flag store are still here, with no way in.
 // 'focus' is home (Kevin, 2026-11-27, round 4): one hour. 'day' is the list of a day's
 // hours, 'own' and 'scheduled' are Today's two sections.
-type Screen = 'focus' | 'day' | 'plans' | TodayPart;
+type Screen = 'focus' | 'day' | TodayPart;
 
 type Props = {
   // The host's own Light / Dark choice; null or absent follows the device.
@@ -34,7 +33,7 @@ type Props = {
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
 // lines put in it (FocusScreen): somewhere to stay while getting things done. From there:
 // the list of the day's hours (a tap on one comes back on that hour), Today's lines with
-// no hour and its schedule, and the screen for recurring plans. The web app and the phone
+// no hour and its schedule. The web app and the phone
 // both mount this; it opens the hours' local rows on first use.
 export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
   const { ready: stores, failed } = useHoursStores();
@@ -55,29 +54,23 @@ export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
           day={stores.day}
           categories={stores.categories}
           flags={stores.flags}
-          recurring={stores.recurring}
           sync={stores.sync}
           chimes={stores.chimes}>
-          {screen === 'plans' ? (
-            <RecurringScreen onBack={back} />
-          ) : (
-            <LinesContext.Provider value={renderLines ?? null}>
-              {screen === 'day' ? (
-                <DayScreen
-                  onEditPlans={() => setScreen('plans')}
-                  onPick={(slot) => {
-                    const now = new Date();
-                    setAt(slot.day === dayKey(now) && slot.hour === now.getHours() ? null : slot);
-                    home();
-                  }}
-                />
-              ) : screen === 'focus' ? (
-                <FocusScreen at={at} onList={back} onGo={setAt} onPart={setScreen} />
-              ) : (
-                <PartScreen part={screen} onBack={home} />
-              )}
-            </LinesContext.Provider>
-          )}
+          <LinesContext.Provider value={renderLines ?? null}>
+            {screen === 'day' ? (
+              <DayScreen
+                onPick={(slot) => {
+                  const now = new Date();
+                  setAt(slot.day === dayKey(now) && slot.hour === now.getHours() ? null : slot);
+                  home();
+                }}
+              />
+            ) : screen === 'focus' ? (
+              <FocusScreen at={at} onList={back} onGo={setAt} onPart={setScreen} />
+            ) : (
+              <PartScreen part={screen} onBack={home} />
+            )}
+          </LinesContext.Provider>
         </StoresProvider>
       )}
     </BrandContext.Provider>
@@ -104,23 +97,8 @@ export function CategoriesApp({ scheme = null, onClose }: CategoriesProps) {
   );
 }
 
-// The recurring plans and Hours' settings on their own, for a host that has them in its own
-// menu (the phone, whose Hours has no menu of its own).
-export function RecurringApp({ scheme = null, onClose }: CategoriesProps) {
-  const stores = useHoursStores();
-  return (
-    <SchemeContext.Provider value={scheme}>
-      {!stores.ready ? (
-        <Notice title={stores.failed ? 'Hours could not open its rows.' : 'Opening your plans.'} detail={stores.failed} />
-      ) : (
-        <StoresProvider day={stores.ready.day} categories={stores.ready.categories} flags={stores.ready.flags} recurring={stores.ready.recurring}>
-          <RecurringScreen onBack={onClose} backLabel="Close" />
-        </StoresProvider>
-      )}
-    </SchemeContext.Provider>
-  );
-}
-
+// Hours' settings on their own, for a host that has them in its own menu (the phone, whose
+// Hours has no menu of its own).
 export function HoursSettingsApp({ scheme = null }: Pick<Props, 'scheme'>) {
   const stores = useHoursStores();
   return (

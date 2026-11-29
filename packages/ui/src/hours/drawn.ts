@@ -2,7 +2,6 @@ import { slotKey, slotProgress, type NodeRow, type Rows, type SlotCount } from '
 import { findCategory, type Category } from '@hissypad/core/hours';
 import type { DayKey } from '@hissypad/core/hours';
 import { hourShown, type Entry, type HourShown } from '@hissypad/core/hours';
-import { recurringAt, type RecurringPlan } from '@hissypad/core/hours';
 
 import type { HourCell } from './Mark';
 import type { Theme } from './theme';
@@ -24,21 +23,19 @@ export type DrawnHour = {
   cell: HourCell;
 };
 
-// Every hour of a day on the screen, from the pad's lines, the recurring plans, the
-// category list and what is stored on the hour from before 2026-11-27 (`byHour`, by hour
+// Every hour of a day on the screen, from the pad's lines, the category list and what is stored on the hour from before 2026-11-27 (`byHour`, by hour
 // of the day; read only). The day screen and the hour picker both draw from this, so an
 // hour looks the same in both.
 export function drawHours(
   slots: readonly { day: DayKey; hour: number }[],
   byHour: Record<number, Entry>,
-  recurring: RecurringPlan[],
   all: Rows,
   categories: Category[],
   palette: Theme['palette'],
 ): DrawnHour[] {
   return slots.map(({ day, hour }) => {
     const { top, more, count } = slotProgress(all, slotKey(day, hour));
-    const says = hourShown(top, more, recurringAt(recurring, day, hour), byHour[hour]);
+    const says = hourShown(top, more, byHour[hour]);
     const category = findCategory(categories, says.category);
     const cell: HourCell = {
       state: says.state,

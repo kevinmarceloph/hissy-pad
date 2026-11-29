@@ -11,8 +11,8 @@ type Props = {
   onMove(by: -1 | 1): void;
 };
 
-// Up and down, at the right of a row in a list the user orders (categories, flags,
-// recurring plans). On the row itself, not inside its editor, so the order can be changed
+// Up and down, at the right of a row in a list the user orders (categories, flags).
+// On the row itself, not inside its editor, so the order can be changed
 // without opening anything. A list of one has nothing to move.
 export function MoveButtons({ name, first, last, onMove }: Props) {
   const theme = useTheme();

@@ -8,7 +8,6 @@ import { createCategoryStore } from '@hissypad/state/hours';
 import { createChimeStore } from '@hissypad/state/hours';
 import { createDayStore } from '@hissypad/state/hours';
 import { createFlagStore } from '@hissypad/state/hours';
-import { createRecurringStore } from '@hissypad/state/hours';
 import { StoresProvider } from './provider';
 
 import { DayScreen } from './DayScreen';
@@ -46,18 +45,15 @@ async function setup(store: EntryStore = new MemoryStore(seed, SAMPLE_CATEGORIES
   const day = createDayStore(store, clock);
   const categories = createCategoryStore(categoryRows);
   const flags = createFlagStore(categoryRows);
-  const recurring = createRecurringStore(categoryRows, { clock });
   await categories.getState().load();
   await flags.getState().load();
-  await recurring.getState().load();
-  const onEditPlans = vi.fn();
   const onPick = vi.fn();
   await render(
-    <StoresProvider day={day} categories={categories} flags={flags} recurring={recurring}>
-      <DayScreen clock={clock} onEditPlans={onEditPlans} onPick={onPick} />
+    <StoresProvider day={day} categories={categories} flags={flags}>
+      <DayScreen clock={clock} onPick={onPick} />
     </StoresProvider>,
   );
-  return { store, day, categories, flags, recurring, onEditPlans, onPick };
+  return { store, day, categories, flags, onPick };
 }
 
 describe('DayScreen', () => {
@@ -183,46 +179,6 @@ describe('DayScreen', () => {
       await mockPull.run();
     });
     expect(await screen.findByLabelText('10am: Deep work: from the laptop, done')).toBeTruthy();
-  });
-
-  it('draws a recurring plan on the hours it covers, stores nothing for them, and follows the plan', async () => {
-    const rows = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS);
-    // Made earlier in the month: sleep from 2am to 10am, every day.
-    await rows.putRecurring({ id: 'rsleep0001', note: 'sleep', category: 'sleep', from: 2, to: 10, days: [0, 1, 2, 3, 4, 5, 6], since: '2026-11-01', position: 0, archived: false, updatedAt: 1 });
-    const { store, recurring, onEditPlans } = await setup(undefined, rows);
-    const at = async (hour: number) => (await store.listDay('2026-11-19')).find((e) => e.hour === hour);
-
-    // Eight hours come with its words and category, with nothing stored for them. 9am has
-    // what was written on it before.
-    expect(await screen.findByLabelText('2am: Sleep: sleep')).toBeTruthy();
-    expect(screen.getByLabelText('8am: Sleep: sleep')).toBeTruthy();
-    expect(screen.getByLabelText('9am: Deep work: proposals, done')).toBeTruthy();
-    expect(screen.getByLabelText('1am: blank')).toBeTruthy();
-    expect(screen.getByLabelText('10am: blank')).toBeTruthy();
-
-    // A tap on one writes nothing: a plan is never pinned into an hour.
-    await fireEvent.press(screen.getByLabelText('2am: Sleep: sleep'));
-    expect(await at(2)).toBeUndefined();
-
-    // The plan changes, and every hour it covered follows.
-    await recurring.getState().update('rsleep0001', { note: 'sleep, no phone', to: 8 });
-    expect(await screen.findByLabelText('3am: Sleep: sleep, no phone')).toBeTruthy();
-    expect(screen.getByLabelText('2am: Sleep: sleep, no phone')).toBeTruthy();
-    expect(screen.getByLabelText('8am: blank')).toBeTruthy();
-
-    // The recurring plans are reached from the menu, not from Settings.
-    await fireEvent.press(screen.getByLabelText('Hours menu'));
-    expect(screen.queryByText(/2am-8am/)).toBeNull();
-    await fireEvent.press(screen.getByRole('link', { name: 'Edit recurring plans' }));
-    expect(onEditPlans).toHaveBeenCalled();
-  });
-
-  it('keeps what was written on an hour before over a recurring plan', async () => {
-    const rows = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS);
-    await rows.putRecurring({ id: 'rsleep0001', note: 'sleep', category: 'sleep', from: 2, to: 10, days: [0, 1, 2, 3, 4, 5, 6], since: '2026-11-01', position: 0, archived: false, updatedAt: 1 });
-    await setup(new MemoryStore([blank(3, { note: 'airport run', category: 'people' })]), rows);
-    expect(await screen.findByLabelText('3am: People: airport run')).toBeTruthy();
-    expect(screen.getByLabelText('4am: Sleep: sleep')).toBeTruthy();
   });
 
   it('lists the first line of a summary that runs to several', async () => {

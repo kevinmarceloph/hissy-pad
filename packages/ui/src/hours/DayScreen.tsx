@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle
 import { CHIME_CHOICES, chimesSpoken, minuteLabel, toggleChime } from '@hissypad/core/hours';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, HOURS, shiftDay, slotState, type DayKey } from '@hissypad/core/hours';
 import { summarize, type SummaryHour } from '@hissypad/core/hours';
-import { useCategories, useChimes, useDay, useRecurring, useSync } from './provider';
+import { useCategories, useChimes, useDay, useSync } from './provider';
 import { slotDoneExtra, slotKey } from '@hissypad/core';
 import { usePad } from '@hissypad/state';
 import { getChimePlatform } from '@hissypad/state/hours';
@@ -45,12 +45,11 @@ type Panel = 'calendar' | 'menu' | 'settings';
 
 type Props = {
   clock?: (() => Date) | undefined;
-  onEditPlans?: (() => void) | undefined;
   // A tap on an hour: its calendar slot. The Hours shell opens the hour's own screen.
   onPick?: ((slot: { day: DayKey; hour: number }) => void) | undefined;
 };
 
-export function DayScreen({ clock = realClock, onEditPlans, onPick }: Props) {
+export function DayScreen({ clock = realClock, onPick }: Props) {
   const theme = useTheme();
   const now = useNow(clock);
   // On the phone: the app's name at the left, the days at the right, and no menu here.
@@ -65,7 +64,6 @@ export function DayScreen({ clock = realClock, onEditPlans, onPick }: Props) {
   const byHour = useDay((s) => s.byHour);
   const open = useDay((s) => s.open);
   const categories = useCategories((s) => s.list);
-  const recurring = useRecurring((s) => s.list);
   // Pulling the hours down syncs now and re-reads the day, signed in or not.
   const { syncNow } = useSync();
   // The pad's lines, every pad: an hour lists the ones put in it.
@@ -115,10 +113,10 @@ export function DayScreen({ clock = realClock, onEditPlans, onPick }: Props) {
 
   // Each hour as the screen shows it: the line on top of its list and how many more it
   // has, or, with no lines, what it falls back on (`byHour` is what was written on the
-  // hours before 2026-11-27, read only; then the recurring plan that covers it).
+  // hours before 2026-11-27, read only).
   const hours = useMemo(
-    () => drawHours(daySlots(day, start), byHour, recurring, all, categories, theme.palette),
-    [day, start, byHour, recurring, all, categories, theme.palette],
+    () => drawHours(daySlots(day, start), byHour, all, categories, theme.palette),
+    [day, start, byHour, all, categories, theme.palette],
   );
   const cells: Record<number, HourCell> = {};
   for (const h of hours) cells[h.hour] = h.cell;
@@ -127,12 +125,6 @@ export function DayScreen({ clock = realClock, onEditPlans, onPick }: Props) {
   const summary = summarize(counted, day, now, categories, start);
 
   const toggle = (which: Panel) => setPanel(panel === which || (which === 'menu' && panel === 'settings') ? null : which);
-  const leave = (to: (() => void) | undefined) =>
-    to &&
-    (() => {
-      setPanel(null);
-      to();
-    });
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
@@ -256,10 +248,7 @@ export function DayScreen({ clock = realClock, onEditPlans, onPick }: Props) {
             </View>
           )}
           {panel === 'menu' && (
-            <Menu
-              onEditPlans={leave(onEditPlans)}
-              onSettings={() => setPanel('settings')}
-            />
+            <Menu onSettings={() => setPanel('settings')} />
           )}
           {panel === 'settings' && (
             <View style={[styles.panel, styles.settingsPanel, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
@@ -401,9 +390,9 @@ export function DayPicker({ day, today, onPick, from }: { day: DayKey; today: Da
 
 // ---- the menu: the ways out to the user's own lists, the settings, and where the log lives ----
 
-type MenuProps = Pick<Props, 'onEditPlans'> & { onSettings(): void };
+type MenuProps = { onSettings(): void };
 
-function Menu({ onEditPlans, onSettings }: MenuProps) {
+function Menu({ onSettings }: MenuProps) {
   const theme = useTheme();
   const sync = useSync();
   const item = (name: string, label: string, onPress: () => void, role: 'link' | 'button' = 'link') => (
@@ -413,7 +402,6 @@ function Menu({ onEditPlans, onSettings }: MenuProps) {
   );
   return (
     <View role="menu" aria-label="Hours menu" style={[styles.panel, styles.menu, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
-      {onEditPlans && item('Edit recurring plans', 'Recurring plans', onEditPlans)}
       {item('Settings', 'Settings', onSettings, 'button')}
       <Text role="status" style={[styles.count, styles.syncLine, { color: theme.inkSoft, borderTopColor: theme.line }]}>
         {sync.line}

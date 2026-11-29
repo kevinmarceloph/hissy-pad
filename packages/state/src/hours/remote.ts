@@ -5,7 +5,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cleanIcon, isColorKey, type Category, type Setting } from '@hissypad/core/hours';
 import { withState, type Entry } from '@hissypad/core/hours';
 import { cleanFlagIds, cleanOptions, type Flag, type FlagOption } from '@hissypad/core/hours';
-import { cleanDays, cleanHour, type RecurringPlan } from '@hissypad/core/hours';
 
 import type { Pulled, Remote } from './engine';
 
@@ -29,20 +28,6 @@ type WireFlag = {
   icon?: string | null;
   // Absent on a row read from a server that has not run the flag-options migration.
   options?: FlagOption[] | null;
-  position: number;
-  archived: boolean;
-  updated_at: number;
-  synced_at?: string;
-};
-
-type WireRecurring = {
-  id: string;
-  note: string;
-  category: string | null;
-  from_hour: number;
-  to_hour: number;
-  days: number[];
-  since: string;
   position: number;
   archived: boolean;
   updated_at: number;
@@ -145,35 +130,6 @@ export const flagFromWire = (w: WireFlag): Pulled<Flag> => ({
   syncedAt: new Date(w.synced_at ?? 0).toISOString(),
 });
 
-export const recurringToWire = (p: RecurringPlan): WireRecurring => ({
-  id: p.id,
-  note: p.note,
-  category: p.category,
-  from_hour: p.from,
-  to_hour: p.to,
-  days: p.days,
-  since: p.since,
-  position: p.position,
-  archived: p.archived,
-  updated_at: p.updatedAt,
-});
-
-export const recurringFromWire = (w: WireRecurring): Pulled<RecurringPlan> => ({
-  row: {
-    id: w.id,
-    note: w.note,
-    category: w.category,
-    from: cleanHour(w.from_hour, 0),
-    to: cleanHour(w.to_hour, 0),
-    days: cleanDays(w.days),
-    since: w.since,
-    position: w.position,
-    archived: w.archived,
-    updatedAt: Number(w.updated_at),
-  },
-  syncedAt: new Date(w.synced_at ?? 0).toISOString(),
-});
-
 export function createSupabaseRemote(client: SupabaseClient, userId: string): Remote {
   async function pull<Wire>(table: string, since: string | null, limit: number): Promise<Wire[]> {
     let query = client.from(table).select('*').order('synced_at', { ascending: true }).limit(limit);
@@ -213,13 +169,6 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string): Re
       },
       pull: async (since, limit) => (await pull<WireFlag>('hour_flags', since, limit)).map(flagFromWire),
     },
-    recurring: {
-      async push(rows) {
-        const { error } = await client.from('recurring_plans').upsert(rows.map(recurringToWire), { onConflict: 'user_id,id' });
-        if (error) throw new Error(error.message);
-      },
-      pull: async (since, limit) => (await pull<WireRecurring>('recurring_plans', since, limit)).map(recurringFromWire),
-    },
     subscribe(nudge) {
       const mine = { event: '*', schema: 'public', filter: `user_id=eq.${userId}` } as const;
       const channel = client
@@ -227,7 +176,6 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string): Re
         .on('postgres_changes', { ...mine, table: 'hour_entries' }, () => nudge())
         .on('postgres_changes', { ...mine, table: 'hour_categories' }, () => nudge())
         .on('postgres_changes', { ...mine, table: 'hour_flags' }, () => nudge())
-        .on('postgres_changes', { ...mine, table: 'recurring_plans' }, () => nudge())
         .on('postgres_changes', { ...mine, table: 'hour_settings' }, () => nudge())
         .subscribe();
       return () => {

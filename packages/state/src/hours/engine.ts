@@ -5,13 +5,12 @@
 //   pull: everything whose server-side synced_at is past our cursor, merged by updatedAt
 //   nudge: a realtime event, a reconnect, a tab focus, a local edit all call requestSync
 //
-// Categories, flags and recurring plans go before entries both ways, so an hour never arrives
+// Categories and flags go before entries both ways, so an hour never arrives
 // ahead of the category or the flags it points at. The engine owns no UI state: it reads and writes the local tables and
 // says when something from the server landed. Pure TypeScript, no Supabase in here.
 import type { Category } from '@hissypad/core/hours';
 import type { Entry } from '@hissypad/core/hours';
 import type { Flag } from '@hissypad/core/hours';
-import type { RecurringPlan } from '@hissypad/core/hours';
 import type { Setting, SyncLocal, SyncTable } from '@hissypad/core/hours';
 
 export type Pulled<Row> = { row: Row; syncedAt: string }; // syncedAt: server time, ISO
@@ -27,7 +26,6 @@ export interface Remote {
   entries: RemoteTable<Entry>;
   categories: RemoteTable<Category>;
   flags: RemoteTable<Flag>;
-  recurring: RemoteTable<RecurringPlan>;
   // Realtime: calls `nudge` whenever the server says something changed. Returns unsubscribe.
   subscribe(nudge: () => void): () => void;
 }
@@ -73,7 +71,7 @@ export const cursorKey = (table: string) => `sync.cursor.${table}`;
 // 4: 2026-11-24, hours got a state (open, doing, done): a device on the older code pulled them without it.
 export const PULL_EPOCH = '4';
 const EPOCH_KEY = 'sync.epoch';
-const TABLES = ['settings', 'categories', 'flags', 'recurring', 'entries'];
+const TABLES = ['settings', 'categories', 'flags', 'entries'];
 
 type Table<Row> = { name: string; local: SyncTable<Row>; remote: RemoteTable<Row> };
 
@@ -101,7 +99,6 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
     (await o.local.settings.dirty()).length +
     (await o.local.categories.dirty()).length +
     (await o.local.flags.dirty()).length +
-    (await o.local.recurring.dirty()).length +
     (await o.local.entries.dirty()).length;
 
   async function push<Row>(table: Table<Row>): Promise<void> {
@@ -136,7 +133,6 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
     const settings: Table<Setting> = { name: 'settings', local: o.local.settings, remote: o.remote.settings };
     const categories: Table<Category> = { name: 'categories', local: o.local.categories, remote: o.remote.categories };
     const flags: Table<Flag> = { name: 'flags', local: o.local.flags, remote: o.remote.flags };
-    const recurring: Table<RecurringPlan> = { name: 'recurring', local: o.local.recurring, remote: o.remote.recurring };
     const entries: Table<Entry> = { name: 'entries', local: o.local.entries, remote: o.remote.entries };
     emit({ state: 'syncing', pending: await pending() });
     try {
@@ -148,11 +144,10 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
       await attempt(push(settings));
       await attempt(push(categories));
       await attempt(push(flags));
-      await attempt(push(recurring));
       await attempt(push(entries));
       const repull = (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH;
       if (repull) for (const name of TABLES) await o.local.setMeta(cursorKey(name), null);
-      const landed = (await pull(settings)) + (await pull(categories)) + (await pull(flags)) + (await pull(recurring)) + (await pull(entries));
+      const landed = (await pull(settings)) + (await pull(categories)) + (await pull(flags)) + (await pull(entries));
       // Only once every table has been read through: a pull that failed half way starts over.
       if (repull) await o.local.setMeta(EPOCH_KEY, PULL_EPOCH);
       if (landed > 0) o.onPulled?.();

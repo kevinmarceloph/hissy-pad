@@ -1,5 +1,5 @@
 // The Hours mode's state, wired: the local store over a platform backend, the day,
-// category, flag, recurring plan and chime stores, and sync for the hours tables and settings.
+// category, flag and chime stores, and sync for the hours tables and settings.
 // Imported as '@hissypad/state/hours'. The screens are in packages/ui.
 //
 // Sync here is a second engine beside the pad's (state/sync.ts): the same push, pull and
@@ -17,7 +17,6 @@ import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chi
 import { createDayStore, type DayStore } from './day-store';
 import { createSyncEngine, cursorKey, type Remote, type SyncEngine, type SyncStatus } from './engine';
 import { createFlagStore, type FlagsStore } from './flag-store';
-import { createRecurringStore, type RecurringPlansStore } from './recurring-store';
 import { createSupabaseRemote } from './remote';
 import { adoptLineCategories } from './line-categories';
 import { cmdSlotAdd } from './slots';
@@ -27,7 +26,6 @@ export * from './category-store';
 export * from './chime-store';
 export * from './day-store';
 export * from './flag-store';
-export * from './recurring-store';
 export * from './slots';
 export * from './line-categories';
 export { syncLine as hoursSyncLine, type SyncStatus as HoursSyncStatus } from './engine';
@@ -77,7 +75,6 @@ export interface HoursStores {
   day: DayStore;
   categories: CategoriesStore;
   flags: FlagsStore;
-  recurring: RecurringPlansStore;
   chimes: ChimeStore;
   sync: HoursSyncStore;
 }
@@ -106,7 +103,6 @@ export function openHours(): Promise<HoursStores> {
     });
     const categories = createCategoryStore(store);
     const flags = createFlagStore(store);
-    const recurring = createRecurringStore(store);
     const platform = chimePlatform;
     const chimes = platform
       ? createChimeStore({
@@ -115,7 +111,7 @@ export function openHours(): Promise<HoursStores> {
           save: (minutes) => store.putSetting(CHIMES_KEY, formatChimes(minutes), Date.now()),
         })
       : createStaticChimeStore();
-    await Promise.all([categories.getState().load(), flags.getState().load(), recurring.getState().load()]);
+    await Promise.all([categories.getState().load(), flags.getState().load()]);
     // The pad draws a line's category as its icon, so it follows the list wherever it changes.
     adoptLineCategories(categories.getState().list);
     categories.subscribe((s, before) => {
@@ -135,7 +131,7 @@ export function openHours(): Promise<HoursStores> {
         add();
       });
     });
-    const stores: HoursStores = { store, day, categories, flags, recurring, chimes, sync: syncStore };
+    const stores: HoursStores = { store, day, categories, flags, chimes, sync: syncStore };
     ready = stores;
     if (signedIn) await startEngine(stores, signedIn.remote, signedIn.userId);
     return stores;
@@ -196,9 +192,8 @@ async function claimFor(stores: HoursStores, user: string) {
     await local.entries.markAllDirty();
     await local.categories.markAllDirty();
     await local.flags.markAllDirty();
-    await local.recurring.markAllDirty();
     await local.settings.markAllDirty();
-    for (const table of ['entries', 'categories', 'flags', 'recurring', 'settings']) await local.setMeta(cursorKey(table), null);
+    for (const table of ['entries', 'categories', 'flags', 'settings']) await local.setMeta(cursorKey(table), null);
   }
   await local.setMeta(USER_KEY, user);
 }
@@ -216,7 +211,6 @@ async function startEngine(stores: HoursStores, remote: Remote, userId: string) 
       followSettings(stores);
       void stores.categories.getState().refresh();
       void stores.flags.getState().refresh();
-      void stores.recurring.getState().refresh();
       void stores.day.getState().refresh();
     },
     onStatus: (status) => syncStore.setState({ status }),

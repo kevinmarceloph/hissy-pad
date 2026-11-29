@@ -9,7 +9,7 @@ interface PadDB extends DBSchema {
   nodes: { key: string; value: NodeRow }
   dirty: { key: string; value: { id: string } }
   meta: { key: string; value: { key: string; value: string } }
-  // The Hours mode's rows (entries, categories, flags, recurring plans), one store for all
+  // The Hours mode's rows (entries, categories, flags, settings), one store for all
   // four: `id` is 'table:key', and `dirty` rides on the row.
   hours: { key: string; value: StoredRow & { id: string } }
 }

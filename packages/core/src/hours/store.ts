@@ -2,7 +2,6 @@ import type { Category } from './categories';
 import type { DayKey } from './day';
 import { withState, type Entry } from './entry';
 import type { Flag } from './flags';
-import type { RecurringPlan } from './recurring';
 
 // The one seam between the app and where rows live. HoursStore below is the only one: it
 // keeps every row in memory and writes through to a backend (IndexedDB on web, SQLite on
@@ -23,12 +22,6 @@ export interface FlagStore {
   // Every flag, archived ones included, in no particular order.
   listFlags(): Promise<Flag[]>;
   putFlag(flag: Flag): Promise<void>;
-}
-
-export interface RecurringStore {
-  // Every recurring plan, archived ones included, in no particular order.
-  listRecurring(): Promise<RecurringPlan[]>;
-  putRecurring(plan: RecurringPlan): Promise<void>;
 }
 
 // What sync needs from one local table. `updatedAt` decides everything: a pushed row is
@@ -53,7 +46,6 @@ export interface SyncLocal {
   entries: SyncTable<Entry>;
   categories: SyncTable<Category>;
   flags: SyncTable<Flag>;
-  recurring: SyncTable<RecurringPlan>;
   getMeta(key: string): Promise<string | null>;
   // null removes the key.
   setMeta(key: string, value: string | null): Promise<void>;
@@ -61,7 +53,9 @@ export interface SyncLocal {
 
 type Tracked<Row> = { row: Row; dirty: boolean };
 
-export type HoursTable = 'entries' | 'categories' | 'flags' | 'recurring' | 'settings';
+// (A device may still hold rows of a table named 'recurring', the recurring plans removed on
+// 2026-11-30: open() leaves a row of a table it does not know alone.)
+export type HoursTable = 'entries' | 'categories' | 'flags' | 'settings';
 
 // One stored row as the backend keeps it: which table, its key there, the row as JSON-able
 // data and whether sync still has to push it.
@@ -140,11 +134,10 @@ function syncTable<Row extends { updatedAt: number }>(
 
 const slotKey = (day: DayKey, hour: number) => `${day}T${hour}`;
 
-export class HoursStore implements EntryStore, CategoryStore, FlagStore, RecurringStore {
+export class HoursStore implements EntryStore, CategoryStore, FlagStore {
   private rows = new Map<string, Tracked<Entry>>();
   private categories = new Map<string, Tracked<Category>>();
   private flags = new Map<string, Tracked<Flag>>();
-  private recurring = new Map<string, Tracked<RecurringPlan>>();
   private settings = new Map<string, Tracked<Setting>>();
   private backend: HoursBackend;
   private onLocalChange: () => void;
@@ -160,7 +153,6 @@ export class HoursStore implements EntryStore, CategoryStore, FlagStore, Recurri
       entries: syncTable(this.rows, (e) => slotKey(e.day, e.hour), (keys) => this.save('entries', this.rows, keys)),
       categories: syncTable(this.categories, (c) => c.id, (keys) => this.save('categories', this.categories, keys)),
       flags: syncTable(this.flags, (f) => f.id, (keys) => this.save('flags', this.flags, keys)),
-      recurring: syncTable(this.recurring, (p) => p.id, (keys) => this.save('recurring', this.recurring, keys)),
       getMeta: (name) => backend.getMeta(name),
       setMeta: (name, value) => backend.setMeta(name, value),
     };
@@ -172,7 +164,6 @@ export class HoursStore implements EntryStore, CategoryStore, FlagStore, Recurri
       entries: this.rows as Map<string, Tracked<never>>,
       categories: this.categories as Map<string, Tracked<never>>,
       flags: this.flags as Map<string, Tracked<never>>,
-      recurring: this.recurring as Map<string, Tracked<never>>,
       settings: this.settings as Map<string, Tracked<never>>,
     };
     for (const stored of await this.backend.load()) {
@@ -229,14 +220,6 @@ export class HoursStore implements EntryStore, CategoryStore, FlagStore, Recurri
 
   putFlag(flag: Flag): Promise<void> {
     return this.write('flags', this.flags, flag.id, flag);
-  }
-
-  async listRecurring(): Promise<RecurringPlan[]> {
-    return [...this.recurring.values()].map((t) => t.row);
-  }
-
-  putRecurring(plan: RecurringPlan): Promise<void> {
-    return this.write('recurring', this.recurring, plan.id, plan);
   }
 
   // A setting's value, or null where it was never set on any device this one has heard from.

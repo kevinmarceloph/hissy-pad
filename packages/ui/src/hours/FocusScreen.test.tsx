@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import { idOf, insertAt, setDone, setSlot, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
 import { applyAll, dayNow, loadPad, resetStore, usePad } from '@hissypad/state';
-import { cmdSetSlot, createCategoryStore, createDayStore, createFlagStore, createRecurringStore } from '@hissypad/state/hours';
+import { cmdSetSlot, createCategoryStore, createDayStore, createFlagStore } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen } from '../testing/rntl';
 import { FocusScreen, PartScreen } from './FocusScreen';
@@ -24,15 +24,12 @@ async function stores() {
   resetStore('call the bank\nsend invoice\nbuy milk');
   await loadPad();
   const rows = new MemoryStore();
-  await rows.putRecurring({ id: 'rlunch0001', note: 'lunch', category: null, from: 13, to: 14, days: [0, 1, 2, 3, 4, 5, 6], since: '2026-11-01', position: 0, archived: false, updatedAt: 1 });
   const day = createDayStore(rows, clock);
   const categories = createCategoryStore(rows);
   const flags = createFlagStore(rows);
-  const recurring = createRecurringStore(rows, { clock });
   await categories.getState().load();
   await flags.getState().load();
-  await recurring.getState().load();
-  return { day, categories, flags, recurring };
+  return { day, categories, flags };
 }
 
 describe('the focus screen', () => {
@@ -71,8 +68,9 @@ describe('the focus screen', () => {
   it('says the hours before and after with the start of what each holds, and goes to them', async () => {
     const on = await setup();
     await act(async () => void cmdSetSlot(slotKey('2026-11-19', 15), [id('buy milk'), id('call the bank')]));
-    // 1pm has a recurring plan and no lines; 3pm says its first line.
-    await fireEvent.press(screen.getByLabelText('Previous hour, 1pm: lunch'));
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 13), [id('send invoice')]));
+    // Each says its first line.
+    await fireEvent.press(screen.getByLabelText('Previous hour, 1pm: send invoice'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 13 });
     await fireEvent.press(screen.getByLabelText('Next hour, 3pm: call the bank'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 15 });

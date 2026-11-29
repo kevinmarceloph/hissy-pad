@@ -17,7 +17,7 @@ import { DoneSheet } from './Lists'
 import { ArchiveView } from './Archive'
 import { SortView } from './Sort'
 import { SubRows } from './SubRows'
-import { BoomerangPicker, CategoriesApp, CategoryPicker, HoursApp, HoursSettingsApp, RecurringApp, SlotPicker } from '@hissypad/ui'
+import { BoomerangPicker, CategoriesApp, CategoryPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
 import { CategoryAdd, CategoryHead, DueHead, ScheduledHead } from './Boomerangs'
 import {
   cmdAddCategory, cmdApplyCategory, cmdMoveCategory, cmdUpdateCategory, useAllCategories, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
@@ -115,7 +115,7 @@ export function Pad() {
   const [menuOpen, setMenuOpen] = useState(false)
   // Going to a mode always leaves the menu.
   const setMode = (next: Mode) => { setMenuOpen(false); setModeState(next) }
-  const [sheet, setSheet] = useState<'done' | 'search' | 'categories' | 'plans' | 'settings' | null>(null)
+  const [sheet, setSheet] = useState<'done' | 'search' | 'categories' | 'settings' | null>(null)
   // The hour Search was opened for (Hours' search button), or null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
   // The Archive: a screen that is no mode, over whichever mode is open. `id` is the line it
@@ -637,7 +637,6 @@ export function Pad() {
             onDone: () => setSheet('done'),
             onArchive: () => { setMenuOpen(false); openArchive(null) },
             onCategories: () => setSheet('categories'),
-            onPlans: () => setSheet('plans'),
             onSettings: () => setSheet('settings'),
             onLog: logEnabled() ? () => setLogText(dumpLog()) : undefined,
           }}
@@ -679,13 +678,7 @@ export function Pad() {
           {sheet === 'categories' && <CategoriesApp onClose={() => setSheet(null)} />}
         </View>
       </Modal>
-      {/* Hours' recurring plans and settings, from the menu's screen (Hours has no menu of its own here). */}
-      <Modal visible={sheet === 'plans'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
-        {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
-        <View style={{ flex: 1, backgroundColor: theme.paper, paddingTop: 12 }}>
-          {sheet === 'plans' && <RecurringApp onClose={() => setSheet(null)} />}
-        </View>
-      </Modal>
+      {/* Hours' settings, from the menu's screen (Hours has no menu of its own here). */}
       <Modal visible={sheet === 'settings'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
         {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
         <View style={{ flex: 1, backgroundColor: theme.paper, paddingTop: 12 }}>

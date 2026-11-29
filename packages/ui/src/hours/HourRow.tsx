@@ -1,11 +1,9 @@
-import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { categoryName, categoryShort, findCategory, type Category } from '@hissypad/core/hours';
+import { categoryShort, findCategory, type Category } from '@hissypad/core/hours';
 import type { SlotCount } from '@hissypad/core';
 import { hourLabel, type HourShown, type SlotState } from '@hissypad/core/hours';
 
-import { Mark } from './Mark';
 import { StateMark } from './StateMark';
 import { Tap } from './Tap';
 import { LINE, ROW, serif, SIZE, SMALL, useTheme } from './theme';
@@ -114,81 +112,6 @@ export function HourRow(props: Props) {
   );
 }
 
-type PickerProps = {
-  title: string;
-  // Hollow or filled swatches (the recurring plans' picker draws its own hollow).
-  kind: 'done' | 'plan';
-  value: string | null;
-  categories: Category[];
-  onPick(id: string | null): void;
-};
-
-// The recurring plans' dropdown of categories: one closed line that says what is chosen,
-// and a list that opens under it. Built from Taps, not a native select, so every option
-// keeps its swatch and the same control runs on phones and the web.
-export function Picker({ title, kind, value, categories, onPick }: PickerProps) {
-  const theme = useTheme();
-  const [open, setOpen] = useState(false);
-  // The active categories, plus the chosen one if it has since been archived, so it can
-  // still be seen and taken off.
-  const choices = categories.filter((c) => !c.archived || c.id === value);
-  const current = findCategory(categories, value);
-  const shown = current ? categoryName(current) : (value ? 'A category not on this device' : 'None');
-  const swatch = (color: string | null) => (
-    <Mark style={styles.chipSwatch} fill={kind === 'done' ? color : null} outline={kind === 'plan' ? color : null} />
-  );
-  const pick = (id: string | null) => {
-    setOpen(false);
-    if (id !== value) onPick(id);
-  };
-
-  return (
-    <View style={styles.group}>
-      <Text style={[styles.label, { color: theme.inkSoft }]}>{title}</Text>
-      <Tap
-        aria-expanded={open}
-        aria-label={`${title}: ${shown}`}
-        onPress={() => setOpen(!open)}
-        style={[styles.select, { borderColor: open ? theme.ink : theme.line, backgroundColor: theme.paper }]}
-        activeStyle={{ borderColor: theme.ink }}>
-        {swatch(current ? theme.palette[current.color] : value ? theme.ink : null)}
-        <Text numberOfLines={1} style={[styles.selectText, { color: value ? theme.ink : theme.inkSoft }]}>
-          {shown}
-        </Text>
-        <Text aria-hidden style={[styles.caret, { color: theme.ink }]}>
-          {open ? '▴' : '▾'}
-        </Text>
-      </Tap>
-
-      {open && (
-        // React Native's Role type has no listbox; the web does, and that is where roles are read.
-        <View role={'listbox' as 'list'} aria-label={title} style={[styles.options, { borderColor: theme.ink, backgroundColor: theme.paper }]}>
-          {[null, ...choices].map((choice) => {
-            const on = (choice?.id ?? null) === value;
-            return (
-              <Tap
-                key={choice?.id ?? 'none'}
-                role="option"
-                aria-selected={on}
-                aria-label={choice ? categoryName(choice) : 'None'}
-                onPress={() => pick(choice?.id ?? null)}
-                style={[styles.option, { borderTopColor: theme.rule }]}
-                activeStyle={{ backgroundColor: theme.paperRaised }}>
-                {swatch(choice ? theme.palette[choice.color] : null)}
-                <Text style={[styles.selectText, { color: theme.ink }, on && { fontWeight: '700' }]}>
-                  {choice ? categoryName(choice) : 'None'}
-                </Text>
-                {/* A tick, not only bold type, marks the chosen one. */}
-                {on && <Text style={[styles.caret, { color: theme.ink }]}>✓</Text>}
-              </Tap>
-            );
-          })}
-        </View>
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   wrap: { borderBottomWidth: StyleSheet.hairlineWidth },
   row: { minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
@@ -196,28 +119,5 @@ const styles = StyleSheet.create({
   swatch: { width: 18, height: 18 },
   text: { flex: 1 },
   note: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
-  group: { gap: 6 },
-  label: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
   items: { fontFamily: serif, fontSize: SMALL, lineHeight: 20, fontVariant: ['tabular-nums'] },
-  chipSwatch: { width: 14, height: 14 },
-  select: {
-    minHeight: ROW,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderRadius: 4,
-  },
-  selectText: { flex: 1, fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
-  caret: { fontSize: SIZE, lineHeight: LINE },
-  options: { borderWidth: 1, borderRadius: 4, overflow: 'hidden' },
-  option: {
-    minHeight: ROW,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
 });

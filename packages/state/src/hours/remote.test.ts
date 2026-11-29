@@ -9,8 +9,6 @@ import {
   entryToWire,
   flagFromWire,
   flagToWire,
-  recurringFromWire,
-  recurringToWire,
 } from './remote';
 
 describe('wire rows', () => {
@@ -71,26 +69,4 @@ describe('wire rows', () => {
     expect(flagFromWire({ ...flagToWire(flag), updated_at: '7' as unknown as number }).row).toEqual({ ...flag, updatedAt: 7 });
   });
 
-  it('maps a recurring plan to the table and back', () => {
-    const plan = { id: 'rsleep0001', note: 'sleep', category: 'sleep', from: 2, to: 10, days: [0, 6], since: '2026-11-21', position: 0, archived: false, updatedAt: 5 };
-    expect(recurringToWire(plan)).toEqual({
-      id: 'rsleep0001',
-      note: 'sleep',
-      category: 'sleep',
-      from_hour: 2,
-      to_hour: 10,
-      days: [0, 6],
-      since: '2026-11-21',
-      position: 0,
-      archived: false,
-      updated_at: 5,
-    });
-    expect(recurringFromWire({ ...recurringToWire(plan), synced_at: '2026-11-21T02:00:00Z' })).toEqual({
-      row: plan,
-      syncedAt: '2026-11-21T02:00:00.000Z',
-    });
-    // Days that are not weekdays are dropped, and a bigint sent as text is read.
-    const odd = { ...recurringToWire(plan), days: [6, 9, 0, 6], updated_at: '7' as unknown as number };
-    expect(recurringFromWire(odd).row).toMatchObject({ days: [0, 6], updatedAt: 7 });
-  });
 });

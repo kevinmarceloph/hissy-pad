@@ -67,20 +67,17 @@ describe('an hour', () => {
     expect(hourShown(top, 2)).toEqual({ title: 'write the proposal', more: 2, category: 'deep', state: 'doing', from: 'line' });
     // First item done = hour done, whatever the others are.
     expect(hourShown({ ...top, done: true, doing: false }, 3).state).toBe('done');
-    // Nothing written on the hour before, and no recurring plan, changes what a line says.
+    // Nothing written on the hour before changes what a line says.
     const old = entry(9, { note: 'proposals\nall morning', category: 'admin', state: 'done' });
-    const plan = { note: 'sleep', category: 'rest' };
-    expect(hourShown({ text: 'email', category: null, done: false }, 0, plan, old)).toEqual({ title: 'email', more: 0, category: null, state: 'open', from: 'line' });
+    expect(hourShown({ text: 'email', category: null, done: false }, 0, old)).toEqual({ title: 'email', more: 0, category: null, state: 'open', from: 'line' });
   });
 
-  it('with no lines falls back on what was written on it before, then on a recurring plan', () => {
+  it('with no lines falls back on what was written on it before', () => {
     const old = entry(9, { note: 'proposals\nall morning', category: 'admin', state: 'done' });
-    const plan = { note: 'sleep', category: 'rest' };
-    expect(hourShown(undefined, 0, plan, old)).toEqual({ title: 'proposals', more: 0, category: 'admin', state: 'done', from: 'old' });
-    expect(hourShown(undefined, 0, plan, entry(9, { category: 'admin' }))).toMatchObject({ title: '', category: 'admin', from: 'old' });
-    // A row with only flags or a state says nothing: the plan shows.
-    expect(hourShown(undefined, 0, plan, entry(9, { flags: ['f1'], state: 'done' }))).toEqual({ title: 'sleep', more: 0, category: 'rest', state: 'open', from: 'plan' });
-    expect(hourShown(undefined, 0, plan)).toMatchObject({ title: 'sleep', from: 'plan' });
+    expect(hourShown(undefined, 0, old)).toEqual({ title: 'proposals', more: 0, category: 'admin', state: 'done', from: 'old' });
+    expect(hourShown(undefined, 0, entry(9, { category: 'admin' }))).toMatchObject({ title: '', category: 'admin', from: 'old' });
+    // A row with only flags or a state says nothing.
+    expect(hourShown(undefined, 0, entry(9, { flags: ['f1'], state: 'done' }))).toEqual({ title: '', more: 0, category: null, state: 'open', from: null });
   });
 
   it('counts the hours marked done, by the category each row shows', () => {

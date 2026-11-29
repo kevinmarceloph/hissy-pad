@@ -99,7 +99,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
       return d
     })())
 
-  // The Hours mode's rows (entries, categories, flags, recurring plans) as JSON in one table;
+  // The Hours mode's rows (entries, categories, flags, settings) as JSON in one table;
   // its settings and cursors share `meta` under their own prefix.
   // One transaction at a time: they share a connection, and two that overlap (keys typed
   // faster than a write lands) fail or roll each other back, which lost the later text of a
