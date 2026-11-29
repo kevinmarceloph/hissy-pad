@@ -28,13 +28,13 @@ function Chevron({ x, y, dir, size = 5.5, color }: { x: number; y: number; dir: 
   return <View style={box} />
 }
 
-function Clipboard({ color, dir }: { color: string; dir: 'up' | 'down' }) {
+function Clipboard({ color }: { color: string }) {
   return (
     <>
       <View style={{ position: 'absolute', left: 4.5, top: 4, width: 11, height: 13, borderRadius: 1.5, borderWidth: W, borderColor: color }} />
       <View style={{ position: 'absolute', left: 7.5, top: 2.5, width: 5, height: 3, borderRadius: 0.5, backgroundColor: color }} />
-      <V x={10} y={9} len={5.5} color={color} />
-      {dir === 'up' ? <Chevron x={10} y={8.6} dir="up" size={4} color={color} /> : <Chevron x={10} y={15} dir="down" size={4} color={color} />}
+      <H x={7.5} y={10} len={5} color={color} />
+      <H x={7.5} y={13.5} len={5} color={color} />
     </>
   )
 }
@@ -48,6 +48,10 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
       break
     case 'addBelow':
       body = <><H x={3} y={4.5} len={14} color={color} /><H x={3} y={9} len={14} color={color} /><V x={5} y={12} len={5} color={color} /><H x={2.5} y={14.5} len={5} color={color} /><H x={10.5} y={14.5} len={7} color={color} /></>
+      break
+    // The same plus and stroke, set in under the line: a new sub item.
+    case 'addChild':
+      body = <><H x={3} y={5} len={14} color={color} /><V x={9} y={9} len={5} color={color} /><H x={6.5} y={11.5} len={5} color={color} /><H x={13.5} y={11.5} len={3.5} color={color} /></>
       break
     // Plain arrows, drawn like Move to top's: left and right (outdent, indent), down and up.
     case 'dedent':
@@ -96,11 +100,9 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
         </>
       )
       break
-    case 'pasteAbove':
-      body = <Clipboard color={color} dir="up" />
-      break
-    case 'pasteBelow':
-      body = <Clipboard color={color} dir="down" />
+    // A clipboard with two lines on it.
+    case 'paste':
+      body = <Clipboard color={color} />
       break
     // An arrow into a tray: put it somewhere. Also the Sort mode.
     case 'move':

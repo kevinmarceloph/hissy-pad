@@ -369,7 +369,7 @@ describe('Done panel', () => {
     await mount('a\nb\n  b1\nc')
     await startEditing('b')
     const bar = screen.getByRole('toolbar', { name: 'Current line' })
-    for (const name of ['Add a line above', 'Add a line below', 'Outdent', 'Indent', 'Move down', 'Move up', 'Move to top', 'Fold', 'Copy', 'Cut', 'Paste above', 'Paste below', 'Archive']) {
+    for (const name of ['Add a line above', 'Add a line below', 'Add a sub item', 'Outdent', 'Indent', 'Move down', 'Move up', 'Move to top', 'Fold', 'Copy', 'Cut', 'Paste', 'Archive']) {
       expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
     }
     // Done, Hour… and Category… float above the bar instead.

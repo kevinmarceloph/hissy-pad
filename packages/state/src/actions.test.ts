@@ -15,7 +15,7 @@ describe('line abilities', () => {
   const can = (...texts: string[]) => lineAbilities(rows, texts.map((t) => idOf(rows, t)))
 
   it('says what the targets allow', () => {
-    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, paste: true })
+    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true })
     expect(can('B')).toMatchObject({ indent: true, up: true, down: true, children: true, dedent: false })
     expect(can('B1')).toMatchObject({ indent: false, dedent: true, up: false, down: true })
     expect(can('C')).toMatchObject({ indent: true, up: true, down: false })
@@ -24,7 +24,7 @@ describe('line abilities', () => {
     expect(can('B', 'B1').single).toBe(true)
     expect(can('A', 'B').single).toBe(false)
     expect(can('A', 'B', 'C')).toMatchObject({ indent: false, up: false, down: false }) // every sibling selected
-    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, paste: true })
+    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true })
   })
 
   it('a target that is not among the rows is passed over (a line just archived out of an open hour)', () => {
@@ -120,6 +120,20 @@ describe('the toolbar registry', () => {
     expect(shown()).toBe('\nB\nB1\n\n~C')
   })
 
+  it('+ child adds a blank sub item after the last one, unfolding the line; off on a divider', () => {
+    pick('B')
+    action('fold').run()
+    action('addChild').run()
+    expect(shown()).toBe('A\nB\n  B1\n  \nC')
+    expect(usePad.getState().rows[idOf(usePad.getState().rows, 'B')]!.collapsed).toBe(false)
+    pick('A')
+    action('addChild').run()
+    expect(shown()).toBe('A\n  \nB\n  B1\n  \nC')
+    const rows = usePad.getState().rows
+    const c = idOf(rows, 'C')
+    expect(lineAbilities({ ...rows, [c]: { ...rows[c]!, divider: true } }, [c]).child).toBe(false)
+  })
+
   it('Fold reads Unfold once every target with sub items is folded, and then opens them', () => {
     const can = () => lineAbilities(usePad.getState().rows, usePad.getState().selection)
     pick('B')
@@ -148,7 +162,7 @@ describe('the toolbar registry', () => {
     expect(action('bottom').enabled!(lineAbilities(usePad.getState().rows, usePad.getState().selection))).toBe(false)
   })
 
-  it('Cut copies then deletes; Paste above and below bring the clipboard in as lines beside the selection', async () => {
+  it('Cut copies then deletes; Paste brings the clipboard in as lines below the selection', async () => {
     let clip = ''
     setClipboard(async (text) => { clip = text; return true })
     setClipboardReader(async () => clip)
@@ -156,24 +170,24 @@ describe('the toolbar registry', () => {
     action('cut').run()
     expect(clip).toBe('- B\n  - B1')
     expect(shown()).toBe('A\nC')
-    pick('C')
-    expect(await action('pasteAbove').run()).toBeUndefined()
+    pick('A')
+    expect(await action('paste').run()).toBeUndefined()
     expect(shown()).toBe('A\nB\n  B1\nC')
     expect(usePad.getState().selection.map((id) => usePad.getState().rows[id]!.text)).toEqual(['B', 'B1'])
     pick('A')
-    await action('pasteBelow').run()
+    await action('paste').run()
     expect(shown()).toBe('A\nB\n  B1\nB\n  B1\nC')
     // Nothing on the clipboard, or no reading it: the action says so and the pad stays.
     setClipboardReader(async () => null)
     pick('A')
-    expect(await action('pasteBelow').run()).toMatch(/Nothing to paste/)
+    expect(await action('paste').run()).toMatch(/Nothing to paste/)
     expect(shown()).toBe('A\nB\n  B1\nB\n  B1\nC')
     setClipboard(async () => false)
     setClipboardReader(async () => null)
   })
 
   it('Paste is off while a platform that can tell says the clipboard holds no text; a copy turns it back on', async () => {
-    const on = () => action('pasteAbove').enabled!(lineAbilities(usePad.getState().rows, usePad.getState().selection))
+    const on = () => action('paste').enabled!(lineAbilities(usePad.getState().rows, usePad.getState().selection))
     pick('A')
     expect(on()).toBe(true) // no probe (the web): always on
     let has = false
@@ -181,7 +195,7 @@ describe('the toolbar registry', () => {
     await Promise.resolve(); await Promise.resolve()
     expect(useClipboard.getState().hasText).toBe(false)
     expect(on()).toBe(false)
-    expect(action('pasteBelow').enabled!(lineAbilities(usePad.getState().rows, usePad.getState().selection))).toBe(false)
+    expect(action('paste').enabled!(lineAbilities(usePad.getState().rows, usePad.getState().selection))).toBe(false)
     cmdCopySelection()
     expect(on()).toBe(true)
     setClipboardProbe(async () => { throw new Error('no') })

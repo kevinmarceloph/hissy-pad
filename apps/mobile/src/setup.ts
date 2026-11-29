@@ -46,7 +46,7 @@ export async function setupApp() {
       return null
     }
   })
-  // Paste above / below are off while the clipboard holds no text. hasStringAsync checks
+  // Paste is off while the clipboard holds no text. hasStringAsync checks
   // without reading, so iOS shows no paste banner. Asked again when the toolbar shows and
   // when the app comes back (something may have been copied in another app).
   setClipboardProbe(() => Clipboard.hasStringAsync())

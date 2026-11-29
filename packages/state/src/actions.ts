@@ -8,7 +8,7 @@
 // draw them as round buttons floating above it, Done as the open / doing / done switch.
 import { buildIndex, childrenOf, topmost, type NodeKind, type Rows, scopeSlot, type NodeRow } from '@hissypad/core'
 import {
-  cmdAddAbove, cmdAddBelow, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdUngroup, useClipboard,
+  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
 import { cmdPickSlot, cmdSetSlot } from './hours/slots'
@@ -32,6 +32,7 @@ export interface LineAbilities {
   pads: boolean     // the rows are a pad as itself: not an open hour, not a zoomed line's sub items
   pin: boolean      // some target is one of the pad's top-level lines (it can be pinned)
   pinned: boolean   // every such target is pinned already (so Pin reads Unpin)
+  child: boolean    // the last target can take a sub item (it is not a divider)
   paste: boolean    // the clipboard may hold text (off only where the platform can tell it does not)
 }
 
@@ -51,7 +52,7 @@ export function lineAbilities(
   const pads = !hour && !zoomed
   const { all, slotId } = usePad.getState()
   const homes = hour && slotId !== null ? scopeSlot(all, slotId).homes : null
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, paste }
+  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste }
   let open = false
   let unpinned = false
   for (const id of tops) {
@@ -73,6 +74,8 @@ export function lineAbilities(
       if (!rows[id]?.collapsed) open = true
     }
   }
+  const last = tops.at(-1)
+  can.child = last !== undefined && !rows[last]!.divider
   can.folded = can.children && !open
   can.pinned = can.pin && !unpinned
   return can
@@ -82,7 +85,7 @@ export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'pad' 
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'copy' | 'cut' | 'pasteAbove' | 'pasteBelow' | 'move' | 'archive' | 'hour' | 'category' | 'boomerang' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'copy' | 'cut' | 'paste' | 'move' | 'archive' | 'hour' | 'category' | 'boomerang' | 'more'
 
 export interface LineAction {
   id: string
@@ -138,6 +141,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   // A new line beside it: the first two buttons of the second row at phone width.
   { id: 'addAbove', group: 'add', label: '+ above', name: 'Add a line above', hint: 'New line above', icon: 'addAbove', run: cmdAddAbove },
   { id: 'addBelow', group: 'add', label: '+ below', name: 'Add a line below', hint: 'New line below', icon: 'addBelow', run: cmdAddBelow },
+  { id: 'addChild', group: 'add', label: '+ child', name: 'Add a sub item', hint: 'New sub item, under its last one', icon: 'addChild', enabled: (c) => c.child, run: cmdAddChild },
   {
     id: 'fold', group: 'tree', label: 'Fold', name: 'Fold', hint: 'Fold: hide its sub items', icon: 'fold', keys: '⌘.', enabled: (c) => c.children, run: cmdToggleCollapsed,
     flip: { when: (c) => c.folded, label: 'Unfold', name: 'Unfold', hint: 'Unfold: show its sub items', icon: 'unfold' },
@@ -153,8 +157,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   },
   { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection() },
   { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: cmdCutSelection },
-  { id: 'pasteAbove', group: 'clip', label: 'Paste above', name: 'Paste above', hint: 'Paste the clipboard as lines above', icon: 'pasteAbove', enabled: (c) => c.paste, run: () => paste('above') },
-  { id: 'pasteBelow', group: 'clip', label: 'Paste below', name: 'Paste below', hint: 'Paste the clipboard as lines below', icon: 'pasteBelow', enabled: (c) => c.paste, run: () => paste('below') },
+  { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below') },
   { id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot },
   { id: 'category', group: 'pad', label: 'Category…', name: 'Give a category', hint: 'Give it one of Hours\' categories (its icon shows before the text)', icon: 'category', floats: true, run: cmdPickCategory },
   // Out of the pads until a later day, then back at the top of Later (boomerang.ts).

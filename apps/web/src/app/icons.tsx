@@ -17,6 +17,8 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   // A new line (the plus and its stroke) over, or under, the two that are there.
   addAbove: <Icon d="M5 3v5M2.5 5.5h5M10.5 5.5h7M3 11h14M3 15.5h14" />,
   addBelow: <Icon d="M3 4.5h14M3 9h14M5 12v5M2.5 14.5h5M10.5 14.5h7" />,
+  // The same plus and stroke, set in under the line: a new sub item.
+  addChild: <Icon d="M3 5h14M9 9v5M6.5 11.5h5M13.5 11.5h3.5" />,
   // Plain arrows, drawn like Move to top's: left and right (outdent, indent), down and up.
   dedent: <Icon d="M16 10H4.5M8.5 6l-4 4 4 4" />,
   indent: <Icon d="M4 10h11.5M11.5 6l4 4-4 4" />,
@@ -31,9 +33,8 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   // A sheet over its copy.
   copy: <Icon d="M6.5 6.5v-2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-2"><rect x="3.5" y="6.5" width="10" height="10" rx="1" /></Icon>,
   cut: <Icon d="M7.6 12.6L14.5 3.5M12.4 12.6L5.5 3.5"><circle cx="6" cy="14.5" r="2.5" /><circle cx="14" cy="14.5" r="2.5" /></Icon>,
-  // A clipboard with an arrow up, or down.
-  pasteAbove: <Icon d="M7.5 4H5.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-2M10 14.5v-5M7.5 11.5L10 9l2.5 2.5"><rect x="7.5" y="2.5" width="5" height="3" rx="0.5" /></Icon>,
-  pasteBelow: <Icon d="M7.5 4H5.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-2M10 9v5M7.5 12l2.5 2.5 2.5-2.5"><rect x="7.5" y="2.5" width="5" height="3" rx="0.5" /></Icon>,
+  // A clipboard with two lines on it.
+  paste: <Icon d="M7.5 4H5.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-2M7.5 10h5M7.5 13.5h5"><rect x="7.5" y="2.5" width="5" height="3" rx="0.5" /></Icon>,
   // An arrow into a tray: put it somewhere. Also the Sort mode.
   move: <Icon d="M3 11v4.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V11M10 3v9M6.5 8.5L10 12l3.5-3.5" />,
   // A box with a lid: put it away (the Archive).

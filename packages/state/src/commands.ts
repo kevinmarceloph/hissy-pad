@@ -21,8 +21,8 @@ export function setClipboardReader(fn: ClipboardReader) {
   readText = fn
 }
 // Whether the clipboard holds text, for a platform that can tell without reading it (the
-// phone: expo-clipboard's hasStringAsync, which raises no paste banner). Paste above and
-// Paste below are off while it says no. The web registers none: a browser cannot ask without
+// phone: expo-clipboard's hasStringAsync, which raises no paste banner). Paste is off
+// while it says no. The web registers none: a browser cannot ask without
 // reading, and a read pops Safari's paste bubble, so there Paste stays on and says so when
 // there was nothing.
 export type ClipboardProbe = () => Promise<boolean>
@@ -98,6 +98,24 @@ export function cmdAddBelow() {
     newId = res.newId
     return res.rows
   }, { label: 'cmdAddBelow' })
+  edit(newId, 0)
+}
+
+// Toolbar "+ child": a new blank line as the last sub item of the current one (the last of
+// a selection), unfolding it first so the new line shows. A divider takes no sub items.
+export function cmdAddChild() {
+  const id = targets().at(-1)
+  if (!id) return
+  const row = usePad.getState().rows[id]
+  if (!row || row.divider) return
+  let newId = ''
+  apply((rows, ctx) => {
+    const kids = childrenOf(buildIndex(rows), id)
+    const base = rows[id]!.collapsed ? setCollapsed(rows, ctx, id, false) : rows
+    const res = insertAt(base, ctx, { parentId: id, afterId: kids.at(-1)?.id ?? null }, '')
+    newId = res.newId
+    return res.rows
+  }, { label: 'cmdAddChild' })
   edit(newId, 0)
 }
 
@@ -343,7 +361,7 @@ export function cmdPasteAfterSelection(text: string) {
   if (ids.length) select(ids, ids[0]!, ids.at(-1)!)
 }
 
-// The toolbar's Paste above / Paste below: the clipboard's text becomes lines before the
+// The toolbar's Paste (below; 'above' is left for callers): the clipboard's text becomes lines before the
 // first target or after the last one, at its level, and they are left selected. Resolves
 // to how many lines came in, or null when the clipboard could not be read or was empty.
 export async function cmdPaste(where: 'above' | 'below'): Promise<number | null> {
