@@ -8,9 +8,9 @@
 // for the pad, scrolled so the line is at the top.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { scopePad } from '@hissypad/core'
-import { setSortSetting, slotWords, sortSettingLabel, sortSettings, useBoomerangDistance, useSortHour } from '@hissypad/state'
+import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
-import { HoursIcon, LineIcon, PadIcon } from '../app/icons'
+import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
 import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
 import { showToast } from '../app/toast'
@@ -19,8 +19,8 @@ import { Pad } from '../pad/Pad'
 import { caretFromPoint, Styled } from '../pad/Row'
 import { BarMenu, SelectionBar } from '../pad/SelectionBar'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, setSortTarget, sortSessionBack, sortSessionCard, sortSessionProgress,
-  sortSessionSend, sortSessionSendTo, sortSessionSendToNew, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type PlaceItem, type SortChoice, type SortDir, type SortSide,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type PlaceItem, type SortDir, type SortSide,
 } from '@hissypad/state'
 
 const SWIPE = SWIPE_DISTANCE // px of travel that commits a swipe
@@ -143,7 +143,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   const [session, setSession] = useState(() => sortSessionStart())
   const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null)
   const [ghost, setGhost] = useState<Ghost | null>(null)
-  const [naming, setNaming] = useState<{ side: SortSide; text: string } | null>(null)
   // The last press was a swipe: the click that follows it is not a press on the card's text.
   const swiped = useRef(false)
   const press = useRef<{ x: number; y: number; pointer: number; inFocusedField: boolean; dragging: boolean } | null>(null)
@@ -164,10 +163,12 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     if (usePad.getState().zoomId !== null) zoomTo(null)
   }, [])
   // The sides' settings (the day on the left, the hour on the right): the targets follow them.
-  useSortHour((s) => s.hour)
+  useSortSlot((s) => s.slot)
   useBoomerangDistance((s) => s.days)
   const left = sortTarget(all, 'left', choice.left)
   const right = sortTarget(all, 'right', choice.right)
+  // Each way's icon: a boomerang for Later, a clock for today, the pad icon for a pad.
+  const sideIcon = (act: typeof left.act) => <span className="sort-icon">{act === 'boomerang' ? <LineIcon icon="boomerang" /> : act === 'today' ? <HoursIcon /> : <PadIcon />}</span>
   const progress = sortSessionProgress(session, rows)
 
   // Every way a card leaves goes through here; `next` is what the session becomes.
@@ -181,12 +182,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   function send(dir: SortDir, from = { dx: 0, dy: 0 }) {
     if (!id || !row) return
     leave(dir, sortSessionSend(session, dir), from)
-  }
-
-  // Picking a side's pad sends the card there; with no card left it only sets the pad.
-  function pick(side: SortSide, next: SortChoice) {
-    if (id) leave(side, sortSessionSendTo(session, side, next))
-    else setSortTarget(next, side)
   }
 
   function back() {
@@ -276,68 +271,16 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     : undefined
   const upLabel = `${right.name}, done`
 
-  function createTarget() {
-    if (naming === null || !naming.text.trim()) return
-    if (id) leave(naming.side, sortSessionSendToNew(session, naming.side, naming.text))
-    else sortSessionSendToNew(session, naming.side, naming.text)
-    setNaming(null)
-  }
-
-  // A side's setting, on a button over the side's own (Kevin, 2026-11-30; a cog beside it
-  // before): the day a card is out until on the left, the hour it is put in on the right,
-  // or "Pad". Its menu sets it, or picks a pad for the side; picking a pad sends the card
-  // on screen there.
+  // A side's setting, as a text link over the side's button (Kevin, 2026-11-30): the day a
+  // card is out until on the left, the hours it is put in on the right. It opens the picker
+  // a line would use: Later's on the left, the hour picker on the right.
   function gear(side: SortSide) {
     const target = side === 'left' ? left : right
-    const def = sortTarget(all, side, null)
-    // Every pad and sub-pad ("Pad → Sub-pad").
-    const places = placeList(all).filter((p) => p.key !== 'main')
-    const name = side === 'left' ? 'Pad for a left swipe' : 'Pad for a right or up swipe'
     const setting = sortSettingLabel(target)
     return (
-      <label className="sort-gear" title={`${side === 'left' ? 'Left' : 'Right'} goes to ${target.name}${target.act === 'pad' ? '' : `: ${setting}`}. Press to change it`}>
-        <span className="sort-setting">{setting}</span>
-        <select
-          value={choice[side] === 'main' ? 'main' : target.isDefault ? (sortSettings(side).find((o) => o.on)?.key ?? '') : (target.subId ?? target.padId ?? '')}
-          onChange={(e) => {
-            const v = e.target.value
-            if (v === '__new') setNaming({ side, text: '' })
-            else if (v.startsWith('d:') || v.startsWith('h:')) setSortSetting(side, v)
-            else pick(side, v === '' ? null : v)
-            e.target.blur()
-          }}
-          aria-label={name}
-        >
-          <optgroup label={def.name}>
-            {!sortSettings(side).some((o) => o.on) && <option value="">{def.name}: {sortSettingLabel(def)}</option>}
-            {sortSettings(side).map((o) => <option key={o.key} value={o.key}>{def.name}: {o.label}</option>)}
-          </optgroup>
-          <optgroup label="A pad">
-            <option value="main">{padName(all, null)}</option>
-            {places.map((p) => <option key={p.key} value={p.key}>{categoryPrefix(p.category)}{p.label}</option>)}
-            <option value="__new">New pad…</option>
-          </optgroup>
-        </select>
-      </label>
-    )
-  }
-
-  function namingForm() {
-    if (naming === null) return null
-    return (
-      <form className="sort-target" onSubmit={(e) => { e.preventDefault(); createTarget() }}>
-        <span>{naming.side === 'left' ? (id ? '← Send left to' : '← Left goes to') : (id ? 'Send right to →' : 'Right goes to →')}</span>
-        <input
-          autoFocus
-          value={naming.text}
-          onChange={(e) => setNaming({ ...naming, text: e.target.value })}
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null) } }}
-          placeholder="Name the new pad"
-          aria-label="Name for the new pad"
-        />
-        <button type="submit" disabled={!naming.text.trim()}>Create</button>
-        <button type="button" onClick={() => setNaming(null)}>Cancel</button>
-      </form>
+      <div className="sort-gear">
+        <button type="button" className="sort-setting" onClick={() => cmdPickSortSetting(side)} title={`Change where a ${side} swipe sends a card`} aria-label={`${side === 'left' ? 'Left' : 'Right'} swipe: ${target.name}, ${setting}. Change it`}>{setting}</button>
+      </div>
     )
   }
 
@@ -422,15 +365,15 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
       <div className="sort-actions">
         <div className="sort-updown">
           {gear('left')}
-          <button type="button" className="sort-side" onClick={() => send('left')} disabled={!id} aria-label={`Left: ${left.name}`}><kbd>←</kbd> {left.name}</button>
+          <button type="button" className="sort-side" onClick={() => send('left')} disabled={!id} aria-label={`Left: ${left.name}`}><kbd>←</kbd> {sideIcon(left.act)}{left.name}</button>
         </div>
         <div className="sort-updown">
-          <button type="button" onClick={() => send('up')} disabled={!id} aria-label={`Up: ${upLabel}`}><kbd>↑</kbd> Done</button>
-          <button type="button" onClick={() => send('cycle')} disabled={!id} aria-label="Down: cycle" title="Move it to the bottom of the pad and see it again at the end"><kbd>↓</kbd> Cycle</button>
+          <button type="button" onClick={() => send('up')} disabled={!id} aria-label={`Up: ${upLabel}`}><kbd>↑</kbd> <span className="sort-icon"><CrossIcon /></span>Done</button>
+          <button type="button" onClick={() => send('cycle')} disabled={!id} aria-label="Down: cycle" title="Move it to the bottom of the pad and see it again at the end"><kbd>↓</kbd> <span className="sort-icon"><LineIcon icon="bottom" /></span>Cycle</button>
         </div>
         <div className="sort-updown">
           {gear('right')}
-          <button type="button" className="sort-side" onClick={() => send('right')} disabled={!id} aria-label={`Right: ${right.name}`}>{right.name} <kbd>→</kbd></button>
+          <button type="button" className="sort-side" onClick={() => send('right')} disabled={!id} aria-label={`Right: ${right.name}`}>{sideIcon(right.act)}{right.name} <kbd>→</kbd></button>
         </div>
       </div>
       <div className="sort-minor">
@@ -438,7 +381,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
         <button type="button" onClick={() => send('skip')} disabled={!id}>Skip <kbd>S</kbd></button>
         <button type="button" onClick={() => send('archive')} disabled={!id} title="Delete it: the Archive keeps it">Archive <kbd>A</kbd></button>
       </div>
-      {naming && <div className="sort-targets">{namingForm()}</div>}
     </section>
     {/* The pad's toolbar, for the sub item being typed or the ones selected. */}
     {!paused && id && row && (

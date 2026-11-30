@@ -58,16 +58,28 @@ export function boomerangList(all: Rows = usePad.getState().all): BoomerangGroup
 // dialog on web and a modal on the phone), as the hour picker is: the toolbar's action only
 // asks for it. The lines are taken when the picker opens, since the picker taking focus
 // ends the edit before the answer comes back.
-let openPicker: ((ids: readonly string[]) => void) | null = null
+// Opened for a setting (Sort's left side: how far a card is sent out), it has no lines: the
+// answer only sets how far, and `setting` is passed so the app can word the picker for it.
+export type PickerSetting = { value: string | null }
+let openPicker: ((ids: readonly string[], setting?: PickerSetting) => void) | null = null
 let picked: string[] = []
-export function setBoomerangPickerOpener(open: ((ids: readonly string[]) => void) | null) {
+let forSetting = false
+export function setBoomerangPickerOpener(open: ((ids: readonly string[], setting?: PickerSetting) => void) | null) {
   openPicker = open
 }
 export function cmdPickBoomerang(ids: readonly string[] = targets()) {
   if (ids.length === 0 || !openPicker) return
   holdEditing()
   picked = [...ids]
+  forSetting = false
   openPicker(picked)
+}
+// The picker for how far Sort's left side sends a card out.
+export function cmdPickBoomerangDistance() {
+  if (!openPicker) return
+  picked = []
+  forSetting = true
+  openPicker([], { value: null })
 }
 
 // The day the targets are out until, when they share one: what the picker opens on.
@@ -88,6 +100,11 @@ export function dueWords(due: string, now: Date = new Date()): string {
 // What the picker's answer does, with the line the app shows afterwards. `today` is the day
 // the picker counted from. null is the picker's "Back now", offered for lines already out.
 export function cmdApplyBoomerang(due: string | null, today: string): string {
+  if (forSetting) {
+    forSetting = false
+    if (due !== null) rememberDistance(today, due)
+    return ''
+  }
   const ids = picked.length ? picked : targets()
   picked = []
   if (due === null) return cmdComeBack(ids) ? 'Back in the Inbox.' : ''

@@ -26,6 +26,8 @@ type Props = {
   ids?: readonly string[];
   // The Repeat section went to the line's template in Later: close, and show the pad.
   onOpenTemplate?(): void;
+  // A setting rather than lines (Sort's right side): its heading, and no "Not scheduled".
+  title?: string;
   scheme?: 'light' | 'dark' | null;
   clock?: () => Date;
 };
@@ -76,7 +78,7 @@ function useHours(): HoursStores | null {
   return stores;
 }
 
-function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock = () => new Date() }: Omit<Props, 'scheme'>) {
+function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title, clock = () => new Date() }: Omit<Props, 'scheme'>) {
   const theme = useTheme();
   // The one line the picker is for, if it is for one, and whether its Repeat section is
   // open: open, it has the room of the hours.
@@ -242,7 +244,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
       <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
-        {repeating ? 'Repeat this line' : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`}
+        {title ?? (repeating ? 'Repeat this line' : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`)}
       </Text>
       <Text aria-live="polite" style={[styles.small, { color: theme.inkSoft }]}>
         {repeating
@@ -353,13 +355,13 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, clock
         )}
       </View>
       <View style={styles.actions}>
-        <Tap
+        {title === undefined && <Tap
           disabled={value === null}
           onPress={() => onPick(null)}
           style={[styles.action, { borderColor: theme.line }]}
           activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
           <Text style={[styles.body, { color: theme.ink }]}>Not scheduled</Text>
-        </Tap>
+        </Tap>}
         {/* The day on screen with no hour: the line is for that day, and shows in Today when it comes. */}
         {!template && !templated && (
           <Tap

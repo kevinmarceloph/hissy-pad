@@ -8,13 +8,15 @@ import { create } from 'zustand'
 import {
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
-  isLegacyName, boomerang, dayPlace, setSlot, slotKey, todayKey,
+  isLegacyName, boomerang, dayPlace, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
 } from '@hissypad/core'
-import { apply, applyAll, dayNow, getLocalStore, slotWords, usePad, zoomTo } from './store'
+import { shiftDay } from '@hissypad/core/hours'
+import { cmdPickSlotSetting } from './hours/slots'
+import { apply, applyAll, dayNow, getLocalStore, usePad, zoomTo } from './store'
 import { undo } from './history'
 import { stopEditing } from './selection'
 import { MAIN_PAD_NAME, ensureLine, placeName } from './pads'
-import { dueWords, lastBoomerangDays, lastBoomerangDue, loadBoomerangDistance, setBoomerangDistance } from './boomerang'
+import { cmdPickBoomerangDistance, dueWords, lastBoomerangDue, loadBoomerangDistance } from './boomerang'
 import { log } from './log'
 
 export type SortSide = 'left' | 'right'
@@ -33,8 +35,7 @@ export const useSort = create<Record<SortSide, SortChoice>>(() => ({ left: null,
 
 export async function loadSortTargets(): Promise<void> {
   const store = getLocalStore()
-  const [left, right, hour] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right), store.getMeta(HOUR_KEY), loadBoomerangDistance()])
-  useSortHour.setState({ hour: hour === 'now' || hour === 'next' ? hour : 'none' })
+  const [left, right] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right), loadSortSlot(), loadBoomerangDistance()])
   useSort.setState({ left: left || null, right: right || null })
 }
 
@@ -94,55 +95,68 @@ export function sortTarget(all: Rows, side: SortSide, choice: SortChoice = useSo
     const place = { padId: all[choice]!.parentId, subId: choice }
     return { ...place, name: placeName(all, place), exists: true, isDefault: false, act: 'pad' }
   }
-  const { day } = dayNow()
+  const { day, start } = dayNow()
   if (side === 'left') return { padId: null, subId: null, name: SORT_DEFAULT_NAME.left, exists: true, isDefault: true, act: 'boomerang', day: lastBoomerangDue(day) }
-  return { padId: null, subId: null, name: SORT_DEFAULT_NAME.right, exists: true, isDefault: true, act: 'today', day, slot: sortHourSlot() }
+  // The right side's setting can be another day: the side is then named for it ("Tomorrow").
+  const picked = sortSlotNow()
+  const on = picked ? daySlot(picked) ?? slotStartDay(picked, start) ?? day : day
+  const name = on === day ? SORT_DEFAULT_NAME.right : slotLabel(on, day, start)
+  return { padId: null, subId: null, name, exists: true, isDefault: true, act: 'today', day: on, slot: picked && !daySlot(picked) ? picked : null }
 }
 
 // ---- each side's setting ------------------------------------------------------------------
-// The defaults can be set (Kevin, 2026-11-30): the left side's day (how far a card is sent
-// out: the boomerang picker's last answer, or one of these) and the right side's hour (none,
-// the hour it is, or the next one). Kept per device.
-export type SortHour = 'none' | 'now' | 'next'
-const HOUR_KEY = 'sort.hour'
-export const useSortHour = create<{ hour: SortHour }>(() => ({ hour: 'none' }))
-export function setSortHour(hour: SortHour) {
-  useSortHour.setState({ hour })
-  void getLocalStore().setMeta(HOUR_KEY, hour).catch(() => {})
+// The defaults can be set (Kevin, 2026-11-30), each from the picker a line would use: the
+// left side's day from the Later picker (how far a card is sent out: its last answer), the
+// right side's from the hour picker (a day, with or without hours). The right side's pick is
+// kept with the day it was picked on and moves with the days: "tomorrow 3pm" stays that.
+// Kept per device.
+const SLOT_KEY = 'sort.slot'
+export const useSortSlot = create<{ slot: string | null; at: string }>(() => ({ slot: null, at: '' }))
+export function setSortSlot(slot: string | null, at: string = dayNow().day) {
+  useSortSlot.setState({ slot, at })
+  void getLocalStore().setMeta(SLOT_KEY, slot ? JSON.stringify({ slot, at }) : '').catch(() => {})
 }
-// The hour the right side puts a card in now, as a slot; null for no hour.
-export function sortHourSlot(now: Date = new Date()): string | null {
-  const { hour } = useSortHour.getState()
-  if (hour === 'none') return null
-  const at = hour === 'next' ? new Date(now.getTime() + 3_600_000) : now
-  return slotKey(todayKey(at), at.getHours())
+async function loadSortSlot() {
+  const raw = await getLocalStore().getMeta(SLOT_KEY).catch(() => null)
+  try {
+    const v = raw ? JSON.parse(raw) as { slot?: unknown; at?: unknown } : null
+    if (v && typeof v.slot === 'string' && typeof v.at === 'string') return useSortSlot.setState({ slot: v.slot, at: v.at })
+  } catch { /* an old setting: back to the default */ }
+  useSortSlot.setState({ slot: null, at: '' })
+}
+// The right side's pick on today's terms: a day alone or hours, null for today with no hour.
+export function sortSlotNow(): string | null {
+  const { slot, at } = useSortSlot.getState()
+  if (!slot || !at) return null
+  const { day } = dayNow()
+  const by = daysBetween(at, day)
+  const only = daySlot(slot)
+  return only ? shiftDay(only, by) : shiftSlot(slot, by)
 }
 
-export interface SortSetting { key: string; label: string; on: boolean }
-// A side's setting in a few words, for the button over the side's own: the day a card is
-// out until, the hour it is put in, or "Pad" when the side sends to a pad.
+// A side's setting in a few words, for the link over the side's button: the day a card is
+// out until on the left; on the right the hours it is put in, or "No hour".
 export function sortSettingLabel(target: SortTarget): string {
   if (target.act === 'boomerang' && target.day) return dueWords(target.day)
-  if (target.act === 'today') return target.slot ? slotWords(target.slot).replace(/^Today /, '') : 'No hour'
+  if (target.act === 'today') return target.slot ? slotHoursLabel(target.slot) : 'No hour'
   return 'Pad'
 }
-// What a side's default can be set to. `on` marks the one in force.
-export function sortSettings(side: SortSide): SortSetting[] {
+// The pickers' headings when they are opened for a side's setting.
+export const SORT_PICKER_TITLE = { left: 'Until when does a left swipe send a card out?', right: 'Which day or hour does a right swipe put a card in?' } as const
+// The picker for a side's setting. Either one sends the side back to its default.
+export function cmdPickSortSetting(side: SortSide) {
   if (side === 'left') {
-    const days = lastBoomerangDays()
-    return [[1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week'], [30, 'In a month']].map(([n, label]) => ({ key: `d:${n}`, label: label as string, on: days === n }))
+    setSortTarget(null, 'left')
+    cmdPickBoomerangDistance()
+    return
   }
-  const { hour } = useSortHour.getState()
-  return ([['none', 'No hour'], ['now', 'The hour it is'], ['next', 'The next hour']] as const).map(([k, label]) => ({ key: `h:${k}`, label, on: hour === k }))
+  const now = sortSlotNow()
+  cmdPickSlotSetting(now ?? dayNow().day, (slot) => {
+    setSortTarget(null, 'right')
+    // "Not scheduled" and today with no hour are the default.
+    setSortSlot(slot && slot !== dayNow().day ? slot : null)
+  })
 }
-// Set one of those. The side goes back to its default (Later on the left, Today on the right).
-export function setSortSetting(side: SortSide, key: string) {
-  if (key.startsWith('d:')) setBoomerangDistance(Number(key.slice(2)))
-  else if (key.startsWith('h:')) setSortHour(key.slice(2) as SortHour)
-  else return
-  setSortTarget(null, side)
-}
-
 
 // The pad being sorted as a pad of its own, whatever the store is zoomed into: the sort
 // screen zooms into the card on screen (its sub items are the pad's own rows there), so

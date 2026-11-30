@@ -159,4 +159,15 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
   return <View style={s.box}>{body}</View>
 }
 
+// A cross: crossed out, done. Sort's up; the web's CrossIcon.
+export function CrossIcon({ color }: { color: string }) {
+  const len = 14.14
+  return (
+    <View style={s.box}>
+      <Stroke x={10 - len / 2} y={10} len={len} deg={45} color={color} />
+      <Stroke x={10 - len / 2} y={10} len={len} deg={-45} color={color} />
+    </View>
+  )
+}
+
 const s = StyleSheet.create({ box: { width: 20, height: 20 } })

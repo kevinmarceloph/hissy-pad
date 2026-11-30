@@ -7,16 +7,16 @@
 // so it ships as a JS-only update. The pad icon on the card goes to the line in the pad.
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react'
 import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { askText, menu } from './Menu'
+import { menu } from './Menu'
 import * as Haptics from 'expo-haptics'
 import { scopePad } from '@hissypad/core'
-import { setSortSetting, slotWords, sortSettingLabel, sortSettings, useBoomerangDistance, useSortHour } from '@hissypad/state'
+import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, setSortTarget, sortSessionBack, sortSessionCard, sortSessionProgress,
-  sortSessionSend, sortSessionSendTo, sortSessionSendToNew, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo,
-  type SortChoice, type SortSide, type SortDir, type SortSession,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo,
+  type SortSide, type SortDir, type SortSession,
 } from '@hissypad/state'
 import { useKeyboardHeight } from '../keyboard'
 import { serif, type Theme } from '../theme'
@@ -24,7 +24,7 @@ import { FloatingButtons } from './FloatingButtons'
 import { SubRows } from './SubRows'
 import { marked } from './Row'
 import { HoursIcon, PadIcon } from './TopIcons'
-import { LineIcon } from './LineIcons'
+import { CrossIcon, LineIcon } from './LineIcons'
 import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
 
 const SLOP = 10 // px before a touch on the card becomes a drag
@@ -133,7 +133,7 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
     if (usePad.getState().zoomId !== null) zoomTo(null)
   }, [])
   // The sides' settings (the day on the left, the hour on the right): the targets follow them.
-  useSortHour((st) => st.hour)
+  useSortSlot((st) => st.slot)
   useBoomerangDistance((st) => st.days)
   const left = sortTarget(all, 'left', choice.left)
   const right = sortTarget(all, 'right', choice.right)
@@ -190,34 +190,6 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
     }),
   ).current
 
-  // A side's pad, from the cog beside its button. With a card up, picking a pad sends it there.
-  function pick(side: SortSide, next: SortChoice) {
-    if (id) send(side, () => sortSessionSendTo(session, side, next))
-    else setSortTarget(next, side)
-  }
-
-  function pickTarget(side: SortSide) {
-    const def = sortTarget(all, side, null)
-    const places = placeList(all).filter((p) => p.key !== 'main')
-    const word = side === 'left' ? 'left' : 'right'
-    // The side's own settings first (the day on the left, the hour on the right), then the pads.
-    menu(`A ${word} swipe goes to`, id ? `A pad takes this line now, and the next ${word} swipes too.` : undefined, [
-      ...sortSettings(side).map((o) => ({ text: `${def.name}: ${o.label}${o.on && (side === 'left' ? left : right).isDefault ? ' ✓' : ''}`, onPress: () => setSortSetting(side, o.key) })),
-      { text: padName(all, null), onPress: () => pick(side, 'main') },
-      ...places.map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => pick(side, p.key) })),
-      { text: 'New pad…', onPress: () => newTarget(side) },
-      { text: 'Cancel', style: 'cancel' as const },
-    ])
-  }
-
-  function newTarget(side: SortSide) {
-    const make = (name: string) => {
-      if (id) send(side, () => sortSessionSendToNew(session, side, name))
-      else sortSessionSendToNew(session, side, name)
-    }
-    askText('New pad', 'A name for it', '', make)
-  }
-
   const rotate = pan.x.interpolate({ inputRange: [-300, 300], outputRange: ['-12deg', '12deg'], extrapolate: 'clamp' })
   const stampLeft = pan.x.interpolate({ inputRange: [-SWIPE_DISTANCE, 0], outputRange: [1, 0], extrapolate: 'clamp' })
   const stampRight = pan.x.interpolate({ inputRange: [0, SWIPE_DISTANCE], outputRange: [0, 1], extrapolate: 'clamp' })
@@ -230,22 +202,32 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
       <Text style={[s.stampText, { color: theme.accent }]}>{label.toUpperCase()}</Text>
     </Animated.View>
   )
-  // A side's setting, on a button over the side's own: the day a card is out until, the
-  // hour it is put in, or "Pad". A press changes it.
+  // A side's setting, as a text link over the side's button: the day a card is out until
+  // on the left, the hours it is put in on the right. It opens Later's picker or the hour
+  // picker, as for a line.
   const gear = (side: SortSide) => {
     const target = side === 'left' ? left : right
     const setting = sortSettingLabel(target)
     return (
-      <Pressable onPress={() => pickTarget(side)} accessibilityRole="button" accessibilityLabel={`Pad for a ${side === 'left' ? 'left' : 'right or up'} swipe: ${target.name}${target.act === 'pad' ? '' : `, ${setting}`}`} style={({ pressed }) => [s.action, s.gear, { borderColor: theme.rule }, pressed && { backgroundColor: theme.paperRaised }]}>
-        <Text numberOfLines={1} style={[s.gearText, { color: theme.inkSoft }]}>{setting}</Text>
-      </Pressable>
+      <View style={s.gear}>
+        <Pressable onPress={() => cmdPickSortSetting(side)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${side === 'left' ? 'Left' : 'Right'} swipe: ${target.name}, ${setting}. Change it`} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, maxWidth: '100%' })}>
+          <Text numberOfLines={1} style={[s.gearText, { color: theme.inkSoft, textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: theme.inkMute }]}>{setting}</Text>
+        </Pressable>
+      </View>
     )
   }
-  const action = (label: string, a11y: string, onPress: () => void, disabled: boolean, tall = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={a11y} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, tall && s.actionTall, { borderColor: pressed ? theme.accent : theme.rule, backgroundColor: theme.paperRaised, opacity: disabled ? 0.45 : 1 }]}>
-      <Text style={[s.actionText, { color: theme.ink }]} numberOfLines={1}>{label}</Text>
+  const action = (label: string, a11y: string, onPress: () => void, disabled: boolean, icon?: ReactNode, after = '') => (
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, { borderColor: pressed ? theme.accent : theme.rule, backgroundColor: theme.paperRaised, opacity: disabled ? 0.45 : 1 }]}>
+      <View style={s.actionRow}>
+        {label !== '' && <Text style={[s.actionText, { color: theme.ink }]}>{label}</Text>}
+        {icon}
+        <Text style={[s.actionText, s.actionName, { color: theme.ink }]} numberOfLines={1}>{after}</Text>
+      </View>
     </Pressable>
   )
+  // Each way's icon: a boomerang for Later, a clock for today, the pad icon for a pad.
+  const sideIcon = (act: typeof left.act) =>
+    act === 'boomerang' ? <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} /> : act === 'today' ? <HoursIcon color={theme.inkSoft} /> : <PadIcon color={theme.inkSoft} />
 
   return (
       <Pressable style={[s.root, { backgroundColor: theme.paper }]} onPress={Keyboard.dismiss} accessible={false}>
@@ -351,15 +333,15 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
           <View style={s.actions}>
             <View style={s.updown}>
               {gear('left')}
-              {action(`← ${left.name}`, `Left: ${left.name}`, () => send('left'), !id)}
+              {action('←', `Left: ${left.name}`, () => send('left'), !id, sideIcon(left.act), left.name)}
             </View>
             <View style={s.updown}>
-              {action('↑ Done', `Up: ${right.name}, done`, () => send('up'), !id)}
-              {action('↓ Cycle', 'Down: cycle, to the bottom of the pad to come round again', () => send('cycle'), !id)}
+              {action('↑', `Up: ${right.name}, done`, () => send('up'), !id, <CrossIcon color={theme.inkSoft} />, 'Done')}
+              {action('↓', 'Down: cycle, to the bottom of the pad to come round again', () => send('cycle'), !id, <LineIcon icon="bottom" color={theme.inkSoft} ground={theme.paperRaised} />, 'Cycle')}
             </View>
             <View style={s.updown}>
               {gear('right')}
-              {action(`${right.name} →`, `Right: ${right.name}`, () => send('right'), !id)}
+              {action('', `Right: ${right.name}`, () => send('right'), !id, sideIcon(right.act), `${right.name} →`)}
             </View>
           </View>
           <View style={s.minor}>
@@ -412,11 +394,12 @@ const s = StyleSheet.create({
   emptyTitle: { fontFamily: serif, fontSize: 20 },
   actions: { flexDirection: 'row', alignItems: 'stretch', gap: 6, marginTop: 12 },
   updown: { flex: 1, gap: 6 },
-  gear: { borderStyle: 'dashed' },
+  gear: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   gearText: { fontSize: 14 },
-  actionTall: { minHeight: 48 * 2 + 6 },
   action: { flex: 1, minHeight: 48, paddingHorizontal: 6, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontFamily: serif, fontSize: 16 },
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  actionName: { flexShrink: 1 },
   minor: { flexDirection: 'row', justifyContent: 'center', gap: 24, marginTop: 4 },
   minorBtn: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
   minorText: { fontFamily: serif, fontSize: 16 },

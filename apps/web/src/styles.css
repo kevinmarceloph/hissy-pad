@@ -1021,9 +1021,9 @@ dialog.import .actions .danger:hover:not(:disabled) { background: var(--accent-f
 }
 .sort-pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sort-head p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; }
-.sort :where(.sort-actions, .sort-minor, .sort-target) button { min-height: 40px; padding: 0 0.9rem; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-raised); }
-.sort :where(.sort-actions, .sort-minor, .sort-target) button:disabled { opacity: 0.45; cursor: default; }
-.sort :where(.sort-actions, .sort-minor, .sort-target) button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); flex: none; }
+.sort :where(.sort-actions, .sort-minor) button { min-height: 40px; padding: 0 0.9rem; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-raised); }
+.sort :where(.sort-actions, .sort-minor) button:disabled { opacity: 0.45; cursor: default; }
+.sort :where(.sort-actions, .sort-minor) button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); flex: none; }
 .sort kbd { font: inherit; color: var(--ink-mute); }
 .sort { padding-bottom: 5rem; }
 .sort-stage { position: relative; display: grid; min-height: 15rem; margin: 0 auto; max-width: 30rem; }
@@ -1123,23 +1123,21 @@ dialog.create::backdrop { background: var(--paper); }
 .sort-empty { grid-area: 1 / 1; align-self: center; text-align: center; color: var(--ink-soft); }
 .sort-empty p { margin: 0; font-size: 1.2rem; }
 .sort-empty .tally { font-size: 0.95rem; color: var(--ink-mute); margin-top: 0.25rem; }
-.sort-actions, .sort-minor, .sort-targets { display: flex; justify-content: center; gap: 0.5rem; margin: 1rem auto 0; max-width: 30rem; }
+.sort-actions, .sort-minor { display: flex; justify-content: center; gap: 0.5rem; margin: 1rem auto 0; max-width: 30rem; }
 /* Left and right are as tall as up and down stacked between them; a cog on each outer side. */
 .sort-actions { align-items: stretch; gap: 0.4rem; }
 .sort-actions button { flex: 1 1 0; min-width: 0; min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sort-updown { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .sort-updown button { flex: 1 1 0; width: 100%; }
-.sort-gear { position: relative; flex: 1 1 0; display: grid; place-items: center; min-height: 44px; min-width: 0; padding: 0 0.5rem; border-radius: 4px; border: 1px dashed var(--rule); color: var(--ink-soft); cursor: pointer; }
-.sort-setting { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; }
-.sort-gear:hover, .sort-gear:focus-within { background: var(--paper-raised); color: var(--ink); }
-.sort-gear select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+/* The way's icon, in the button's ink, before its name. */
+.sort-icon { display: inline-block; vertical-align: -0.25em; margin-right: 0.3em; color: var(--ink-soft); }
+.sort-icon svg { display: block; width: 1.15em; height: 1.15em; }
+/* Each side's setting: a text link over the side's button, one row high. */
+.sort-gear { flex: 1 1 0; display: grid; place-items: center; min-height: 44px; min-width: 0; }
+.sort-actions .sort-gear .sort-setting { flex: none; min-height: 0; max-width: 100%; padding: 0.25rem 0.1rem; border: 0; border-radius: 0; background: none; color: var(--ink-soft); font-size: 0.9em; text-decoration: underline dotted; text-underline-offset: 0.2em; cursor: pointer; }
+.sort-actions .sort-gear .sort-setting:hover { color: var(--accent); text-decoration-style: solid; }
 .sort-minor button { border-color: transparent; background: none; color: var(--ink-soft); }
 .sort-minor button:hover:not(:disabled) { background: var(--paper-raised); color: var(--ink); }
-.sort-targets { flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: 0.9rem; color: var(--ink-soft); }
-.sort-target { display: inline-flex; align-items: center; gap: 0.4rem; }
-.sort-target input { width: 10rem; min-height: 32px; padding: 0 0.45rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-raised); }
-.sort .sort-target button { min-height: 32px; padding: 0 0.6rem; }
-.sort-target select { max-width: 11rem; min-height: 32px; padding: 0 0.3rem; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-raised); }
 @media (prefers-reduced-motion: reduce) {
   .sort-card { animation: none; transition: none; }
   .sort-card.is-ghost { display: none; }

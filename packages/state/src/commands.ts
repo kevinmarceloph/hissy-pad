@@ -159,7 +159,14 @@ export function cmdBackspaceAtStart(id: string) {
   // An empty leaf just goes; anything else folds into the line above under mergeIntoPrev's
   // rules (core/ops.ts), which an empty line with sub items follows too.
   if (row.text === '' && childrenOf(buildIndex(usePad.getState().rows), id).length === 0) {
-    if (!prev) return
+    // The first line of a pad stays. Under a zoomed line (a card's sub items in Sort or the
+    // new item's card) it goes too, so the last sub item leaves no blank line behind.
+    if (!prev) {
+      if (usePad.getState().zoomId === null) return
+      apply((rows, ctx) => remove(rows, ctx, [id]), { label: 'cmdBackspaceAtStart' })
+      stopEditing()
+      return
+    }
     apply((rows, ctx) => remove(rows, ctx, [id]), { label: 'cmdBackspaceAtStart' })
     edit(prev, 'end')
     return

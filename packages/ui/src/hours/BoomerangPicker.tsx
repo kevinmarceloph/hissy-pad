@@ -18,6 +18,8 @@ type Props = {
   // counted from, for the words said back.
   onPick(due: string | null, today: string): void;
   onCancel(): void;
+  // The heading in place of the question about the lines (a setting has none).
+  title?: string;
   scheme?: 'light' | 'dark' | null;
   clock?: () => Date;
 };
@@ -46,7 +48,7 @@ function useHours(): HoursStores | null {
   return stores;
 }
 
-function Picker({ value, count = 1, onPick, onCancel, clock = () => new Date() }: Omit<Props, 'scheme'>) {
+function Picker({ value, count = 1, onPick, onCancel, title, clock = () => new Date() }: Omit<Props, 'scheme'>) {
   const theme = useTheme();
   const stores = useHours();
   const start = stores?.day.getState().start ?? 0;
@@ -59,7 +61,7 @@ function Picker({ value, count = 1, onPick, onCancel, clock = () => new Date() }
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
       <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
-        {count === 1 ? 'Until when is this line out?' : `Until when are these ${count} lines out?`}
+        {title ?? (count === 1 ? 'Until when is this line out?' : `Until when are these ${count} lines out?`)}
       </Text>
       <Text aria-live="polite" style={[styles.small, { color: theme.inkSoft }]}>
         {value

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scheduleHead, upcomingHead, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -142,21 +142,21 @@ export function Pad() {
   // The pad's list is on screen: in the Pad mode, and in Categories once a category is open.
   const padShown = screen === 'pad' || (screen === 'category' && catId !== null)
   // The hour picker the toolbar's "Hour…" (behind More) opens.
-  const [picking, setPicking] = useState<{ value: string | null; count: number } | null>(null)
+  const [picking, setPicking] = useState<{ value: string | null; count: number; title?: string } | null>(null)
   // The same for "Category…".
   const [categorizing, setCategorizing] = useState<{ value: string | null; hasAny: boolean; count: number } | null>(null)
   // And for the floating Boomerang button: the day the lines are out until, if they are.
-  const [sending, setSending] = useState<{ value: string | null; count: number } | null>(null)
+  const [sending, setSending] = useState<{ value: string | null; count: number; title?: string } | null>(null)
   const categoryChoices = useCategoryChoices()
   const allCategories = useAllCategories()
   useEffect(() => {
     // Hours' rows are opened with the pad: a line's category icon comes from its list.
     void openHours()
-    setSlotPickerOpener((ids) => setPicking({ value: targetSlot(ids), count: ids.length }))
+    setSlotPickerOpener((ids, setting) => setPicking(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.right } : { value: targetSlot(ids), count: ids.length }))
     // An hour's search button in Hours: Search, opened to put the line found in that hour.
     setSlotFinder((slot) => { setAssign(slot); setSheet('search') })
     setCategoryPickerOpener((ids) => setCategorizing({ value: targetCategory(ids), hasAny: targetsHaveCategory(ids), count: ids.length }))
-    setBoomerangPickerOpener((ids) => setSending({ value: targetDue(ids), count: ids.length }))
+    setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), count: ids.length }))
     return () => {
       setSlotPickerOpener(null)
       setSlotFinder(null)
@@ -553,6 +553,7 @@ export function Pad() {
             <SlotPicker
               value={picking.value}
               count={picking.count}
+              {...(picking.title ? { title: picking.title } : {})}
               onCancel={() => setPicking(null)}
               onOpenTemplate={() => {
                 setPicking(null)
@@ -576,6 +577,7 @@ export function Pad() {
             <BoomerangPicker
               value={sending.value}
               count={sending.count}
+              {...(sending.title ? { title: sending.title } : {})}
               onCancel={() => setSending(null)}
               onPick={(due, today) => {
                 const said = cmdApplyBoomerang(due, today)

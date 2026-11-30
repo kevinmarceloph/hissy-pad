@@ -192,52 +192,44 @@ describe('sort', () => {
     expect(slotOf('B')).toBe(today())
   })
 
-  it('picking a left pad sends the card there and keeps it for the next ones', async () => {
-    const user = userEvent.setup()
-    await mount('A\nB\nC')
-    await user.click(button('New pad'))
-    await user.type(screen.getByLabelText('Pad name'), 'Someday')
-    await user.click(button('Create'))
-    await user.click(screen.getByRole('tab', { name: 'Inbox' }))
-    await user.click(button('Sort'))
-    await user.selectOptions(screen.getByLabelText('Pad for a left swipe'), 'Someday')
-    expect(cardText()).toBe('B')
-    expect(button('Left: Someday')).toBeInTheDocument()
-    await user.keyboard('{ArrowRight}{ArrowLeft}')
-    // B went right, to today: it stays in the Inbox with the day on it.
-    expect(whole()).toBe('B\n@Someday\n  C\n  A\n  ')
-    expect(slotOf('B')).toBe(today())
-  })
-
-  it('New pad… in the left select makes a pad on the spot and sends the card to it; Cancel changes nothing', async () => {
+  it("the left side's setting is a link that opens Later's picker: its answer is how far a card goes out", async () => {
     const user = userEvent.setup()
     await mount('A\nB')
     await user.click(button('Sort'))
-    await user.selectOptions(screen.getByLabelText('Pad for a left swipe'), 'New pad…')
-    await user.type(screen.getByLabelText('Name for the new pad'), 'Someday{Enter}')
-    expect(button('Left: Someday')).toBeInTheDocument()
-    expect(cardText()).toBe('B') // A went to Someday; still sorting the Inbox
-    expect(whole()).toBe('B\n@Someday\n  A')
-    await user.selectOptions(screen.getByLabelText('Pad for a left swipe'), 'New pad…')
-    await user.click(button('Cancel'))
-    expect(cardText()).toBe('B')
-    expect(button('Left: Someday')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Pad for a left swipe')).toBeNull()
+    await user.click(button(/^Left swipe: Later, Tomorrow/))
+    expect(await screen.findByRole('heading', { name: 'Until when does a left swipe send a card out?' })).toBeInTheDocument()
+    await user.click(button(/^In 3 days/))
+    expect(screen.queryByRole('button', { name: /^Left swipe: Later, Tomorrow/ })).toBeNull()
+    expect(cardText()).toBe('A') // setting it sends nothing
+    await user.keyboard('{ArrowLeft}')
+    expect(whole()).toBe(`B\n>${shiftDay(today(), 3)} A`)
   })
 
-  it('the cog beside the right button picks its pad and sends the card there; up follows it', async () => {
+  it("the right side's setting is a link that opens the hour picker: a card goes in the hours picked", async () => {
     const user = userEvent.setup()
-    await mount('A\nB\nC')
-    await user.click(button('New pad'))
-    await user.type(screen.getByLabelText('Pad name'), 'Someday')
-    await user.click(button('Create'))
-    await user.click(screen.getByRole('tab', { name: 'Inbox' }))
+    await mount('A\nB')
     await user.click(button('Sort'))
-    expect(button('Right: Today')).toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Pad for a right or up swipe'), 'Someday')
-    expect(button('Right: Someday')).toBeInTheDocument()
-    expect(cardText()).toBe('B')
-    await user.keyboard('{ArrowUp}')
-    expect(whole()).toBe('C\n@Someday\n  ~B\n  A\n  ')
+    await user.click(button(/^Right swipe: Today, No hour/))
+    expect(await screen.findByRole('heading', { name: 'Which day or hour does a right swipe put a card in?' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Not scheduled' })).toBeNull()
+    const hour = (dayNow().start + 12) % 24
+    const slot = slotKey(today(), hour)
+    await user.click(screen.getByRole('checkbox', { name: new RegExp(`^${hour % 12 === 0 ? 12 : hour % 12}${hour < 12 ? 'am' : 'pm'}`) }))
+    await user.click(button(/^Put in Today/))
+    expect(button(new RegExp(`^Right swipe: Today, ${hour % 12 === 0 ? 12 : hour % 12}${hour < 12 ? 'am' : 'pm'}`))).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}')
+    expect(slotOf('A')).toBe(slot)
+  })
+
+  it("Backspace in the card's only, empty sub item takes it away", async () => {
+    const user = userEvent.setup()
+    await mount('A\nB')
+    await user.click(button('Sort'))
+    await user.click(button('Add a sub item'))
+    await user.keyboard('x{Backspace}{Backspace}')
+    expect(whole()).toBe('A\nB')
+    expect(document.querySelectorAll('.create-subs .row')).toHaveLength(0)
   })
 
   it('down cycles: the card goes to the bottom of the pad and is dealt again at the end; it still counts as to go', async () => {

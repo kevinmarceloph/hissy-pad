@@ -156,10 +156,19 @@ export function linesInSlot(day: string, hour: number): NodeRow[] {
 // the picker taking focus ends that edit before the answer comes back.
 // A caller whose own menu may have ended the edit already (the phone's More) passes the
 // lines it had when that menu opened.
-let openPicker: ((ids: readonly string[]) => void) | null = null;
+// Opened for a setting (Sort's right side: where a card is scheduled), it has no lines: the
+// answer goes to `onSetting`, and `setting` is passed so the app can word the picker for it.
+let openPicker: ((ids: readonly string[], setting?: { value: string | null }) => void) | null = null;
 let picked: string[] = [];
-export function setSlotPickerOpener(open: ((ids: readonly string[]) => void) | null) {
+let onSetting: ((slot: string | null) => void) | null = null;
+export function setSlotPickerOpener(open: ((ids: readonly string[], setting?: { value: string | null }) => void) | null) {
   openPicker = open;
+}
+export function cmdPickSlotSetting(value: string | null, onPick: (slot: string | null) => void) {
+  if (!openPicker) return;
+  picked = [];
+  onSetting = onPick;
+  openPicker([], { value });
 }
 // The lines the picker was opened on: its Repeat section works on the one, when there is one.
 export function slotPickerLines(): readonly string[] {
@@ -169,11 +178,18 @@ export function cmdPickSlot(ids: readonly string[] = targets()) {
   if (ids.length === 0 || !openPicker) return;
   holdEditing();
   picked = [...ids];
+  onSetting = null;
   openPicker(picked);
 }
 
 // What the picker's answer does, with the line the app shows afterwards.
 export function cmdApplySlot(slot: string | null): string {
+  if (onSetting) {
+    const set = onSetting;
+    onSetting = null;
+    set(slot);
+    return '';
+  }
   const ids = picked.length ? picked : targets();
   // A recurring item's template is put in no hour: the hours are for the items made from it.
   // The same for the lines under one: their hours are for their copies.

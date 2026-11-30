@@ -56,6 +56,8 @@ export function LineIcon({ icon }: { icon: LineIconId }) {
 export const PadIcon = () => <Icon d="M7.5 5h9M7.5 10h9M7.5 15h9M3.5 5h.01M3.5 10h.01M3.5 15h.01" />
 // Hours: a clock.
 export const HoursIcon = () => <LineIcon icon="hour" />
+// A cross: crossed out, done. Sort's up.
+export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
 // Sort: a line on its way into a tray. The same icon as the toolbar's Move to….
 export const SortIcon = () => <LineIcon icon="move" />
 // Categories is the toolbar's Category… tag.

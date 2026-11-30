@@ -10,10 +10,30 @@ import { cmdNewPad } from './pads'
 import { cmdAppendAtEnd, cmdSetKind, cmdSetText } from './commands'
 import { cmdOpenHit } from './search'
 import {
-  cmdSortAddSub, cmdSortBack, cmdSortNewTarget, sendToTarget, SORT_DEFAULT_NAME, sortSessionBack, sortSessionProgress, sortSessionSendLeftTo, sortSessionSendLeftToNew, sortSessionSendTo, sortSessionCard, sortSessionSend, sortSessionStart, sortSummary, swipeDir, cmdSortRemoveSub, cmdSortSend, cmdSortSetText, loadSortTargets, setSortTarget, sortQueue, sortTarget, useSort,
+  cmdSortAddSub, cmdSortBack, cmdSortNewTarget, sendToTarget, SORT_DEFAULT_NAME, sortSessionBack, sortSessionProgress, sortSessionSendLeftTo, sortSessionSendLeftToNew, sortSessionSendTo, sortSessionCard, sortSessionSend, sortSessionStart, sortSummary, swipeDir, cmdSortRemoveSub, cmdSortSend, cmdSortSetText, loadSortTargets, setSortSlot, setSortTarget, sortQueue, sortSlotNow, sortTarget, useSort,
 } from './sort'
 
 const reset = resetStore
+
+describe("the right side's setting", () => {
+  it('keeps the pick with the day it was made and moves it with the days', async () => {
+    reset('A')
+    const d = today()
+    const at = (day: string, h: number) => `${day}T${String(h).padStart(2, '0')}`
+    // Picked yesterday as "tomorrow, 3pm": today it still means tomorrow, 3pm.
+    setSortSlot(at(d, 15), inDays(-1))
+    expect(sortSlotNow()).toBe(at(inDays(1), 15))
+    setSortSlot(at(d, 15), d)
+    expect(sortTarget(all(), 'right', null)).toMatchObject({ name: 'Today', act: 'today', day: d, slot: at(d, 15) })
+    // A day alone, tomorrow: the side is named for it and puts no hour.
+    setSortSlot(inDays(1), d)
+    expect(sortTarget(all(), 'right', null)).toMatchObject({ name: 'Tomorrow', day: inDays(1), slot: null })
+    await loadSortTargets()
+    expect(sortSlotNow()).toBe(inDays(1))
+    setSortSlot(null)
+    expect(sortTarget(all(), 'right', null)).toMatchObject({ name: 'Today', day: d, slot: null })
+  })
+})
 
 const all = () => usePad.getState().all
 const whole = () => tableShape()
