@@ -150,8 +150,9 @@ test('the hour picker takes hours that are apart, and a swipe across its rows', 
   await hour('2pm').click()
   await hour('3pm').click()
   await hour('3pm').click()
-  await picker.getByRole('button', { name: /^Put in Today 9am, 2pm$/ }).click()
-  await expect(row.locator('.slot')).toHaveText('Today 9am, 2pm')
+  // The day word is "Now" when the clock is in the hours picked (slotLabel's nowHour).
+  await picker.getByRole('button', { name: /^Put in (Today|Now) 9am, 2pm$/ }).click()
+  await expect(row.locator('.slot')).toHaveText(/^(Today|Now) 9am, 2pm$/)
 
   test.skip(!hasTouch, 'the swipe below is a finger\'s')
   await open.click()
@@ -164,6 +165,6 @@ test('the hour picker takes hours that are apart, and a swipe across its rows', 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] })
   for (const k of [0.25, 0.5, 0.75, 1]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(k)] })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await picker.getByRole('button', { name: /^Put in Today 10am-2pm$/ }).click()
-  await expect(row.locator('.slot')).toHaveText('Today 10am-2pm')
+  await picker.getByRole('button', { name: /^Put in (Today|Now) 10am-2pm$/ }).click()
+  await expect(row.locator('.slot')).toHaveText(/^(Today|Now) 10am-2pm$/)
 })
