@@ -22,6 +22,7 @@ import { useKeyboardHeight } from '../keyboard'
 import { serif, type Theme } from '../theme'
 import { FloatingButtons } from './FloatingButtons'
 import { SubRows } from './SubRows'
+import { marked } from './Row'
 import { HoursIcon, PadIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
 import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
@@ -38,6 +39,37 @@ const oneLine = (t: string) => t.replace(/\r?\n/g, ' ')
 // card's pan takes the touch once it turns into a drag.
 export function CardField({ row: _row, ref, ...props }: ComponentProps<typeof TextInput> & { row?: boolean; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   return <TextInput ref={ref} rejectResponderTermination={false} {...props} />
+}
+
+// Sort's card text: drawn with its marks (as a line of the pad draws them) until it is
+// tapped, then the field. A swipe begun on it takes the touch from the Pressable, so no tap.
+function CardText({ value, onChange, theme }: { value: string; onChange: (text: string) => void; theme: Theme }) {
+  const [editing, setEditing] = useState(false)
+  if (!editing) {
+    return (
+      <Pressable style={s.lineText} onPress={() => setEditing(true)} accessibilityRole="button" accessibilityLabel={`Line text: ${value || 'Empty line'}. Tap to edit.`}>
+        <Text style={[s.text, { color: value === '' ? theme.inkMute : theme.ink }, value === '' && { fontStyle: 'italic' }]}>
+          {value === '' ? 'Empty line' : marked(value, theme)}
+        </Text>
+      </Pressable>
+    )
+  }
+  return (
+    <CardField
+      value={value}
+      onChangeText={(t) => onChange(oneLine(t))}
+      onBlur={() => setEditing(false)}
+      autoFocus
+      multiline
+      scrollEnabled={false}
+      submitBehavior="blurAndSubmit"
+      returnKeyType="done"
+      placeholder="Empty line"
+      placeholderTextColor={theme.inkMute}
+      accessibilityLabel="Line text"
+      style={[s.text, s.lineText, { color: theme.ink }]}
+    />
+  )
 }
 
 // The card's line: its category in front of the text, as on a line of the pad. A press on it
@@ -297,18 +329,7 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
                 </Pressable>
               </View>
               <CardLine category={category} onCategory={() => cmdPickCategory([id])}>
-                <CardField
-                  value={row.text}
-                  onChangeText={(t) => cmdSortSetText(id, oneLine(t))}
-                  multiline
-                  scrollEnabled={false}
-                  submitBehavior="blurAndSubmit"
-                  returnKeyType="done"
-                  placeholder="Empty line"
-                  placeholderTextColor={theme.inkMute}
-                  accessibilityLabel="Line text"
-                  style={[s.text, s.lineText, { color: theme.ink }]}
-                />
+                <CardText key={id} value={row.text} onChange={(t) => cmdSortSetText(id, t)} theme={theme} />
               </CardLine>
               <View style={[s.subs, { borderTopColor: theme.rule }]}>
                 <ScrollView style={[s.subScroll, compact && s.subScrollCompact]} keyboardShouldPersistTaps="handled">

@@ -15,7 +15,9 @@ async function mount(outline: string) {
 }
 
 const whole = () => tableShape()
-const card = () => screen.getByRole('textbox', { name: 'Line text' }) as HTMLTextAreaElement
+// The card's text: the field while it is being typed in, the line drawn with its marks otherwise.
+const card = () => screen.getByRole('textbox', { name: 'Line text' }) as HTMLElement
+const cardText = () => { const el = card(); return el instanceof HTMLTextAreaElement ? el.value : el.textContent }
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 // The sides' defaults send a line away without moving it to a pad: right gives it to today
 // with no hour, left sends it out on a boomerang until tomorrow (one day, until the picker
@@ -34,12 +36,12 @@ describe('sort', () => {
     await mount('A\nB\nC')
     await user.click(button('Sort'))
     await user.keyboard('a')
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     expect(whole()).toBe('B\nC')
     await user.click(button(/^Archive/))
     expect(whole()).toBe('C')
     await user.click(button('Back'))
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     await user.keyboard('aa')
     expect(screen.getByText('3 archived')).toBeInTheDocument()
   })
@@ -51,7 +53,7 @@ describe('sort', () => {
     await mount('A\nB\nC')
     await user.click(button('Sort'))
     await user.keyboard('s')
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     await user.click(button('See it in the pad'))
     expect(screen.queryByRole('textbox', { name: 'Line text' })).toBeNull()
     const s = usePad.getState()
@@ -76,24 +78,24 @@ describe('sort', () => {
     // not a pad: there is nothing of its own to sort, so it is not in the list.
     expect([...pick().options].map((o) => o.text)).toEqual(['Inbox (2)', 'Work (0)'])
     expect(pick()).toHaveDisplayValue('Inbox (2)')
-    expect(card().value).toBe('A')
+    expect(cardText()).toBe('A')
     await user.selectOptions(pick(), 'Work (0)')
     expect(pick()).toHaveDisplayValue('Work (0)')
     expect(screen.getByText('Nothing to sort in this pad.')).toBeInTheDocument()
     await user.selectOptions(pick(), 'Inbox (2)')
-    expect(card().value).toBe('A')
+    expect(cardText()).toBe('A')
   })
 
   it('arrow keys and buttons send cards left, right and up; Back takes one back; the end shows a tally', async () => {
     const user = userEvent.setup()
     await mount('A\nB\n  B1\nC\nD')
     await user.click(button('Sort'))
-    expect(card().value).toBe('A')
+    expect(cardText()).toBe('A')
     expect(screen.getByText(/4 to go/)).toBeInTheDocument()
     // Left is a boomerang: the card leaves the pad until tomorrow and the next one is dealt.
     expect(button('Left: Later')).toBeInTheDocument()
     await user.keyboard('{ArrowLeft}')
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     expect(whole()).toBe(`B\n  B1\nC\nD\n>${tomorrow()} A`)
     expect(screen.getByRole('tree')).toHaveTextContent('B1') // its sub items, as the pad's rows
     // Right is Today: the line is given to the day and stays where it is. Up crosses it out too.
@@ -102,7 +104,7 @@ describe('sort', () => {
     expect(whole()).toBe(`B\n  B1\n~C\nD\n>${tomorrow()} A`)
     expect([slotOf('B'), slotOf('B1'), slotOf('C'), slotOf('D')]).toEqual([today(), null, today(), null])
     await user.click(button('Back'))
-    expect(card().value).toBe('C')
+    expect(cardText()).toBe('C')
     expect(whole()).toBe(`B\n  B1\nC\nD\n>${tomorrow()} A`)
     expect(slotOf('C')).toBeNull()
     await user.keyboard('s{ArrowRight}')
@@ -122,20 +124,20 @@ describe('sort', () => {
     await user.click(button('Sort'))
     await user.click(card())
     await user.keyboard('{ArrowLeft}!')
-    expect(card().value).toBe('!A')
+    expect(cardText()).toBe('!A')
     await user.click(button('Add a sub item'))
     await user.keyboard('first step{Enter}second{Enter}deep{Tab}')
     expect(screen.getByRole('toolbar', { name: 'Current line' })).toBeInTheDocument()
     expect(whole()).toBe('!A\n  first step\n  second\n    deep\nB')
     // Escape leaves the field with the line selected: the arrows are the selection's, not the cards'.
     await user.keyboard('{Escape}{ArrowUp}')
-    expect(card().value).toBe('!A')
+    expect(cardText()).toBe('!A')
     await user.keyboard('{Escape}{ArrowRight}')
     // Sent right: the line is given to today where it is, with what was put under it.
     expect(whole()).toBe('!A\n  first step\n  second\n    deep\nB')
     expect(slotOf('!A')).toBe(today())
     expect(slotOf('first step')).toBeNull()
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
   })
 
   it('the card\'s line is one line: Return closes the field and a pasted break becomes a space', async () => {
@@ -144,11 +146,26 @@ describe('sort', () => {
     await user.click(button('Sort'))
     await user.click(card())
     await user.keyboard('{End}x{Enter}')
-    expect(card().value).toBe('Ax')
-    expect(document.activeElement).not.toBe(card())
+    expect(cardText()).toBe('Ax')
+    expect(card()).not.toBeInstanceOf(HTMLTextAreaElement)
+    await user.click(card())
     fireEvent.change(card(), { target: { value: 'one\ntwo' } })
-    expect(card().value).toBe('one two')
+    expect(cardText()).toBe('one two')
     expect(whole()).toBe('one two\n  A1\nB')
+  })
+
+  it('the card\'s text is drawn with its marks until it is pressed, then it is the field', async () => {
+    const user = userEvent.setup()
+    await mount('a **bold** and ==lit== word\nB')
+    await user.click(button('Sort'))
+    expect(card().querySelector('.mark.b')?.textContent).toBe('**bold**')
+    expect(card().querySelector('.mark.h')?.textContent).toBe('==lit==')
+    await user.click(card())
+    expect(card()).toBeInstanceOf(HTMLTextAreaElement)
+    expect(document.activeElement).toBe(card())
+    expect(cardText()).toBe('a **bold** and ==lit== word')
+    await user.keyboard('{Enter}')
+    expect(card().querySelector('.mark.b')).not.toBeNull()
   })
 
   it('a drag past the threshold is a swipe; a short one springs back', async () => {
@@ -164,10 +181,10 @@ describe('sort', () => {
     }
     drag(40, 0)
     expect(whole()).toBe('A\nB')
-    expect(card().value).toBe('A')
+    expect(cardText()).toBe('A')
     // Left is a boomerang, so the card goes out until tomorrow and the next one is dealt.
     drag(-140, 10)
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     expect(whole()).toBe(`B\n>${tomorrow()} A`)
     // Up: given to today and crossed out, in its place.
     drag(20, -150)
@@ -184,7 +201,7 @@ describe('sort', () => {
     await user.click(screen.getByRole('tab', { name: 'Inbox' }))
     await user.click(button('Sort'))
     await user.selectOptions(screen.getByLabelText('Pad for a left swipe'), 'Someday')
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     expect(button('Left: Someday')).toBeInTheDocument()
     await user.keyboard('{ArrowRight}{ArrowLeft}')
     // B went right, to today: it stays in the Inbox with the day on it.
@@ -199,11 +216,11 @@ describe('sort', () => {
     await user.selectOptions(screen.getByLabelText('Pad for a left swipe'), 'New pad…')
     await user.type(screen.getByLabelText('Name for the new pad'), 'Someday{Enter}')
     expect(button('Left: Someday')).toBeInTheDocument()
-    expect(card().value).toBe('B') // A went to Someday; still sorting the Inbox
+    expect(cardText()).toBe('B') // A went to Someday; still sorting the Inbox
     expect(whole()).toBe('B\n@Someday\n  A')
     await user.selectOptions(screen.getByLabelText('Pad for a left swipe'), 'New pad…')
     await user.click(button('Cancel'))
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     expect(button('Left: Someday')).toBeInTheDocument()
   })
 
@@ -218,7 +235,7 @@ describe('sort', () => {
     expect(button('Right: Today')).toBeInTheDocument()
     await user.selectOptions(screen.getByLabelText('Pad for a right or up swipe'), 'Someday')
     expect(button('Right: Someday')).toBeInTheDocument()
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     await user.keyboard('{ArrowUp}')
     expect(whole()).toBe('C\n@Someday\n  ~B\n  A\n  ')
   })
@@ -229,19 +246,19 @@ describe('sort', () => {
     await user.click(button('Sort'))
     expect(screen.getByText(/3 to go/)).toBeInTheDocument()
     await user.click(button('Down: cycle'))
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     expect(whole()).toBe('B\nC\nA')
     expect(screen.getByText(/3 to go/)).toBeInTheDocument()
     expect(screen.getByText('1 of 3')).toBeInTheDocument()
     await user.keyboard('{ArrowDown}')
-    expect(card().value).toBe('C')
+    expect(cardText()).toBe('C')
     expect(whole()).toBe('C\nA\nB')
     await user.keyboard('{ArrowRight}')
-    expect(card().value).toBe('A')
+    expect(cardText()).toBe('A')
     expect(screen.getByText(/2 to go/)).toBeInTheDocument()
     expect(screen.getByText('2 of 3')).toBeInTheDocument()
     await user.click(button('Back'))
-    expect(card().value).toBe('C')
+    expect(cardText()).toBe('C')
     await user.keyboard('{ArrowRight}{ArrowLeft}{ArrowLeft}')
     expect(screen.getByText('All sorted.')).toBeInTheDocument()
     expect(screen.getByText('1 to Today, 2 to Later')).toBeInTheDocument()
@@ -259,7 +276,7 @@ describe('sort', () => {
     cmdSetSlot(slot, [line('C').id])
     await user.click(button('Sort'))
     expect(screen.getByText(/2 to go/)).toBeInTheDocument()
-    expect(card().value).toBe('A')
+    expect(cardText()).toBe('A')
     expect(button('Put in an hour')).toBeInTheDocument()
     // The card on screen is given an hour: it says it.
     act(() => void cmdSetSlot(slot, [a.id]))
@@ -269,7 +286,7 @@ describe('sort', () => {
     await user.click(button(/^Hour: .*, change$/))
     expect(asked).toEqual([[a.id]])
     await user.keyboard('{ArrowLeft}')
-    expect(card().value).toBe('B')
+    expect(cardText()).toBe('B')
     expect(button('Put in an hour')).toBeInTheDocument()
   })
 })

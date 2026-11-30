@@ -65,15 +65,15 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await typeOutline(page, ['call the dentist', 'plan the trip', '\tbook flights', 'water the plants', 'read chapter 13'])
   await page.getByRole('button', { name: 'Sort', exact: true }).click()
   const text = page.getByRole('textbox', { name: 'Line text' })
-  await expect(text).toHaveValue('call the dentist')
+  await expect(text).toHaveText('call the dentist')
   await shot('1-card')
 
   // A short drag springs back.
   await swipe(page, 40, 0, touch)
-  await expect(text).toHaveValue('call the dentist')
+  await expect(text).toHaveText('call the dentist')
 
   await swipe(page, -160, 10, touch, () => shot('2-leaning-left'))
-  await expect(text).toHaveValue('plan the trip')
+  await expect(text).toHaveText('plan the trip')
 
   // Fix the card up before it goes: a new sub item, typed into the live row.
   await page.getByRole('button', { name: 'Add a sub item' }).click()
@@ -84,10 +84,10 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await page.keyboard.press('Escape')
   await shot('3-edited')
   await swipe(page, 170, -10, touch)
-  await expect(text).toHaveValue('water the plants')
+  await expect(text).toHaveText('water the plants')
 
   await swipe(page, 10, -170, touch, () => shot('4-leaning-up'))
-  await expect(text).toHaveValue('read chapter 13')
+  await expect(text).toHaveText('read chapter 13')
   await page.getByRole('button', { name: /^Skip/ }).click()
   await expect(page.getByText('All sorted.')).toBeVisible()
   await shot('5-all-sorted')

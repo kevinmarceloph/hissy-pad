@@ -16,6 +16,7 @@ import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { Pad } from '../pad/Pad'
+import { caretFromPoint, Styled } from '../pad/Row'
 import { BarMenu, SelectionBar } from '../pad/SelectionBar'
 import {
   cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, setSortTarget, sortSessionBack, sortSessionCard, sortSessionProgress,
@@ -75,7 +76,7 @@ export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, on
   )
 }
 
-export function AutoText(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function AutoText({ caret, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { caret?: number | 'end' }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
     const ta = ref.current
@@ -84,7 +85,49 @@ export function AutoText(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
     ta.style.height = 'auto'
     ta.style.height = `${Math.max(1, Math.round(ta.scrollHeight / lh)) * lh}px`
   })
+  // `caret`: focus the field on mount with the caret there.
+  useLayoutEffect(() => {
+    const ta = ref.current
+    if (caret === undefined || !ta) return
+    ta.focus({ preventScroll: true })
+    const at = caret === 'end' ? ta.value.length : Math.min(caret, ta.value.length)
+    ta.setSelectionRange(at, at)
+  }, [])
   return <textarea ref={ref} rows={1} {...props} />
+}
+
+// The card's text: drawn with its marks (**bold**, ==highlight==, links and the rest, as a
+// line of the pad draws them) until it is pressed, then the field, with the caret where the
+// press was. `blocked` says the press ended a swipe, which is not a press on the text.
+export function CardText({ value, onChange, blocked }: { value: string; onChange: (text: string) => void; blocked: () => boolean }) {
+  const [caret, setCaret] = useState<number | 'end' | null>(null)
+  if (caret === null) {
+    const open = (at: number | 'end') => { if (!blocked()) setCaret(at) }
+    return (
+      <div
+        className="sort-text is-styled"
+        role="textbox"
+        tabIndex={0}
+        aria-label="Line text"
+        onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) open(caretFromPoint(e.currentTarget, e.clientX, e.clientY)) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); open('end') } }}
+      >
+        {value === '' ? <span className="placeholder">Empty line</span> : <Styled text={value} />}
+      </div>
+    )
+  }
+  return (
+    <AutoText
+      caret={caret}
+      className="sort-text"
+      value={value}
+      onChange={(e) => onChange(oneLine(e.target.value))}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
+      onBlur={() => setCaret(null)}
+      aria-label="Line text"
+      placeholder="Empty line"
+    />
+  )
 }
 
 // `paused`: something else has the store's zoom (the new item's card is open over Sort), so
@@ -101,6 +144,8 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null)
   const [ghost, setGhost] = useState<Ghost | null>(null)
   const [naming, setNaming] = useState<{ side: SortSide; text: string } | null>(null)
+  // The last press was a swipe: the click that follows it is not a press on the card's text.
+  const swiped = useRef(false)
   const press = useRef<{ x: number; y: number; pointer: number; inFocusedField: boolean; dragging: boolean } | null>(null)
 
   useEffect(() => { void loadSortTargets() }, [])
@@ -183,6 +228,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     if (t.closest('button, select')) return
     // A press inside the field being typed in is text selection, not a swipe.
     const inFocusedField = !!t.closest('textarea, input') && document.activeElement === t
+    swiped.current = false
     press.current = { x: e.clientX, y: e.clientY, pointer: e.pointerId, inFocusedField, dragging: false }
   }
 
@@ -205,6 +251,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     const p = press.current
     press.current = null
     if (!p || !p.dragging) return
+    swiped.current = true
     const dx = e.clientX - p.x
     const dy = e.clientY - p.y
     const dir = swipeDir(dx, dy)
@@ -326,7 +373,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             aria-hidden="true"
             onAnimationEnd={() => setGhost(null)}
           >
-            <div className="sort-text">{ghost.text}</div>
+            <div className="sort-text"><Styled text={ghost.text} /></div>
           </div>
         )}
         {id && row ? (
@@ -350,14 +397,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
               <button type="button" className="sort-hour" onClick={() => { if (cmdOpenHit(id)) onClose() }} title="See it in the pad" aria-label="See it in the pad"><PadIcon /></button>
             </div>
             <CardLine category={category} onCategory={() => cmdPickCategory([id])}>
-              <AutoText
-                className="sort-text"
-                value={row.text}
-                onChange={(e) => cmdSortSetText(id, oneLine(e.target.value))}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
-                aria-label="Line text"
-                placeholder="Empty line"
-              />
+              <CardText key={id} value={row.text} onChange={(text) => cmdSortSetText(id, text)} blocked={() => swiped.current} />
             </CardLine>
             <div className="create-subs">
               {!paused && zoomId === id && <Pad embedded undo={false} />}

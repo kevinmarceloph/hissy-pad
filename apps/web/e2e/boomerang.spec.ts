@@ -62,12 +62,12 @@ test('a line goes out on a boomerang from the floating button, and the Inbox lis
 test('Sort\'s card sends its line out on a boomerang and deals the next one', async ({ page }, info) => {
   await page.goto('/#sort')
   const text = page.getByRole('textbox', { name: 'Line text' })
-  await expect(text).toHaveValue('Welcome to HissyPad')
+  await expect(text).toHaveText('Welcome to HissyPad')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/4-sort-card-${info.project.name}.png` })
   await page.locator('.card-fab').getByRole('button', { name: /^Later/ }).click()
   await page.getByRole('button', { name: /^In 3 days/ }).click()
   await expect(page.getByRole('status')).toContainText('1 line is out until')
-  await expect(text).toHaveValue('Today')
+  await expect(text).toHaveText('Today')
   await page.goto('/#pads')
   await expect(page.getByRole('tab', { name: /^Inbox/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('heading', { name: 'Later' })).toBeVisible()
@@ -109,7 +109,7 @@ test('a card floats hour, category, boomerang and move, and keeps the pad icon a
   await page.getByRole('tab', { name: /^Inbox/ }).click()
   await page.getByRole('button', { name: 'Sort', exact: true }).click()
   const names = (scope: ReturnType<typeof page.locator>) => scope.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
-  await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveValue('Welcome to HissyPad')
+  await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Welcome to HissyPad')
   expect(await names(page.locator('.sort-card .sort-top button'))).toEqual(['See it in the pad'])
   expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Later: send out until a later day', 'Move to…'])
 
@@ -122,7 +122,7 @@ test('a card floats hour, category, boomerang and move, and keeps the pad icon a
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/6-sort-move-${info.project.name}.png` })
   await item.click()
   await expect(page.getByRole('status')).toContainText('Moved to “Work”')
-  await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveValue('Today')
+  await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Today')
 
   await page.goto('/#pads')
   await page.getByRole('button', { name: 'New item' }).click()
@@ -152,7 +152,7 @@ test('a card shows its line\'s category in front of the text', async ({ page }, 
   }
   await page.goto('/#sort')
   const sort = page.locator('.sort-card')
-  await expect(sort.getByRole('textbox', { name: 'Line text' })).toHaveValue('Welcome to HissyPad')
+  await expect(sort.getByRole('textbox', { name: 'Line text' })).toHaveText('Welcome to HissyPad')
   await expect(sort.locator('.sort-line .category')).toHaveCount(0)
   await page.locator('.card-fab').getByRole('button', { name: 'Give a category' }).click()
   await pickNew()

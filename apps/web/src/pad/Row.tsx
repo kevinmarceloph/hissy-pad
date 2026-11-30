@@ -75,7 +75,7 @@ export function Styled({ text }: { text: string }) {
 }
 
 // Caret offset for a click inside the static text, so clicking a word starts editing there.
-function caretFromPoint(el: HTMLElement, x: number, y: number): number | 'end' {
+export function caretFromPoint(el: HTMLElement, x: number, y: number): number | 'end' {
   const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null }
   let node: Node | null = null
   let offset = 0

@@ -1054,7 +1054,10 @@ dialog.import .actions .danger:hover:not(:disabled) { background: var(--accent-f
 .sort-card > textarea:focus, .sort-line > textarea:focus { background: var(--accent-faint); box-shadow: 0 0 0 4px var(--accent-faint); border-radius: 2px; }
 /* The card's line: its category in front of the text, as on a line of the pad. */
 .sort-line { display: flex; align-items: flex-start; gap: 0.45rem; }
-.sort-line > textarea { flex: 1; min-width: 0; width: auto; }
+.sort-line > textarea, .sort-line > .sort-text { flex: 1; min-width: 0; width: auto; }
+/* The card's text as it reads, with its marks, until it is pressed (CardText in Sort.tsx). */
+.sort-card .sort-text.is-styled { margin: 0; padding: 0; cursor: text; }
+.sort-card .sort-text.is-styled .placeholder { color: var(--ink-mute); font-style: italic; }
 .sort-line .category {
   flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
   min-width: 1.5rem; height: 1.5rem; margin: calc((1.25rem * 1.4 - 1.5rem) / 2) 0 0; padding: 0;

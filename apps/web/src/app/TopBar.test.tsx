@@ -52,7 +52,7 @@ describe('top bar', () => {
     expect(button('Pad')).toHaveAttribute('aria-pressed', 'true')
     await user.click(button('Sort'))
     expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('textbox', { name: 'Line text' })).toHaveValue('a')
+    expect(screen.getByRole('textbox', { name: 'Line text' })).toHaveTextContent('a')
     // No pad tabs in Sort: its title picks the pad.
     expect(screen.queryByRole('tab', { name: /Inbox/ })).toBeNull()
     expect(screen.getByRole('combobox', { name: 'Pad to sort' })).toBeInTheDocument()

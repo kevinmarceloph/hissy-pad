@@ -251,28 +251,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
       ) : (
         <Pressable style={s.textWrap} onPress={() => edit(row.id, 'end')}>
           <Text style={[s.text, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: theme.accent }]}>
-            {row.text === '' ? ' ' : inlineSpans(row.text).map((sp, i) => {
-              // **bold**, *italic*, __underline__, ~~strikethrough~~, ==highlight==, `code`,
-              // symbols left in. A nested Text replaces the decoration it inherits, so a done
-              // line's strike is repeated.
-              const strike = sp.strike || row.done
-              const line = sp.underline ? (strike ? 'underline line-through' : 'underline') : sp.strike ? 'line-through' : undefined
-              if (!sp.bold && !sp.italic && !line && !sp.highlight && !sp.code) return sp.text
-              return (
-                <Text
-                  key={i}
-                  style={[
-                    sp.bold && s.bold,
-                    sp.italic && s.italic,
-                    line && { textDecorationLine: line },
-                    sp.code && [s.code, { backgroundColor: theme.codeBg }],
-                    sp.highlight && { backgroundColor: theme.markHl },
-                  ]}
-                >
-                  {sp.text}
-                </Text>
-              )
-            })}
+            {row.text === '' ? ' ' : marked(row.text, theme, row.done)}
             {row.slot && row.slot !== inSlot && (
               // The hour this line is in (Hours), in words, small, after the text.
               <Text style={[s.slot, { color: theme.inkSoft }, !row.done && slotPast(row.slot, new Date(), dayNow().start) && { color: theme.accent, fontWeight: '700' }]}>{'\u2002'}{slotWords(row.slot)}</Text>
@@ -311,6 +290,31 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
 })
 
 // An archive box drawn with Views: a lid, a body, a slot for the label.
+// A line's words as they read: **bold**, *italic*, __underline__, ~~strikethrough~~,
+// ==highlight==, `code`, symbols left in; children for a Text. A nested Text replaces the
+// decoration it inherits, so a done line's strike is repeated. Sort's card draws its text with it too.
+export function marked(text: string, theme: Theme, done = false) {
+  return inlineSpans(text).map((sp, i) => {
+    const strike = sp.strike || done
+    const line = sp.underline ? (strike ? 'underline line-through' : 'underline') : sp.strike ? 'line-through' : undefined
+    if (!sp.bold && !sp.italic && !line && !sp.highlight && !sp.code) return sp.text
+    return (
+      <Text
+        key={i}
+        style={[
+          sp.bold && s.bold,
+          sp.italic && s.italic,
+          line && { textDecorationLine: line },
+          sp.code && [s.code, { backgroundColor: theme.codeBg }],
+          sp.highlight && { backgroundColor: theme.markHl },
+        ]}
+      >
+        {sp.text}
+      </Text>
+    )
+  })
+}
+
 function ArchivedMark({ color }: { color: string }) {
   return (
     <View style={{ width: 16, alignItems: 'center' }}>
