@@ -174,7 +174,7 @@ export function CategoryRow(props: RowProps) {
   );
 }
 
-function RowEditor({ category, list, onClose, onUpdate }: RowProps) {
+export function RowEditor({ category, list, onClose, onUpdate }: RowProps) {
   const theme = useTheme();
   const [draft, setDraft] = useState(category.label);
   const [icon, setIcon] = useState(category.icon);

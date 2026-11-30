@@ -77,25 +77,19 @@ describe('the category picker', () => {
     expect(screen.getByRole('radio', { name: list[0]!.label })).toBeTruthy();
   });
 
-  it('has no gear without the edit handlers', async () => {
+  it('has no Edit or arrows without the edit handlers', async () => {
     await render(<CategoryPicker categories={list} value={null} onPick={() => {}} onCancel={() => {}} />);
-    expect(screen.queryByLabelText('Edit categories')).toBeNull();
+    expect(screen.queryByLabelText(`Edit ${list[0]!.label}`)).toBeNull();
+    expect(screen.queryByLabelText(`Move ${list[0]!.label} down`)).toBeNull();
   });
 
-  it('edits and reorders the categories from the gear, then goes back to picking', async () => {
+  it('reorders from the arrows and edits from Edit, beside the choices, without picking', async () => {
     const onPick = vi.fn();
     const onUpdate = vi.fn();
     const onMove = vi.fn();
     await render(
       <CategoryPicker categories={list} value={null} onPick={onPick} onUpdate={onUpdate} onMove={onMove} onCreate={() => {}} onCancel={() => {}} />,
     );
-    await fireEvent.press(screen.getByLabelText('Edit categories'));
-    expect(screen.getByRole('heading', { name: 'Edit categories' })).toBeTruthy();
-    // No picking, no New category and no No category while editing.
-    expect(screen.queryAllByRole('radio', { name: list[0]!.label })).toHaveLength(0);
-    expect(screen.queryByText('New category')).toBeNull();
-    expect(screen.queryByText('No category')).toBeNull();
-
     // The first can only go down, the last only up.
     await fireEvent.press(screen.getByLabelText(`Move ${list[0]!.label} up`));
     expect(onMove).not.toHaveBeenCalled();
@@ -104,13 +98,15 @@ describe('the category picker', () => {
     await fireEvent.press(screen.getByLabelText(`Move ${list[1]!.label} up`));
     expect(onMove).toHaveBeenLastCalledWith(list[1]!.id, -1);
 
-    // A tap on a row opens its editor: a new name is written on Done.
-    await fireEvent.press(screen.getByText(list[1]!.label));
+    // Edit opens the category's editor in place: a new name is written on Done.
+    await fireEvent.press(screen.getByLabelText(`Edit ${list[0]!.label}`));
     await fireEvent.changeText(screen.getByLabelText('Name'), 'Renamed');
     await fireEvent.press(screen.getByText('Done'));
-    expect(onUpdate).toHaveBeenLastCalledWith(list[1]!.id, { label: 'Renamed' });
+    expect(onUpdate).toHaveBeenLastCalledWith(list[0]!.id, { label: 'Renamed' });
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(onPick).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByLabelText('Done editing categories'));
+    // The choices still pick.
     await fireEvent.press(screen.getByRole('radio', { name: list[0]!.label }));
     expect(onPick).toHaveBeenLastCalledWith(list[0]!.id);
   });
