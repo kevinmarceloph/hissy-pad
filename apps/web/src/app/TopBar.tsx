@@ -187,17 +187,21 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   )
   const rest = (
     <>
-      {/* In Today: show or hide the day's archived lines. */}
-      {view === 'pad' && inDay && archived > 0 && (
-        <button type="button" className="clear-done" aria-pressed={archivedShown} onClick={() => setArchivedShown(!archivedShown)} title={archivedShown ? 'Leave the archived lines of the day out' : 'List the archived lines of the day too'}>
-          {archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}
-        </button>
-      )}
-      {view === 'pad' && doneCount > 0 && (
-        <button type="button" className="clear-done" onClick={deleteDone} title="Archive every crossed-out line in this pad (undo brings them back)">
-          Archive {doneCount} completed
-        </button>
-      )}
+      {/* The pad's notes at the top right, side by side: the day's archived lines shown or
+          hidden (in Today), then Archive N completed. */}
+      <span className="clear-row">
+        {/* In Today: show or hide the day's archived lines. */}
+        {view === 'pad' && inDay && archived > 0 && (
+          <button type="button" className="clear-done" aria-pressed={archivedShown} onClick={() => setArchivedShown(!archivedShown)} title={archivedShown ? 'Leave the archived lines of the day out' : 'List the archived lines of the day too'}>
+            {archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}
+          </button>
+        )}
+        {view === 'pad' && doneCount > 0 && (
+          <button type="button" className="clear-done" onClick={deleteDone} title="Archive every crossed-out line in this pad (undo brings them back)">
+            Archive {doneCount} completed
+          </button>
+        )}
+      </span>
       {toast && <output className="toast" aria-live="polite">{toast}</output>}
       <DonePanel dialog={doneDialog} />
       <CaptureDialog dialog={captureDialog} />

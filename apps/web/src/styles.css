@@ -137,7 +137,10 @@ kbd {
 .more-menu select { border: 0; background: transparent; cursor: pointer; }
 /* Under the pads, only while the open pad has crossed-out lines. It floats in the header's
    bottom margin, flush right, like the toast does on the left, so it never pushes the pad down. */
-.clear-done { position: absolute; top: 100%; right: 0; margin-top: 0.15rem; padding: 0 0.55rem; font-size: 0.82rem; line-height: 1.4rem; color: var(--ink-mute); }
+/* The row holds the place; the buttons in it sit side by side. */
+.clear-row { position: absolute; top: 100%; right: 0; margin-top: 0.15rem; display: flex; gap: 0.2rem; white-space: nowrap; }
+.clear-row:empty { display: none; }
+.clear-done { padding: 0 0.55rem; font-size: 0.82rem; line-height: 1.4rem; color: var(--ink-mute); }
 .clear-done:hover { color: var(--accent); text-decoration: underline; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; font-size: 0.9rem; color: var(--ink-soft); }
 .bar button, .bar .check, .bar select {
@@ -499,7 +502,7 @@ body.is-dragging-rows .row .category { cursor: grabbing; }
   }
   /* "Archive N completed" hangs under the top section; it stays inside the fixed part, in
      the gap that was the margin under it, so it never sits over a line. */
-  .app:not(.is-hours) .top .clear-done { top: auto; bottom: 0.05rem; right: 16px; margin-top: 0; }
+  .app:not(.is-hours) .top .clear-row { top: auto; bottom: 0.05rem; right: 16px; margin-top: 0; }
   /* The toast hangs under the top section too, at the left: the same gap, the same fix. */
   .app:not(.is-hours) .top .toast { top: auto; bottom: 0.1rem; left: 16px; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 32px); }
   html { scroll-padding-top: 8rem; }
@@ -1197,7 +1200,7 @@ dialog.create::backdrop { background: var(--paper); }
 .app.is-desk.is-hours .desk-main { height: 100dvh; display: flex; flex-direction: column; padding: 1.9rem 1.5rem 0; }
 .desk-head { position: sticky; top: 0; z-index: 3; margin: -2.4rem 0 0; padding: 2.4rem 0 1.5rem; background: var(--paper); }
 .desk-head h2 { margin: 0; display: flex; align-items: center; font-size: 1.15rem; font-weight: 400; font-style: italic; letter-spacing: 0.01em; color: var(--ink-soft); }
-.app.is-desk .top.side .clear-done { position: fixed; z-index: 5; top: 2.45rem; bottom: auto; right: var(--edge); margin: 0; }
+.app.is-desk .top.side .clear-row { position: fixed; z-index: 5; top: 2.45rem; bottom: auto; right: var(--edge); margin: 0; }
 .app.is-desk .top.side .toast {
   position: fixed; z-index: 6; top: 5px; bottom: auto;
   left: calc(var(--side) + 5rem); right: 5rem; margin: 0; max-width: none;
