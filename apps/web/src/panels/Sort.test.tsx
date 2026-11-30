@@ -192,13 +192,14 @@ describe('sort', () => {
     expect(slotOf('B')).toBe(today())
   })
 
-  it("the left side's setting is a link that opens Later's picker: its answer is how far a card goes out", async () => {
+  // The pickers are in the chunk the app loads on first use, so the first wait is a long one.
+  it("the left side's setting is a link that opens Later's picker: its answer is how far a card goes out", { timeout: 15000 }, async () => {
     const user = userEvent.setup()
     await mount('A\nB')
     await user.click(button('Sort'))
     expect(screen.queryByLabelText('Pad for a left swipe')).toBeNull()
     await user.click(button(/^Left swipe: Later, Tomorrow/))
-    expect(await screen.findByRole('heading', { name: 'Until when does a left swipe send a card out?' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Until when does a left swipe send a card out?' }, { timeout: 8000 })).toBeInTheDocument()
     await user.click(button(/^In 3 days/))
     expect(screen.queryByRole('button', { name: /^Left swipe: Later, Tomorrow/ })).toBeNull()
     expect(cardText()).toBe('A') // setting it sends nothing
@@ -206,12 +207,12 @@ describe('sort', () => {
     expect(whole()).toBe(`B\n>${shiftDay(today(), 3)} A`)
   })
 
-  it("the right side's setting is a link that opens the hour picker: a card goes in the hours picked", async () => {
+  it("the right side's setting is a link that opens the hour picker: a card goes in the hours picked", { timeout: 15000 }, async () => {
     const user = userEvent.setup()
     await mount('A\nB')
     await user.click(button('Sort'))
     await user.click(button(/^Right swipe: Today, No hour/))
-    expect(await screen.findByRole('heading', { name: 'Which day or hour does a right swipe put a card in?' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Which day or hour does a right swipe put a card in?' }, { timeout: 8000 })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Not scheduled' })).toBeNull()
     const hour = (dayNow().start + 12) % 24
     const slot = slotKey(today(), hour)
