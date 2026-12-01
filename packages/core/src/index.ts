@@ -102,7 +102,7 @@ export {
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { FOREVER, isBoomeranged, boomerang, comeBack, boomerangGroups, deliverDue, dayStartAt, clearFresh, dueLabel, dueHeads, settleBoomerangs, type BoomerangGroup } from './boomerang'
-export { scheduleHead, upcomingHead, isScheduled, hideScheduled, unscheduledCount, type TodayPart } from './schedule'
+export { scheduleHead, staleHead, overdueHours, upcomingHead, isScheduled, hideScheduled, unscheduledCount, type TodayPart } from './schedule'
 export { slotWithout, daySlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'
 export { hourPrefix, slotByPrefix } from './hourprefix'

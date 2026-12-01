@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hideScheduled, isScheduled, scheduleHead, unscheduledCount, upcomingHead } from './schedule'
+import { hideScheduled, isScheduled, overdueHours, scheduleHead, staleHead, unscheduledCount, upcomingHead } from './schedule'
 import { dedent, insertAt, moveNodes, remove, setDone, setSlot } from './ops'
 import { buildIndex, childrenOf, flatten } from './tree'
 import { createPad } from './pads'
@@ -179,6 +179,45 @@ describe('upcomingHead', () => {
     const rows = patch(patch(sub.rows, sub.newId, { slot: '2026-11-28' }), id('b'), { slot: '2026-11-30' })
     const shown = scopeSlot(rows, KEY).rows
     expect(upcomingHead(flatten(buildIndex(shown), false), shown, KEY)).toBe(id('b'))
+  })
+})
+
+describe('staleHead', () => {
+  it('lists the late lines after the day\'s own and before the ones with an hour', () => {
+    const { rows: base, id } = table('a old b@09 late c')
+    // `old` was given to the day before; `late` to an hour of it.
+    const rows = patch(patch(base, id('old'), { slot: '2026-11-26' }), id('late'), { slot: '2026-11-25T10' })
+    expect(view(rows)).toBe('a c old late@10 b@09')
+    const shown = scopeSlot(rows, KEY).rows
+    const flat = flatten(buildIndex(shown), true)
+    expect(staleHead(flat, shown, KEY)).toBe(id('old'))
+    expect(scheduleHead(flat, shown, KEY)).toBe(id('b'))
+    // Unscheduled has it too; the part with the hours does not.
+    const own = scopeSlot(rows, dayKey(DAY, 0, 'own')).rows
+    expect(staleHead(flatten(buildIndex(own), true), own, dayKey(DAY, 0, 'own'))).toBe(id('old'))
+    const hours = scopeSlot(rows, dayKey(DAY, 0, 'scheduled')).rows
+    expect(staleHead(flatten(buildIndex(hours), true), hours, dayKey(DAY, 0, 'scheduled'))).toBeNull()
+    // Nothing late, no day, or an hour's key: no heading.
+    const plain = scopeSlot(base, KEY).rows
+    expect(staleHead(flatten(buildIndex(plain), true), plain, KEY)).toBeNull()
+    expect(staleHead(flat, shown, null)).toBeNull()
+    expect(staleHead(flat, shown, `${DAY}T09`)).toBeNull()
+  })
+})
+
+describe('overdueHours', () => {
+  it('counts the open lines left in the day\'s earlier hours, and where the first one starts', () => {
+    const { ctx, rows: base, id } = table('a b@08 c@09 d@11 e@10 f@07')
+    // f is done; e runs on into the hour it is now; a has no hour.
+    let rows = setDone(base, ctx, [id('f')], true)
+    rows = patch(rows, id('e'), { slot: `${DAY}T09+3` })
+    expect(overdueHours(rows, DAY, 0, `${DAY}T10`)).toEqual({ count: 2, first: `${DAY}T08` })
+    // An archived one, or one in yesterday's hours, is not counted.
+    rows = patch(patch(rows, id('b'), { deletedAt: '2026-11-27T09:00:00.000Z' }), id('c'), { slot: '2026-11-26T09' })
+    expect(overdueHours(rows, DAY, 0, `${DAY}T10`)).toEqual({ count: 0, first: null })
+    // The day starts at 6: 5am is the day before's.
+    const early = patch(base, id('b'), { slot: `${DAY}T05` })
+    expect(overdueHours(early, DAY, 6, `${DAY}T10`)).toEqual({ count: 2, first: `${DAY}T07` })
   })
 })
 

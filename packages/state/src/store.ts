@@ -627,6 +627,12 @@ export function todayShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'pa
   return s.zoomId === null && s.slotId === null && s.dayId !== null && s.partId === null
 }
 
+// Whether the day's own lines are on screen as themselves: the whole day (the Today tab) or
+// its own part (Hours' Unscheduled). Those are the views with the Stale section.
+export function dayOwnShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'partId'> = get()): boolean {
+  return s.zoomId === null && s.slotId === null && s.dayId !== null && (s.partId === null || s.partId === 'own')
+}
+
 // The last of the shown pad's own top-level lines: in the Inbox, above the lines that are out
 // on a boomerang; in Today, above the Scheduled section. "At the end of the pad" means
 // after this one, or a new line there would join a day or an hour.

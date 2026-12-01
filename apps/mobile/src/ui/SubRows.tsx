@@ -4,13 +4,14 @@
 // An open hour in Hours draws it too (`slot`): the store shows that hour (`openSlot`), so
 // `rows` is the lines put in it and what is under them.
 // No drag here: the toolbar's arrows move a line.
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, slotShown } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, slotShown, staleHead } from '@hissypad/core'
 import type { TodayPart } from '@hissypad/core'
 import { usePad, visibleIds } from '@hissypad/state'
 import { serif, type Theme } from '../theme'
 import { Row } from './Row'
+import { ScheduledHead } from './Boomerangs'
 
 const noop = () => {}
 
@@ -33,6 +34,9 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
     const ids = subs ? visibleIds({ ...usePad.getState(), rows: subs }) : []
     return { index, visible: ids.map((v) => ({ id: v, depth: depthOf.get(v) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
   }, [subs, home])
+  // In Today's own part: a heading before its late lines, as the Today tab has.
+  const dayId = usePad((st) => st.dayId)
+  const stale = useMemo(() => (part === 'own' && subs ? staleHead(visible, subs, dayId) : null), [part, subs, visible, dayId])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   const selectedChildSet = useMemo(() => {
     const out = new Set<string>()
@@ -43,8 +47,9 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
   return (
     <View>
       {subs && visible.map(({ id: sub, depth }) => (
+        <Fragment key={sub}>
+        {sub === stale && <ScheduledHead theme={theme} title="Stale" />}
         <Row
-          key={sub}
           row={subs[sub]!}
           depth={depth}
           childCount={childrenOf(index, sub).length}
@@ -59,6 +64,7 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
           onLayout={noop}
           onBulletLongPress={noop}
         />
+        </Fragment>
       ))}
       {onAdd && (
         <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add a sub item" style={({ pressed }) => [s.add, { opacity: pressed ? 0.5 : 1 }]}>

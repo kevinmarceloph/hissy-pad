@@ -44,7 +44,7 @@ export function parseSlot(slot: string | null | undefined): SlotRun | null {
 }
 
 // A day key moved by whole days, on the calendar (not by 24h, which a DST day breaks).
-function addDays(day: string, n: number): string {
+export function addDays(day: string, n: number): string {
   const [y = 1970, m = 1, d = 1] = day.split('-').map(Number)
   const date = new Date(y, m - 1, d + n)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -171,7 +171,7 @@ function daysApart(a: string, b: string): number {
 export interface DayPlace {
   part: DayPart
   late: number  // days late; 0 for a line given to the day itself
-  first: string // what it is ordered by: '' for one of the day's own, the first hour it has in the day, '~' and its day or hour for one to come
+  first: string // what it is ordered by: '' for one of the day's own, '!' for a late one (the Stale section, under them), the first hour it has in the day, '~' and its day or hour for one to come
 }
 // Where a line sits in a day's view; null when it is not in it.
 export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
@@ -199,7 +199,8 @@ export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
     const [y = 1970, m = 1, d = 1] = k.day.split('-').map(Number)
     if (!r.doneAt || r.doneAt < new Date(y, m - 1, d, k.start).toISOString()) return null
   }
-  return { part: 'own', late: daysApart(was, k.day), first: '' }
+  const late = daysApart(was, k.day)
+  return { part: 'own', late, first: late > 0 ? '!' : '' }
 }
 
 // How late a line is, as its row says it: "Yesterday", "2 days late". '' when it is not.
@@ -441,7 +442,8 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
   const { table, archived } = slotShown(all, slot)
   // Empty lines too: one just made is empty until it is typed in.
   let tops = slotTops(all, slot, true)
-  // A day lists its own lines first, then the ones with an hour, earliest first.
+  // A day lists its own lines first, then the late ones (Stale), then the ones with an hour,
+  // earliest first, then the ones to come.
   const day = parseDayKey(slot)
   if (day) {
     const first = new Map(tops.map((t) => [t.id, dayPlace(table[t.id], day)?.first ?? '']))
@@ -555,9 +557,10 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
   const tag = (r: NodeRow): string => {
     if (!dayOf) return slot
     const above = beside(r.rank, 'above')
-    // (A line to come is shared with the same way: a line typed under it is for its day.)
-    const part = above ? dayPlace(above, dayOf)?.part : undefined
-    return above && (part === 'scheduled' || part === 'upcoming') ? above.slot! : dayOf.day
+    // (A line to come is shared with the same way: a line typed under it is for its day.
+    // So is a late one: a line typed in Stale stays there, beside it.)
+    const place = above ? dayPlace(above, dayOf) : null
+    return above && place && (place.part !== 'own' || place.late > 0) ? above.slot! : dayOf.day
   }
   // The hour's own lines that the op moved among themselves, with the rank each takes in
   // its pad. Lines that share a parent there keep the order the view now has them in.

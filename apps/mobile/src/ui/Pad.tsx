@@ -6,7 +6,7 @@ import { Animated, Keyboard, LayoutAnimation, Modal, Platform, Pressable, Refres
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scheduleHead, upcomingHead, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
 import { apply, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
@@ -205,6 +205,8 @@ export function Pad() {
   const isToday = usePad(todayShown)
   const dayId = usePad((s) => s.dayId)
   const scheduled = useMemo(() => (hourOpen || !isToday ? null : scheduleHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
+  // And one before the late lines, under the day's own (Unscheduled in Hours draws its own: SubRows).
+  const stale = useMemo(() => (hourOpen || !isToday ? null : staleHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
   const upcoming = useMemo(() => (hourOpen || !isToday ? null : upcomingHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
 
   // A jump to a line (a sub-pad, a search hit, Sort's pad icon): scroll it to the top. The pad
@@ -743,6 +745,7 @@ export function Pad() {
             {displayed.map(({ id, depth, preview }) => (
               <Fragment key={id}>
               {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} theme={theme} />}
+              {id === stale && <ScheduledHead theme={theme} title="Stale" />}
               {id === scheduled && <ScheduledHead theme={theme} />}
               {id === upcoming && <ScheduledHead theme={theme} title="Upcoming" />}
               {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} theme={theme} />}

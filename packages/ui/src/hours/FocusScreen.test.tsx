@@ -65,6 +65,27 @@ describe('the focus screen', () => {
     expect(screen.queryByLabelText('Back to the hour it is now')).toBeNull();
   });
 
+  it('in the hour it is now, hints at the lines today\'s earlier hours left open, and goes to the first', async () => {
+    const on = await setup();
+    expect(screen.queryByLabelText(/in earlier hours today/)).toBeNull();
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 11), [id('buy milk')]));
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 9), [id('send invoice')]));
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 15), [id('call the bank')]));
+    const hint = screen.getByLabelText('2 open lines in earlier hours today. Go to 9am');
+    expect(hint).toHaveTextContent('2 open in earlier hours today, from 9am');
+    await fireEvent.press(hint);
+    expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 9 });
+    // One crossed out: one left.
+    await act(async () => void applyAll((rows, ctx) => setDone(rows, ctx, [id('send invoice')], true)));
+    expect(screen.getByLabelText('1 open line in earlier hours today. Go to 11am')).toBeTruthy();
+  });
+
+  it('gives no such hint in another hour', async () => {
+    await setup({ day: '2026-11-19', hour: 12 });
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 9), [id('send invoice')]));
+    expect(screen.queryByLabelText(/in earlier hours today/)).toBeNull();
+  });
+
   it('says the hours before and after with the start of what each holds, and goes to them', async () => {
     const on = await setup();
     await act(async () => void cmdSetSlot(slotKey('2026-11-19', 15), [id('buy milk'), id('call the bank')]));

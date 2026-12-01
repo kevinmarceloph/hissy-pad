@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { dayKey as dayViewKey, slotKey, slotProgress, unscheduledCount, type TodayPart } from '@hissypad/core';
+import { dayKey as dayViewKey, overdueHours, slotKey, slotProgress, unscheduledCount, type TodayPart } from '@hissypad/core';
 import { dayDate, dayKey, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, type Slot } from '@hissypad/core/hours';
 import { dayNow, usePad } from '@hissypad/state';
 
@@ -85,6 +85,10 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
   const before = stepSlot(slot, -1);
   const after = stepSlot(slot, 1);
   const go = (to: Slot) => onGo(sameSlot(to, slotNow(clock())) ? null : to);
+  // In the hour it is now: how many lines today's earlier hours left open (Kevin,
+  // 2026-12-01). A hint, no list: a tap goes to the first of those hours, and Next sweeps on.
+  const behind = isNow ? overdueHours(all, day, start, slotKey(slot.day, slot.hour)) : null;
+  const firstBehind: Slot | null = behind?.first ? { day: behind.first.slice(0, 10), hour: Number(behind.first.slice(11, 13)) } : null;
   const today = dayNow();
   const waiting = unscheduledCount(all, dayViewKey(today.day, today.start));
   // On the phone: the app's name at the left of the first row, the hour at its right.
@@ -138,6 +142,18 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
         </View>
 
         <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
+          {behind && firstBehind && behind.count > 0 && (
+            <Tap
+              aria-label={`${behind.count} open ${behind.count === 1 ? 'line' : 'lines'} in earlier hours today. Go to ${hourLabel(firstBehind.hour)}`}
+              onPress={() => go(firstBehind)}
+              hitSlop={6}
+              style={styles.behind}
+              activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Text style={[styles.small, { color: theme.inkSoft }]}>
+                {behind.count} open in earlier hours today, from <Text style={styles.underline}>{hourLabel(firstBehind.hour)}</Text>
+              </Text>
+            </Tap>
+          )}
           <View style={[styles.pad, { borderColor: theme.rule }]}>
             {/* A new hour is a new pad: its own done list, closed. */}
             <HostedLines key={slotKey(slot.day, slot.hour)} day={slot.day} hour={slot.hour} roomy />
@@ -233,6 +249,8 @@ const styles = StyleSheet.create({
   stepNext: { justifyContent: 'flex-end' },
   cut: { flexShrink: 1 },
   right: { textAlign: 'right' },
+  behind: { alignSelf: 'flex-start', minHeight: 26, justifyContent: 'center', paddingHorizontal: 4, marginBottom: 4, borderRadius: 4 },
+  underline: { textDecorationLine: 'underline' },
   nowLink: { minHeight: 26, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
   links: { flexDirection: 'row', gap: 10, marginTop: 12 },

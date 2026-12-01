@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, upcomingHead, scopeCategory, slotShown } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, scopeCategory, slotShown } from '@hissypad/core'
 import { categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
-  todayShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
+  todayShown, dayOwnShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
@@ -238,6 +238,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const isToday = usePad(todayShown)
   const dayId = usePad((s) => s.dayId)
   const scheduled = useMemo(() => (embedded || !isToday ? null : scheduleHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
+  // In Today and in Hours' Unscheduled: one before the late lines, under the day's own.
+  const ownShown = usePad(dayOwnShown)
+  const stale = useMemo(() => (!ownShown ? null : staleHead(displayed, rows, dayId)), [ownShown, displayed, rows, dayId])
   // And one before the lines given to a later day, which come last.
   const upcoming = useMemo(() => (embedded || !isToday ? null : upcomingHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
 
@@ -249,6 +252,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         {displayed.map(({ id, depth, preview }) => (
           <Fragment key={id}>
           {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} />}
+          {id === stale && <ScheduledHead title="Stale" />}
           {id === scheduled && <ScheduledHead />}
           {id === upcoming && <ScheduledHead title="Upcoming" />}
           {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} />}
