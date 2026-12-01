@@ -6,7 +6,7 @@
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, slotShown, staleHead } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown, staleHead } from '@hissypad/core'
 import type { TodayPart } from '@hissypad/core'
 import { usePad, visibleIds } from '@hissypad/state'
 import { serif, type Theme } from '../theme'
@@ -37,8 +37,9 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
   // In Today's own part: a heading before its late lines, as the Today tab has.
   const dayId = usePad((st) => st.dayId)
   const stale = useMemo(() => (part === 'own' && subs ? staleHead(visible, subs, dayId) : null), [part, subs, visible, dayId])
-  // In an open hour: the first item and what is under it, as a card.
-  const card = useMemo(() => (slot !== null && subs ? hourCard(visible) : null), [slot, subs, visible])
+  // In an open hour: the current item (the first line not done) and what is under it, as a card.
+  const table = usePad((st) => st.all)
+  const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, scopeSlot(table, slot).archived) : null), [slot, subs, visible, table])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   const selectedChildSet = useMemo(() => {
     const out = new Set<string>()

@@ -5,7 +5,9 @@ import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
 import { insertAt, moveNodes, setText } from './ops'
 import { changedRows } from './sync/store'
-import { testCtx } from './testing'
+import { idOf, pad, testCtx } from './testing'
+import { flatten } from './tree'
+import { hourCard } from './slot'
 
 const row = (id: string, slot: string | null, done = false): NodeRow => ({
   id, parentId: null, rank: id, text: id, done, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false,
@@ -595,5 +597,29 @@ describe('marking a line doing puts it in the hour it is now', () => {
   it('takes a done line going back to doing', () => {
     const rows = table(row('a', null, true))
     expect(slotDoingHour(rows, ctx, ['a'], NOW).a!.slot).toBe(NOW)
+  })
+})
+
+describe('the card of an open hour', () => {
+  const drawn = (rows: Rows) => flatten(buildIndex(rows), true).map(({ id, depth }) => ({ id, depth }))
+  const said = (rows: Rows, skip?: Set<string>) => [...hourCard(drawn(rows), rows, skip)].map(([id, place]) => `${rows[id]!.text}:${place}`)
+  const mark = (rows: Rows, text: string, patch: Partial<NodeRow>): Rows => ({ ...rows, [idOf(rows, text)]: { ...rows[idOf(rows, text)]!, ...patch } })
+
+  it('holds the first line that is not done, with what is under it', () => {
+    let rows = pad('a\nb\n  b1\n  b2\nc')
+    expect(said(rows)).toEqual(['a:only'])
+    rows = mark(rows, 'a', { done: true })
+    expect(said(rows)).toEqual(['b:first', 'b1:mid', 'b2:last'])
+    // A done line under it is still part of the card.
+    expect(said(mark(rows, 'b2', { done: true }))).toEqual(['b:first', 'b1:mid', 'b2:last'])
+  })
+
+  it('passes over dividers, cancelled and archived lines, and is nothing when all is done', () => {
+    let rows = pad('rule\ngone\ndropped\nlast')
+    rows = mark(rows, 'rule', { divider: true })
+    rows = mark(rows, 'dropped', { done: true, cancelled: true })
+    expect(said(rows, new Set([idOf(rows, 'gone')]))).toEqual(['last:only'])
+    expect(said(mark(rows, 'last', { done: true }), new Set([idOf(rows, 'gone')]))).toEqual([])
+    expect(said({})).toEqual([])
   })
 })

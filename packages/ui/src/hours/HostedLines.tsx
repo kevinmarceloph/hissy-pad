@@ -2,13 +2,23 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
 import { closePart, closeSlot, cmdAppendAtEnd, openPart, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
-import { useLineCategory } from '@hissypad/state/hours';
+import { cmdFindForSlot, useLineCategory } from '@hissypad/state/hours';
 
 import { CategoryBadge } from './CategoryBadge';
 
 import { HitMark } from './HitMark';
 import { Tap } from './Tap';
 import { LINE, serif, SIZE, SMALL, useTheme } from './theme';
+
+// Whether an hour has a current item: a top-level line that is not done
+// (core's hourCard draws it as the card). Without one the hour offers an empty card.
+export function useHourCurrent(slot: string): boolean {
+  const all = usePad((s) => s.all);
+  return useMemo(() => {
+    const { rows, archived } = scopeSlot(all, slot);
+    return Object.values(rows).some((r) => r.parentId === null && !r.done && !r.divider && !archived.has(r.id));
+  }, [all, slot]);
+}
 
 // The app's own pad editor, handed to Hours by its host: these screens cannot import it
 // (the web's is DOM, the phone's its own rows). It draws the store's `rows`, which are the
@@ -31,7 +41,9 @@ type Props = {
 // An open hour: a pad scoped to it (PLAN.md, "Hours joins the pad" and "The hour view,
 // round 3"). The store is asked to show this hour, the host draws its rows, archived ones
 // among them, and the host's toolbar acts on them. Under the lines, empty space that takes
-// a tap for a new line, the way the space under a pad does. Under that, one quiet line: a
+// a tap for a new line, the way the space under a pad does; or, when no line of the hour is
+// left to do (none at all, or all done), an empty card that takes the tap and has the
+// find-then-add button at its top right (Kevin, 2026-12-01, round 6). Under that, one quiet line: a
 // text toggle ("✕2 done") for the lines crossed out while the hour ran that were not put in
 // it, the archived lines' toggle, and Close. (Find is a floating button of the focus screen
 // since 2026-12-01, and the count and Fresh start are gone from here: Kevin, round 5.)
@@ -46,6 +58,7 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   const all = usePad((s) => s.all);
   const empty = usePad((s) => s.slotId === slot && Object.keys(s.rows).length === 0);
   const mine = render !== null && shown === slot;
+  const current = useHourCurrent(slot);
 
   // The store shows one thing at a time. A card that zooms into a line (a new item's)
   // takes the view while it is open; the hour takes it back when the card is gone.
@@ -70,11 +83,23 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   return (
     <View>
       {mine && render({ day, hour, slot })}
-      {mine && (
+      {mine && !current && (
+        // No current item: an empty card where the next one goes. A tap opens a new line at
+        // the end of the hour, which is then the card, with the caret in it.
+        <View style={[styles.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
+          <Tap aria-label="Add a line to this hour" onPress={cmdAppendAtEnd} style={styles.cardLine} activeStyle={null}>
+            <Text style={[styles.cardText, { color: theme.inkQuiet }]}>{empty ? 'What is this hour for?' : 'What is next?'}</Text>
+          </Tap>
+          <Tap aria-label="Find a line in a pad for this hour" onPress={() => cmdFindForSlot(day, hour)} hitSlop={6} style={styles.cardFind} activeStyle={{ backgroundColor: theme.paper }}>
+            <FindAddIcon color={theme.inkSoft} />
+          </Tap>
+        </View>
+      )}
+      {mine && current && (
         // Empty space under the lines: a tap opens a new line at the end of the hour, as a
-        // tap under a pad does (Kevin, 2026-11-27). An hour with nothing in it says so.
-        <Tap aria-label="Add a line to this hour" onPress={cmdAppendAtEnd} style={[empty ? styles.blank : styles.space, roomy && styles.roomy]} activeStyle={null}>
-          {empty ? <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing in this hour. Tap here to add a line.</Text> : null}
+        // tap under a pad does (Kevin, 2026-11-27).
+        <Tap aria-label="Add a line to this hour" onPress={cmdAppendAtEnd} style={[styles.space, roomy && styles.roomy]} activeStyle={null}>
+          {null}
         </Tap>
       )}
       {(finished.length > 0 || archived > 0 || onClose) && (
@@ -177,7 +202,25 @@ function DoneLine({ hit }: { hit: SearchHit }) {
   );
 }
 
+// A magnifier with a plus at its upper right: find a line and add it to the hour. One icon
+// (Kevin, 2026-12-01, round 6), drawn with Views so both apps have it without an icon font.
+export function FindAddIcon({ color }: { color: string }) {
+  return (
+    <View style={{ width: 22, height: 22 }}>
+      <View style={{ position: 'absolute', left: 0, top: 5, width: 13, height: 13, borderRadius: 6.5, borderWidth: 1.75, borderColor: color }} />
+      <View style={{ position: 'absolute', left: 9.5, top: 17.5, width: 7.5, height: 1.75, borderRadius: 1, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+      <View style={{ position: 'absolute', left: 14, top: 3.1, width: 8, height: 1.75, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ position: 'absolute', left: 17.1, top: 0, width: 1.75, height: 8, borderRadius: 1, backgroundColor: color }} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  // The empty card: the look of the current item's card, as each app's pad draws it.
+  card: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 4, marginBottom: 10, paddingLeft: Platform.OS === 'web' ? 14 : 16, paddingRight: 6, paddingVertical: 6, borderWidth: 1, borderRadius: 8 },
+  cardLine: { flex: 1, minHeight: 36, justifyContent: 'center' },
+  cardText: { fontFamily: serif, fontSize: 20, lineHeight: 28, fontStyle: 'italic' },
+  cardFind: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
   // The tap target under the lines: a line and a half of nothing, like the foot of a pad.
   space: { minHeight: Math.round(LINE * 1.5) },
   roomy: { minHeight: LINE * 4, justifyContent: 'flex-start' },

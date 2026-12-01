@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { hourCard, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, scopeCategory, slotShown } from '@hissypad/core'
+import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, scopeCategory, slotShown } from '@hissypad/core'
 import { categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   todayShown, dayOwnShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
@@ -237,9 +237,13 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // In Today: a heading before the lines with an hour, which sit under the pad's own.
   const isToday = usePad(todayShown)
   const dayId = usePad((s) => s.dayId)
-  // In an open hour (Hours' one-hour screen): the first item and what is under it, as a card.
-  const inHour = usePad((s) => s.slotId !== null && s.zoomId === null)
-  const card = useMemo(() => (embedded && inHour ? hourCard(displayed.filter((d) => d.id !== NEW_ROW)) : null), [embedded, inHour, displayed])
+  // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
+  const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
+  const table = usePad((s) => s.all)
+  const card = useMemo(
+    () => (embedded && hourOpen !== null ? hourCard(displayed.filter((d) => d.id !== NEW_ROW), rows, scopeSlot(table, hourOpen).archived) : null),
+    [embedded, hourOpen, displayed, rows, table],
+  )
   const scheduled = useMemo(() => (embedded || !isToday ? null : scheduleHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
   // In Today and in Hours' Unscheduled: one before the late lines, under the day's own.
   const ownShown = usePad(dayOwnShown)

@@ -9,13 +9,13 @@ import { cmdFindForSlot } from '@hissypad/state/hours';
 import { Chevron } from './DayScreen';
 import { DayStrip } from './DayStrip';
 import { drawHours } from './drawn';
-import { HostedLines, PartLines } from './HostedLines';
+import { FindAddIcon, HostedLines, PartLines, useHostedLines, useHourCurrent } from './HostedLines';
 import { useBrand } from './host';
 import type { HourCell } from './Mark';
 import { useCategories, useDay, useSync } from './provider';
 import { PullIndicator, useRefreshControl } from './PullRefresh';
 import { Tap } from './Tap';
-import { GUTTER, LINE, MAX_WIDTH, ROW, serif, SIZE, SMALL, useTheme, type Theme } from './theme';
+import { GUTTER, LINE, MAX_WIDTH, ROW, serif, SIZE, SMALL, useTheme } from './theme';
 
 // The clock is a prop so tests can pin it; the app re-reads the real one every half
 // minute, so the screen moves on to the next hour by itself.
@@ -58,7 +58,8 @@ type Props = {
 // after with the start of what each holds, the hour's pad (its first line in a card, drawn
 // by the host) with the lines done in it, and pinned at the bottom the ways to Today's two
 // sections and how the sync stands. Over the pad float + (a new line in the hour) and
-// find-then-add (a line from any pad for the hour). Pulling the pad down syncs.
+// find-then-add (a line from any pad for the hour; on the hour's empty card instead when no
+// line is left to do). Pulling the pad down syncs.
 export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Props) {
   const theme = useTheme();
   const now = useNow(clock);
@@ -133,6 +134,10 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
   // While a line is being typed in or lines are selected, the host's toolbar and its own
   // floating buttons have the bottom of the screen.
   const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
+  // With no line left to do, the hour's empty card has the find button itself.
+  // (A screen with no host editor draws no card, and keeps the button.)
+  const hosted = useHostedLines() !== null;
+  const findFloats = useHourCurrent(slotKey(slot.day, slot.hour)) || !hosted;
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
@@ -207,9 +212,11 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
         </ScrollView>
         {!busy && (
           <View style={styles.floating} pointerEvents="box-none">
-            <Tap aria-label="Find a line in a pad for this hour" onPress={() => cmdFindForSlot(slot.day, slot.hour)} style={[styles.round, styles.wide, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]} activeStyle={{ borderColor: theme.accent }}>
-              <FindAddIcon color={theme.ink} />
-            </Tap>
+            {findFloats && (
+              <Tap aria-label="Find a line in a pad for this hour" onPress={() => cmdFindForSlot(slot.day, slot.hour)} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]} activeStyle={{ borderColor: theme.accent }}>
+                <FindAddIcon color={theme.ink} />
+              </Tap>
+            )}
             <Tap aria-label="New line in this hour" onPress={cmdAppendAtEnd} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
               <Plus color={theme.accent} size={18} />
             </Tap>
@@ -287,20 +294,6 @@ function Plus({ color, size }: { color: string; size: number }) {
   );
 }
 
-// A magnifier, then a plus: find a line, then add it to the hour (Kevin, 2026-12-01: side
-// by side, where the plus used to sit in the glass).
-function FindAddIcon({ color }: { color: Theme['ink'] }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-      <View style={{ width: 19, height: 19 }}>
-        <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.75, borderColor: color }} />
-        <View style={{ position: 'absolute', left: 10.5, top: 13.5, width: 8, height: 1.75, borderRadius: 1, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
-      </View>
-      <Plus color={color} size={12} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
@@ -326,7 +319,6 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
-  wide: { width: 60 },
   bottom: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 6, gap: 4 },
   sync: { fontFamily: serif, fontSize: 12, lineHeight: 16, textAlign: 'center' },
   // One short line; hitSlop gives the taps their height back.

@@ -137,10 +137,11 @@ describe('the pad\'s lines in an hour', () => {
     expect(screen.queryByRole('list', { name: 'Lines done in this hour' })).toBeNull();
   });
 
-  it('opens a new line in the hour from a tap on the empty space under its lines', async () => {
+  it('offers an empty card when no line of the hour is left to do, and the space under the lines when one is', async () => {
     await hosted();
-    // An hour with nothing in it says so, in the space that takes the tap.
-    expect(screen.getByText('Nothing in this hour. Tap here to add a line.')).toBeTruthy();
+    // An hour with nothing in it: an empty card that takes the tap, with find at its top right.
+    expect(screen.getByText('What is this hour for?')).toBeTruthy();
+    expect(screen.getAllByLabelText('Find a line in a pad for this hour')).toHaveLength(1);
     await fireEvent.press(screen.getByLabelText('Add a line to this hour'));
     const made = usePad.getState().editing!.id;
     await act(async () => void cmdSetText(made, 'renew passport'));
@@ -149,12 +150,21 @@ describe('the pad\'s lines in an hour', () => {
     expect(all()[made]!.parentId).toBeNull();
     expect(tops()[0]).toBe('renew passport');
     expect(screen.getByLabelText('2pm, now: renew passport')).toBeTruthy();
-    expect(screen.queryByText('Nothing in this hour. Tap here to add a line.')).toBeNull();
-    // The next tap opens a line after it.
+    // The line is the hour's current item (the host draws it as the card): no empty card,
+    // and the next tap, on the space under the lines, opens a line after it.
+    expect(screen.queryByText('What is this hour for?')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Add a line to this hour'));
     const next = usePad.getState().editing!.id;
     await act(async () => void cmdSetText(next, 'book the dentist'));
     expect(screen.getByLabelText('2pm, now: renew passport, 0 of 2 done')).toBeTruthy();
+    // Everything done: the empty card is back, asking for what is next.
+    await act(async () => {
+      usePad.setState({ editing: null });
+      cross(made);
+      cross(next);
+    });
+    expect(screen.getByText('What is next?')).toBeTruthy();
+    expect(screen.getAllByLabelText('Find a line in a pad for this hour')).toHaveLength(1);
   });
 
   it('puts a line into an hour that has not come', async () => {

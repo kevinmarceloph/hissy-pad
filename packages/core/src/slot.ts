@@ -757,15 +757,21 @@ export function todayKey(now: Date = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
-// The first item of an open hour is drawn as a card (Kevin, 2026-12-01, round 5): it is the
-// hour's title and state. The card holds that line and what is shown under it. Given the
-// lines as drawn, top down, with their depths: where each of the card's lines sits in it.
+// The current item of an open hour is drawn as a card (Kevin, 2026-12-01, rounds 5 and 6):
+// the first top-level line that is not done, with what is shown under it. A divider, a done
+// or cancelled line and an archived one (`skip`) are never it, so an hour with everything
+// done has no card. Given the lines as drawn, top down, with their depths: where each of the
+// card's lines sits in it.
 export type CardPlace = 'only' | 'first' | 'mid' | 'last'
-export function hourCard(visible: readonly { id: string; depth: number }[]): Map<string, CardPlace> {
+export function hourCard(visible: readonly { id: string; depth: number }[], rows: Rows, skip?: ReadonlySet<string>): Map<string, CardPlace> {
   const out = new Map<string, CardPlace>()
-  if (visible.length === 0 || visible[0]!.depth !== 0) return out
-  let end = 1
+  const at = visible.findIndex(({ id, depth }) => {
+    const r = rows[id]
+    return depth === 0 && r !== undefined && !r.done && !r.divider && !skip?.has(id)
+  })
+  if (at < 0) return out
+  let end = at + 1
   while (end < visible.length && visible[end]!.depth > 0) end++
-  for (let i = 0; i < end; i++) out.set(visible[i]!.id, end === 1 ? 'only' : i === 0 ? 'first' : i === end - 1 ? 'last' : 'mid')
+  for (let i = at; i < end; i++) out.set(visible[i]!.id, end === at + 1 ? 'only' : i === at ? 'first' : i === end - 1 ? 'last' : 'mid')
   return out
 }

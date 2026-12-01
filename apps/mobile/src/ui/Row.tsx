@@ -39,7 +39,12 @@ interface Props {
   card?: CardPlace | null
 }
 
+const BIG = 20
+const BIG_LINE = 28
+
 export const Row = memo(function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, theme, onLayout, onBulletLongPress, inSlot = null, card = null }: Props) {
+  // The card's own line: the current item of an open hour, drawn larger.
+  const big = card === 'first' || card === 'only'
   const isEditing = editing?.id === row.id
   // In an open hour, an archived line of the hour is drawn among the others (core's slotShown).
   const archived = usePad((st) => { const slot = shownSlot(st); return slot !== null && scopeSlot(st.all, slot).archived.has(row.id) })
@@ -146,7 +151,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
       onPress={() => clickSelect(row.id, { shift: false, meta: false })}
       onLongPress={(e) => onBulletLongPress(row.id, e.nativeEvent.pageX, e.nativeEvent.pageY)}
       delayLongPress={280}
-      style={s.bullet}
+      style={[s.bullet, big && s.bigBullet]}
     >
       {row.pinned && !row.done ? (
         // Pinned (More…, Pin to top): a pushpin in place of the bullet, ringed while doing.
@@ -187,7 +192,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   return (
     <View
       onLayout={(e) => onLayout(row.id, e)}
-      style={[s.row, { paddingLeft: depth * INDENT }, card && [s.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }, (card === 'first' || card === 'only') && s.cardTop, (card === 'last' || card === 'only') && s.cardEnd], selected && { backgroundColor: theme.accentSoft }, selectedChild && { backgroundColor: theme.accentFaint }, dragging && { opacity: 0.35 }, preview && { backgroundColor: theme.accentSoft, opacity: 0.75 }]}
+      style={[s.row, { paddingLeft: depth * INDENT }, card && [s.card, { paddingLeft: 6 + depth * INDENT, backgroundColor: theme.paperRaised, borderColor: theme.rule }, big && s.cardTop, card === 'first' && s.cardHead, (card === 'last' || card === 'only') && s.cardEnd], selected && { backgroundColor: theme.accentSoft }, selectedChild && { backgroundColor: theme.accentFaint }, dragging && { opacity: 0.35 }, preview && { backgroundColor: theme.accentSoft, opacity: 0.75 }]}
     >
       {bullet}
       {category && row.category !== padCategory && !inCategory && (
@@ -236,10 +241,10 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
             }
             if (usePad.getState().editing?.id === row.id) usePad.setState({ editing: null })
           }}
-          style={[s.text, s.input, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }, divider && { color: theme.inkMute, textAlign: 'center' }]}
+          style={[s.text, s.input, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }, divider && { color: theme.inkMute, textAlign: 'center' }]}
           accessibilityLabel={divider ? 'Divider text' : 'Line text'}
         >
-          {ANDROID ? <Text style={s.inputLine}>{draft}</Text> : null}
+          {ANDROID ? <Text style={[s.inputLine, big && s.bigLine]}>{draft}</Text> : null}
         </TextInput>
       ) : divider ? (
         // A section divider: a rule across the line, its words (if any) centered in it and gray.
@@ -255,7 +260,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
         </Pressable>
       ) : (
         <Pressable style={s.textWrap} onPress={() => edit(row.id, 'end')}>
-          <Text style={[s.text, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }]}>
+          <Text style={[s.text, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }]}>
             {row.text === '' ? ' ' : marked(row.text, theme, row.done)}
             {row.slot && row.slot !== inSlot && (
               // The hour this line is in (Hours), in words, small, after the text.
@@ -347,9 +352,15 @@ export function PinMark({ color }: { color: string }) {
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', borderRadius: 4, paddingRight: 8 },
   // An open hour's first item, with what is under it, as a card.
-  card: { borderLeftWidth: 1, borderRightWidth: 1, borderRadius: 0 },
-  cardTop: { borderTopWidth: 1, borderTopLeftRadius: 8, borderTopRightRadius: 8, paddingTop: 6 },
-  cardEnd: { borderBottomWidth: 1, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, paddingBottom: 6, marginBottom: 8 },
+  card: { borderLeftWidth: 1, borderRightWidth: 1, borderRadius: 0, paddingRight: 12 },
+  cardTop: { borderTopWidth: 1, borderTopLeftRadius: 8, borderTopRightRadius: 8, paddingTop: 10, marginTop: 4 },
+  // The card's own line over the lines under it: a rule between them.
+  cardHead: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 8 },
+  cardEnd: { borderBottomWidth: 1, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, paddingBottom: 10, marginBottom: 10 },
+  // The card's own line, larger, as on Sort's card.
+  bigText: { fontSize: BIG, lineHeight: BIG_LINE },
+  bigLine: { lineHeight: BIG_LINE },
+  bigBullet: { minHeight: BIG_LINE },
   bullet: { width: GUTTER, minHeight: LINE, alignItems: 'center', justifyContent: 'center' },
   archived: { width: 28, height: LINE, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3 },
