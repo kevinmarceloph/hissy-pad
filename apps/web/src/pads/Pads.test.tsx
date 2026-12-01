@@ -43,6 +43,19 @@ describe('pads', () => {
     expect(document.querySelector('dialog.pad-sheet')).not.toHaveAttribute('open')
   })
 
+  it('the + is after the last tab, in the row that scrolls, and the list of every pad ends with New pad', async () => {
+    const user = userEvent.setup()
+    await mount('a')
+    expect(screen.getByRole('tablist').lastElementChild).toBe(screen.getByRole('button', { name: 'New pad' }))
+    await user.click(screen.getByRole('button', { name: 'Jump to a pad' }))
+    const items = screen.getAllByRole('menuitem')
+    expect(items[items.length - 1]).toHaveTextContent('New pad')
+    await user.click(items[items.length - 1]!)
+    await user.type(screen.getByLabelText('Pad name'), 'Work')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    expect(tab('Work')).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('starts on the Inbox; + makes a pad that opens empty with a line to type into; tabs switch back', async () => {
     const user = userEvent.setup()
     await mount('a\nb')

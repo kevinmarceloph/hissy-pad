@@ -9,7 +9,7 @@ import { openPad } from './store'
 import { cmdToggleDone } from './commands'
 import { setSortTarget } from './sort'
 import { loadBoomerangDistance } from './boomerang'
-import { cmdAddToPad, cmdWidgetActions, widgetHourKey, widgetPadName, widgetSnapshot, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY } from './widget'
+import { cmdAddToPad, cmdWidgetActions, widgetHourKey, widgetPadName, widgetSnapshot, WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY } from './widget'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
@@ -65,8 +65,22 @@ describe('the widget', () => {
       { id: id('B'), text: 'B', subs: 2, state: 'done' }, { id: w, text: 'w1', subs: 0 },
       { id: id('A'), text: 'A', subs: 0 }, { id: id('D'), text: 'D', subs: 0 },
     ] })
-    // The lines are still listed in their pads.
-    expect(widgetSnapshot().pads.map((p) => [p.name, p.count])).toEqual([['Today', 3], ['Inbox', 3], ['Work', 1]])
+    // A pad still lists its lines that have a day; the Inbox leaves them out, as its view
+    // in the app does, the one given to a later day too.
+    expect(widgetSnapshot().pads.map((p) => [p.name, p.count])).toEqual([['Today', 3], ['Inbox', 0], ['Work', 1]])
+    expect(widgetSnapshot().pads[1]!.items).toEqual([])
+  })
+
+  it('the Current hour\'s + makes a line at the top of the Inbox in the hour it is now: the first of the hour\'s', () => {
+    const key = widgetHourKey()
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('C')], key), { label: 'test' })
+    const made = cmdAddToPad(WIDGET_HOUR, ' now ')
+    expect(all()[made]).toMatchObject({ text: 'now', parentId: null, slot: key })
+    expect(widgetPadName(WIDGET_HOUR)).toBe('This hour')
+    const snap = widgetSnapshot()
+    expect(snap.hours[key]!.items.map((i) => i.text)).toEqual(['now', 'C'])
+    // Neither is the Inbox's to list.
+    expect(snap.pads[1]!.items.map((i) => i.text)).toEqual(['A', 'B', 'D'])
   })
 
   it('Today\'s + makes a line at the top of the Inbox, given to today', () => {
@@ -193,8 +207,11 @@ describe('the widget', () => {
     expect(all()[id('A')]).toMatchObject({ doing: true, done: false })
     expect(all()[id('C')]).toMatchObject({ doing: false, done: true })
     const main = widgetSnapshot().pads.find((p) => p.id === WIDGET_MAIN)!
-    expect(main.items.map((i) => i.state ?? 'open')).toEqual(['doing', 'open', 'done', 'open'])
-    expect(main.count).toBe(3) // doing is still open
+    // Doing gave A the hour it is now, so it is Today's to list, not the Inbox's.
+    expect(main.items.map((i) => i.state ?? 'open')).toEqual(['open', 'done', 'open'])
+    expect(main.count).toBe(2)
+    const today = widgetSnapshot().pads.find((p) => p.id === WIDGET_TODAY)!
+    expect(today.items.map((i) => [i.text, i.state])).toEqual([['A', 'doing']])
     expect(cmdWidgetActions([{ dir: 'state', id: id('C'), state: 'open' }])).toBe(1)
     expect(all()[id('C')]).toMatchObject({ done: false, doneAt: null })
     undo()

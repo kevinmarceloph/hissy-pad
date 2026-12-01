@@ -315,8 +315,9 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
             </span>
           )
         })}
+        {/* After the last tab, scrolling with them (Kevin, 2026-12-01: not pinned). */}
+        <button type="button" className="add" aria-label="New pad" title="New pad" onClick={() => setSheet({ mode: 'new' })}>+</button>
       </div>
-      <button type="button" className="add" aria-label="New pad" title="New pad" onClick={() => setSheet({ mode: 'new' })}>+</button>
       <button
         type="button"
         className="jump"
@@ -344,6 +345,9 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
               </button>
             )
           })}
+          <button type="button" role="menuitem" className="new" onClick={() => { setJump(null); setSheet({ mode: 'new' }) }}>
+            <span className="plus" aria-hidden="true">+</span>New pad…
+          </button>
         </div>,
         document.body,
       )}

@@ -125,12 +125,18 @@ export function PadChips({ theme }: { theme: Theme }) {
           </View>
         )
       })}
+      {/* After the last pad, scrolling with them (Kevin, 2026-12-01: not pinned). */}
+      <Pressable accessibilityRole="button" accessibilityLabel="New pad" onPress={newPad} style={s.tool}>
+        <PlusIcon color={theme.inkSoft} />
+      </Pressable>
     </ScrollView>
   )
 }
 
-// The Pad mode's two buttons at the right of the top row: jump to any pad or sub-pad (for
-// when the chips run past the edge), and a new pad.
+const newPad = () => ask('New pad', 'A name for it', '', (n) => cmdNewPad(n))
+
+// The Pad mode's button at the right of the top row: jump to any pad or sub-pad (for when
+// the chips run past the edge), with a new pad as its last choice.
 export function PadTools({ theme }: { theme: Theme }) {
   const all = usePad((st) => st.all)
   const jump = () =>
@@ -139,15 +145,13 @@ export function PadTools({ theme }: { theme: Theme }) {
         text: categoryPrefix(p.category) + (p.count > 0 ? `${p.label}  ${p.count}` : p.label),
         onPress: () => { if (p.subId) openSubPad(p.subId); else openPad(p.padId) },
       })),
+      { text: 'New pad…', onPress: newPad },
       { text: 'Cancel', style: 'cancel' as const },
     ])
   return (
     <View style={s.tools}>
       <Pressable accessibilityRole="button" accessibilityLabel="Jump to any pad or sub-pad" onPress={jump} style={s.tool}>
         <View style={[s.chevron, { borderColor: theme.inkSoft, width: 9, height: 9 }]} />
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="New pad" onPress={() => ask('New pad', 'A name for it', '', (n) => cmdNewPad(n))} style={s.tool}>
-        <PlusIcon color={theme.inkSoft} />
       </Pressable>
     </View>
   )

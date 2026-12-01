@@ -881,8 +881,8 @@ dialog.import input[type='email'] {
 /* Pads: a row of tabs under the title. The open one is underlined in the accent, the
    way a pen marks the current page; the rest sit in soft ink. */
 .pads { flex-basis: 100%; display: flex; align-items: baseline; gap: 0.25rem; margin-top: -0.25rem; font-size: 0.95rem; min-width: 0; }
-/* The tabs scroll sideways on their own (a mouse wheel too, PadTabs.tsx); + and the list of
-   every pad stay put at the right end. */
+/* The tabs scroll sideways on their own (a mouse wheel too, PadTabs.tsx), the + after the
+   last of them; the list of every pad stays put at the right end. */
 .pads [role='tablist'] { display: flex; gap: 0.15rem; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .pads [role='tablist']::-webkit-scrollbar { display: none; }
 .pads .add, .pads .jump { flex: none; }
@@ -892,6 +892,8 @@ dialog.import input[type='email'] {
 .jump-menu { max-height: min(70vh, 30rem); overflow-y: auto; }
 .jump-menu button.is-sub { padding-left: 1.6rem; }
 .jump-menu button[aria-current='page'] { color: var(--accent); font-weight: 600; }
+.jump-menu button.new { color: var(--ink-soft); border-top: 1px solid var(--rule); }
+.jump-menu button.new .plus { display: inline-block; width: 1.1rem; }
 .pads [role='tab'] {
   min-height: 32px;
   padding: 0 0.55rem;

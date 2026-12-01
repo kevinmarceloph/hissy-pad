@@ -1,7 +1,10 @@
-// The Current hour: the lines put in the hour the clock is in, each followed by what is
-// under it, behind their bullets. No summary and no flags; the category shown is the
-// first line's. A tap on a bullet moves the line on through open, doing and done, and the
-// line stays where it is in every state.
+// The Current hour: the hour the clock is in, large, and the first of the lines put in it
+// as a card (the hour's first item is the hour, in the app too: its words, its state),
+// with its state at the left. What is under that item is listed below the card where the
+// widget has room, and noted in words where it has not; the hour's other items are only
+// counted. No summary and no flags; the category shown is the first line's. A tap on a
+// bullet moves the line on through open, doing and done. Its + opens the app on a new item
+// for this hour, which lands first in it.
 //
 // The app cannot run when the hour turns, so the snapshot holds the coming hours too
 // (Snapshot.hours, by "YYYY-MM-DDTHH" in local time) and the timeline has an entry for the
@@ -10,12 +13,13 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// ---- a line behind its bullet, as the Today list and the Current hour draw it ------------
+// ---- a line behind its bullet, as the Any pad list and the Current hour draw it ------------
 
 // The bullet is the line's state, as in the app: a dot (open), a dot in a ring (doing), a
 // cross (done). Three shapes, so nothing rests on the color.
 struct Bullet: View {
   let item: WidgetItem
+  var big = false // on the Current hour's card
 
   private var name: String {
     switch item.state {
@@ -26,19 +30,22 @@ struct Bullet: View {
   }
 
   var body: some View {
+    let k: CGFloat = big ? 1.3 : 1
     Button(intent: CycleIntent(line: item.id)) {
       ZStack {
         switch item.state {
         case "done":
-          Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color("inkMute"))
+          Image(systemName: "xmark").font(.system(size: 11 * k, weight: .semibold)).foregroundStyle(Color("inkMute"))
         case "doing":
-          Circle().stroke(Color("$accent"), lineWidth: 1.5).frame(width: 14, height: 14)
-          Circle().fill(Color("$accent")).frame(width: 6, height: 6)
+          Circle().stroke(Color("$accent"), lineWidth: 1.5).frame(width: 14 * k, height: 14 * k)
+          Circle().fill(Color("$accent")).frame(width: 6 * k, height: 6 * k)
         default:
-          Circle().fill(Color("inkSoft")).frame(width: 6, height: 6)
+          // On the card an open item has a ring to press, as doing has: empty, where doing's holds a dot.
+          if big { Circle().stroke(Color("inkMute"), lineWidth: 1.5).frame(width: 14 * k, height: 14 * k) }
+          else { Circle().fill(Color("inkSoft")).frame(width: 6, height: 6) }
         }
       }
-      .frame(width: 22, height: 22)
+      .frame(width: big ? 28 : 22, height: big ? 28 : 22)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -48,6 +55,7 @@ struct Bullet: View {
 
 struct LineRow: View {
   let item: WidgetItem
+  var outdent = 0 // levels to draw it further left: 1 for the lines under the hour's card
 
   var body: some View {
     HStack(alignment: .center, spacing: 6) {
@@ -59,7 +67,7 @@ struct LineRow: View {
         .lineLimit(1)
       Spacer(minLength: 0)
     }
-    .padding(.leading, CGFloat(min(item.depth ?? 0, 4)) * 14)
+    .padding(.leading, CGFloat(min(max((item.depth ?? 0) - outdent, 0), 4)) * 14)
   }
 }
 
@@ -88,10 +96,11 @@ struct HourProvider: TimelineProvider {
   static let sample = HourEntry(
     date: .now,
     hour: WidgetHour(items: [
-      WidgetItem(id: "1", text: "Write the proposal", subs: 2, state: "doing"),
+      WidgetItem(id: "1", text: "Write the proposal", subs: 3, state: "doing"),
       WidgetItem(id: "2", text: "Outline", subs: 0, state: "done", depth: 1),
       WidgetItem(id: "3", text: "First draft", subs: 0, depth: 1),
-      WidgetItem(id: "4", text: "Send the invoice", subs: 0),
+      WidgetItem(id: "4", text: "Send it to Ana", subs: 0, depth: 1),
+      WidgetItem(id: "5", text: "Send the invoice", subs: 0),
     ], category: WidgetCategory(label: "Deep work", icon: "", light: "#5589e0", dark: "#145dff")),
     ready: true
   )
@@ -141,30 +150,61 @@ struct HourView: View {
   @Environment(\.colorScheme) private var scheme
   let entry: HourEntry
 
-  private var rows: Int { family == .systemLarge ? 11 : 4 }
+  private var small: Bool { family == .systemSmall }
+  // How many of the lines under the first item are listed below its card.
+  private var rows: Int { family == .systemLarge ? 9 : family == .systemMedium ? 2 : 0 }
+  private var add: URL { appURL("add", pad: hourKeyNow) }
 
   var body: some View {
     let items = entry.hour?.items ?? []
-    VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .center, spacing: 6) {
+    // The hour's first item is the hour (its words and its state are the hour's in the
+    // app too), so it alone is drawn, as a card; what is under it follows, where it fits.
+    let top = items.first
+    let under = Array(items.dropFirst().prefix { ($0.depth ?? 0) > 0 })
+    let listed = Array(under.prefix(rows))
+    let others = max(0, items.filter { ($0.depth ?? 0) == 0 }.count - 1)
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
         Text(hourWord(entry.date))
-          .font(.system(size: 13, design: serif)).italic().foregroundStyle(Color("inkSoft")).lineLimit(1)
+          .font(.system(size: small ? 24 : 26, weight: .semibold, design: serif))
+          .foregroundStyle(Color("ink")).lineLimit(1).fixedSize()
         if let category = entry.hour?.category {
           // The color is a swatch beside the name, never the only sign of the category.
           RoundedRectangle(cornerRadius: 3)
             .fill(Color(hex: scheme == .dark ? category.dark : category.light) ?? Color("inkMute"))
             .frame(width: 10, height: 10)
-          Text(category.icon.isEmpty ? category.label : "\(category.icon) \(category.label)")
-            .font(.system(size: 12, design: serif)).foregroundStyle(Color("inkSoft")).lineLimit(1)
+          // A small widget has room for the swatch and the icon, not the name.
+          if !small || !category.icon.isEmpty {
+            Text(small || category.icon.isEmpty ? (small ? category.icon : category.label) : "\(category.icon) \(category.label)")
+              .font(.system(size: 12, design: serif)).foregroundStyle(Color("inkSoft")).lineLimit(1)
+          }
         }
         Spacer(minLength: 0)
-        if items.count > rows {
-          Text("+\(items.count - rows)").font(.system(size: 12, design: serif)).foregroundStyle(Color("inkMute"))
+        // A small widget is one tap target (its bullet aside), so there the whole widget adds.
+        if small {
+          Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color("$accent"))
+            .accessibilityLabel("Add to this hour")
+        } else {
+          Link(destination: add) {
+            Label("Add", systemImage: "plus")
+              .font(.system(size: 13, design: serif))
+              .foregroundStyle(Color("$accent"))
+          }
         }
       }
-      if !items.isEmpty {
-        ForEach(Array(items.prefix(rows))) { item in
-          LineRow(item: item)
+      if let top {
+        HourCard(item: top, lines: small ? 3 : listed.isEmpty ? 2 : 1, note: note(top, under: under, listed: 0, others: others, on: small))
+        if !listed.isEmpty {
+          VStack(alignment: .leading, spacing: 2) {
+            ForEach(listed) { item in
+              LineRow(item: item, outdent: 1)
+            }
+          }
+          .padding(.leading, 6)
+        }
+        if !small, let more = note(top, under: under, listed: listed.count, others: others, on: true) {
+          Text(more).font(.system(size: 12, design: serif)).italic().foregroundStyle(Color("inkMute")).lineLimit(1)
+            .padding(.leading, 6)
         }
       } else {
         Text(entry.ready ? "Nothing in this hour." : "Open the app once and this fills in.")
@@ -173,6 +213,48 @@ struct HourView: View {
       Spacer(minLength: 0)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .widgetURL(small ? add : nil)
+  }
+
+  // What is not drawn, in words: the lines under the first item that are not listed, and
+  // the hour's other items. On a small widget it goes in the card; else under the list.
+  private func note(_ top: WidgetItem, under: [WidgetItem], listed: Int, others: Int, on: Bool) -> String? {
+    guard on else { return nil }
+    // `subs` counts every line under the item; a collapsed item lists none of them.
+    let hidden = max(top.subs, under.count) - listed
+    var parts: [String] = []
+    if hidden > 0 { parts.append(listed > 0 ? "+\(hidden) more under it" : small ? "+\(hidden) under" : "+\(hidden) under it") }
+    if others > 0 { parts.append(small ? "+\(others) more" : "+\(others) more in this hour") }
+    return parts.isEmpty ? nil : parts.joined(separator: small ? ", " : " · ")
+  }
+}
+
+// The hour's first item, as a card: its state at the left (tap: open, doing, done), its
+// words, and a note of what is under it when that is not listed.
+struct HourCard: View {
+  let item: WidgetItem
+  let lines: Int
+  let note: String?
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 4) {
+      Bullet(item: item, big: true)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(item.text.isEmpty ? "(blank line)" : item.text)
+          .font(.system(size: 17, design: serif))
+          .strikethrough(item.isDone)
+          .foregroundStyle(Color(item.isDone ? "inkMute" : "ink"))
+          .lineLimit(lines)
+        if let note {
+          Text(note).font(.system(size: 12, design: serif)).foregroundStyle(Color("inkMute")).lineLimit(1).minimumScaleFactor(0.8)
+        }
+      }
+      .padding(.top, 3)
+      Spacer(minLength: 0)
+    }
+    .padding(.vertical, 6).padding(.leading, 4).padding(.trailing, 10)
+    .background(Color("paperRaised"), in: RoundedRectangle(cornerRadius: 8))
+    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color("rule"), lineWidth: 1))
   }
 }
 
@@ -185,7 +267,7 @@ struct HourWidget: Widget {
         .containerBackground(for: .widget) { Color("$widgetBackground") }
     }
     .configurationDisplayName("Current hour")
-    .description("The lines you put in this hour and what is under them. Tap a bullet: open, doing, done.")
+    .description("The hour it is now and its first item, with what is under it. Tap the bullet: open, doing, done.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
   }
 }

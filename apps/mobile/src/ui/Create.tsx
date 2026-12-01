@@ -18,7 +18,7 @@ import { isLive, MAIN_PLACE, type Place } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
 import {
   cmdAppendAtEnd, cmdCreateBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, placeFromKey, placeList, placeName, usePad,
-  WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY,
+  WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY, widgetHourKey,
 } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { useKeyboardHeight } from '../keyboard'
@@ -45,7 +45,7 @@ function set(a: Ask | null) {
 
 export function openCreate(pad: string | null = null) {
   const mine = ++seq
-  const open = () => set({ pad, seq: mine, depth: cmdCreateBegin(pad === WIDGET_TODAY) })
+  const open = () => set({ pad, seq: mine, depth: cmdCreateBegin(pad === WIDGET_HOUR ? widgetHourKey() : pad === WIDGET_TODAY) })
   if (AppState.currentState === 'active') return open()
   const sub = AppState.addEventListener('change', (state) => {
     if (state !== 'active') return
@@ -90,7 +90,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
   const depth = ask.depth
   const [place, setPlace] = useState<Place>(() => {
     if (ask.pad === null) return createDefaultPlace()
-    if (ask.pad === WIDGET_MAIN || ask.pad === WIDGET_INBOX || ask.pad === WIDGET_TODAY) return MAIN_PLACE
+    if (ask.pad === WIDGET_MAIN || ask.pad === WIDGET_INBOX || ask.pad === WIDGET_TODAY || ask.pad === WIDGET_HOUR) return MAIN_PLACE
     return placeFromKey(usePad.getState().all, ask.pad) ?? MAIN_PLACE
   })
   // The line's id, in a ref as well as in state: keystrokes can arrive faster than a render,

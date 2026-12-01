@@ -1,5 +1,7 @@
-// The Today list: the lines of the pad the Sort screen's right side sends to ("Today"
-// unless set otherwise), each behind its bullet. Another pad can be picked in Edit Widget.
+// Any pad: the lines of one pad, each behind its bullet. Which pad is picked in Edit
+// Widget; until one is, it is Today (the day's view, which the snapshot lists like a pad).
+// It was the Today widget until 2026-12-01, and its kind is still "HissyPadToday" so the
+// ones already on a Home Screen stay.
 // A tap on the bullet moves the line on through open, doing and done (LineRow, in
 // HourWidget.swift); a crossed-out line stays in the list, crossed out, as it does in the
 // pad. The app writes the state for real when it is next in front.
@@ -7,15 +9,15 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-struct TodayEntry: TimelineEntry {
+struct PadEntry: TimelineEntry {
   let date: Date
   let pad: WidgetPad? // nil: no such pad yet (or the app has not written a snapshot)
   let name: String    // what to call the pad when it is not there
   let ready: Bool     // false until the app has written a snapshot
 }
 
-struct TodayProvider: AppIntentTimelineProvider {
-  static let sample = TodayEntry(
+struct PadProvider: AppIntentTimelineProvider {
+  static let sample = PadEntry(
     date: .now,
     pad: WidgetPad(id: "today", name: "Today", count: 4, items: [
       WidgetItem(id: "1", text: "Call the dentist", subs: 0),
@@ -27,34 +29,33 @@ struct TodayProvider: AppIntentTimelineProvider {
     ready: true
   )
 
-  private func entry(for configuration: InboxConfig) -> TodayEntry {
+  private func entry(for configuration: InboxConfig) -> PadEntry {
     guard let snap = Shared.snapshot() else {
-      return TodayEntry(date: .now, pad: nil, name: "Today", ready: false)
+      return PadEntry(date: .now, pad: nil, name: "Today", ready: false)
     }
-    // The pad that was picked, if it is still there; else the pad Sort's right side
-    // sends to, which may not have been made yet.
+    // The pad that was picked, if it is still there; else Today.
     let picked = configuration.pad.flatMap { want in snap.pads.first { $0.id == want.id } }
-    let pad = picked ?? snap.pads.first { $0.name.lowercased() == snap.right.lowercased() }
-    return TodayEntry(date: .now, pad: pad, name: snap.right, ready: true)
+    let pad = picked ?? snap.pads.first { $0.id == todayPadId }
+    return PadEntry(date: .now, pad: pad, name: "Today", ready: true)
   }
 
-  func placeholder(in context: Context) -> TodayEntry {
+  func placeholder(in context: Context) -> PadEntry {
     Self.sample
   }
 
-  func snapshot(for configuration: InboxConfig, in context: Context) async -> TodayEntry {
+  func snapshot(for configuration: InboxConfig, in context: Context) async -> PadEntry {
     let real = entry(for: configuration)
     return context.isPreview && real.pad == nil ? Self.sample : real
   }
 
-  func timeline(for configuration: InboxConfig, in context: Context) async -> Timeline<TodayEntry> {
+  func timeline(for configuration: InboxConfig, in context: Context) async -> Timeline<PadEntry> {
     Timeline(entries: [entry(for: configuration)], policy: .never)
   }
 }
 
-struct TodayView: View {
+struct PadView: View {
   @Environment(\.widgetFamily) private var family
-  let entry: TodayEntry
+  let entry: PadEntry
 
   private var rows: Int { family == .systemLarge ? 10 : 4 }
 
@@ -90,16 +91,16 @@ struct TodayView: View {
   }
 }
 
-struct TodayWidget: Widget {
+struct PadWidget: Widget {
   let kind = "HissyPadToday"
 
   var body: some WidgetConfiguration {
-    AppIntentConfiguration(kind: kind, intent: InboxConfig.self, provider: TodayProvider()) { entry in
-      TodayView(entry: entry)
+    AppIntentConfiguration(kind: kind, intent: InboxConfig.self, provider: PadProvider()) { entry in
+      PadView(entry: entry)
         .containerBackground(for: .widget) { Color("$widgetBackground") }
     }
-    .configurationDisplayName("Today")
-    .description("The lines of your Today pad. Tap a bullet: open, doing, done.")
+    .configurationDisplayName("Any pad")
+    .description("The lines of a pad you pick: Today, the Inbox or one of yours. Tap a bullet: open, doing, done.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
   }
 }

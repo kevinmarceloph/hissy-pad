@@ -21,6 +21,9 @@ import { log } from './log'
 export const WIDGET_MAIN = 'main'
 // Today in a snapshot: it is a view, not a pad, so it has a key of its own.
 export const WIDGET_TODAY = 'today'
+// The hour the clock is in: not in the snapshot's pads, only a place the Current hour
+// widget's + adds to.
+export const WIDGET_HOUR = 'hour'
 export const WIDGET_INBOX_NAME = MAIN_PAD_NAME
 const MAX_ITEMS = 25 // open lines per pad: the widget shows a handful; the watch lists them all
 const MAX_LINES = 50 // lines per pad, the crossed-out ones among them included
@@ -113,8 +116,12 @@ export function widgetSnapshot(
       ...(depth > 0 ? { depth } : null),
     }
   }
+  const { day, start } = dayNow()
+  // The Inbox leaves out what Today holds, as its view in the app does (hideScheduled):
+  // a line with a day or an hour is Today's to list.
+  const held = (r: NodeRow) => dayPlace(r, { day, start, part: null }) !== null
   const pad = (id: PadId, name: string): WidgetPad => {
-    const lines = padLines(index, id)
+    const lines = id === null ? padLines(index, id).filter((r) => !held(r)) : padLines(index, id)
     const items: WidgetItem[] = []
     let open = 0
     for (const r of lines) {
@@ -127,7 +134,6 @@ export function widgetSnapshot(
   // Today is the lines given to the day, from every pad (its own first, then the ones with
   // an hour), as the Today tab lists them: never the Inbox's lines.
   const today = (): WidgetPad => {
-    const { day, start } = dayNow()
     const view = scopeSlot(all, dayKey(day, start))
     const lines = Object.values(view.rows)
       .filter((r) => r.parentId === null && !view.archived.has(r.id) && !r.divider && dayPlace(r, { day, start, part: null })?.part !== 'upcoming' && (!isBlank(r) || childrenOf(index, r.id).length > 0))
@@ -245,12 +251,14 @@ export function cmdAddToPad(key: string, text: string, id?: string): string {
   if (!clean) return ''
   let newId = ''
   applyAll((all, ctx) => {
-    // Today's + makes a line of the Inbox given to the day.
-    const wanted = key === WIDGET_TODAY ? null : fromKey(key)
+    // Today's + makes a line of the Inbox given to the day, the Current hour's one given
+    // to the hour it is now: the first of the Inbox's lines, so the first of the hour's.
+    const slot = key === WIDGET_TODAY ? dayNow().day : key === WIDGET_HOUR ? widgetHourKey() : null
+    const wanted = slot !== null ? null : fromKey(key)
     const padId = wanted !== null && isPadNode(all[wanted]) ? wanted : null
     const res = insertAt(all, id ? { ...ctx, newId: () => id } : ctx, { parentId: padId, afterId: null }, clean)
     newId = res.newId
-    return key === WIDGET_TODAY ? setSlot(res.rows, ctx, [newId], dayNow().day) : res.rows
+    return slot !== null ? setSlot(res.rows, ctx, [newId], slot) : res.rows
   }, { label: 'widget:add' })
   return newId
 }
@@ -258,6 +266,7 @@ export function cmdAddToPad(key: string, text: string, id?: string): string {
 // The name to show for a snapshot pad key, for the app's "Add to …" prompt.
 export function widgetPadName(key: string, all: Rows = usePad.getState().all): string {
   if (key === WIDGET_TODAY) return 'Today'
+  if (key === WIDGET_HOUR) return 'This hour'
   const id = fromKey(key)
   return id !== null && isPadNode(all[id]) ? all[id].text.trim() || 'Untitled pad' : MAIN_PAD_NAME
 }

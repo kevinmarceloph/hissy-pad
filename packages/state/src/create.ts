@@ -14,11 +14,12 @@ const get = () => usePad.getState()
 
 // Open the card: nothing is being edited or selected behind it. Returns the undo stack's
 // length, which cmdCreateEnd goes back to when the card is cancelled.
-// `forDay`: the item is for today (Today's widget asked for it). It is too when Today is
-// what is on screen: a line made there is a line of the Inbox given to the day.
-let forToday = false
-export function cmdCreateBegin(forDay = false): number {
-  forToday = forDay || get().dayId !== null
+// `forDay`: the item is for today (Today's widget asked for it), or for an hour when it is
+// a slot (the Current hour widget's +). It is for today too when Today is what is on
+// screen: a line made there is a line of the Inbox given to the day.
+let forSlot: string | null = null
+export function cmdCreateBegin(forDay: boolean | string = false): number {
+  forSlot = typeof forDay === 'string' ? forDay : forDay || get().dayId !== null ? dayNow().day : null
   usePad.setState({ editing: null, selection: [], anchorId: null, focusId: null })
   return get().past.length
 }
@@ -37,7 +38,7 @@ export function cmdCreateItem(place: Place, text: string): string {
     const at = isPlace(all, place) ? place : MAIN_PLACE
     const res = insertAt(all, ctx, { parentId: at.subId ?? at.padId, afterId: null }, text)
     id = res.newId
-    return forToday ? setSlot(res.rows, ctx, [id], dayNow().day) : res.rows
+    return forSlot !== null ? setSlot(res.rows, ctx, [id], forSlot) : res.rows
   }, { label: 'cmdCreateItem' })
   zoomTo(id)
   log('create:item', { id: id.slice(0, 8) })

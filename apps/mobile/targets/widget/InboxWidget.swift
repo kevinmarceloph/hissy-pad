@@ -49,6 +49,7 @@ struct InboxProvider: AppIntentTimelineProvider {
 
 let serif = Font.Design.serif
 
+// hissypad://add?pad=… and hissypad://pad?pad=…; the app's end is handleWidgetUrl (src/widget.ts).
 func appURL(_ path: String, pad: String) -> URL {
   var parts = URLComponents()
   parts.scheme = "hissypad"
@@ -192,7 +193,7 @@ struct AddControl: ControlWidget {
 struct HissyPadWidgets: WidgetBundle {
   var body: some Widget {
     InboxWidget()
-    TodayWidget()
+    PadWidget()
     HourWidget()
     if #available(iOS 18.0, *) {
       AddControl()

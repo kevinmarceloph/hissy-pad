@@ -4,6 +4,8 @@
 import Foundation
 
 let mainPadId = "main"
+let todayPadId = "today" // Today in a snapshot's pads: the day's view, not a pad
+let hourKeyNow = "hour"  // for an add: the hour the clock is in (WIDGET_HOUR)
 let inboxKey = "inbox" // "the Inbox": the root level, the same as mainPadId since 2026-11-24
 
 struct WidgetItem: Codable, Identifiable, Hashable {
