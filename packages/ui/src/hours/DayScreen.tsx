@@ -47,12 +47,18 @@ type Props = {
   clock?: (() => Date) | undefined;
   // A tap on an hour: its calendar slot. The Hours shell opens the hour's own screen.
   onPick?: ((slot: { day: DayKey; hour: number }) => void) | undefined;
+  // Back to the one hour the user came from (Kevin, 2026-12-01, round 5): a button at the
+  // top left, where the phone had the app's name, and a tap on the strip of hours.
+  // `backLabel` names that hour ("2pm").
+  onBack?: (() => void) | undefined;
+  backLabel?: string | undefined;
 };
 
-export function DayScreen({ clock = realClock, onPick }: Props) {
+export function DayScreen({ clock = realClock, onPick, onBack, backLabel }: Props) {
   const theme = useTheme();
   const now = useNow(clock);
-  // On the phone: the app's name at the left, the days at the right, and no menu here.
+  // On the phone (a host with a brand) Hours has no menu of its own. The name itself is not
+  // drawn here any more: the way back to the hour is at the top left.
   const brand = useBrand();
 
   const day = useDay((s) => s.day);
@@ -129,10 +135,16 @@ export function DayScreen({ clock = realClock, onPick }: Props) {
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
       <View style={styles.column}>
-        {/* One line: earlier, the day, the calendar, later, and the menu at the far right. */}
+        {/* One line: back to the hour, then at the right earlier, the day, the calendar,
+            later, and the menu. */}
         <View role="banner" style={styles.header}>
-          {brand && <View style={styles.brand}>{brand}</View>}
-          <View role="navigation" aria-label="Days" style={[styles.days, brand ? styles.daysRight : null]}>
+          {onBack && (
+            <Tap aria-label={backLabel ? `Back to ${backLabel}` : 'Back to the hour'} onPress={onBack} style={styles.backButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <BackArrow color={theme.ink} />
+              {backLabel ? <Text style={[styles.navText, { color: theme.ink }]}>{backLabel}</Text> : null}
+            </Tap>
+          )}
+          <View role="navigation" aria-label="Days" style={[styles.days, onBack ? styles.daysRight : null]}>
             <Tap aria-label="Earlier" onPress={() => go(shiftDay(day, -1))} style={styles.iconButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
               <Chevron color={theme.ink} />
             </Tap>
@@ -190,7 +202,7 @@ export function DayScreen({ clock = realClock, onPick }: Props) {
             <>
               {/* Always in view, above the hours. What it says in words is its label. */}
               <View style={styles.summary}>
-                <DayStrip day={day} start={start} now={now} cells={cells} summary={summary} />
+                <DayStrip day={day} start={start} now={now} cells={cells} summary={summary} onPress={onBack} pressLabel={backLabel ? `Back to ${backLabel}` : 'Back to the hour'} />
                 {error && (
                   <Text role="alert" style={[styles.count, { color: theme.accent }]}>
                     That change was not saved and has been undone: {error}
@@ -243,7 +255,7 @@ export function DayScreen({ clock = realClock, onPick }: Props) {
           {/* The calendar and the menu open over the hours; a press outside closes them. */}
           {panel && <Pressable aria-hidden onPress={() => setPanel(null)} style={styles.away} />}
           {panel === 'calendar' && (
-            <View style={[styles.panel, styles.calendar, brand ? styles.calendarRight : null, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
+            <View style={[styles.panel, styles.calendar, onBack ? styles.calendarRight : null, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
               <DayPicker day={day} today={today} onPick={go} />
             </View>
           )}
@@ -286,6 +298,17 @@ export function Chevron({ color, forward = false }: { color: string; forward?: b
         marginLeft: forward ? -4 : 4,
       }}
     />
+  );
+}
+
+// An arrow to the left, with a shaft: the way back, told apart from the Earlier chevron
+// beside the day by its shape.
+function BackArrow({ color }: { color: string }) {
+  return (
+    <View style={{ width: 16, height: 12, justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', left: 1, width: 14, height: 1.5, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ position: 'absolute', left: 1.5, width: 8, height: 8, borderColor: color, borderTopWidth: 1.5, borderLeftWidth: 1.5, transform: [{ rotate: '-45deg' }] }} />
+    </View>
   );
 }
 
@@ -507,7 +530,7 @@ const styles = StyleSheet.create({
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
   header: { flexDirection: 'row', alignItems: 'center', paddingTop: 4, marginHorizontal: -10 },
   days: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  brand: { paddingLeft: 10, paddingRight: 4 },
+  backButton: { minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 4 },
   daysRight: { justifyContent: 'flex-end' },
   calendarRight: { left: undefined, right: 0 },
   titleRow: { flexShrink: 1, flexDirection: 'row', alignItems: 'baseline', columnGap: 8, paddingHorizontal: 4 },

@@ -5,6 +5,7 @@ import { daySlots, hourLabel, slotState, type DayKey } from '@hissypad/core/hour
 import type { Summary } from '@hissypad/core/hours';
 
 import { hourBox, Mark, type HourCell } from './Mark';
+import { Tap } from './Tap';
 import { serif, useTheme } from './theme';
 
 type Props = {
@@ -15,6 +16,13 @@ type Props = {
   // Each hour as its box is drawn, by hour of the day.
   cells: Record<number, HourCell>;
   summary: Summary;
+  // The hour on screen (the focus screen's), marked with a bar over its box. The hour the
+  // clock is in has its bar under: where the bar is tells the two apart, not its color.
+  at?: number | undefined;
+  // With these the whole strip is a button (Kevin, 2026-12-01, round 5): from one hour out
+  // to the day's hours, and from those back.
+  onPress?: (() => void) | undefined;
+  pressLabel?: string | undefined;
 };
 
 const plural = (n: number) => (n === 1 ? 'hour' : 'hours');
@@ -42,10 +50,11 @@ export function stripWords(summary: Summary): string {
 // is solid once its hour is done, an outline around a core while it is being done, a
 // colored outline when something is in it, and a thin grey one when it is empty (see
 // Mark). A bar under a box marks the hour in progress. Under it, only the four hour ticks.
-export function DayStrip({ day, start, now, cells, summary }: Props) {
+export function DayStrip({ day, start, now, cells, summary, at, onPress, pressLabel }: Props) {
   const theme = useTheme();
+  const marked = at !== undefined;
 
-  return (
+  const strip = (
     <View>
       <View style={styles.strip} role="img" aria-label={stripWords(summary)}>
         {daySlots(day, start).map((slot) => {
@@ -53,6 +62,7 @@ export function DayStrip({ day, start, now, cells, summary }: Props) {
           const state = slotState(slot.day, hour, now);
           return (
             <View key={hour} style={styles.slot}>
+              {marked && <View style={[styles.now, hour === at && { backgroundColor: theme.ink }]} />}
               <Mark style={styles.cell} {...hourBox(cells[hour], theme.ink)} faint={state === 'future'} />
               <View style={[styles.now, state === 'now' && { backgroundColor: theme.accent }]} />
             </View>
@@ -68,9 +78,16 @@ export function DayStrip({ day, start, now, cells, summary }: Props) {
       </View>
     </View>
   );
+  if (!onPress) return strip;
+  return (
+    <Tap aria-label={pressLabel} onPress={onPress} hitSlop={{ top: 4, bottom: 4 }} style={styles.press} activeStyle={{ opacity: 0.6 }}>
+      {strip}
+    </Tap>
+  );
 }
 
 const styles = StyleSheet.create({
+  press: { borderRadius: 4 },
   strip: { flexDirection: 'row', gap: 2 },
   slot: { flex: 1, gap: 2 },
   cell: { height: 22 },

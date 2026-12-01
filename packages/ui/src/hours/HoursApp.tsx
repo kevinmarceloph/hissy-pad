@@ -4,7 +4,7 @@ import { openHours, type HoursStores } from '@hissypad/state/hours';
 
 import { CategoriesScreen } from './CategoriesScreen';
 import type { TodayPart } from '@hissypad/core';
-import { dayKey, type Slot } from '@hissypad/core/hours';
+import { dayKey, hourLabel, type Slot } from '@hissypad/core/hours';
 
 import { DayScreen, Settings } from './DayScreen';
 import { BrandContext } from './host';
@@ -32,8 +32,8 @@ type Props = {
 
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
 // lines put in it (FocusScreen): somewhere to stay while getting things done. From there:
-// the list of the day's hours (a tap on one comes back on that hour), Today's lines with
-// no hour and its schedule. The web app and the phone
+// the list of the day's hours (a tap on one comes back on that hour; its back button and
+// its strip come back on the hour that was open), Today's lines with no hour and its schedule. The web app and the phone
 // both mount this; it opens the hours' local rows on first use.
 export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
   const { ready: stores, failed } = useHoursStores();
@@ -59,6 +59,8 @@ export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
           <LinesContext.Provider value={renderLines ?? null}>
             {screen === 'day' ? (
               <DayScreen
+                onBack={home}
+                backLabel={hourLabel(at ? at.hour : new Date().getHours())}
                 onPick={(slot) => {
                   const now = new Date();
                   setAt(slot.day === dayKey(now) && slot.hour === now.getHours() ? null : slot);

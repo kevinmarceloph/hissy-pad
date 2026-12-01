@@ -9,7 +9,7 @@ import { CategoriesDialog } from '../panels/Hours'
 import { clearLog, dumpLog, logEnabled } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { CategoryList, CategoryTabs } from '../pads/CategoryTabs'
-import { Account } from './Account'
+import { Account, SignInDialog, signOut, syncEnabled } from './Account'
 import { CaptureDialog } from './Capture'
 import { showToast, useToast } from './toast'
 import { MOD, macAsk } from '../platform/os'
@@ -55,6 +55,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   const setToast = showToast
   const logDialog = useRef<HTMLDialogElement>(null)
   const doneDialog = useRef<HTMLDialogElement>(null)
+  const signInDialog = useRef<HTMLDialogElement>(null)
+  const who = usePad((s) => s.session?.user.email ?? null)
+  const signedIn = usePad((s) => s.session !== null)
   const searchDialog = useRef<HTMLDialogElement>(null)
   const captureDialog = useRef<HTMLDialogElement>(null)
   // The hour Search was opened for, from that hour's search button in Hours: the line
@@ -172,6 +175,12 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
                 <button type="button" role="menuitem" title="Debug log (?debug=1 turned this on)" onClick={() => pick(() => { setLogText(dumpLog()); logDialog.current?.showModal() })}>Log</button>
               )}
               <button type="button" role="menuitem" disabled={(liveCount === 0 && !zoomed) || view === 'fresh'} title="Pick what stays in the open pad; the rest moves to a new pad" onClick={() => pick(() => onView('fresh'))}>Fresh start…</button>
+              {/* The way in and out of syncing (Kevin, 2026-12-01: in the menu, not at the foot). */}
+              {syncEnabled && (signedIn ? (
+                <button type="button" role="menuitem" title={who ? `Signed in as ${who}` : 'Stop syncing on this device'} onClick={() => pick(() => void signOut())}>Sign out</button>
+              ) : (
+                <button type="button" role="menuitem" title="Sync your lines across devices" onClick={() => pick(() => signInDialog.current?.showModal())}>Sign in…</button>
+              ))}
               <label className="select">
                 <span>Theme</span>
                 <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} aria-label="Theme">
@@ -205,6 +214,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       {toast && <output className="toast" aria-live="polite">{toast}</output>}
       <DonePanel dialog={doneDialog} />
       <CaptureDialog dialog={captureDialog} />
+      <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView('pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">

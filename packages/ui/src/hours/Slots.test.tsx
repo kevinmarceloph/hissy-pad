@@ -71,8 +71,8 @@ describe('the pad\'s lines in an hour', () => {
     });
     // The first line as the pad has them, and how many of the hour's lines are done.
     expect(screen.getByLabelText('2pm, now: call the bank, 0 of 3 done')).toBeTruthy();
-    // On the hour's row in the list, and at the foot of the hour's own screen.
-    expect(screen.getAllByText('0/3')).toHaveLength(2);
+    // On the hour's row in the list only: the hour's own screen has no count.
+    expect(screen.getAllByText('0/3')).toHaveLength(1);
     // A later line crossed out changes nothing about the hour.
     await act(async () => void cross(id('send invoice')));
     expect(screen.getByLabelText('2pm, now: call the bank, 1 of 3 done')).toBeTruthy();
@@ -166,21 +166,14 @@ describe('the pad\'s lines in an hour', () => {
     expect(screen.getByLabelText('5pm: pack for the trip')).toBeTruthy();
   });
 
-  it('starts an hour fresh: the lines not done leave it, marked, and the done ones stay', async () => {
+  it('offers no Fresh start on an hour any more', async () => {
     await setup();
-    // Nothing in the hour, nothing to take out.
-    expect(screen.getByLabelText(/^Fresh start/)).toHaveAttribute('aria-disabled', 'true');
     await act(async () => {
-      select([id('call the bank'), id('send invoice'), id('buy milk')]);
+      select([id('call the bank'), id('send invoice')]);
       cmdSetSlot(slotKey('2026-11-19', 14));
-      cross(id('call the bank'));
     });
-    await fireEvent.press(screen.getByLabelText(/^Fresh start/));
-    expect(all()[id('send invoice')]).toMatchObject({ slot: '2026-11-19', fresh: true });
-    expect(all()[id('buy milk')]).toMatchObject({ slot: '2026-11-19', fresh: true });
-    expect(all()[id('call the bank')]).toMatchObject({ slot: '2026-11-19T14', done: true });
-    expect(screen.getByLabelText('2pm, now: call the bank, done')).toBeTruthy();
-    expect(screen.getByLabelText(/^Fresh start/)).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByLabelText(/^Fresh start/)).toBeNull();
+    expect(screen.queryByText('Fresh start')).toBeNull();
   });
 
   it('asks the app for its search from the hour\'s search button', async () => {

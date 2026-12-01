@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { dayKey as dayViewKey, overdueHours, slotKey, slotProgress, unscheduledCount, type TodayPart } from '@hissypad/core';
-import { dayDate, dayKey, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, type Slot } from '@hissypad/core/hours';
-import { dayNow, usePad } from '@hissypad/state';
+import { dayKey as dayViewKey, overdueHours, scheduledCount, slotKey, slotProgress, unscheduledCount, type TodayPart } from '@hissypad/core';
+import { dayDate, dayKey, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
+import { cmdAppendAtEnd, dayNow, usePad } from '@hissypad/state';
+import { cmdFindForSlot } from '@hissypad/state/hours';
 
 import { Chevron } from './DayScreen';
+import { DayStrip } from './DayStrip';
+import { drawHours } from './drawn';
 import { HostedLines, PartLines } from './HostedLines';
 import { useBrand } from './host';
-import { useDay } from './provider';
+import type { HourCell } from './Mark';
+import { useCategories, useDay, useSync } from './provider';
+import { PullIndicator, useRefreshControl } from './PullRefresh';
 import { Tap } from './Tap';
-import { GUTTER, LINE, MAX_WIDTH, ROW, serif, SIZE, SMALL, useTheme } from './theme';
+import { GUTTER, LINE, MAX_WIDTH, ROW, serif, SIZE, SMALL, useTheme, type Theme } from './theme';
 
 // The clock is a prop so tests can pin it; the app re-reads the real one every half
 // minute, so the screen moves on to the next hour by itself.
@@ -39,7 +44,7 @@ type Props = {
   // The hour on screen, a calendar slot; null follows the clock.
   at: Slot | null;
   clock?: (() => Date) | undefined;
-  // The hour line: out to the list of every hour.
+  // The strip of the day's hours: out to the list of every hour.
   onList(): void;
   // Another hour (null: back to the one the clock is in).
   onGo(slot: Slot | null): void;
@@ -47,11 +52,13 @@ type Props = {
   onPart(part: TodayPart): void;
 };
 
-// Hours' home (Kevin, 2026-11-27, round 4: "focus mode"): one hour, and nothing of the
-// day around it. Top to bottom: the hour line (a tap goes to the list of every hour, and a
-// tap on an hour there comes back here on it), the hour's pad with its foot (find, the
-// count, the lines done in it, Fresh start), the hours before and after with the start of
-// what each holds, then the ways to Today's two sections.
+// Hours' home (Kevin, 2026-11-27, round 4: "focus mode"; 2026-12-01, round 5): one hour.
+// Top to bottom: the hour line, the day's hours as a strip of boxes (a tap goes to the list
+// of every hour, and a tap on an hour there comes back here on it), the hours before and
+// after with the start of what each holds, the hour's pad (its first line in a card, drawn
+// by the host) with the lines done in it, and pinned at the bottom the ways to Today's two
+// sections and how the sync stands. Over the pad float + (a new line in the hour) and
+// find-then-add (a line from any pad for the hour). Pulling the pad down syncs.
 export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Props) {
   const theme = useTheme();
   const now = useNow(clock);
@@ -91,19 +98,52 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
   const firstBehind: Slot | null = behind?.first ? { day: behind.first.slice(0, 10), hour: Number(behind.first.slice(11, 13)) } : null;
   const today = dayNow();
   const waiting = unscheduledCount(all, dayViewKey(today.day, today.start));
+  const planned = scheduledCount(all, dayViewKey(today.day, today.start));
   // On the phone: the app's name at the left of the first row, the hour at its right.
   const brand = useBrand();
+
+  // The day's hours as boxes. What was written on the hours before 2026-11-27 (`byHour`)
+  // is the day store's, which holds one day: this hour's, so the list the strip leads to
+  // opens on the same day.
+  const stored = useDay((s) => s.day);
+  const open = useDay((s) => s.open);
+  const byHour = useDay((s) => s.byHour);
+  const categories = useCategories((s) => s.list);
+  useEffect(() => {
+    if (stored !== day) void open(day);
+  }, [stored, day, open]);
+  const drawn = useMemo(
+    () => drawHours(daySlots(day, start), stored === day ? byHour : {}, all, categories, theme.palette),
+    [day, start, stored, byHour, all, categories, theme.palette],
+  );
+  const cells: Record<number, HourCell> = {};
+  for (const h of drawn) cells[h.hour] = h.cell;
+  const counted: SummaryHour[] = drawn.map((h) => ({ day: h.day, hour: h.hour, state: h.cell.state, category: h.says.category }));
+  const summary = summarize(counted, day, now, categories, start);
+
+  // Pulling the pad down syncs now, the pad's rows and the hours'.
+  const sync = useSync();
+  const refreshDay = useDay((s) => s.refresh);
+  const pulled = async () => {
+    await sync.syncNow();
+    await refreshDay();
+  };
+  const refreshControl = useRefreshControl(pulled);
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  // While a line is being typed in or lines are selected, the host's toolbar and its own
+  // floating buttons have the bottom of the screen.
+  const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
       <View style={styles.column}>
         <View style={styles.top}>
         {brand}
-        <Tap
-          aria-label={`${label}, ${when === date ? date : `${when}, ${date}`}. Show every hour`}
-          onPress={onList}
-          style={[styles.head, brand ? styles.headRight : null]}
-          activeStyle={{ backgroundColor: theme.paperRaised }}>
+        <View
+          role="heading"
+          aria-level={1}
+          aria-label={`${label}, ${when === date ? date : `${when}, ${date}`}`}
+          style={[styles.head, brand ? styles.headRight : null]}>
           <Text style={[styles.hour, { color: isNow ? theme.accent : theme.ink }]}>{label}</Text>
           <View style={brand ? styles.whenRight : styles.when}>
             <Text numberOfLines={1} style={[styles.day, { color: theme.ink }]}>
@@ -113,8 +153,12 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
               {date}
             </Text>
           </View>
-          <ListIcon color={theme.inkSoft} />
-        </Tap>
+        </View>
+        </View>
+
+        {/* The day at a glance, and the way out to its hours (Kevin, 2026-12-01). */}
+        <View style={styles.strip}>
+          <DayStrip day={day} start={start} now={now} cells={cells} summary={summary} at={slot.hour} onPress={onList} pressLabel="Show every hour" />
         </View>
 
         {/* The hours before and after, right under the hour line and slim (Kevin,
@@ -141,7 +185,9 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
           </Tap>
         </View>
 
-        <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
+        <PullIndicator list={list} onRefresh={pulled} />
+        <View style={styles.main}>
+        <ScrollView ref={list} role="main" refreshControl={refreshControl} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
           {behind && firstBehind && behind.count > 0 && (
             <Tap
               aria-label={`${behind.count} open ${behind.count === 1 ? 'line' : 'lines'} in earlier hours today. Go to ${hourLabel(firstBehind.hour)}`}
@@ -154,22 +200,42 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
               </Text>
             </Tap>
           )}
-          <View style={[styles.pad, { borderColor: theme.rule }]}>
+          <View style={styles.pad}>
             {/* A new hour is a new pad: its own done list, closed. */}
             <HostedLines key={slotKey(slot.day, slot.hour)} day={slot.day} hour={slot.hour} roomy />
           </View>
-
-          <View style={styles.links}>
-            <Tap aria-label={`Unscheduled: ${waiting} ${waiting === 1 ? 'line' : 'lines'} of Today with no hour`} onPress={() => onPart('own')} style={[styles.linkBox, { borderColor: theme.line }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
-              <Text style={[styles.link, { color: theme.ink }]}>Unscheduled</Text>
-              <Text style={[styles.count, { color: waiting > 0 ? theme.ink : theme.inkQuiet }]}>{waiting}</Text>
+        </ScrollView>
+        {!busy && (
+          <View style={styles.floating} pointerEvents="box-none">
+            <Tap aria-label="Find a line in a pad for this hour" onPress={() => cmdFindForSlot(slot.day, slot.hour)} style={[styles.round, styles.wide, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]} activeStyle={{ borderColor: theme.accent }}>
+              <FindAddIcon color={theme.ink} />
             </Tap>
-            <Tap aria-label="Schedule: Today's lines with an hour" onPress={() => onPart('scheduled')} style={[styles.linkBox, { borderColor: theme.line }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
-              <Text style={[styles.link, { color: theme.ink }]}>Schedule</Text>
-              <Chevron color={theme.inkSoft} forward />
+            <Tap aria-label="New line in this hour" onPress={cmdAppendAtEnd} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
+              <Plus color={theme.accent} size={18} />
             </Tap>
           </View>
-        </ScrollView>
+        )}
+        </View>
+
+        {/* Pinned under the pad (Kevin, 2026-12-01): Today's two sections, each with how many
+            open lines it holds, and how the sync stands. */}
+        {!busy && (
+          <View style={[styles.bottom, { borderTopColor: theme.rule }]}>
+            <View style={styles.links}>
+              <Tap aria-label={`Unscheduled: ${waiting} ${waiting === 1 ? 'line' : 'lines'} of Today with no hour`} onPress={() => onPart('own')} style={[styles.linkBox, { borderColor: theme.line }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+                <Text style={[styles.link, { color: theme.ink }]}>Unscheduled</Text>
+                <Text style={[styles.count, { color: waiting > 0 ? theme.ink : theme.inkQuiet }]}>{waiting}</Text>
+              </Tap>
+              <Tap aria-label={`Schedule: ${planned} ${planned === 1 ? 'line' : 'lines'} of Today with an hour`} onPress={() => onPart('scheduled')} style={[styles.linkBox, { borderColor: theme.line }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+                <Text style={[styles.link, { color: theme.ink }]}>Schedule</Text>
+                <Text style={[styles.count, { color: planned > 0 ? theme.ink : theme.inkQuiet }]}>{planned}</Text>
+              </Tap>
+            </View>
+            <Text role="status" numberOfLines={1} style={[styles.sync, { color: theme.inkQuiet }]}>
+              {sync.line}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -184,17 +250,16 @@ type PartProps = { part: TodayPart; onBack(): void };
 export function PartScreen({ part, onBack }: PartProps) {
   const theme = useTheme();
   const name = part === 'own' ? 'Unscheduled' : 'Schedule';
-  const brand = useBrand();
+  // No app name here, on the phone either (Kevin, 2026-12-01): the way back is at the top left.
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
       <View style={styles.column}>
         <View style={styles.top}>
-        {brand}
-        <Tap aria-label={`${name}. Back to the hour`} onPress={onBack} style={[styles.head, brand ? styles.headRight : null]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+        <Tap aria-label={`${name}. Back to the hour`} onPress={onBack} style={styles.head} activeStyle={{ backgroundColor: theme.paperRaised }}>
           <View style={styles.back}>
             <Chevron color={theme.inkSoft} />
           </View>
-          <View style={brand ? styles.whenRight : styles.when}>
+          <View style={styles.when}>
             <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }]}>
               {name}
             </Text>
@@ -212,16 +277,26 @@ export function PartScreen({ part, onBack }: PartProps) {
   );
 }
 
-// Three lines with a dot before each: a list. Drawn with Views, like the other icons here.
-function ListIcon({ color }: { color: string }) {
+// A plus, drawn with Views like the other icons here.
+function Plus({ color, size }: { color: string; size: number }) {
   return (
-    <View style={{ gap: 3.5 }}>
-      {[0, 1, 2].map((n) => (
-        <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-          <View style={{ width: 2.5, height: 2.5, borderRadius: 1.25, backgroundColor: color }} />
-          <View style={{ width: 12, height: 1.5, borderRadius: 1, backgroundColor: color }} />
-        </View>
-      ))}
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', width: size, height: 2, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ position: 'absolute', width: 2, height: size, borderRadius: 1, backgroundColor: color }} />
+    </View>
+  );
+}
+
+// A magnifier, then a plus: find a line, then add it to the hour (Kevin, 2026-12-01: side
+// by side, where the plus used to sit in the glass).
+function FindAddIcon({ color }: { color: Theme['ink'] }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <View style={{ width: 19, height: 19 }}>
+        <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 1.75, borderColor: color }} />
+        <View style={{ position: 'absolute', left: 10.5, top: 13.5, width: 8, height: 1.75, borderRadius: 1, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
+      </View>
+      <Plus color={color} size={12} />
     </View>
   );
 }
@@ -229,7 +304,7 @@ function ListIcon({ color }: { color: string }) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
-  // The hour line: the hour large, the day beside it, and the list it leads to at the right.
+  // The hour line: the hour large, the day beside it.
   head: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 4, borderRadius: 4 },
   hour: { fontFamily: serif, fontSize: 30, lineHeight: 38, fontWeight: '700', fontVariant: ['tabular-nums'] },
   when: { flex: 1 },
@@ -242,7 +317,18 @@ const styles = StyleSheet.create({
   back: { width: 28, alignItems: 'center' },
   // Room under the last control for the pad's toolbar and floating buttons.
   body: { paddingTop: 4, paddingBottom: 200 },
-  pad: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingTop: 8, paddingBottom: 4 },
+  pad: { paddingTop: 4, paddingBottom: 4 },
+  strip: { paddingTop: 2, paddingBottom: 6 },
+  main: { flex: 1 },
+  // The round buttons over the pad, at its bottom right, sized like the pad's own.
+  floating: { position: 'absolute', right: 0, bottom: 12, zIndex: 5, flexDirection: 'row', gap: 10 },
+  round: {
+    width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
+  },
+  wide: { width: 60 },
+  bottom: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 6, gap: 4 },
+  sync: { fontFamily: serif, fontSize: 12, lineHeight: 16, textAlign: 'center' },
   // One short line; hitSlop gives the taps their height back.
   nav: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26, marginBottom: 2 },
   step: { flex: 1, minHeight: 26, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, borderRadius: 4 },
@@ -253,7 +339,7 @@ const styles = StyleSheet.create({
   underline: { textDecorationLine: 'underline' },
   nowLink: { minHeight: 26, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
-  links: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  links: { flexDirection: 'row', gap: 10 },
   linkBox: { flex: 1, minHeight: ROW, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 12, borderWidth: 1, borderRadius: 4 },
   link: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
   count: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE, fontVariant: ['tabular-nums'] },

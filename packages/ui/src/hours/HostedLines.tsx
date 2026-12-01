@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { scopeSlot, slotDoneElsewhere, slotKey, slotLeftovers, slotProgress, type TodayPart } from '@hissypad/core';
+import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
 import { closePart, closeSlot, cmdAppendAtEnd, openPart, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
-import { cmdFindForSlot, cmdSlotFresh, useLineCategory } from '@hissypad/state/hours';
+import { useLineCategory } from '@hissypad/state/hours';
 
 import { CategoryBadge } from './CategoryBadge';
 
@@ -32,8 +32,9 @@ type Props = {
 // round 3"). The store is asked to show this hour, the host draws its rows, archived ones
 // among them, and the host's toolbar acts on them. Under the lines, empty space that takes
 // a tap for a new line, the way the space under a pad does. Under that, one quiet line: a
-// search button that finds a line in any pad for this hour, a text toggle ("✕2 done") for
-// the lines crossed out while the hour ran that were not put in it, Fresh start, and Close.
+// text toggle ("✕2 done") for the lines crossed out while the hour ran that were not put in
+// it, the archived lines' toggle, and Close. (Find is a floating button of the focus screen
+// since 2026-12-01, and the count and Fresh start are gone from here: Kevin, round 5.)
 export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   const theme = useTheme();
   // Both apps hand an editor in. Without one (a screen under test) no lines are drawn and
@@ -65,10 +66,6 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   // The hour's archived lines, shown or not (one toggle for the hours and for Today).
   const archived = useMemo(() => scopeSlot(all, slot).archived.size, [all, slot]);
   const archivedShown = usePad((s) => s.archivedShown);
-  const count = useMemo(() => slotProgress(all, slot).count, [all, slot]);
-  const total = count.done + count.open;
-  // What Fresh start would take out of the hour: its lines that are not crossed out.
-  const leftovers = useMemo(() => slotLeftovers(all, slot).length, [all, slot]);
 
   return (
     <View>
@@ -80,16 +77,8 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
           {empty ? <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing in this hour. Tap here to add a line.</Text> : null}
         </Tap>
       )}
+      {(finished.length > 0 || archived > 0 || onClose) && (
       <View style={styles.foot}>
-        <Tap aria-label="Find a line in a pad for this hour" onPress={() => cmdFindForSlot(day, hour)} hitSlop={6} style={styles.icon} activeStyle={{ backgroundColor: theme.paper }}>
-          <FindIcon color={theme.inkSoft} />
-        </Tap>
-        {total > 1 && (
-          // The hour's own lines, done out of all: what its row says once it is closed.
-          <Text aria-label={`${count.done} of ${total} done`} style={[styles.small, styles.count, { color: theme.inkSoft }]}>
-            {count.done}/{total}
-          </Text>
-        )}
         {finished.length > 0 && (
           <Tap aria-expanded={listed} aria-label={`Done in this hour: ${finished.length}`} onPress={() => setListed(!listed)} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paper }}>
             <Text style={[styles.small, styles.underline, { color: theme.inkSoft }]}>
@@ -104,21 +93,13 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
           </Tap>
         )}
         <View style={styles.gap} />
-        <Tap
-          aria-label="Fresh start: take the lines that are not done out of this hour"
-          disabled={leftovers === 0}
-          onPress={() => cmdSlotFresh(day, hour)}
-          hitSlop={6}
-          style={[styles.link, leftovers === 0 && styles.off]}
-          activeStyle={{ backgroundColor: theme.paper }}>
-          <Text style={[styles.small, { color: theme.inkSoft }]}>Fresh start</Text>
-        </Tap>
         {onClose && (
           <Tap aria-label="Close this hour" onPress={onClose} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paper }}>
             <Text style={[styles.small, { color: theme.ink }]}>Close</Text>
           </Tap>
         )}
       </View>
+      )}
       {listed && finished.length > 0 && (
         // Lines from any pad, crossed out while this hour ran, cleared ones too. Read only:
         // they live in their own pads, and in their own hours if they have one.
@@ -196,20 +177,6 @@ function DoneLine({ hit }: { hit: SearchHit }) {
   );
 }
 
-// A magnifier with a plus in its glass: find a line and add it. Drawn with Views, so both
-// apps have it without an icon font.
-function FindIcon({ color }: { color: string }) {
-  return (
-    <View style={{ width: 20, height: 20 }}>
-      <View style={{ width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.5, borderColor: color, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ position: 'absolute', width: 7, height: 1.5, backgroundColor: color }} />
-        <View style={{ position: 'absolute', width: 1.5, height: 7, backgroundColor: color }} />
-      </View>
-      <View style={{ position: 'absolute', left: 11.5, top: 14.5, width: 7.5, height: 1.5, borderRadius: 1, backgroundColor: color, transform: [{ rotate: '45deg' }] }} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   // The tap target under the lines: a line and a half of nothing, like the foot of a pad.
   space: { minHeight: Math.round(LINE * 1.5) },
@@ -219,11 +186,8 @@ const styles = StyleSheet.create({
   hint: { fontStyle: 'italic' },
   foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, minHeight: 32 },
   gap: { flex: 1 },
-  icon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
   link: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 4 },
-  off: { opacity: 0.45 },
   underline: { textDecorationLine: 'underline' },
-  count: { paddingHorizontal: 4, fontVariant: ['tabular-nums'] },
   // A line as the pad draws one: a bullet in its own column, the words in the pad's line.
   // The bullet sits where each app's pad puts its own: measured against the web's rows,
   // and the phone's 36pt gutter.

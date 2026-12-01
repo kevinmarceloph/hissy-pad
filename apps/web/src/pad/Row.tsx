@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import type { NodeRow } from '@hissypad/core'
+import type { CardPlace, NodeRow } from '@hissypad/core'
 import { categoryShown, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
@@ -25,6 +25,7 @@ interface Props {
   number: number | null // position in a numbered run, or null for a plain bullet
   dragging: boolean     // part of the set being dragged, shown where it was (no target yet)
   preview: boolean      // part of the set being dragged, shown where it would land
+  card?: CardPlace | null // in an open hour: where the line sits in the first item's card
   onBulletPointerDown: (id: string, e: PointerEvent) => void
   onBulletClickCapture: (e: MouseEvent) => void
 }
@@ -93,7 +94,7 @@ export function caretFromPoint(el: HTMLElement, x: number, y: number): number | 
   return range.toString().length
 }
 
-export function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, onBulletPointerDown, onBulletClickCapture }: Props) {
+export function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, card = null, onBulletPointerDown, onBulletClickCapture }: Props) {
   const isEditing = editing?.id === row.id
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -193,7 +194,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
   const badge = category && row.category !== padCategory && !inCategory
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
-  const cls = ['row', row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
+  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
     .filter(Boolean)
     .join(' ')
 

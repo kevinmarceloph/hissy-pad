@@ -59,6 +59,7 @@ export {
   iconMap,
   classifyByEmoji,
 } from './ops'
+export { hourCard, type CardPlace } from './slot'
 export { slotKey, slotDoingHour, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotCounts, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView } from './slot'
 export { scopeCategory, unscopeCategory, categoryCounts, categoryTails, NO_CATEGORY, type CategoryView } from './category'
 export {
@@ -102,7 +103,7 @@ export {
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { FOREVER, isBoomeranged, boomerang, comeBack, boomerangGroups, deliverDue, dayStartAt, clearFresh, dueLabel, dueHeads, settleBoomerangs, type BoomerangGroup } from './boomerang'
-export { scheduleHead, staleHead, overdueHours, upcomingHead, isScheduled, hideScheduled, unscheduledCount, type TodayPart } from './schedule'
+export { scheduleHead, staleHead, overdueHours, upcomingHead, isScheduled, hideScheduled, unscheduledCount, scheduledCount, type TodayPart } from './schedule'
 export { slotWithout, daySlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'
 export { hourPrefix, slotByPrefix } from './hourprefix'

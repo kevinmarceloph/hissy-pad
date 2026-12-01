@@ -93,6 +93,21 @@ export function unscheduledCount(all: Rows, key: string): number {
   return n
 }
 
+// How many of the day's lines have an hour in it and are still open: what Hours' Schedule
+// button says (Kevin, 2026-12-01). Counted like the waiting ones: top-level lines of that
+// part, with something to read; archived, done and divider lines never are.
+export function scheduledCount(all: Rows, key: string): number {
+  const day = parseDayKey(key)
+  if (!day) return 0
+  const { rows, archived } = scopeSlot(all, dayKey(day.day, day.start, 'scheduled'))
+  let n = 0
+  for (const id in rows) {
+    const r = rows[id]!
+    if (r.parentId === null && !archived.has(id) && !r.done && !r.divider && !isBlank(r)) n++
+  }
+  return n
+}
+
 // The lines left behind in today's earlier hours (Kevin, 2026-12-01: a hint in the hour it is
 // now, no list of its own): open lines with an hour in the day before `now` (an hour key) and
 // none from `now` on. `first` is the earliest hour one of them starts in that day, so the hint

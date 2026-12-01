@@ -756,3 +756,16 @@ function shiftDay(day: string, n: number): string {
 export function todayKey(now: Date = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
+
+// The first item of an open hour is drawn as a card (Kevin, 2026-12-01, round 5): it is the
+// hour's title and state. The card holds that line and what is shown under it. Given the
+// lines as drawn, top down, with their depths: where each of the card's lines sits in it.
+export type CardPlace = 'only' | 'first' | 'mid' | 'last'
+export function hourCard(visible: readonly { id: string; depth: number }[]): Map<string, CardPlace> {
+  const out = new Map<string, CardPlace>()
+  if (visible.length === 0 || visible[0]!.depth !== 0) return out
+  let end = 1
+  while (end < visible.length && visible[end]!.depth > 0) end++
+  for (let i = 0; i < end; i++) out.set(visible[i]!.id, end === 1 ? 'only' : i === 0 ? 'first' : i === end - 1 ? 'last' : 'mid')
+  return out
+}

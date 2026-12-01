@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hideScheduled, isScheduled, overdueHours, scheduleHead, staleHead, unscheduledCount, upcomingHead } from './schedule'
+import { hideScheduled, isScheduled, overdueHours, scheduleHead, scheduledCount, staleHead, unscheduledCount, upcomingHead } from './schedule'
 import { dedent, insertAt, moveNodes, remove, setDone, setSlot } from './ops'
 import { buildIndex, childrenOf, flatten } from './tree'
 import { createPad } from './pads'
@@ -309,6 +309,16 @@ describe('unscheduledCount', () => {
     expect(unscheduledCount(rows, dayKey(DAY, 0, 'upcoming'))).toBe(3)
     expect(unscheduledCount(rows, `${DAY}T09`)).toBe(0)
     expect(unscheduledCount(rows, dayKey('2026-11-20', 0))).toBe(0)
+  })
+
+  it('scheduledCount counts the day\'s open lines with an hour in it', () => {
+    const { ctx, rows: base, id } = table('a b@09 c@10 d@11 gone@12')
+    let rows = setDone(base, ctx, [id('c')], true)
+    rows = remove(rows, ctx, [id('gone')])
+    expect(scheduledCount(rows, KEY)).toBe(2) // b and d
+    expect(scheduledCount(rows, dayKey(DAY, 0, 'own'))).toBe(2)
+    expect(scheduledCount(rows, `${DAY}T09`)).toBe(0)
+    expect(scheduledCount(rows, dayKey('2026-11-20', 0))).toBe(0)
   })
 
   it('counts the lines of every pad', () => {

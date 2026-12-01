@@ -91,6 +91,8 @@ export function inSlot(id: string, slot: string): boolean {
 // shows in its pad as something to place again. A line in other hours too keeps those.
 // Crossed-out and archived lines stay: they are what the hour was. One undo step. Returns
 // how many lines left.
+// @deprecated since 2026-12-01 (Kevin, round 5): no screen offers it any more. Kept so a
+// way back in needs no new code; take it out with `slotLeftovers` if none comes.
 export function cmdSlotFresh(day: string, hour: number): number {
   const slot = slotKey(day, hour);
   // A line that leaves the hour keeps the day: it is still Today's, with no hour.

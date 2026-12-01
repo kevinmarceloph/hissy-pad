@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native'
-import type { NodeRow } from '@hissypad/core'
+import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
 import { apply, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
 import { inlineSpans, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
@@ -35,9 +35,11 @@ interface Props {
   // The hour these rows are drawn in (an open hour in Hours): a line's chip for that very
   // hour says nothing there and is left out.
   inSlot?: string | null
+  // In an open hour: where the line sits in the first item's card.
+  card?: CardPlace | null
 }
 
-export const Row = memo(function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, theme, onLayout, onBulletLongPress, inSlot = null }: Props) {
+export const Row = memo(function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, theme, onLayout, onBulletLongPress, inSlot = null, card = null }: Props) {
   const isEditing = editing?.id === row.id
   // In an open hour, an archived line of the hour is drawn among the others (core's slotShown).
   const archived = usePad((st) => { const slot = shownSlot(st); return slot !== null && scopeSlot(st.all, slot).archived.has(row.id) })
@@ -185,7 +187,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   return (
     <View
       onLayout={(e) => onLayout(row.id, e)}
-      style={[s.row, { paddingLeft: depth * INDENT }, selected && { backgroundColor: theme.accentSoft }, selectedChild && { backgroundColor: theme.accentFaint }, dragging && { opacity: 0.35 }, preview && { backgroundColor: theme.accentSoft, opacity: 0.75 }]}
+      style={[s.row, { paddingLeft: depth * INDENT }, card && [s.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }, (card === 'first' || card === 'only') && s.cardTop, (card === 'last' || card === 'only') && s.cardEnd], selected && { backgroundColor: theme.accentSoft }, selectedChild && { backgroundColor: theme.accentFaint }, dragging && { opacity: 0.35 }, preview && { backgroundColor: theme.accentSoft, opacity: 0.75 }]}
     >
       {bullet}
       {category && row.category !== padCategory && !inCategory && (
@@ -344,6 +346,10 @@ export function PinMark({ color }: { color: string }) {
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', borderRadius: 4, paddingRight: 8 },
+  // An open hour's first item, with what is under it, as a card.
+  card: { borderLeftWidth: 1, borderRightWidth: 1, borderRadius: 0 },
+  cardTop: { borderTopWidth: 1, borderTopLeftRadius: 8, borderTopRightRadius: 8, paddingTop: 6 },
+  cardEnd: { borderBottomWidth: 1, borderBottomLeftRadius: 8, borderBottomRightRadius: 8, paddingBottom: 6, marginBottom: 8 },
   bullet: { width: GUTTER, minHeight: LINE, alignItems: 'center', justifyContent: 'center' },
   archived: { width: 28, height: LINE, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3 },

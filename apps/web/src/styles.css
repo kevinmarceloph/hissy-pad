@@ -175,6 +175,10 @@ kbd {
   border-radius: 4px;
   position: relative;
 }
+/* An open hour's first item, with what is under it, as a card (Hours' one-hour screen). */
+.row.in-card { background: var(--paper-raised); border: 0 solid var(--rule); border-left-width: 1px; border-right-width: 1px; border-radius: 0; padding-right: 0.4rem; }
+.row.card-first, .row.card-only { border-top-width: 1px; border-top-left-radius: 8px; border-top-right-radius: 8px; padding-top: 0.45rem; }
+.row.card-last, .row.card-only { border-bottom-width: 1px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 0.45rem; margin-bottom: 0.6rem; box-shadow: 0 3px 8px -5px rgb(0 0 0 / 0.3); }
 .row.is-selected { background: var(--accent-soft); }
 .row.is-selected-child { background: var(--accent-faint); }
 .row .bullet {

@@ -49,19 +49,25 @@ describe('the focus screen', () => {
   it('is the hour the clock is in: its line, its pad, and nothing of the day around it', async () => {
     const on = await setup();
     await act(async () => void cmdSetSlot(slotKey('2026-11-19', 14), [id('send invoice')]));
-    // The hour line says the hour and the day, and leads to the list of every hour.
-    const line = screen.getByLabelText('2pm, Right now, Thu, Nov 19. Show every hour');
-    expect(line).toHaveTextContent('2pmRight nowThu, Nov 19');
-    await fireEvent.press(line);
+    // The hour line says the hour and the day. It is no button: the strip of the day's
+    // hours under it leads to the list of every hour.
+    expect(screen.getByLabelText('2pm, Right now, Thu, Nov 19')).toHaveTextContent('2pmRight nowThu, Nov 19');
+    expect(screen.getByRole('img', { name: /^No hour of this day is marked done yet\./ })).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Show every hour'));
     expect(on.onList).toHaveBeenCalled();
     // The hour's pad is the store's view of that hour, drawn by the host.
     expect(usePad.getState().slotId).toBe('2026-11-19T14');
     expect(screen.getByTestId('host-rows').textContent).toBe('send invoice');
     expect(screen.getByLabelText('Add a line to this hour')).toBeTruthy();
-    expect(screen.getByText('Fresh start')).toBeTruthy();
-    // No strip, no other hour's row, and nothing to close.
-    expect(screen.queryByLabelText(/hours done/)).toBeNull();
+    // Floating over the pad: a new line, and a line found in any pad.
+    expect(screen.getByLabelText('New line in this hour')).toBeTruthy();
+    expect(screen.getByLabelText('Find a line in a pad for this hour')).toBeTruthy();
+    // No Fresh start, no count of the hour's lines, no other hour's row, nothing to close.
+    expect(screen.queryByText('Fresh start')).toBeNull();
+    expect(screen.queryByLabelText(/of \d+ done/)).toBeNull();
     expect(screen.queryByText('Close')).toBeNull();
+    // How the sync stands, at the bottom.
+    expect(screen.getByRole('status')).toHaveTextContent('Saved on this device only.');
     expect(screen.queryByLabelText('Back to the hour it is now')).toBeNull();
   });
 
@@ -99,7 +105,7 @@ describe('the focus screen', () => {
 
   it('on another hour says its day, offers the way back to now, and follows the clock again from there', async () => {
     const on = await setup({ day: '2026-11-20', hour: 0 });
-    expect(screen.getByLabelText('12am, Tomorrow, Fri, Nov 20. Show every hour')).toBeTruthy();
+    expect(screen.getByLabelText('12am, Tomorrow, Fri, Nov 20')).toBeTruthy();
     expect(usePad.getState().slotId).toBe('2026-11-20T00');
     // Over midnight, by the calendar.
     await fireEvent.press(screen.getByLabelText('Previous hour, 11pm'));
@@ -111,7 +117,7 @@ describe('the focus screen', () => {
   it('steps onto the hour the clock is in as following it, not as a fixed hour', async () => {
     const on = await setup({ day: '2026-11-19', hour: 13 });
     // Another hour of today says how far off it is, not "Today".
-    expect(screen.getByLabelText('1pm, 1 hour ago, Thu, Nov 19. Show every hour')).toHaveTextContent('1pm1 hour agoThu, Nov 19');
+    expect(screen.getByLabelText('1pm, 1 hour ago, Thu, Nov 19')).toHaveTextContent('1pm1 hour agoThu, Nov 19');
     await fireEvent.press(screen.getByLabelText('Next hour, 2pm'));
     expect(on.onGo).toHaveBeenLastCalledWith(null);
   });
@@ -135,7 +141,10 @@ describe('the focus screen', () => {
     expect(waiting).toHaveTextContent('Unscheduled1');
     await fireEvent.press(waiting);
     expect(on.onPart).toHaveBeenLastCalledWith('own');
-    await fireEvent.press(screen.getByLabelText("Schedule: Today's lines with an hour"));
+    // The schedule says how many open lines of the day have an hour.
+    const planned = screen.getByLabelText('Schedule: 1 line of Today with an hour');
+    expect(planned).toHaveTextContent('Schedule1');
+    await fireEvent.press(planned);
     expect(on.onPart).toHaveBeenLastCalledWith('scheduled');
   });
 });
@@ -148,7 +157,7 @@ describe('the hour line of an hour still to come today', () => {
         <FocusScreen at={{ day: '2026-11-19', hour: 17 }} clock={clock} onList={() => {}} onGo={() => {}} onPart={() => {}} />
       </StoresProvider>,
     );
-    expect(screen.getByLabelText('5pm, In 3 hours, Thu, Nov 19. Show every hour')).toBeTruthy();
+    expect(screen.getByLabelText('5pm, In 3 hours, Thu, Nov 19')).toBeTruthy();
   });
 });
 
