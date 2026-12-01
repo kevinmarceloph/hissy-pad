@@ -136,6 +136,7 @@ export function insertOutline(
       fresh: false, repeat: null, origin: null,
       updatedAt: ctx.now(),
       deletedAt: null,
+      trashed: false,
     }
   })
   return { rows: out, ids }

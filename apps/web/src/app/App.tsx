@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { cardIdFrom, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, usePad } from '@hissypad/state'
+import { cardIdFrom, cmdOpenArchiveHit, openArchive, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -8,7 +8,7 @@ import { Account } from './Account'
 import { PullToRefresh } from './PullToRefresh'
 import { FreshStart } from '../pads/FreshStart'
 import { Sort } from '../panels/Sort'
-import { Archive } from '../panels/Archive'
+import { Deleted } from '../panels/Deleted'
 import { Settings } from '../panels/Settings'
 import { CreateDialog } from '../panels/Create'
 import { BoomerangDialog, CategoryDialog, Hours, preloadHours, SlotDialog } from '../panels/Hours'
@@ -20,8 +20,9 @@ import { MOD, isMacApp } from '../platform/os'
 import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
-const VIEWS: Record<string, View> = { '#hours': 'hours', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'archive', '#settings': 'settings' }
-const HASHES: Record<View, string> = { hours: '#hours', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', archive: '#archive', settings: '#settings' }
+// #archive is the Pads mode with the Archive open in place of the pad.
+const VIEWS: Record<string, View> = { '#hours': 'hours', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
+const HASHES: Record<View, string> = { hours: '#hours', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', deleted: '#deleted', settings: '#settings' }
 const viewFromHash = (): View => VIEWS[location.hash] ?? 'hours'
 
 export function App() {
@@ -37,7 +38,7 @@ export function App() {
   const setView = (asked: View) => {
     const now = shown.current
     const next = asked === 'settings' && now === 'settings' ? before.current : asked
-    if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'archive' ? 'pad' : now
+    if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' ? 'pad' : now
     setViewState(next)
     const hash = HASHES[next]
     if (location.hash !== hash) history.replaceState(null, '', hash)
@@ -46,13 +47,18 @@ export function App() {
     const onHash = () => {
       const next = VIEWS[location.hash]
       if (next) setViewState(next)
+      if (location.hash === '#archive' && usePad.getState().load === 'ready') openArchive()
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  // The archived line the Archive screen opens at (one found in Search). `rev` makes a second
-  // trip to the same line scroll to it again.
-  const [archiveAt, setArchiveAt] = useState<{ id: string; rev: number } | null>(null)
+  // A link to #archive opens the Archive once the rows are there.
+  const wantArchive = useRef(location.hash === '#archive')
+  useEffect(() => {
+    if (load !== 'ready' || !wantArchive.current) return
+    wantArchive.current = false
+    openArchive()
+  }, [load])
   // The hour picker the toolbar's "Hour…" opens: the slot the lines share and how many they are.
   const [picking, setPicking] = useState<{ value: string | null; count: number; title?: string } | null>(null)
   // The same for "Category…".
@@ -149,7 +155,7 @@ export function App() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView('pad')} /> : view === 'hours' ? <Hours /> : view === 'archive' ? <Archive at={archiveAt} onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onArchive={() => setView('archive')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView('pad')} /> : view === 'hours' ? <Hours /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'hours' || (view === 'category' && catId !== null)) && creating === null && <SelectionBar />}
       {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView('pad') }} />}
@@ -225,8 +231,9 @@ export function App() {
         onView={setView}
         onCreate={() => setCreating({ depth: cmdCreateBegin() })}
         onArchived={(id) => {
-          setArchiveAt((at) => ({ id, rev: (at?.rev ?? 0) + 1 }))
-          setView('archive')
+          // An archived line found in Search: the Archive opens in place of the pad, on the line.
+          cmdOpenArchiveHit(id)
+          setView('pad')
         }}
         {...(desk ? { side: { go } } : {})}
       />

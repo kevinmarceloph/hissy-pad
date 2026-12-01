@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, recurringHead, scopeCategory, slotShown } from '@hissypad/core'
-import { categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
+import { archiveOnScreen, dayLabel, categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   todayShown, dayOwnShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
-import { CategoryAdd, CategoryHead, DueHead, RecurringHead, ScheduledHead } from './Boomerangs'
+import { ArchiveHead, CategoryAdd, CategoryHead, DueHead, RecurringHead, ScheduledHead } from './Boomerangs'
 import { useDrag } from './useDrag'
 import { forceSync } from '@hissypad/state'
 import { MOD } from '../platform/os'
@@ -29,6 +29,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     return cat === null ? null : scopeCategory(s.all, cat)
   })
   const catHeads = catView?.heads ?? null
+  // The Archive in place of the pad: a heading where the day of archiving changes, no way
+  // to add a line from nothing, and no drag (its order is the order things were archived in).
+  const arch = usePad(archiveOnScreen)
   const editing = usePad((s) => s.editing)
   const selection = usePad((s) => s.selection)
 
@@ -229,10 +232,10 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // The rule under the pinned lines, in a pad as itself (not in a card or an open hour).
   // And where each pad's group ends: under it, an area that adds a line to that pad, in the category.
   const catTails = useMemo(() => (catView ? categoryTails(displayed, catView) : null), [catView, displayed])
-  const pinEnd = useMemo(() => (embedded || catHeads ? null : pinDivider(displayed, rows)), [embedded, catHeads, displayed, rows])
+  const pinEnd = useMemo(() => (embedded || catHeads || arch ? null : pinDivider(displayed, rows)), [embedded, catHeads, arch, displayed, rows])
 
   // In Later: a heading before each day's group of lines out on a boomerang.
-  const heads = useMemo(() => (embedded || catHeads ? new Map<string, string>() : dueHeads(displayed, rows)), [embedded, catHeads, displayed, rows])
+  const heads = useMemo(() => (embedded || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [embedded, catHeads, arch, displayed, rows])
   const firstHead = heads.keys().next().value
   // In Today: a heading before the lines with an hour, which sit under the pad's own.
   const isToday = usePad(todayShown)
@@ -268,6 +271,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {id === upcoming && <ScheduledHead title="Upcoming" />}
           {id === recurring && <RecurringHead />}
           {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} />}
+          {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {id === NEW_ROW ? (
             <div className="new-row" style={{ '--depth': depth } as React.CSSProperties} aria-hidden="true">+</div>
           ) : (
@@ -298,17 +302,19 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         </div>
       )}
       {catHeads && visible.length === 0 && <p className="hint">Nothing in this category yet. A line typed here goes in it; so does one given it from the toolbar's Category….</p>}
-      {lone && !embedded && !catHeads && (
+      {arch && visible.length === 0 && <p className="hint">{arch.older ? 'Nothing was archived in the last 30 days. The older lines are behind “Show older lines”.' : 'Nothing is archived. A line you archive is kept here: still found by Search, still yours to edit, and moved back to a pad whenever you like.'}</p>}
+      {arch && visible.length > 0 && <p className="hint">Archived lines, the newest first. Edit one where it is; Move to… or Hour… takes it out of the Archive.</p>}
+      {lone && !embedded && !catHeads && !arch && (
         <p className="hint">
           Type anything. <kbd>Enter</kbd> for a new line, <kbd>Tab</kbd> to nest, <kbd>Esc</kbd> to select a line,
           {' '}<kbd>{MOD}</kbd>+<kbd>Enter</kbd> to cross it out, <kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd> to number it. Paste an outline and it keeps its shape.
         </p>
       )}
-      {!embedded && <button type="button" className="tail" aria-label="Add a line at the end" onClick={cmdAppendAtEnd} />}
+      {!embedded && !arch && <button type="button" className="tail" aria-label="Add a line at the end" onClick={cmdAppendAtEnd} />}
       {/* Phone width only (CSS), like the phone app's +: a tap adds a line at the top, a drag
           carries it onto the pad and adds the line where it is let go. Away while a line is
           being edited or lines are selected: the toolbar's floating buttons sit there then. */}
-      {!embedded && !editing && selection.length === 0 && (
+      {!embedded && !arch && !editing && selection.length === 0 && (
         <button
           type="button"
           className="fab-add"

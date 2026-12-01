@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
   buildIndex, changedRows, childrenOf, createClock, createMemoryStore, inheritPadCategory, isPadNode, isScheduled, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleBoomerangs, settleRepeats, settleFixedPads, settlePins,
-  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeCategory, scopeNode, scopePad, scopeSlot, unscopeCategory, unscopeRow, unscopeSlot,
+  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeCategory, scopeNode, scopePad, scopeSlot, unscopeCategory, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
@@ -44,6 +44,8 @@ export interface PadState {
   partId: TodayPart | null  // the part of the day `dayId` shows, from Hours: its own lines, or its lines with an hour; null for the whole day (the Today tab) and for no day
   archivedShown: boolean    // whether a day's or an hour's view lists its archived lines (a toggle, kept per device)
   catId: string | null      // a category shown in place of the pad: `rows` is its lines from every pad, with what is over and under them (scopeCategory)
+  archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
+  archiveOlder: boolean     // whether the Archive shows the archives from before its first 30 days too
   load: LoadState
   storageError: string | null
   editing: Editing | null
@@ -72,6 +74,7 @@ let sortPadMeta: PadId | undefined // Sort's pad as loaded from meta, until Sort
 export const inSortMode = () => sortMode
 export function setSortMode(on: boolean) {
   if (on === sortMode || get().load !== 'ready') return
+  if (get().archive) set({ archive: false })
   const was = get().padId
   const want = on ? (otherPad !== undefined ? otherPad : sortPadMeta) : otherPad
   sortMode = on
@@ -118,6 +121,8 @@ export const usePad = create<PadState>(() => ({
   partId: null,
   archivedShown: true,
   catId: null,
+  archive: false,
+  archiveOlder: false,
   load: 'loading',
   storageError: null,
   editing: null,
@@ -138,7 +143,12 @@ const set = usePad.setState
 // in. When that ends, the Inbox's view is made again, and the line leaves for Today.
 usePad.subscribe((s, prev) => {
   if (s.selection === prev.selection && s.editing === prev.editing) return
-  if (s.load !== 'ready' || s.padId !== null || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.catId !== null || sortMode) return
+  // The Archive keeps a line whose words were all taken out for as long as it is typed in.
+  if (s.load === 'ready' && archiveShown(s)) {
+    set({ rows: archiveView(s.all).rows })
+    return
+  }
+  if (s.load !== 'ready' || s.padId !== null || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.catId !== null || s.archive || sortMode) return
   const rows = padView(s.all, null)
   if (Object.keys(rows).length !== Object.keys(s.rows).length) set({ rows })
 })
@@ -148,11 +158,35 @@ usePad.subscribe((s, prev) => {
 // hour each end the other. A category view stands where the pad does: a zoom or an open
 // hour is shown over it, and it is there again when they end.
 // A day (Today, or one of its parts from Hours) stands where the pad does too.
-function view(all: Rows, padId: PadId, zoomId: string | null = get().zoomId, slotId: string | null = get().slotId, catId: string | null = get().catId, dayId: string | null = get().dayId): Rows {
+// The Archive stands where the pad does as well (Kevin, 2026-12-01).
+function view(all: Rows, padId: PadId, zoomId: string | null = get().zoomId, slotId: string | null = get().slotId, catId: string | null = get().catId, dayId: string | null = get().dayId, archive: boolean = get().archive): Rows {
   if (slotId !== null) return slotRows(all, slotId)
   if (zoomId !== null && isLive(all[zoomId])) return scopeNode(all, zoomId)
   if (dayId !== null) return slotRows(all, dayId)
+  if (archive) return archiveView(all).rows
   return catId !== null ? scopeCategory(all, catId).rows : padView(all, padId)
+}
+
+// The Archive as the store shows it: its first ARCHIVE_DAYS days, or all of it, and the line
+// being typed in or selected even when it is blank. `shownArchive` is the view `rows` was
+// last made from: what apply hands back to unscopeArchive.
+export const ARCHIVE_DAYS = 30
+let shownArchive: ArchiveView | null = null
+function archiveView(all: Rows): ArchiveView {
+  const { editing, selection, archiveOlder } = get()
+  const hour = 60 * 60 * 1000
+  const since = archiveOlder ? null : Math.floor(Date.now() / hour) * hour - ARCHIVE_DAYS * 24 * hour
+  shownArchive = scopeArchive(all, since, new Set(editing ? [...selection, editing.id] : selection))
+  return shownArchive
+}
+// The Archive's view as it is on screen: its day headings, the pad each line was in, and
+// whether older archives are left out. Null when the Archive is not what is shown.
+export function archiveOnScreen(s: Pick<PadState, 'archive' | 'zoomId' | 'slotId' | 'dayId' | 'rows'> = get()): ArchiveView | null {
+  return archiveShown(s) && shownArchive && shownArchive.rows === s.rows ? shownArchive : null
+}
+// Whether the Archive is on screen as itself (not under a zoom, an open hour or a day).
+export function archiveShown(s: Pick<PadState, 'archive' | 'zoomId' | 'slotId' | 'dayId'> = get()): boolean {
+  return s.archive && s.zoomId === null && s.slotId === null && s.dayId === null
 }
 
 // An hour's or a day's lines as the store shows them: with the archived ones (alive, with
@@ -244,7 +278,7 @@ export function persist(prev: Rows, next: Rows) {
   for (const id in prev) {
     if (!(id in next)) {
       const now = clock.tick()
-      changed.push({ ...prev[id]!, deletedAt: now, updatedAt: now })
+      changed.push({ ...prev[id]!, deletedAt: now, trashed: true, updatedAt: now })
     }
   }
   if (changed.length === 0) return
@@ -264,7 +298,7 @@ export function breakCoalesce() {
   lastCoalesce = null
 }
 export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string } = {}): Rows {
-  const { rows, all, padId, zoomId, slotId, catId, dayId } = get()
+  const { rows, all, padId, zoomId, slotId, catId, dayId, archive } = get()
   const zoomed = zoomId !== null && isLive(all[zoomId])
   const root = zoomed ? zoomId : padId
   // An hour, or a day: both are lines from every pad.
@@ -279,10 +313,14 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
   // A category's go back to their pads too, and a new one takes the category.
   const changed = key !== null
     ? unscopeSlot(all, key, scopeSlot(all, key), changedRows(rows, next), padId)
+    : archive && !zoomed
+      // The Archive's lines stay where they are, archived; a removed one is deleted.
+      ? unscopeArchive(all, shownArchive && shownArchive.rows === rows ? shownArchive : archiveView(all), changedRows(rows, next))
     : catId !== null && !zoomed
       ? unscopeCategory(all, catId, scopeCategory(all, catId), changedRows(rows, next), padId)
       : changedRows(rows, next).map((r) => unscopeRow(r, root))
   for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
+  // (Or the Archive's: a move there is not kept.)
   // An hour's view can leave nothing to write (a move among its lines: it keeps no order).
   if (changed.length === 0) return rows
   const nextAll: Record<string, NodeRow> = { ...all }
@@ -310,7 +348,7 @@ export function applyAll(fn: (all: Rows, ctx: OpCtx) => Rows, opts: { label?: st
 // An op never drops a row, but if one did, storage still has it: write a tombstone.
 function tombstone(r: NodeRow): NodeRow {
   const now = clock.tick()
-  return { ...r, deletedAt: now, updatedAt: now }
+  return { ...r, deletedAt: now, trashed: true, updatedAt: now }
 }
 
 // The rows an edit placed somewhere (new, moved, pinned or unpinned, made or unmade a pad,
@@ -510,7 +548,7 @@ export function openPad(padId: PadId): boolean {
   if (padId !== null && !isPadNode(all[padId])) return false
   log('pad:open', { padId: padId?.slice(0, 8) ?? 'main' })
   todayTab = false
-  set({ padId, zoomId: null, slotId: null, dayId: null, partId: null, catId: null, rows: padView(all, padId), editing: null, selection: [], anchorId: null, focusId: null })
+  set({ padId, zoomId: null, slotId: null, dayId: null, partId: null, catId: null, archive: false, rows: padView(all, padId), editing: null, selection: [], anchorId: null, focusId: null })
   void local.setMeta(sortMode ? SORT_PAD_KEY : PAD_KEY, padId ?? '').catch(() => {})
   return true
 }
@@ -525,7 +563,7 @@ export function openToday() {
   log('pad:open', { padId: 'today' })
   todayTab = true
   const dayId = dayKeyNow()
-  set({ dayId, partId: null, zoomId: null, slotId: null, catId: null, rows: view(all, padId, null, null, null, dayId), editing: null, selection: [], anchorId: null, focusId: null })
+  set({ dayId, partId: null, zoomId: null, slotId: null, catId: null, archive: false, rows: view(all, padId, null, null, null, dayId, false), editing: null, selection: [], anchorId: null, focusId: null })
   void local.setMeta(sortMode ? SORT_PAD_KEY : PAD_KEY, TODAY_TAB).catch(() => {})
 }
 
@@ -545,6 +583,26 @@ export function refreshDay() {
   if (next !== dayId) set({ dayId: next, rows: view(all, padId, undefined, undefined, undefined, next) })
 }
 
+// Show the Archive in place of the pad: every archived line, the newest archive first
+// (scopeArchive in core). It is a tab of the Pads side, like Today: the pad's own editor
+// draws it and its commands edit the lines, which stay archived and stay where they are.
+// A line leaves it by being moved to a pad or given a day (unarchiveTo). Opening a pad,
+// Today or a category ends it. Not remembered: the app opens on a pad.
+export function openArchive() {
+  const { all, padId } = get()
+  if (archiveShown()) return
+  log('pad:open', { padId: 'archive' })
+  todayTab = false
+  set({ archive: true, archiveOlder: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null, catId: null })
+  set({ rows: view(all, padId, null, null, null, null, true) })
+}
+// The archives from before the first 30 days too (or not).
+export function setArchiveOlder(on: boolean) {
+  if (on === get().archiveOlder) return
+  set({ archiveOlder: on })
+  if (archiveShown()) set({ rows: view(get().all, get().padId) })
+}
+
 // Show a category in place of the pad: its lines from every pad, in groups by pad, with the
 // lines over and under them (scopeCategory in core). The pad's own commands then edit them.
 // It is what the Categories mode shows: each app opens one on the way into the mode and
@@ -558,7 +616,7 @@ export function openCategory(catId: string) {
   log('category:open', { catId: catId.slice(0, 8) })
   lastCat = catId
   todayTab = false
-  set({ catId, zoomId: null, slotId: null, dayId: null, partId: null, rows: view(all, padId, null, null, catId, null), editing: null, selection: [], anchorId: null, focusId: null })
+  set({ catId, zoomId: null, slotId: null, dayId: null, partId: null, archive: false, rows: view(all, padId, null, null, catId, null, false), editing: null, selection: [], anchorId: null, focusId: null })
   void local.setMeta(CAT_KEY, catId).catch(() => {})
 }
 export function closeCategory() {

@@ -12,9 +12,10 @@ import { isMacApp } from '../platform/os'
 export const MENU_EVENT = 'hissypad:menu'
 const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, { detail: what }))
 
-// `onArchive` and `onFresh` go to those screens; `onClose` goes back to where Settings was
+// `onDeleted` and `onFresh` go to those screens (the Archive is a tab of the pads since
+// 2026-12-01, not a screen: what is here is Deleted, the lines Delete took); `onClose` goes back to where Settings was
 // opened from.
-export function Settings({ onArchive, onFresh, onClose }: { onArchive: () => void; onFresh: () => void; onClose: () => void }) {
+export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => void; onFresh: () => void; onClose: () => void }) {
   const theme = useTheme((s) => s.theme)
   const who = usePad((s) => s.session?.user.email ?? null)
   const signedIn = usePad((s) => s.session !== null)
@@ -46,7 +47,7 @@ export function Settings({ onArchive, onFresh, onClose }: { onArchive: () => voi
       </div>
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', () => ask('done'))}
-        {row('Archive', 'Archived lines, each with its pad', onArchive)}
+        {row('Deleted', 'Lines you deleted: restore one from here', onDeleted)}
       </>)}
       {group('Set up', <>
         {row('Categories', 'Names, icons and colors', () => ask('categories'))}

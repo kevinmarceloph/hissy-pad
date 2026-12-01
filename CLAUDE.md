@@ -9,7 +9,7 @@ HissyPad: a freeform outline, always open, between Google Docs and Hissycal; sin
 Since 2026-11-23 it also holds **Hours**: Oras-oras (the hourly self-tracker in `../oras`, left as it is) rebuilt on this stack as a mode of its own, like Sort. One row per hour (a pad of the lines put in it; its title and state are its first line's), categories, a day start, chimes (flags are hidden for now; recurring plans were removed on 2026-11-30, recurring items took their place); plus two things Oras-oras does not have: a line of the pad can be put in an hour of a day (`slot` on the row), and each hour lists the lines crossed out while it ran. See "Hours" below.
 
 - `README.md`: layout, run commands, keys. Read it first.
-- On the web the gear in the top bar opens Settings, a screen of its own (`apps/web/src/panels/Settings.tsx`, `#settings`, since 2026-12-01; a hamburger's menu before): Recently done, Archive, Categories, Fresh start, the theme, Capture, Import and the account are rows there. A row that opens a dialog asks the top bar for it with the `hissypad:menu` event, since the dialogs live in `TopBar.tsx`. A new app-wide setting or list is a row there, and on the phone's `MenuScreen.tsx` if the phone has it.
+- On the web the gear in the top bar opens Settings, a screen of its own (`apps/web/src/panels/Settings.tsx`, `#settings`, since 2026-12-01; a hamburger's menu before): Recently done, Deleted, Categories, Fresh start, the theme, Capture, Import and the account are rows there. A row that opens a dialog asks the top bar for it with the `hissypad:menu` event, since the dialogs live in `TopBar.tsx`. A new app-wide setting or list is a row there, and on the phone's `MenuScreen.tsx` if the phone has it.
 - `docs/MAP.md`: where everything is, file by file, and where each kind of change goes (a toolbar action, an op, a column, a panel). Keep it current when a file is added, moved or removed.
 - `PLAN.md`: the design (data model, sync, editing model), phases and what is pending. Keep its status line and phase notes current when a phase moves; dates are absolute (`2026-10-29`), Manila time.
 
@@ -94,6 +94,19 @@ Since 2026-11-27 Categories is a mode of its own, between Pad and Sort (the tag 
 ## Cancelled
 
 Since 2026-12-01 a line can be done as cancelled (`cancelled` on the row, only true with `done`; the toolbar's More, Cancelled / Reopen). It is a kind of done, so every `done` check counts it; read the state through `stateOf` and set it through `setState` or `setDone`'s `cancelled`, never by writing the column alone. It is drawn with a slashed ring and a gray strike (`CancelledMark` in `packages/ui`, `.is-cancelled` in the stylesheet). The watch and the widgets do not know it; the server clears it on a row that is not done. Details in `PLAN.md` under "Cancelled".
+
+## Archive and Deleted
+
+Since 2026-12-01 archive and delete are two things (Kevin: "treat the Archive as All Mail in Gmail"). Details in `PLAN.md` under "Archive and delete"; the rules that bite:
+
+- `deleted_at` still means "out of the pads", for both: every old check of it, the watch and a build from before stay right. `trashed` on top of it says the row was deleted, not archived. So "archived" is `deletedAt !== null && !trashed`, and anything new that lists archived lines has to leave `trashed` out (Search, an hour's archived lines and the Archive do). It is only ever true with `deletedAt`; `remove(rows, ctx, ids, true)` sets it and `restore` clears it, never the column alone. The server clears it on a live row.
+- The toolbar's Archive (and Backspace, Cut, "Archive N completed", Sort's down) archives. Delete is under More. Housekeeping removals are deletes, so they stay out of the Archive: a line folded into the one above, a blank line taken away, an undone insert, the welcome sample.
+- The Archive is a view of the store like a category's (`archive` in the store, `openArchive`, `scopeArchive` and `unscopeArchive` in `core/archive.ts`), opened by the button beside the list of pads: the pad's editor draws it and every edit to a line works (words, state, kind, category). `archiveShown()` says it is on screen as itself; check it wherever `categoryShown()` is checked for "this is not a pad as itself". `archiveOnScreen()` gives the view (day headings, the pad each line was in, whether older archives are left out).
+- Nothing moves there: `unscopeArchive` puts a line's parent and rank back whatever an op did, `lineAbilities` turns the moves off (`can.archive`) and neither app starts a drag. A line made there (Enter, a paste) is archived with the line it was made beside. A removal there is always a delete.
+- There is no unarchive. A line leaves the Archive by being moved to a pad (`cmdMoveTo`), given a day or an hour (`cmdSetSlot`) or sent to Later (`cmdBoomerang`): each calls `unarchiveTo` first when `archiveShown()`. A new command that places a line somewhere has to do the same. An archived pad's row is drawn there as a header line and comes back as a tab.
+- An open hour still lists its archived lines with the mark that brings one back (`cmdSlotUnarchive`); a deleted line is gone from its hour.
+- Deleted (a row of the web's Settings, the phone's menu under Set up) is the old Archive screen: `archiveLines` in `state/archive.ts` lists the `trashed` rows, and Restore (`cmdUnarchive`) puts each at the top of its pad. Rows are still never hard-deleted.
+- The watch and the widgets do not know `trashed`: what they archive is archived.
 
 ## Section dividers
 

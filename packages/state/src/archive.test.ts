@@ -7,8 +7,11 @@ import { select } from './selection'
 import { cmdDeleteSelection } from './commands'
 import { cmdDeletePad } from './pads'
 import {
-  archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, NO_ARCHIVE_SELECTION, sourcePad, unarchivedLabel,
+  archiveCovered, archiveLines as listOf, archivePrune, archiveRecent, archiveTap, cmdUnarchive, NO_ARCHIVE_SELECTION, sourcePad, unarchivedLabel,
 } from './archive'
+
+// These read the archived rows as a list; the Deleted screen reads the deleted ones the same way.
+const archiveLines = () => listOf(undefined, false)
 
 async function reset(outline: string) {
   const mem = resetStore(outline)
@@ -151,7 +154,7 @@ describe('cmdUnarchive', () => {
     await mem.markClean([...mem.rows.keys()])
     const res = cmdUnarchive([id('B')])
     expect(res).toMatchObject({ ids: [id('B')], count: 4, places: ['Inbox'], pads: [] })
-    expect(unarchivedLabel(res)).toBe('Unarchived 4 lines to Inbox.')
+    expect(unarchivedLabel(res)).toBe('Restored 4 lines to Inbox.')
     expect(shape(inbox())).toBe('B\n  B1\n  B2\n    B2a\nA\nC')
     expect(rows()[id('B1')]!.updatedAt > before).toBe(true)
     await Promise.resolve()
@@ -193,7 +196,7 @@ describe('cmdUnarchive', () => {
     applyAll((all, ctx) => remove(all, ctx, [id('B2')]))
     expect(usePad.getState().padId).toBeNull()
     const res = cmdUnarchive([id('B2')])
-    expect(unarchivedLabel(res)).toBe('Unarchived 2 lines to Work.')
+    expect(unarchivedLabel(res)).toBe('Restored 2 lines to Work.')
     expect(usePad.getState().padId).toBeNull()
     expect(shape(scopePad(rows(), work))).toBe('B2\n  B2a\nB\n  B1\nC')
   })
@@ -202,7 +205,7 @@ describe('cmdUnarchive', () => {
     const work = toWork('B')
     cmdDeletePad(work)
     const res = cmdUnarchive([work])
-    expect(unarchivedLabel(res)).toBe('Unarchived the pad Work with 4 lines.')
+    expect(unarchivedLabel(res)).toBe('Restored the pad Work with 4 lines.')
     expect(shape(scopePad(rows(), work))).toBe('B\n  B1\n  B2\n    B2a')
   })
 
@@ -218,6 +221,6 @@ describe('cmdUnarchive', () => {
   it('does nothing for lines that are not archived', () => {
     const res = cmdUnarchive([id('A'), 'nope'])
     expect(res.ids).toEqual([])
-    expect(unarchivedLabel(res)).toBe('Nothing to unarchive.')
+    expect(unarchivedLabel(res)).toBe('Nothing to restore.')
   })
 })

@@ -115,7 +115,7 @@ export function SelectionBar() {
   const rows = usePad((s) => s.rows)
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
-  const inHour = usePad((s) => s.slotId !== null)
+  const inHour = usePad((s) => s.slotId !== null || s.archive) // (or the Archive: a line there can go to any pad)
   // Everywhere the lines can go: the other pads, and every sub-pad (this pad's included).
   // In an open hour, every pad: its lines come from any of them.
   const places = useMemo(() => placeList(all).filter((p) => inHour || p.subId !== null || p.padId !== padId), [all, padId, inHour])
@@ -275,6 +275,8 @@ export function SelectionBar() {
             </Fragment>
           )
         })}
+        {/* In the Archive there is no Archive button to lead the menu: it closes the bar. */}
+        {!shown.some((a) => a.group === 'remove') && menus}
       </div>
     </div>
   )

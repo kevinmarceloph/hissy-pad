@@ -56,6 +56,7 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     origin: null,
     updatedAt: ctx.now(),
     deletedAt: null,
+    trashed: false,
   }
 }
 
@@ -310,8 +311,11 @@ export function toggleCollapsed(rows: Rows, ctx: OpCtx, id: string): Rows {
 // Tombstone the nodes and everything under them. Descendants get their own tombstone
 // so another device that has moved one of them out in the meantime still sees it deleted
 // only if it was still inside at our timestamp (LWW per row decides). One stamp for the
-// whole call: that shared deletedAt is what groups the rows as one entry in the trash.
-export function remove(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
+// whole call: that shared deletedAt is what groups the rows as one entry in the Archive.
+// That is archiving. With `trashed` the rows are deleted instead (2026-12-01): out of the
+// Archive and of Search, listed under Deleted. A row that is archived already can be deleted:
+// it takes the new stamp.
+export function remove(rows: Rows, ctx: OpCtx, ids: Iterable<string>, trashed = false): Rows {
   const index = buildIndex(rows)
   const victims = new Set<string>()
   for (const id of topmost(index, ids)) {
@@ -321,7 +325,7 @@ export function remove(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   if (victims.size === 0) return rows
   const now = ctx.now()
   let out = rows
-  for (const id of victims) out = { ...out, [id]: { ...out[id]!, deletedAt: now, updatedAt: now } }
+  for (const id of victims) out = { ...out, [id]: { ...out[id]!, deletedAt: now, updatedAt: now, trashed } }
   return out
 }
 
@@ -334,7 +338,7 @@ export function restore(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   for (const id of ids) {
     const r = out[id]
     if (!r || r.deletedAt === null) continue
-    out = { ...out, [id]: { ...r, deletedAt: null, updatedAt: now } }
+    out = { ...out, [id]: { ...r, deletedAt: null, trashed: false, updatedAt: now } }
   }
   return out
 }
@@ -488,7 +492,7 @@ export function duplicate(rows: Rows, ctx: OpCtx, ids: Iterable<string>): { rows
     const template = src.repeat !== null
     return {
       ...src, id: ctx.newId(), parentId, rank, pad: false, fresh: false, repeat: null, origin: null,
-      due: template ? null : src.due, updatedAt: ctx.now(), deletedAt: null,
+      due: template ? null : src.due, updatedAt: ctx.now(), deletedAt: null, trashed: false,
     }
   }
   for (const id of order) {
@@ -650,7 +654,8 @@ export function mergeIntoPrev(
   if (kids.length > 0 && (prev.divider || childrenOf(index, prevId).length > 0)) return null
   let out = patch(rows, ctx, prevId, kids.length ? { text: prev.text + me.text, collapsed: me.collapsed } : { text: prev.text + me.text })
   if (kids.length) out = moveNodes(out, ctx, kids, { parentId: prevId, afterId: null })
-  out = remove(out, ctx, [id])
+  // The line that was folded in is deleted, not archived: its words live on in the line above.
+  out = remove(out, ctx, [id], true)
   return { rows: out, prevId, caret: prev.text.length }
 }
 

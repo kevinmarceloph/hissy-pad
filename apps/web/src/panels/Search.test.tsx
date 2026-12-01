@@ -108,9 +108,12 @@ describe('search', () => {
     await user.keyboard('{Enter}')
     expect(panel()).not.toHaveAttribute('open')
     expect(usePad.getState().all[gone]!.deletedAt).not.toBeNull()
-    const line = within(screen.getByRole('tree', { name: 'Archived lines' })).getByRole('treeitem')
-    expect(line).toHaveTextContent('Buy milk')
-    expect(line).toHaveClass('is-found')
-    expect(location.hash).toBe('#archive')
+    // The Archive stands where the pad does, with the line selected.
+    expect(usePad.getState().archive).toBe(true)
+    expect(usePad.getState().selection).toEqual([gone])
+    const line = screen.getAllByRole('treeitem').find((el) => el.textContent?.includes('Buy milk'))!
+    expect(line).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Open the Archive' })).toHaveAttribute('aria-pressed', 'true')
+    expect(location.hash).toBe('#pads')
   })
 })

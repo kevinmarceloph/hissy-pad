@@ -7,18 +7,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, archiveOnScreen, archiveShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
 import { FloatingButtons } from './FloatingButtons'
 import { Account } from './Account'
 import { DoneSheet } from './Lists'
-import { ArchiveView } from './Archive'
+import { DeletedView } from './Deleted'
 import { SortView } from './Sort'
 import { SubRows } from './SubRows'
 import { BoomerangPicker, CategoriesApp, CategoryPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
-import { CategoryAdd, CategoryHead, DueHead, ScheduledHead } from './Boomerangs'
+import { ArchiveHead, CategoryAdd, CategoryHead, DueHead, ScheduledHead } from './Boomerangs'
 import {
   cmdAddCategory, cmdApplyCategory, cmdMoveCategory, cmdUpdateCategory, useAllCategories, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
   cmdOpenCategories,
@@ -80,6 +80,9 @@ export function Pad() {
     return cat === null ? null : scopeCategory(s.all, cat)
   })
   const catHeads = catView?.heads ?? null
+  // The Archive in place of the pad: a heading where the day of archiving changes, no way
+  // to add a line from nothing, and no drag (its order is the order things were archived in).
+  const arch = usePad(archiveOnScreen)
   // There the lines over a line may have siblings left out: a numbered line's number is the one it has in its pad.
   const home = usePad((s) => (categoryShown(s) !== null ? s.all : null))
   const load = usePad((s) => s.load)
@@ -118,10 +121,12 @@ export function Pad() {
   const [sheet, setSheet] = useState<'done' | 'search' | 'categories' | 'settings' | null>(null)
   // The hour Search was opened for (Hours' search button), or null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
-  // The Archive: a screen that is no mode, over whichever mode is open. `id` is the line it
-  // opens at (an archived line picked in Search); `rev` makes a second trip scroll again.
-  const [archive, setArchive] = useState<{ id: string | null; rev: number } | null>(null)
-  const screen = archive ? 'archive' : menuOpen ? 'menu' : mode
+  // Deleted: a screen that is no mode, over whichever mode is open (the Archive's screen
+  // until 2026-12-01; the Archive is a view of the pad's list now, see `arch` below).
+  const [deleted, setDeleted] = useState(false)
+  const screen = deleted ? 'deleted' : menuOpen ? 'menu' : mode
+  // Search opened from the Archive's own search button: archived lines only.
+  const [archiveOnly, setArchiveOnly] = useState(false)
   // Sort keeps a pad of its own: the store swaps to it in Sort and back out of it.
   useEffect(() => { if (load === 'ready') setSortMode(screen === 'sort') }, [screen, load])
   // Categories shows a category in place of the pad (the store's catId), drawn by the same
@@ -197,9 +202,9 @@ export function Pad() {
   // The rule under the pinned lines: in a pad as itself, not in an open hour.
   // And where each pad's group ends: under it, an area that adds a line to that pad, in the category.
   const catTails = useMemo(() => (catView ? categoryTails(displayed, catView) : null), [catView, displayed])
-  const pinEnd = useMemo(() => (hourOpen || catHeads ? null : pinDivider(displayed, rows)), [hourOpen, catHeads, displayed, rows])
+  const pinEnd = useMemo(() => (hourOpen || catHeads || arch ? null : pinDivider(displayed, rows)), [hourOpen, catHeads, arch, displayed, rows])
   // In Later: a heading before each day's group of lines out on a boomerang.
-  const heads = useMemo(() => (hourOpen || catHeads ? new Map<string, string>() : dueHeads(displayed, rows)), [hourOpen, catHeads, displayed, rows])
+  const heads = useMemo(() => (hourOpen || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [hourOpen, catHeads, arch, displayed, rows])
   const firstHead = heads.keys().next().value
   // In Today: a heading before the lines with an hour, which sit under the pad's own.
   const isToday = usePad(todayShown)
@@ -293,6 +298,8 @@ export function Pad() {
 
   const beginDrag = useCallback((id: string, x: number, y: number) => {
     const state = usePad.getState()
+    // Nothing is dragged in the Archive: its order is the order things were archived in.
+    if (archiveShown(state)) return
     const idx = buildIndex(state.rows)
     const base = state.selection.includes(id) ? state.selection : [id]
     const ids = topmost(idx, base)
@@ -507,8 +514,8 @@ export function Pad() {
   }
 
   function switchMode(next: Mode) {
-    // From the Archive, a tap on any mode goes there, the one it was opened over included.
-    setArchive(null)
+    // From Deleted, a tap on any mode goes there, the one it was opened over included.
+    setDeleted(false)
     setMenuOpen(false)
     if (next === mode) return
     stopEditing()
@@ -516,12 +523,19 @@ export function Pad() {
     setMode(next)
   }
 
-  // The pad's selection is dropped on the way: its toolbar is not the Archive's.
-  function openArchive(id: string | null) {
+  // The pad's selection is dropped on the way: its toolbar is not this screen's.
+  function openDeleted() {
     stopEditing()
     clearSelection()
     Keyboard.dismiss()
-    setArchive((was) => ({ id, rev: (was?.rev ?? 0) + 1 }))
+    setDeleted(true)
+  }
+  // An archived line found in Search: the Archive opens in place of the pad, on the line.
+  function openArchived(id: string) {
+    setDeleted(false)
+    setMenuOpen(false)
+    cmdOpenArchiveHit(id)
+    setMode('pad')
   }
 
   // The bottom nav's menu: a screen of its own (MenuScreen). A second tap goes back to the mode.
@@ -529,7 +543,7 @@ export function Pad() {
     stopEditing()
     clearSelection()
     Keyboard.dismiss()
-    setArchive(null)
+    setDeleted(false)
     setMenuOpen((was) => !was)
   }
 
@@ -559,7 +573,7 @@ export function Pad() {
               onCancel={() => setPicking(null)}
               onOpenTemplate={() => {
                 setPicking(null)
-                setArchive(null)
+                setDeleted(false)
                 setMode('pad')
               }}
               onPick={(slot) => {
@@ -633,7 +647,7 @@ export function Pad() {
         <View style={s.top}>
           <Brand theme={theme} />
           <View style={{ flex: 1 }} />
-          {screen === 'pad' && <PadTools theme={theme} />}
+          {screen === 'pad' && <PadTools theme={theme} onSearch={() => { setAssign(null); setArchiveOnly(true); setSheet('search') }} />}
           {screen === 'category' && <CategoryChips theme={theme} />}
         </View>
       )}
@@ -644,7 +658,7 @@ export function Pad() {
             onNew: () => openCreate(),
             onSearch: () => { setAssign(null); setSheet('search') },
             onDone: () => setSheet('done'),
-            onArchive: () => { setMenuOpen(false); openArchive(null) },
+            onDeleted: () => { setMenuOpen(false); openDeleted() },
             onCategories: () => setSheet('categories'),
             onSettings: () => setSheet('settings'),
             onLog: logEnabled() ? () => setLogText(dumpLog()) : undefined,
@@ -665,7 +679,13 @@ export function Pad() {
               <Text style={[s.clearText, { color: theme.inkMute }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
             </Pressable>
           )}
-          {doneCount > 0 && screen === 'pad' && (
+          {/* In the Archive: its older archives. */}
+          {arch?.older && screen === 'pad' && (
+            <Pressable onPress={() => setArchiveOlder(true)} style={s.clear} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityLabel="Show older lines" accessibilityHint="The Archive opens on its last 30 days.">
+              <Text style={[s.clearText, { color: theme.inkMute }]}>Show older lines</Text>
+            </Pressable>
+          )}
+          {doneCount > 0 && !arch && screen === 'pad' && (
             <Pressable onPress={deleteDone} style={s.clear} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityLabel={`Archive ${doneCount} completed`} accessibilityHint="Archives every crossed-out line in this pad. Shake to undo.">
               <Text style={[s.clearText, { color: theme.inkMute }]}>Archive {doneCount} completed</Text>
             </Pressable>
@@ -686,7 +706,7 @@ export function Pad() {
         </View>
       </Modal>
       {!creating && pickers}
-      <CreateSheet theme={theme} onOpen={() => { setArchive(null); setMode('pad') }}>{pickers}</CreateSheet>
+      <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode('pad') }}>{pickers}</CreateSheet>
       <Modal visible={sheet === 'categories'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
         {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
         <View style={{ flex: 1, backgroundColor: theme.paper, paddingTop: 12 }}>
@@ -704,11 +724,11 @@ export function Pad() {
           {sheet === 'settings' && <HoursSettingsApp />}
         </View>
       </Modal>
-      <SearchSheet visible={sheet === 'search'} assign={assign} onClose={() => { setSheet(null); setAssign(null) }} onOpen={() => { setArchive(null); setMode('pad') }} onArchived={openArchive} theme={theme} />
+      <SearchSheet visible={sheet === 'search'} assign={assign} only={archiveOnly} onClose={() => { setSheet(null); setAssign(null); setArchiveOnly(false) }} onOpen={() => { setDeleted(false); setMode('pad') }} onArchived={openArchived} theme={theme} />
       <DoneSheet visible={sheet === 'done'} onClose={() => setSheet(null)} theme={theme} />
-      {toast && !padShown && screen !== 'archive' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
+      {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}
-      {screen === 'archive' && archive && <ArchiveView at={archive.id ? { id: archive.id, rev: archive.rev } : null} onClose={() => setArchive(null)} theme={theme} bottom={0} />}
+      {screen === 'deleted' && <DeletedView onClose={() => setDeleted(false)} theme={theme} bottom={0} />}
       {screen === 'hours' && (
         <View style={s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
@@ -749,6 +769,7 @@ export function Pad() {
               {id === scheduled && <ScheduledHead theme={theme} />}
               {id === upcoming && <ScheduledHead theme={theme} title="Upcoming" />}
               {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} theme={theme} />}
+              {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} theme={theme} />}
               {id === NEW_ROW ? (
                 <View style={[s.newRow, { marginLeft: depth * INDENT, backgroundColor: theme.accentSoft }]}>
                   <Text style={[s.newBullet, { color: theme.accent }]}>+</Text>
@@ -774,10 +795,11 @@ export function Pad() {
               {catTails?.has(id) && !drag && !quiet && <CategoryAdd afterId={catTails.get(id)!} padId={catView!.homes.get(catTails.get(id)!)?.parentId ?? null} theme={theme} />}
               </Fragment>
             ))}
-            {lone && !quiet && (
+            {arch && <Text style={[s.hint, { color: theme.inkMute }]}>{displayed.length > 0 ? 'Archived lines, the newest first. Edit one where it is; Move to… or Hour… takes it out of the Archive.' : arch.older ? 'Nothing was archived in the last 30 days. The older lines are behind “Show older lines”.' : 'Nothing is archived. A line you archive is kept here: still found by Search, still yours to edit, and moved back to a pad whenever you like.'}</Text>}
+            {lone && !quiet && !arch && (
               <Text style={[s.hint, { color: theme.inkMute }]}>Type anything. Return for a new line, the toolbar for nesting and crossing out. Press and hold a bullet to drag.</Text>
             )}
-            <Pressable style={s.tail} onPress={cmdAppendAtEnd} accessibilityLabel="Add a line at the end" />
+            {!arch && <Pressable style={s.tail} onPress={cmdAppendAtEnd} accessibilityLabel="Add a line at the end" />}
             <Account theme={theme} statusOnly />
           </ScrollView>
           {pull !== 'idle' && (
@@ -801,7 +823,7 @@ export function Pad() {
       {!creating && <Toolbar theme={theme} />}
       {/* The bottom nav: the modes and the menu. Away while the keyboard is up, so the
           toolbar sits on the keyboard as before. */}
-      {kb === 0 && <BottomNav mode={archive || menuOpen ? null : mode} onMode={switchMode} onMenu={openMenu} menuOn={menuOpen && !archive} theme={theme} />}
+      {kb === 0 && <BottomNav mode={deleted || menuOpen ? null : mode} onMode={switchMode} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
     </View>
   )
 }

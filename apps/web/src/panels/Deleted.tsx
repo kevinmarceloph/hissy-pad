@@ -1,11 +1,13 @@
-// The Archive as a screen of its own: every archived line drawn like a pad's, the newest
-// archive first, in an order that cannot be changed. A click on a line selects it (Shift
-// for a run); the one action is Unarchive, which puts each line at the top of the pad its
-// chip names. The list, the selection rules and the command are the state package's
-// archive.ts, the same as the phone's screen.
+// Deleted, a screen of its own (the Archive's screen until 2026-12-01; the Archive is a
+// tab of the pads now, drawn by the pad's editor). Every deleted line drawn like a pad's,
+// the newest delete first, in an order that cannot be changed. Archived lines are not
+// here: only what Delete took. A click on a line selects it (Shift for a run); the one
+// action is Restore, which puts each line at the top of the pad its chip names. The list,
+// the selection rules and the command are the state package's archive.ts, the same as the
+// phone's screen.
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
-  ARCHIVE_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
+  DELETED_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
   redo, unarchivedLabel, undo, usePad, type ArchiveLine, type ArchiveSelection,
 } from '@hissypad/state'
 import { slotWords } from '@hissypad/state'
@@ -15,17 +17,17 @@ import { Styled } from '../pad/Row'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 
-function Line({ line, selected, covered, found, onTap }: { line: ArchiveLine; selected: boolean; covered: boolean; found: boolean; onTap: (id: string, e: MouseEvent) => void }) {
+function Line({ line, selected, covered, onTap }: { line: ArchiveLine; selected: boolean; covered: boolean; onTap: (id: string, e: MouseEvent) => void }) {
   const { row } = line
   const category = useLineCategory(row.category)
   const cls = [
     'row', 'is-static', row.done && 'is-done', row.doing && 'is-doing', line.number !== null && 'is-numbered', row.header && line.number === null && 'is-header', row.divider && 'is-divider', category && 'has-category',
-    selected && 'is-selected', covered && 'is-selected-child', found && 'is-found',
+    selected && 'is-selected', covered && 'is-selected-child',
   ].filter(Boolean).join(' ')
-  // The pad it was in; an archived pad says what it is. A line under another has no chip:
+  // The pad it was in; a deleted pad says what it is. A line under another has no chip:
   // it was in the same pad as the line on top.
   const chip = line.isPad ? 'Pad' : line.depth === 0 ? line.source : null
-  const where = line.isPad ? 'A pad: it comes back as a tab, with its lines' : line.sourceLive ? `It was in ${line.source}: unarchiving puts it at the top there` : `It was in ${line.source}, which is archived too: unarchived alone, it goes to the Inbox`
+  const where = line.isPad ? 'A pad: it comes back as a tab, with its lines' : line.sourceLive ? `It was in ${line.source}: restoring puts it at the top there` : `It was in ${line.source}, which is gone too: restored alone, it goes to the Inbox`
   return (
     <div
       className={cls}
@@ -52,9 +54,8 @@ function Line({ line, selected, covered, found, onTap }: { line: ArchiveLine; se
   )
 }
 
-// `at` is a line to open at (an archived line picked in Search): it is scrolled to and
-// marked. `onClose` goes back to the pad.
-export function Archive({ at, onClose }: { at: { id: string; rev: number } | null; onClose: () => void }) {
+// `onClose` goes back to the pad.
+export function Deleted({ onClose }: { onClose: () => void }) {
   const all = usePad((s) => s.all)
   const lines = useMemo(() => archiveLines(all), [all])
   const recent = useMemo(() => archiveRecent(lines), [lines])
@@ -62,18 +63,11 @@ export function Archive({ at, onClose }: { at: { id: string; rev: number } | nul
   const [picked, setPicked] = useState<ArchiveSelection>(NO_ARCHIVE_SELECTION)
   const list = useRef<HTMLDivElement>(null)
 
-  // A line found in Search may be older than what the screen opens with.
-  const atIndex = at ? lines.findIndex((l) => l.id === at.id) : -1
-  const shown = older || atIndex >= recent ? lines : lines.slice(0, recent)
+  const shown = older ? lines : lines.slice(0, recent)
   const sel = archivePrune(picked, lines)
   const selected = useMemo(() => new Set(sel.ids), [sel])
   const covered = useMemo(() => archiveCovered(lines, sel.ids), [lines, sel])
   const count = sel.ids.length + covered.size
-
-  useEffect(() => {
-    if (!at) return
-    list.current?.querySelector(`[data-id="${at.id}"]`)?.scrollIntoView?.({ block: 'center' })
-  }, [at?.id, at?.rev])
 
   function unarchive() {
     if (sel.ids.length === 0) return
@@ -84,7 +78,7 @@ export function Archive({ at, onClose }: { at: { id: string; rev: number } | nul
   }
 
   // Esc clears the selection, Cmd+A takes every line shown, Cmd+Z and Cmd+Shift+Z undo and
-  // redo (an unarchive is one step). Not while a dialog is open over the screen.
+  // redo (a restore is one step). Not while a dialog is open over the screen.
   const keys = useRef({ unarchive, shown })
   keys.current = { unarchive, shown }
   useEffect(() => {
@@ -114,15 +108,15 @@ export function Archive({ at, onClose }: { at: { id: string; rev: number } | nul
 
   let day = ''
   return (
-    <section className="pad archive" aria-labelledby="archive-title">
+    <section className="pad archive" aria-labelledby="deleted-title">
       <div className="archive-top">
-        <h2 id="archive-title">Archive</h2>
+        <h2 id="deleted-title">Deleted</h2>
         <button type="button" className="link" onClick={onClose}>Back to the pad</button>
       </div>
       {lines.length === 0 ? (
-        <p className="hint">Nothing is archived.</p>
+        <p className="hint">Nothing is deleted. Lines you archive are in the Archive, beside the pads.</p>
       ) : (
-        <div className="rows" role="tree" aria-multiselectable="true" aria-label="Archived lines" ref={list}>
+        <div className="rows" role="tree" aria-multiselectable="true" aria-label="Deleted lines" ref={list}>
           {shown.map((l) => {
             // A heading where the day changes, as the day of the line on top.
             const label = l.depth === 0 ? dayLabel(l.deletedAt) : day
@@ -131,7 +125,7 @@ export function Archive({ at, onClose }: { at: { id: string; rev: number } | nul
             return (
               <div key={l.id} role="presentation">
                 {head && <h3 className="day" role="presentation">{label}</h3>}
-                <Line line={l} selected={selected.has(l.id)} covered={covered.has(l.id)} found={at?.id === l.id} onTap={onTap} />
+                <Line line={l} selected={selected.has(l.id)} covered={covered.has(l.id)} onTap={onTap} />
               </div>
             )
           })}
@@ -144,15 +138,15 @@ export function Archive({ at, onClose }: { at: { id: string; rev: number } | nul
       )}
       {lines.length > 0 && (
         <p className="hint">
-          {shown.length < lines.length ? `Lines archived in the last ${ARCHIVE_DAYS} days, the newest first. ` : 'Every archived line, the newest first. '}
-          Click lines to select them. Unarchive puts each at the top of the pad it was in.
+          {shown.length < lines.length ? `Lines deleted in the last ${DELETED_DAYS} days, the newest first. ` : 'Every deleted line, the newest first. '}
+          They are in no pad, not in the Archive and not in Search. Click lines to select them. Restore puts each at the top of the pad it was in.
         </p>
       )}
       {sel.ids.length > 0 && (
         <div className="selwrap">
           <div className="bar selbar" role="toolbar" aria-label="Selected lines">
             <span className="count">{count} {count === 1 ? 'line' : 'lines'}</span>
-            <button type="button" onClick={unarchive} title="Put each line at the top of the pad it was in (Enter)">Unarchive</button>
+            <button type="button" onClick={unarchive} title="Put each line at the top of the pad it was in (Enter)">Restore</button>
             <span className="sep" aria-hidden="true" />
             <button type="button" onClick={() => setPicked(NO_ARCHIVE_SELECTION)} aria-label="Clear selection" title="Clear selection (Esc)">×</button>
           </div>

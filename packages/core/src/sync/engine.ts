@@ -86,7 +86,8 @@ export const CURSOR_KEY = 'sync.cursor'
 // 10: 2026-11-29. `due` and `repeat` moved to the `out_until` and `repeat_rule` columns: a
 // build from before reads neither, so it holds lines that are out as lines that are not.
 // 11: 2026-12-01. The `cancelled` column (a line done as dropped), the same as 3-9.
-export const PULL_EPOCH = '11'
+// 12: 2026-12-01. The `trashed` column (a line deleted, not archived), the same again.
+export const PULL_EPOCH = '12'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {

@@ -24,7 +24,8 @@ export interface NodeRow {
   repeat: string | null     // a recurring item's template: its rule as JSON (repeat.ts); kept under Later for good, with `due` set to FOREVER
   origin: string | null     // an instance of a recurring item: the id of the template it was made from
   updatedAt: string         // ISO timestamp from the client that made the change (clock.ts)
-  deletedAt: string | null  // tombstone; clients never hard-delete
+  deletedAt: string | null  // out of the pads since then: archived, or deleted (`trashed`); clients never hard-delete
+  trashed: boolean          // deleted, not archived (2026-12-01): out of the Archive and of Search, listed under Deleted; only ever true with `deletedAt`
 }
 
 // Fill in fields a row written by an older build may lack (a column added later). Any
@@ -54,6 +55,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
     origin: r.origin ?? null,
     updatedAt: r.updatedAt ?? new Date(0).toISOString(),
     deletedAt: r.deletedAt ?? null,
+    trashed: r.trashed === true && (r.deletedAt ?? null) !== null,
   }
 }
 
@@ -61,7 +63,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
 // new NodeRow field is added here too, which is what keeps sameRow honest.
 const ROW_FIELDS: Record<keyof NodeRow, true> = {
   id: true, parentId: true, rank: true, text: true, done: true, doneAt: true, doing: true, cancelled: true, collapsed: true,
-  numbered: true, header: true, divider: true, pad: true, slot: true, category: true, pinned: true, countHidden: true, due: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true,
+  numbered: true, header: true, divider: true, pad: true, slot: true, category: true, pinned: true, countHidden: true, due: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true, trashed: true,
 }
 export const ROW_KEYS = Object.keys(ROW_FIELDS) as (keyof NodeRow)[]
 

@@ -23,6 +23,22 @@ export function ScheduledHead({ theme, title = 'Scheduled' }: { theme: Theme; ti
   )
 }
 
+// In the Archive: the day a run of lines was archived on, before the first of them. The
+// first one also carries the view's name. The same as the web's.
+export function ArchiveHead({ label, first, theme }: { label: string; first: boolean; theme: Theme }) {
+  return (
+    <View style={[s.wrap, first && s.first, first && { borderTopColor: theme.rule }]}>
+      {first && (
+        <View style={s.head}>
+          <LineIcon icon="archive" color={theme.inkSoft} ground={theme.paper} />
+          <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>Archive</Text>
+        </View>
+      )}
+      <Text accessibilityRole="header" style={[s.day, { color: theme.inkMute }]}>{label.toUpperCase()}</Text>
+    </View>
+  )
+}
+
 // In a category's view: the pad a group of lines is from, before the first of them. A
 // press opens that pad. The same as the web's.
 export function CategoryHead({ padId, theme }: { padId: PadId; theme: Theme }) {

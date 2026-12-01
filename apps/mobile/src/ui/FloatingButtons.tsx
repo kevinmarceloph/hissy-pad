@@ -12,7 +12,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
 import { CancelledMark } from '@hissypad/ui'
-import { clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, placeList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
+import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, placeList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { serif, type Theme } from '../theme'
@@ -43,7 +43,7 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   const rows = usePad((s) => s.rows)
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
-  const inHour = usePad((s) => s.slotId !== null)
+  const inHour = usePad((s) => s.slotId !== null || s.archive) // (or the Archive: a line there can go to any pad)
   // Everywhere the lines can go: the other pads, and every sub-pad (this pad's included).
   // In an open hour, every pad: its lines come from any of them.
   const places = useMemo(() => placeList(all).filter((p) => inHour || p.subId !== null || p.padId !== padId), [all, padId, inHour])
@@ -72,6 +72,9 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addDrag])
 
+  // Nothing is made from nothing in the Archive: no + there.
+  const inArchive = usePad(archiveShown)
+  if (targets.length === 0 && inArchive) return null
   if (targets.length === 0) {
     return (
       <View style={s.wrap} pointerEvents="box-none">

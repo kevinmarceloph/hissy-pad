@@ -6,7 +6,7 @@ import { useStore } from 'zustand';
 import { classifyByEmoji, iconMap, NO_CATEGORY, setCategory } from '@hissypad/core';
 import { activeCategories, categoryName, type Category } from '@hissypad/core/hours';
 
-import { applyAll, applyQuiet, getLocalStore, lastCategory, openCategory, setClassifier, usePad } from '../store';
+import { applyAll, applyQuiet, getLocalStore, lastCategory, openCategory, setClassifier, usePad, archiveShown } from '../store';
 import { holdEditing, targets } from '../selection';
 import { setCopyPrefix } from '../commands';
 
@@ -108,7 +108,8 @@ export function cmdOpenCategories(): string | null {
 export function cmdSetCategory(category: string | null, ids: readonly string[] = targets()): number {
   // The whole table: the line may not be in the view (a card shows only what is under its line).
   // An open hour lists its archived lines, and they take a category as they are.
-  const archived = usePad.getState().slotId !== null;
+  // (So do the Archive's lines, in its own view.)
+  const archived = usePad.getState().slotId !== null || archiveShown();
   if (ids.length) applyAll((all, ctx) => setCategory(all, ctx, [...ids], category, archived), { label: 'cmdSetCategory' });
   return ids.length;
 }

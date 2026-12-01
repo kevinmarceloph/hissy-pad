@@ -42,7 +42,7 @@ export async function refreshClipboard() {
   if (probe === p) useClipboard.setState({ hasText: has })
 }
 import { create } from 'zustand'
-import { apply, categoryShown, importOutline, lastOwn, usePad } from './store'
+import { apply, archiveShown, categoryShown, importOutline, lastOwn, usePad } from './store'
 import { dropLastOp } from './history'
 import { edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -168,11 +168,11 @@ export function cmdBackspaceAtStart(id: string) {
     // new item's card) it goes too, so the last sub item leaves no blank line behind.
     if (!prev) {
       if (usePad.getState().zoomId === null) return
-      apply((rows, ctx) => remove(rows, ctx, [id]), { label: 'cmdBackspaceAtStart' })
+      apply((rows, ctx) => remove(rows, ctx, [id], true), { label: 'cmdBackspaceAtStart' })
       stopEditing()
       return
     }
-    apply((rows, ctx) => remove(rows, ctx, [id]), { label: 'cmdBackspaceAtStart' })
+    apply((rows, ctx) => remove(rows, ctx, [id], true), { label: 'cmdBackspaceAtStart' })
     edit(prev, 'end')
     return
   }
@@ -259,7 +259,7 @@ export function cmdMoveToBottom() {
 export function cmdTogglePin(held?: readonly string[]) {
   const { zoomId, slotId, catId } = usePad.getState()
   const ids = held ?? targets()
-  if (ids.length && zoomId === null && slotId === null && catId === null) apply((rows, ctx) => togglePinned(rows, ctx, ids), { label: 'cmdTogglePin' })
+  if (ids.length && zoomId === null && slotId === null && catId === null && !usePad.getState().archive) apply((rows, ctx) => togglePinned(rows, ctx, ids), { label: 'cmdTogglePin' })
 }
 
 export function cmdToggleDone() {
@@ -302,25 +302,32 @@ export function cmdToggleCollapsed() {
   }, { label: 'cmdToggleCollapsed' })
 }
 
-// Delete the selection and land on the row that takes its place: the first line after
+// Archive the selection and land on the row that takes its place: the first line after
 // the selection that is still there (its own children go with it, so they do not count),
-// else the nearest one before it.
-export function cmdDeleteSelection() {
-  const selection = targets()
+// else the nearest one before it. With `trashed` the lines are deleted instead (the
+// toolbar's Delete, under More): out of the Archive and of Search, kept under Deleted. In
+// the Archive's own view a removal is always a delete (core's unscopeArchive).
+// `held`: the lines to take when the selection may be gone by now (the phone's More menu).
+export function cmdDeleteSelection(trashed = false, held?: readonly string[]) {
+  const selection = held && held.length ? held.filter((id) => id in usePad.getState().rows) : targets()
   if (selection.length === 0) return
   const vis = visibleIds()
   const from = vis.indexOf(selection.at(-1)!)
   const to = vis.indexOf(selection[0]!)
   apply((rows, ctx) => {
-    const out = remove(rows, ctx, selection)
+    const out = remove(rows, ctx, selection, trashed)
     // Never leave the pad with nothing to type into.
     // (An open hour is left empty: a line made for it would land in Today.)
-    const anyLive = usePad.getState().slotId !== null || categoryShown() !== null || Object.values(out).some((r) => r.deletedAt === null)
+    const anyLive = usePad.getState().slotId !== null || categoryShown() !== null || archiveShown() || Object.values(out).some((r) => r.deletedAt === null)
     return anyLive ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
-  }, { label: 'cmdDeleteSelection' })
+  }, { label: trashed ? 'cmdTrashSelection' : 'cmdDeleteSelection' })
   const left = new Set(visibleIds())
   const landing = vis.slice(from + 1).find((id) => left.has(id)) ?? vis.slice(0, Math.max(0, to)).reverse().find((id) => left.has(id)) ?? visibleIds()[0]
   if (landing) select([landing], landing)
+}
+
+export function cmdTrashSelection(held?: readonly string[]) {
+  cmdDeleteSelection(true, held)
 }
 
 // Copy as outline: "- " bullets and two-space indents in the plain-text half (so a text
@@ -362,7 +369,7 @@ export function cmdPasteInto(id: string, text: string): boolean {
   const empty = usePad.getState().rows[id]?.text === ''
   const ids = importOutline(text, { afterId: id })
   if (ids.length === 0) return false
-  if (empty) apply((rows, ctx) => remove(rows, ctx, [id]), { label: 'cmdPasteInto' })
+  if (empty) apply((rows, ctx) => remove(rows, ctx, [id], true), { label: 'cmdPasteInto' })
   edit(ids.at(-1)!, 'end')
   return true
 }
@@ -440,6 +447,7 @@ export function cmdSetKind(kind: NodeKind) {
 export function cmdDeleteDone(): number {
   stopEditing()
   const before = countLines(Object.values(usePad.getState().rows).filter((r) => r.deletedAt === null))
+  if (archiveShown()) return 0
   apply((rows, ctx) => {
     const out = removeDone(rows, ctx)
     // (An open hour is left empty: a line made for it would land in Today.)
@@ -456,6 +464,7 @@ export function cmdAppendAtEnd() {
   // The end of the pad's own lines: in Later, above the lines that are out on a boomerang;
   // in Today, above the Scheduled section.
   const rows = usePad.getState().rows
+  if (archiveShown()) return
   const last = lastOwn(rows)
   if (last && last.text === '' && (last.collapsed || childrenOf(buildIndex(rows), last.id).length === 0)) return edit(last.id, 'end')
   let newId = ''

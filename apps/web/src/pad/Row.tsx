@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { categoryShown, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, padName, categoryShown, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -193,6 +193,8 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
   // Nor in a category's view, its own or another's: there the colors alone show what is mixed.
   const inCategory = usePad((s) => categoryShown(s) !== null)
   const badge = category && row.category !== padCategory && !inCategory
+  // In the Archive, a line on top says the pad it was in.
+  const source = usePad((s) => { const src = archiveOnScreen(s)?.sources.get(row.id); return src ? padName(s.all, src.padId) : null })
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
   const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
@@ -273,6 +275,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
             return <span className={late ? 'slot is-late' : 'slot'} data-slot={row.slot} title={late ? (dayOnly ? 'Its day is over and it is not done (toolbar: Hour…)' : 'Its hour is over and it is not done (toolbar: Hour…)') : dayOnly ? 'The day this line is for, with no hour (toolbar: Hour…)' : 'The hour this line is in (toolbar: Hour…)'}>{slotChip(row.slot, day, new Date(), start)}</span>
           })()}
           {repeat && <span className="slot repeat" title={row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
+          {source !== null && <span className="slot source" title={`It was in ${source}`}>{source}</span>}
           {folded && (
             <button
               type="button"

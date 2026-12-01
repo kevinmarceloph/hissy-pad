@@ -18,6 +18,17 @@ export function ScheduledHead({ title = 'Scheduled' }: { title?: string }) {
   )
 }
 
+// In the Archive: the day a run of lines was archived on, before the first of them. The
+// first one also carries the view's name.
+export function ArchiveHead({ label, first }: { label: string; first: boolean }) {
+  return (
+    <div className={first ? 'due-head is-first' : 'due-head'}>
+      {first && <h2><LineIcon icon="archive" /> Archive</h2>}
+      <h3>{label}</h3>
+    </div>
+  )
+}
+
 // In a category's view: the pad a group of lines is from, before the first of them. A
 // press opens that pad.
 export function CategoryHead({ padId }: { padId: PadId }) {

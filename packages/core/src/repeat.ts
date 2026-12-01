@@ -253,7 +253,7 @@ function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' |
       rank: id === src ? top.rank : s.rank,
       done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false,
       due: null, fresh: false, repeat: null, origin: null,
-      updatedAt: stamp, deletedAt: null,
+      updatedAt: stamp, deletedAt: null, trashed: false,
     })
   }
   return out

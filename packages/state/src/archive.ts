@@ -1,19 +1,17 @@
-// The Archive screen's list and its one action. Every archived (tombstoned) row is a line
-// here, drawn like a pad's: the newest archive first, each archive's lines in the order
-// their pad had them, with what was archived under a line still under it. The order is
-// fixed. A line says which pad it was in, and unarchiving puts it at the top of that pad:
-// where it sat under other lines is not kept (Kevin, 2026-11-25). Pure selectors plus the
-// command; both apps draw these, and nothing here knows about the DOM or React Native.
-import { compareSiblings, isPadNode, moveToPlace, restore, type NodeRow, type PadId, type Rows } from '@hissypad/core'
-import { applyAll, usePad } from './store'
+// The Deleted screen's list and its one action (the Archive's until 2026-12-01, when archive
+// and delete became two things: the Archive is a view of the store now, core/archive.ts).
+// Every deleted row (`trashed`) is a line here, drawn like a pad's: the newest delete first,
+// each delete's lines in the order their pad had them, with what was deleted under a line
+// still under it. The order is fixed. A line says which pad it was in, and restoring puts
+// it at the top of that pad: where it sat under other lines is not kept (Kevin, 2026-11-25).
+// `archiveLines(all, false)` lists the archived rows the same way, for whoever wants them
+// as a list. Pure selectors plus the command; both apps draw these, and nothing here knows
+// about the DOM or React Native.
+import { archiveBatches, archiveSource, batchSubtree, compareSiblings, isPadNode, moveToPlace, restore, unarchiveTo, type NodeRow, type PadId, type Place, type Rows } from '@hissypad/core'
+import { applyAll, archiveShown, ARCHIVE_DAYS, usePad } from './store'
 import { MAIN_PAD_NAME } from './pads'
 
-// The screen opens on this many days; older lines are behind "Show older lines". Nothing
-// is ever dropped from the table, so the cut is only about what is drawn at first.
-export const ARCHIVE_DAYS = 30
-// Rows archived this close together count as one archive. `remove` stamps a whole call
-// with one timestamp; rows from builds before that are a millisecond or so apart.
-export const BATCH_GAP_MS = 1000
+export { batchSubtree }
 
 export interface ArchiveLine {
   id: string
@@ -28,6 +26,8 @@ export interface ArchiveLine {
 
 type Dead = NodeRow & { deletedAt: string }
 const ms = (iso: string) => Date.parse(iso)
+// The Deleted screen opens on this many days; older lines are behind "Show older lines".
+export const DELETED_DAYS = ARCHIVE_DAYS
 // isPadNode is for live rows only; an archived pad is still a root row with `pad` set.
 const padRow = (r: NodeRow): boolean => r.pad && r.parentId === null
 const blank = (r: NodeRow) => r.text.trim() === ''
@@ -35,35 +35,16 @@ const blank = (r: NodeRow) => r.text.trim() === ''
 // The pad a row was in: the pad row at the top of its parent chain, archived lines on the
 // way included. A chain that ends at the root, or breaks, is the Inbox.
 export function sourcePad(all: Rows, id: string): { padId: PadId; name: string; live: boolean } {
-  let cur = all[id]
-  for (let hops = 0; cur && cur.parentId !== null && hops < 1000; hops++) {
-    const p = all[cur.parentId]
-    if (!p) break
-    if (padRow(p)) return { padId: p.id, name: p.text || 'Untitled pad', live: p.deletedAt === null }
-    cur = p
-  }
-  return { padId: null, name: MAIN_PAD_NAME, live: true }
+  const src = archiveSource(all, id)
+  return { ...src, name: src.padId === null ? MAIN_PAD_NAME : all[src.padId]?.text || 'Untitled pad' }
 }
 
-// Archived rows cut into archives: oldest first, a gap wider than BATCH_GAP_MS starts the next.
-function batches(all: Rows): Dead[][] {
-  const dead = Object.values(all)
-    .filter((r): r is Dead => r.deletedAt !== null)
-    .sort((a, b) => ms(a.deletedAt) - ms(b.deletedAt) || compareSiblings(a, b))
-  const out: Dead[][] = []
-  for (const r of dead) {
-    const g = out.at(-1)
-    if (g && ms(r.deletedAt) - ms(g.at(-1)!.deletedAt) <= BATCH_GAP_MS) g.push(r)
-    else out.push([r])
-  }
-  return out
-}
-
-// Every archived line, the newest archive first. Blank lines are left out unless something
-// is under them: spacers, and the tombstones an undone Enter leaves behind.
-export function archiveLines(all: Rows = usePad.getState().all): ArchiveLine[] {
+// Every deleted line (or, with `trashed` false, every archived one), the newest first. Blank
+// lines are left out unless something is under them: spacers, and the tombstones an undone
+// Enter leaves behind.
+export function archiveLines(all: Rows = usePad.getState().all, trashed = true): ArchiveLine[] {
   const out: ArchiveLine[] = []
-  for (const g of batches(all).reverse()) {
+  for (const g of archiveBatches(all, trashed).reverse()) {
     const inBatch = new Set(g.map((r) => r.id))
     const kids = new Map<string, Dead[]>()
     const tops: Dead[] = []
@@ -100,7 +81,7 @@ export function archiveLines(all: Rows = usePad.getState().all): ArchiveLine[] {
 
 // How many of the lines (as archiveLines lists them) are from the last `days` days: the
 // part of the list the screen opens with. A line under another goes by the one on top.
-export function archiveRecent(lines: readonly ArchiveLine[], days = ARCHIVE_DAYS, now: number = Date.now()): number {
+export function archiveRecent(lines: readonly ArchiveLine[], days = DELETED_DAYS, now: number = Date.now()): number {
   const cutoff = now - days * 24 * 60 * 60 * 1000
   let n = 0
   while (n < lines.length && (lines[n]!.depth > 0 || ms(lines[n]!.deletedAt) >= cutoff)) n++
@@ -158,28 +139,6 @@ export function archivePrune(sel: ArchiveSelection, lines: readonly ArchiveLine[
 
 // ---- Unarchive ---------------------------------------------------------------------
 
-// A row plus every archived row under it from the same archive. A sub item archived
-// earlier on its own is not part of it and stays archived.
-export function batchSubtree(all: Rows, id: string): string[] {
-  const root = all[id]
-  if (!root || root.deletedAt === null) return []
-  const at = ms(root.deletedAt)
-  const byParent = new Map<string | null, NodeRow[]>()
-  for (const r of Object.values(all)) {
-    if (r.deletedAt === null || Math.abs(ms(r.deletedAt) - at) > BATCH_GAP_MS) continue
-    const list = byParent.get(r.parentId)
-    if (list) list.push(r)
-    else byParent.set(r.parentId, [r])
-  }
-  const out: string[] = []
-  const walk = (pid: string) => {
-    out.push(pid)
-    for (const c of byParent.get(pid) ?? []) walk(c.id)
-  }
-  walk(id)
-  return out
-}
-
 export interface Unarchived {
   ids: string[]     // the lines asked for that came back (not the ones under them)
   count: number     // every line that came back, blank ones not counted
@@ -187,7 +146,7 @@ export interface Unarchived {
   pads: string[]    // the pads that came back as tabs, by name
 }
 
-// Bring archived lines back: each to the top of the pad it was in, with what was archived
+// Bring deleted (or archived) lines back: each to the top of the pad it was in, with what was archived
 // under it, whatever it sat under before. A line whose pad is archived goes to the Inbox.
 // An archived pad comes back as a tab with its lines. One undo step. The screen is left
 // where it is.
@@ -227,14 +186,25 @@ export function cmdUnarchive(ids: readonly string[]): Unarchived {
   return out
 }
 
-// What a toast says after it: "Unarchived 2 lines to Today." / "Unarchived the pad Work with 3 lines."
+// Take the targets out of the Archive, in the Archive's view: to `place`, or with none to
+// the top of the pad each was in. One undo step. Returns how many lines left, blank ones
+// and pads' rows not counted. The lines leave the view, so the caller lets go of them.
+export function cmdLeaveArchive(ids: readonly string[], place: Place | null = null): number {
+  if (!archiveShown()) return 0
+  const before = usePad.getState().all
+  applyAll((all, ctx) => unarchiveTo(all, ctx, ids, place), { label: 'cmdLeaveArchive' })
+  const after = usePad.getState().all
+  return Object.values(after).filter((r) => r.deletedAt === null && before[r.id]?.deletedAt != null && !blank(r) && !padRow(r)).length
+}
+
+// What a toast says after it: "Restored 2 lines to Today." / "Restored the pad Work with 3 lines."
 export function unarchivedLabel(u: Unarchived): string {
-  if (u.ids.length === 0) return 'Nothing to unarchive.'
+  if (u.ids.length === 0) return 'Nothing to restore.'
   const lines = `${u.count} ${u.count === 1 ? 'line' : 'lines'}`
   const list = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
   if (u.pads.length > 0) {
     const pads = `the ${u.pads.length === 1 ? 'pad' : 'pads'} ${list(u.pads)}`
-    return u.count > 0 ? `Unarchived ${pads} with ${lines}.` : `Unarchived ${pads}.`
+    return u.count > 0 ? `Restored ${pads} with ${lines}.` : `Restored ${pads}.`
   }
-  return `Unarchived ${lines} to ${list(u.places)}.`
+  return `Restored ${lines} to ${list(u.places)}.`
 }

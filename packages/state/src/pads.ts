@@ -1,8 +1,8 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
-import { apply, applyAll, categoryShown, dayNow, openPad, openToday, revealRow, shownSlot, usePad } from './store'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { apply, applyAll, archiveShown, categoryShown, dayNow, openPad, openToday, revealRow, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -119,7 +119,8 @@ export function countOf(ids: Iterable<string>, rows: Rows = usePad.getState().ro
 // deleting the last line). Returns that line's id, or null when the pad has lines.
 export function ensureLine(): string | null {
   // An open hour may be empty: a line made for it would land in Today, in the hour.
-  if (usePad.getState().slotId !== null || usePad.getState().catId !== null) return null
+  // (Nor is the Archive given one: nothing is made there from nothing.)
+  if (usePad.getState().slotId !== null || usePad.getState().catId !== null || usePad.getState().archive) return null
   if (Object.keys(usePad.getState().rows).length > 0) return null
   let id = ''
   apply((rows, ctx) => {
@@ -213,13 +214,15 @@ export function cmdMoveToPad(padId: PadId): number {
 export function cmdMoveTo(place: Place): number {
   const { padId: current, all, rows } = usePad.getState()
   // In an open hour, a day or a category's view the lines come from any pad, the open one included.
-  if (!isPlace(all, place) || (shownSlot() === null && categoryShown() === null && place.subId === null && place.padId === current)) return 0
+  // In the Archive a move is the way out: the lines come back alive, at the top of the place.
+  const archived = archiveShown()
+  if (!isPlace(all, place) || (shownSlot() === null && categoryShown() === null && !archived && place.subId === null && place.padId === current)) return 0
   const index = buildIndex(rows)
   const ids = topmost(index, targets()).filter((id) => place.subId === null || (id !== place.subId && rows[id]?.parentId !== place.subId))
   if (ids.length === 0) return 0
   stopEditing()
   const n = countOf(ids.flatMap((id) => [id, ...descendantIds(index, id)]), rows)
-  applyAll((table, ctx) => moveToPlace(table, ctx, ids, place), { label: 'cmdMoveTo' })
+  applyAll((table, ctx) => (archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)), { label: 'cmdMoveTo' })
   usePad.setState({ selection: [], anchorId: null, focusId: null })
   ensureLine()
   log('pad:move', { n, to: placeKey(place).slice(0, 8) })

@@ -61,6 +61,7 @@ export {
   classifyByEmoji,
 } from './ops'
 export { hourCard, type CardPlace } from './slot'
+export { ARCHIVE_GAP_MS, archiveBatches, archiveSource, batchSubtree, unarchiveTo, scopeArchive, unscopeArchive, type ArchiveView, type ArchivedRow } from './archive'
 export { slotKey, slotDoingHour, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotCounts, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView } from './slot'
 export { scopeCategory, unscopeCategory, categoryCounts, categoryTails, NO_CATEGORY, type CategoryView } from './category'
 export {

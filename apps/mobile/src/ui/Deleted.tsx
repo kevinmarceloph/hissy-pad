@@ -1,14 +1,15 @@
-// The Archive as a screen of its own: every archived line drawn like a pad's, the newest
-// archive first, in an order that cannot be changed. A tap on a line selects it; the one
-// action is Unarchive, which puts each line at the top of the pad its chip names. The
-// list, the selection rules and the command are the state package's archive.ts, the same
-// as the web's screen.
+// Deleted, a screen of its own (the Archive's screen until 2026-12-01; the Archive is a
+// tab of the pads now, drawn by the pad's own list). Every deleted line drawn like a pad's,
+// the newest delete first, in an order that cannot be changed. Archived lines are not
+// here: only what Delete took. A tap on a line selects it; the one action is Restore, which
+// puts each line at the top of the pad its chip names. The list, the selection rules and
+// the command are the state package's archive.ts, the same as the web's screen.
 import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { inlineSpans } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
 import {
-  ARCHIVE_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
+  DELETED_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
   unarchivedLabel, usePad, type ArchiveLine, type ArchiveSelection,
 } from '@hissypad/state'
 import { useLineCategory } from '@hissypad/state/hours'
@@ -79,7 +80,7 @@ const Line = memo(function Line({ line, selected, covered, found, theme, onTap }
 
 // `at` is a line to open at (an archived line picked in Search): it is scrolled to and
 // marked. `onClose` goes back to the pad. `bottom` is the room the home indicator needs.
-export function ArchiveView({ at, onClose, theme, bottom }: { at: { id: string; rev: number } | null; onClose: () => void; theme: Theme; bottom: number }) {
+export function DeletedView({ at = null, onClose, theme, bottom }: { at?: { id: string; rev: number } | null; onClose: () => void; theme: Theme; bottom: number }) {
   const all = usePad((s) => s.all)
   const lines = useMemo(() => archiveLines(all), [all])
   const recent = useMemo(() => archiveRecent(lines), [lines])
@@ -124,14 +125,14 @@ export function ArchiveView({ at, onClose, theme, bottom }: { at: { id: string; 
   return (
     <View style={s.root}>
       <View style={s.head}>
-        <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]}>Archive</Text>
+        <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]}>Deleted</Text>
         <Pressable onPress={onClose} style={s.back} hitSlop={{ top: 8, bottom: 8, left: 16, right: 8 }} accessibilityRole="button" accessibilityLabel="Back to the pad">
           <Text style={[s.backText, { color: theme.link }]}>Back to the pad</Text>
         </Pressable>
       </View>
       <Text style={[s.said, { color: theme.inkSoft }]} numberOfLines={1} accessibilityLiveRegion="polite">{said ?? ''}</Text>
       <ScrollView ref={scroller} style={s.root} contentContainerStyle={[s.content, { paddingBottom: 96 + bottom }]}>
-        {lines.length === 0 && <Text style={[s.note, { color: theme.inkMute }]}>Nothing is archived.</Text>}
+        {lines.length === 0 && <Text style={[s.note, { color: theme.inkMute }]}>Nothing is deleted. Lines you archive are in the Archive, beside the pads.</Text>}
         {shown.map((l) => {
           // A heading where the day changes, as the day of the line on top.
           const label = l.depth === 0 ? dayLabel(l.deletedAt) : day
@@ -153,16 +154,16 @@ export function ArchiveView({ at, onClose, theme, bottom }: { at: { id: string; 
         )}
         {lines.length > 0 && (
           <Text style={[s.note, { color: theme.inkMute }]}>
-            {rest > 0 ? `Lines archived in the last ${ARCHIVE_DAYS} days, the newest first. ` : 'Every archived line, the newest first. '}
-            Tap lines to select them. Unarchive puts each at the top of the pad it was in.
+            {rest > 0 ? `Lines deleted in the last ${DELETED_DAYS} days, the newest first. ` : 'Every deleted line, the newest first. '}
+            They are in no pad, not in the Archive and not in Search. Tap lines to select them. Restore puts each at the top of the pad it was in.
           </Text>
         )}
       </ScrollView>
       {sel.ids.length > 0 && (
         <View style={[s.bar, { bottom: 16 + bottom, backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
           <Text style={[s.count, { color: theme.inkMute }]}>{count} {count === 1 ? 'line' : 'lines'}</Text>
-          <Pressable onPress={unarchive} accessibilityRole="button" accessibilityLabel="Unarchive" style={({ pressed }) => [s.barBtn, pressed && { backgroundColor: theme.accentSoft }]}>
-            <Text style={[s.barText, { color: theme.ink }]}>Unarchive</Text>
+          <Pressable onPress={unarchive} accessibilityRole="button" accessibilityLabel="Restore" style={({ pressed }) => [s.barBtn, pressed && { backgroundColor: theme.accentSoft }]}>
+            <Text style={[s.barText, { color: theme.ink }]}>Restore</Text>
           </Pressable>
           <View style={[s.sep, { backgroundColor: theme.rule }]} />
           <Pressable onPress={() => setPicked(NO_ARCHIVE_SELECTION)} accessibilityRole="button" accessibilityLabel="Clear selection" style={({ pressed }) => [s.barBtn, pressed && { backgroundColor: theme.accentSoft }]}>

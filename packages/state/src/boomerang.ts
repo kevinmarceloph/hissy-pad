@@ -3,11 +3,12 @@ import { create } from 'zustand'
 // the toolbar and Later's section run, the picker's opener, and the delivery: when a day
 // starts (the hour set in Hours), what is due comes back to the top of Later with a dot.
 import {
+  unarchiveTo,
   boomerang, boomerangGroups, clearFresh, comeBack, dayStartAt, deliverDue, deliverRepeats, dueLabel, FOREVER, isBoomeranged, nextRepeatDay, type BoomerangGroup, type Rows,
 } from '@hissypad/core'
 import { dayOf, shiftDay } from '@hissypad/core/hours'
 
-import { applyAll, applyQuiet, getLocalStore, refreshDay, setAfterSettle, setDayClock, usePad } from './store'
+import { applyAll, applyQuiet, archiveShown, getLocalStore, refreshDay, setAfterSettle, setDayClock, usePad } from './store'
 import { clearSelection, holdEditing, stopEditing, targets } from './selection'
 import { hoursIfOpen, openHours } from './hours'
 
@@ -26,7 +27,9 @@ export function boomerangToday(start: number, now: Date = new Date()): string {
 export function cmdBoomerang(due: string, ids: readonly string[] = targets()): number {
   if (ids.length === 0) return 0
   const before = usePad.getState().all
-  const after = applyAll((all, ctx) => boomerang(all, ctx, ids, due), { label: 'cmdBoomerang' })
+  // From the Archive, a line sent out comes back alive first: Later is a way out of it.
+  const leaving = archiveShown()
+  const after = applyAll((all, ctx) => boomerang(leaving ? unarchiveTo(all, ctx, ids) : all, ctx, ids, due), { label: 'cmdBoomerang' })
   if (after === before) return 0
   // A line sent out from the Inbox is still a row of the pad shown, under its day: it is let
   // go of all the same, or the next line picked would be sent out with it.

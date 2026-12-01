@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { slotWords } from '@hissypad/state'
+import { slotWords, archiveOnScreen, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
 import { inlineSpans, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
@@ -52,6 +52,8 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const archived = usePad((st) => { const slot = shownSlot(st); return slot !== null && scopeSlot(st.all, slot).archived.has(row.id) })
   // A recurring item: its template says its rule after its text, an instance carries the mark.
   const repeat = usePad((st) => (row.repeat || row.origin ? repeatMark(st.all, row.id) : ''))
+  // In the Archive, a line on top says the pad it was in.
+  const source = usePad((st) => { const src = archiveOnScreen(st)?.sources.get(row.id); return src ? padName(st.all, src.padId) : null })
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
   const category = useLineCategory(row.category)
@@ -269,6 +271,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
               <Text style={[s.slot, { color: theme.inkSoft }, !row.done && slotPast(row.slot, new Date(), dayNow().start) && { color: theme.accent, fontWeight: '700' }]}>{'\u2002'}{slotWords(row.slot)}</Text>
             )}
             {repeat !== '' && <Text style={[s.slot, { color: theme.inkSoft }]}>{'\u2002'}{repeat}</Text>}
+            {source !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It was in ${source}`}>{'\u2002'}{source}</Text>}
             {folded && (
               // Nested so it sits right after the last word, wrapping with it. A nested Text
               // takes a background but no padding or radius on iOS, hence the spaces.

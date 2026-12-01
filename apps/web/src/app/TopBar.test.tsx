@@ -111,14 +111,14 @@ describe('top bar', () => {
     expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('Done, Archive, Categories and Fresh start are on the Settings screen, behind the gear; Fresh start still counts as the pad', async () => {
+  it('Done, Deleted, Categories and Fresh start are on the Settings screen, behind the gear; Fresh start still counts as the pad', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
     expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
     await user.click(button('Settings'))
     expect(button('Settings')).toHaveAttribute('aria-pressed', 'true')
     expect(settings().getByRole('button', { name: 'Recently done' })).toBeInTheDocument()
-    expect(settings().getByRole('button', { name: 'Archive' })).toBeInTheDocument()
+    expect(settings().getByRole('button', { name: 'Deleted' })).toBeInTheDocument()
     expect(settings().getByRole('button', { name: 'Categories' })).toBeInTheDocument()
     expect(settings().getByRole('button', { name: 'Capture…' })).toBeInTheDocument()
     expect(settings().getByRole('button', { name: 'Import…' })).toBeInTheDocument()

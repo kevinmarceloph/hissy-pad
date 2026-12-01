@@ -110,7 +110,7 @@ export function cmdCreateEnd(depth: number, id: string | null, keep: boolean): s
     }
   }
   walk(id)
-  if (gone.size) applyAll((table, ctx) => remove(table, ctx, [...gone]), { label: 'cmdCreateEnd' })
+  if (gone.size) applyAll((table, ctx) => remove(table, ctx, [...gone], true), { label: 'cmdCreateEnd' })
   log('create:end', { kept: true, id: id.slice(0, 8) })
   return id
 }

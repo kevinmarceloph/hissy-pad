@@ -322,7 +322,8 @@ export function lineOrder(all: Rows): Map<string, number> {
 // archived mark that brings it back (Kevin, 2026-11-27). So an hour is read from a table
 // in which its archived lines are alive again: each one with what was archived under it in
 // the same archive (rows stamped within a second of it). A blank one with nothing to read
-// under it is left out: a spacer, or the tombstone an undone Enter leaves.
+// under it is left out: a spacer, or the tombstone an undone Enter leaves. A deleted line
+// (`trashed`) is gone from its hour too.
 const BATCH_GAP_MS = 1000
 export interface SlotShown {
   table: Rows                    // `all` itself when the hour has no archived line
@@ -346,14 +347,14 @@ export function slotShown(all: Rows, slot: string): SlotShown {
   const tops: NodeRow[] = []
   for (const id in all) {
     const r = all[id]!
-    if (r.deletedAt !== null && !r.pad && slotHolds(r, slot)) tops.push(r)
+    if (r.deletedAt !== null && !r.trashed && !r.pad && slotHolds(r, slot)) tops.push(r)
   }
   let shown: SlotShown = { table: all, archived: NONE }
   if (tops.length > 0) {
     const kids = new Map<string, NodeRow[]>()
     for (const id in all) {
       const r = all[id]!
-      if (r.deletedAt === null || r.parentId === null) continue
+      if (r.deletedAt === null || r.trashed || r.parentId === null) continue
       const list = kids.get(r.parentId)
       if (list) list.push(r)
       else kids.set(r.parentId, [r])

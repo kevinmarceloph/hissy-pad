@@ -400,7 +400,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
       <div className="sort-minor">
         <button type="button" onClick={back} disabled={sent.length === 0}>Back</button>
         <button type="button" onClick={() => send('skip')} disabled={!id}>Skip <kbd>S</kbd></button>
-        <button type="button" onClick={() => send('archive')} disabled={!id} title="Delete it: the Archive keeps it">Archive <kbd>A</kbd></button>
+        <button type="button" onClick={() => send('archive')} disabled={!id} title="Archive it: out of the pad, kept in the Archive">Archive <kbd>A</kbd></button>
       </div>
     </section>
     {/* The pad's toolbar, for the sub item being typed or the ones selected. */}

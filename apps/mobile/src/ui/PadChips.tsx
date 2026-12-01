@@ -7,12 +7,12 @@ import { useEffect, useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
 import { categoryCounts, NO_CATEGORY, type FixedPad } from '@hissypad/core'
-import { cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, padList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, padList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, cmdOpenCategories, lineCategories, useCategoryChoices, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import { activeCategories, categoryName } from '@hissypad/core/hours'
 import { serif, type Theme } from '../theme'
-import { HoursIcon, PlusIcon } from './TopIcons'
+import { HoursIcon, PlusIcon, SearchIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
 
 // Today is the day (Hours' clock), Inbox is what is still to sort (Sort's tray). Drawn at 0.8 of the toolbar size, beside the name.
@@ -34,7 +34,9 @@ export function PadChips({ theme }: { theme: Theme }) {
   const dayId = usePad((s) => s.dayId)
   const shown = (p: PadItem) => p.countShown
   // Today is a view, not a pad: which tab is open goes by the day on screen first.
-  const isOpen = (p: PadItem) => isPadItemOpen(p, { padId, dayId })
+  // The Archive stands where the pad does: no pad's chip is the open one then.
+  const inArchive = usePad(archiveShown)
+  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
   const pads = useMemo(() => padList(all), [all, dayId])
 
   function manage(id: string, name: string) {
@@ -137,8 +139,11 @@ const newPad = () => ask('New pad', 'A name for it', '', (n) => cmdNewPad(n))
 
 // The Pad mode's button at the right of the top row: jump to any pad or sub-pad (for when
 // the chips run past the edge), with a new pad as its last choice.
-export function PadTools({ theme }: { theme: Theme }) {
+// Beside it, the Archive (Kevin, 2026-12-01): every archived line in place of the pad. While
+// it is open, its own search sits at its left (`onSearch`: archived lines only).
+export function PadTools({ theme, onSearch }: { theme: Theme; onSearch?: () => void }) {
   const all = usePad((st) => st.all)
+  const inArchive = usePad(archiveShown)
   const jump = () =>
     menu('Jump to', undefined, [
       ...placeList(all).map((p) => ({
@@ -150,6 +155,14 @@ export function PadTools({ theme }: { theme: Theme }) {
     ])
   return (
     <View style={s.tools}>
+      {inArchive && onSearch && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Search the Archive" onPress={onSearch} style={s.tool}>
+          <SearchIcon color={theme.inkSoft} />
+        </Pressable>
+      )}
+      <Pressable accessibilityRole="button" accessibilityLabel="Open the Archive" accessibilityState={{ selected: inArchive }} onPress={() => openArchive()} style={[s.tool, s.archiveTool, { borderBottomColor: inArchive ? theme.accent : 'transparent' }]}>
+        <LineIcon icon="archive" color={inArchive ? theme.ink : theme.inkSoft} ground={theme.paper} />
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Jump to any pad or sub-pad" onPress={jump} style={s.tool}>
         <View style={[s.chevron, { borderColor: theme.inkSoft, width: 9, height: 9 }]} />
       </Pressable>
@@ -210,6 +223,7 @@ const s = StyleSheet.create({
   pick: { flexShrink: 1, maxWidth: 240, borderBottomWidth: 0, paddingRight: 4 },
   tools: { flexDirection: 'row', alignItems: 'center' },
   tool: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center' },
+  archiveTool: { borderBottomWidth: 2 },
   noneMark: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderStyle: 'dashed' },
   inner: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 12, gap: 2 },
   chip: { minHeight: 36, paddingHorizontal: 10, justifyContent: 'center', borderBottomWidth: 2, maxWidth: 180 },

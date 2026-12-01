@@ -8,12 +8,12 @@
 // draw them as round buttons floating above it, Done as the open / doing / done switch.
 import { buildIndex, childrenOf, topmost, type NodeKind, type Rows, scopeSlot, type NodeRow } from '@hissypad/core'
 import {
-  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
+  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
 import { cmdOutOfHour, cmdPickSlot } from './hours/slots'
 import { clearSelection } from './selection'
-import { usePad } from './store'
+import { archiveShown, usePad } from './store'
 import { cmdPickCategory } from './hours/line-categories'
 import { cmdPickBoomerang } from './boomerang'
 
@@ -35,6 +35,7 @@ export interface LineAbilities {
   child: boolean    // the last target can take a sub item (it is not a divider)
   paste: boolean    // the clipboard may hold text (off only where the platform can tell it does not)
   cancelled: boolean // every target that can be done is cancelled (so Cancelled reads Reopen)
+  archive: boolean  // the rows are the Archive's: a line there is edited where it is, and cannot be moved among the others
 }
 
 // `hour`: the rows are an open hour's lines. One of its own lines, at the root, moves in
@@ -43,17 +44,17 @@ export interface LineAbilities {
 // Pinned lines move only among the pins, and the others only under them (core's pins.ts).
 export function lineAbilities(
   rows: Rows, ids: readonly string[], hour: boolean = usePad.getState().slotId !== null, zoomed: boolean = usePad.getState().zoomId !== null || usePad.getState().catId !== null,
-  paste: boolean = useClipboard.getState().hasText,
+  paste: boolean = useClipboard.getState().hasText, archive: boolean = archiveShown(),
 ): LineAbilities {
   const index = buildIndex(rows)
   // A target can be gone from the rows for a moment: an hour's last line, just archived, is
   // still the selection while the hour's view no longer holds it.
   const tops = topmost(index, ids).filter((id) => rows[id] !== undefined)
   const set = new Set(tops)
-  const pads = !hour && !zoomed
+  const pads = !hour && !zoomed && !archive
   const { all, slotId } = usePad.getState()
   const homes = hour && slotId !== null ? scopeSlot(all, slotId).homes : null
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false }
+  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive }
   let open = false
   let unpinned = false
   for (const id of tops) {
@@ -81,6 +82,8 @@ export function lineAbilities(
   can.pinned = can.pin && !unpinned
   const doable = ids.filter((id) => rows[id] && !rows[id]!.divider && !rows[id]!.pad)
   can.cancelled = doable.length > 0 && doable.every((id) => rows[id]!.cancelled)
+  // The Archive keeps the order things were archived in: nothing moves there.
+  if (archive) Object.assign(can, { indent: false, dedent: false, up: false, down: false, mixed: false })
   return can
 }
 
@@ -156,7 +159,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
     id: 'fold', group: 'tree', label: 'Fold', name: 'Fold', hint: 'Fold: hide its sub items', icon: 'fold', keys: '⌘.', enabled: (c) => c.children, run: cmdToggleCollapsed,
     flip: { when: (c) => c.folded, label: 'Unfold', name: 'Unfold', hint: 'Unfold: show its sub items', icon: 'unfold' },
   },
-  { id: 'ungroup', group: 'tree', label: 'Ungroup', name: 'Ungroup', hint: 'Ungroup: its sub items come out to its own level', more: true, enabled: (c) => c.children, run: cmdUngroup },
+  { id: 'ungroup', group: 'tree', label: 'Ungroup', name: 'Ungroup', hint: 'Ungroup: its sub items come out to its own level', more: true, enabled: (c) => c.children && !c.archive, run: cmdUngroup },
   {
     id: 'splitOpen', group: 'tree', label: 'Split off open', name: 'Split off open', hint: 'Split off open: a copy of the line right below takes its open sub items, the done ones stay', more: true,
     enabled: (c) => c.mixed,
@@ -187,14 +190,19 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   {
     id: 'makePad', group: 'pad', label: 'Make pad', name: 'Make pad', hint: 'Make this line a pad: its text is the name, its sub items the lines', more: true,
     // Not in an hour: a pad is not a line, so it would drop out of the hour it was made in.
-    offered: (c) => !c.hour,
+    offered: (c) => !c.hour && !c.archive,
     enabled: (c) => c.single,
     run: () => {
       const res = cmdLineToPad()
       return res ? `“${res.name}” is a pad now.` : undefined
     },
   },
-  { id: 'delete', group: 'remove', label: 'Archive', name: 'Archive', hint: 'Archive (undo brings it back)', icon: 'archive', keys: 'Backspace', danger: true, run: cmdDeleteSelection },
+  // Out of the pads, into the Archive: still found by Search, still editable there. Not in
+  // the Archive itself, where a line is archived already.
+  { id: 'delete', group: 'remove', label: 'Archive', name: 'Archive', hint: 'Archive: out of the pad, kept in the Archive', icon: 'archive', keys: 'Backspace', danger: true, offered: (c) => !c.archive, run: () => cmdDeleteSelection() },
+  // Gone for good as far as the app shows: not in the Archive, not in Search. The rows are
+  // kept and listed under Deleted in the menu, where they can be restored (2026-12-01).
+  { id: 'trash', group: 'remove', label: 'Delete', name: 'Delete', hint: 'Delete: out of the pads, the Archive and Search (Deleted, in the menu, can restore it)', more: true, danger: true, run: () => cmdTrashSelection() },
 ]
 
 // The actions offered for these targets, in order: what both toolbars draw from.

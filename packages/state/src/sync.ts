@@ -43,7 +43,7 @@ function dropUntouchedSeed(raw: string | null, incoming: readonly NodeRow[]): bo
   }
   const untouched = Object.keys(seed).filter((id) => rows[id]?.deletedAt === null && !keep.has(id))
   if (untouched.length) {
-    applyAll((r, ctx) => remove(r, ctx, untouched), { label: 'dropSeed' })
+    applyAll((r, ctx) => remove(r, ctx, untouched, true), { label: 'dropSeed' })
     log('seed:dropped', { n: untouched.length })
   }
   return true

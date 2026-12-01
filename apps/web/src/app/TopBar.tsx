@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { archivedInView, setArchivedShown, usePad } from '@hissypad/state'
+import { archivedInView, archiveOnScreen, archiveShown, setArchiveOlder, setArchivedShown, usePad } from '@hissypad/state'
 import { cmdDeleteDone } from '@hissypad/state'
 import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
@@ -17,7 +17,7 @@ import { applyTheme, useTheme } from './theme'
 import { MOD, macAsk } from '../platform/os'
 import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SortIcon } from './icons'
 
-export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'archive' | 'settings'
+export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'deleted' | 'settings'
 
 const MODES: { view: 'pad' | 'hours' | 'category' | 'sort'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
@@ -31,7 +31,7 @@ const MODES: { view: 'pad' | 'hours' | 'category' | 'sort'; label: string; title
 export type Side = { go: (view: 'pad' | 'category', open: () => void) => void }
 
 // `onCreate` opens the new item's card (the + beside Search). `onArchived` opens the Archive
-// screen at one line: an archived line found in Search. With `side` (the Mac app) the same
+// at one line: an archived line found in Search. With `side` (the Mac app) the same
 // bar is a column at the left of the window: the modes as a list, with every pad and every
 // category in it, and the account line at its foot.
 export function TopBar({ view, onView, onCreate, onArchived, side }: { view: View; onView: (view: View) => void; onCreate: () => void; onArchived: (id: string) => void; side?: Side }) {
@@ -49,6 +49,11 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // The hour Search was opened for, from that hour's search button in Hours: the line
   // picked is put in it. Null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
+  // Search opened from the Archive's own search button: archived lines only.
+  const [archiveOnly, setArchiveOnly] = useState(false)
+  // The Archive in place of the pad: its search button, and its older archives.
+  const inArchive = usePad(archiveShown)
+  const archiveOlder = usePad((s) => archiveOnScreen(s)?.older === true)
   useEffect(() => {
     setSlotFinder((slot) => {
       setAssign(slot)
@@ -112,7 +117,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   const inDay = usePad((s) => s.dayId !== null && s.slotId === null && s.zoomId === null)
   const archived = usePad(archivedInView)
   const archivedShown = usePad((s) => s.archivedShown)
-  // Fresh start is a way of looking at the pad, so the switcher still says Pad. The Archive
+  // Fresh start is a way of looking at the pad, so the switcher still says Pad. Deleted
   // is no mode: nothing in the switcher is lit there.
   const mode = view === 'fresh' ? 'pad' : view
 
@@ -130,7 +135,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
           <SearchIcon />
         </button>
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
-        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Archive, Categories, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
+        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Deleted, Categories, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
           <GearIcon />
         </button>
       </nav>
@@ -146,7 +151,16 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
             {archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}
           </button>
         )}
-        {view === 'pad' && doneCount > 0 && (
+        {/* In the Archive: its older archives, and its own search (archived lines only). */}
+        {view === 'pad' && inArchive && archiveOlder && (
+          <button type="button" className="clear-done" onClick={() => setArchiveOlder(true)} title="The Archive opens on its last 30 days">Show older lines</button>
+        )}
+        {view === 'pad' && inArchive && (
+          <button type="button" className="icon archive-search" aria-label="Search the Archive" title="Find an archived line" onClick={() => { setArchiveOnly(true); searchDialog.current?.showModal() }}>
+            <SearchIcon />
+          </button>
+        )}
+        {view === 'pad' && !inArchive && doneCount > 0 && (
           <button type="button" className="clear-done" onClick={deleteDone} title="Archive every crossed-out line in this pad (undo brings them back)">
             Archive {doneCount} completed
           </button>
@@ -158,7 +172,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <ImportDialog dialog={importDialog} onDone={(said) => { onView('pad'); setToast(said) }} />
       <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView('pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView('pad')} onArchived={onArchived} assign={assign} only={archiveOnly} onDone={() => { setAssign(null); setArchiveOnly(false) }} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
           <h2 id="log-title">Debug log</h2>

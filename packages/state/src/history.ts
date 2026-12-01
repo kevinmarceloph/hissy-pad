@@ -20,7 +20,7 @@ function restore(side: Record<string, NodeRow | undefined>, ids: string[]): { ro
     const want = side[id]
     const now = ctx.now()
     if (want) out[id] = { ...want, updatedAt: now }
-    else if (cur[id]) out[id] = { ...cur[id]!, slot: null, deletedAt: now, updatedAt: now }
+    else if (cur[id]) out[id] = { ...cur[id]!, slot: null, deletedAt: now, trashed: true, updatedAt: now }
     else continue
     touched.push(id)
   }

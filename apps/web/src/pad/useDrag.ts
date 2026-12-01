@@ -5,7 +5,7 @@
 // the rows' live boxes; this hook only measures, draws state and commits the move.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { buildIndex, countLines, descendantIds, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, cmdAddAt, paintSelect, select, usePad, visibleIds } from '@hissypad/state'
+import { apply, cmdAddAt, paintSelect, select, usePad, visibleIds, archiveShown } from '@hissypad/state'
 import { log } from '@hissypad/state'
 
 export interface DragState {
@@ -274,6 +274,8 @@ export function useDrag(rowsEl: React.RefObject<HTMLElement | null>) {
     // tap still selects, through the click. A mouse lands on the bullet on purpose, so there
     // a press that moves still drags (Kevin, same day); the drag ends the edit as it begins.
     if (st.editing && touch) return
+    // Nor in the Archive, ever: its order is the order things were archived in.
+    if (archiveShown(st)) return
     const paint = touch && st.selection.length > 0 && !st.editing ? [...st.selection] : undefined
     const start = { id, x: e.clientX, y: e.clientY, pointerId: e.pointerId, touch, timer: null as number | null, paint }
     if (touch) {

@@ -5,7 +5,7 @@
 // live lines). Plain selectors plus the one command that jumps to a hit; both platforms
 // draw from this, and nothing here knows about the DOM or React Native.
 import { buildIndex, childrenOf, compareSiblings, countLines, isLive, isPadNode, kindOf, listNumbers, setCollapsed, stateOf, type LineState, type NodeKind, type NodeRow, type PadId, type Rows } from '@hissypad/core'
-import { applyAll, openPad, openToday, revealRow, setSortMode, usePad, zoomTo } from './store'
+import { apply, applyAll, openArchive, openPad, openToday, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
 import { select, stopEditing } from './selection'
 import { foldedAncestors, padOf } from './lists'
 import { MAIN_PAD_NAME } from './pads'
@@ -123,7 +123,8 @@ const firstLineOf = (text: string) => text.split('\n').find((l) => l.trim() !== 
 // other pads in tab order. Lines under a folded line are found too. With `archived`, the
 // archived lines that match follow in one group, newest archive first; their path starts
 // with the pad they left.
-export function search(all: Rows, query: string, current: PadId = null, limit = SEARCH_LIMIT, archived = false): SearchResult {
+// With 'only', the archived lines alone (the Archive's own search). A deleted line is never found.
+export function search(all: Rows, query: string, current: PadId = null, limit = SEARCH_LIMIT, archived: boolean | 'only' = false): SearchResult {
   const terms = searchTerms(query)
   if (terms.length === 0) return { groups: [], total: 0 }
   const index = buildIndex(all)
@@ -162,7 +163,7 @@ export function search(all: Rows, query: string, current: PadId = null, limit = 
   let total = 0
   let room = limit
   for (const padId of pads) {
-    const hits = byPad.get(padId)
+    const hits = archived === 'only' ? undefined : byPad.get(padId)
     if (!hits) continue
     total += hits.length
     if (room <= 0) continue
@@ -184,7 +185,7 @@ const padRow = (r: NodeRow) => r.pad && r.parentId === null
 
 function archivedHits(all: Rows, terms: readonly string[]): SearchHit[] {
   const dead = Object.values(all)
-    .filter((r): r is typeof r & { deletedAt: string } => r.deletedAt !== null && r.text.trim() !== '')
+    .filter((r): r is typeof r & { deletedAt: string } => r.deletedAt !== null && !r.trashed && r.text.trim() !== '')
     .filter((r) => {
       const f = foldText(r.text)
       return terms.every((t) => f.includes(t))
@@ -193,7 +194,7 @@ function archivedHits(all: Rows, terms: readonly string[]): SearchHit[] {
   // The archived lines right under each archived line, blank ones not counted.
   const under = new Map<string, number>()
   for (const r of Object.values(all)) {
-    if (r.deletedAt !== null && r.parentId !== null && r.text.trim() !== '') under.set(r.parentId, (under.get(r.parentId) ?? 0) + 1)
+    if (r.deletedAt !== null && !r.trashed && r.parentId !== null && r.text.trim() !== '') under.set(r.parentId, (under.get(r.parentId) ?? 0) + 1)
   }
   return dead.map((r) => {
     const isPad = padRow(r)
@@ -313,6 +314,28 @@ export function cmdOpenHit(id: string): boolean {
   if (target !== after.padId || after.dayId !== null) openPad(target)
   // A line the Inbox leaves out (it has a day or an hour, or is under one that has) is in Today.
   if (!(id in usePad.getState().rows)) openToday()
+  select([id], id)
+  revealRow(id)
+  return true
+}
+
+// Go to an archived hit: the Archive opens in place of the pad, with the line selected and
+// scrolled to. An archive from before the Archive's first days brings the older ones in.
+// Returns false when the row is not archived (it is live, deleted, or gone).
+export function cmdOpenArchiveHit(id: string): boolean {
+  const row = usePad.getState().all[id]
+  if (!row || row.deletedAt === null || row.trashed) return false
+  log('search:open', { id: id.slice(0, 8), archive: true })
+  stopEditing()
+  if (usePad.getState().zoomId !== null) zoomTo(null)
+  setSortMode(false)
+  openArchive()
+  if (!(id in usePad.getState().rows)) setArchiveOlder(true)
+  if (!(id in usePad.getState().rows)) return true
+  // Unfold whatever hides it: a fold is an edit like any other in the Archive.
+  const hidden: string[] = []
+  for (let p = usePad.getState().rows[id]?.parentId ?? null, n = 0; p !== null && n < 64; p = usePad.getState().rows[p]?.parentId ?? null, n++) if (usePad.getState().rows[p]?.collapsed) hidden.push(p)
+  if (hidden.length) apply((rows, ctx) => hidden.reduce((out, a) => setCollapsed(out, ctx, a, false), rows), { label: 'cmdOpenArchiveHit' })
   select([id], id)
   revealRow(id)
   return true

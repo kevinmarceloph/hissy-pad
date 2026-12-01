@@ -235,7 +235,7 @@ export function settleFixedPads(all: Rows, ctx: OpCtx, today?: string): Rows {
     const lines = childrenOf(index, from).map((r) => r.id)
     const last = childrenOf(index, into).filter((r) => !r.pad).at(-1)?.id ?? null
     if (lines.length) out = moveNodes(out, ctx, lines, { parentId: into, afterId: last })
-    out = remove(out, ctx, [from])
+    out = remove(out, ctx, [from], true)
   }
   for (const p of listPads(out).filter((r) => nameKey(r.text) === 'inbox')) fold(p.id, null)
   return drainLater(drainToday(out, ctx, today), ctx)

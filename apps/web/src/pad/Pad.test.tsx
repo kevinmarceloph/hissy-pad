@@ -346,7 +346,7 @@ describe('Done panel', () => {
     await user.keyboard('{Escape}')
     await startEditing('top')
     await user.click(within(bar).getByRole('button', { name: 'More actions' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Cancelled', 'Pin to top', 'Ungroup', 'Split off open', 'Make pad'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Cancelled', 'Pin to top', 'Ungroup', 'Split off open', 'Make pad', 'Delete'])
     await user.click(screen.getByRole('menuitem', { name: 'Ungroup' }))
     expect(texts()).toBe('top\nchild\n  grand\nother\nlast')
     expect(usePad.getState().past.at(-1)?.label).toBe('cmdUngroup')

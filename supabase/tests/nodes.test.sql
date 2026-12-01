@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(49);
+select plan(52);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -153,6 +153,13 @@ update public.nodes set done = true, cancelled = true, updated_at = '2026-12-01T
 select is((select cancelled from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'cancelled round-trips on a done line');
 update public.nodes set done = false, updated_at = '2026-12-01T01:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select cancelled from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'a write that takes done away (a client that does not know cancelled) clears it');
+
+-- trashed: a row deleted, not archived. False by default, and never true on a live row.
+select is((select trashed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'trashed defaults to false');
+update public.nodes set deleted_at = '2026-12-01T02:00:00Z', trashed = true, updated_at = '2026-12-01T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select trashed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'trashed round-trips on a row that is out of the pads');
+update public.nodes set deleted_at = null, updated_at = '2026-12-01T03:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select trashed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'a write that brings the row back (a client that does not know trashed) clears it');
 
 select * from finish();
 rollback;

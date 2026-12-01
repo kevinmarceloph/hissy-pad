@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, padList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, padList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useCategoryChoices } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { categoryName } from '@hissypad/core/hours'
 import type { FixedPad } from '@hissypad/core'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
-import { HoursIcon, SortIcon } from '../app/icons'
+import { HoursIcon, LineIcon, SortIcon } from '../app/icons'
 
 // The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort.
 const FIXED_ICON: Record<FixedPad, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon }
@@ -29,7 +29,9 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
   const padId = usePad((s) => s.padId)
   const dayId = usePad((s) => s.dayId)
   // Today is a view, not a pad: which tab is open goes by the day on screen first.
-  const isOpen = (p: PadItem) => isPadItemOpen(p, { padId, dayId })
+  // The Archive stands where the pad does: no pad's tab is the open one then.
+  const inArchive = usePad(archiveShown)
+  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
   // The day's key is in the list's count, so the list follows the day too.
   const pads = useMemo(() => padList(all), [all, dayId])
   const dialog = useRef<HTMLDialogElement>(null)
@@ -129,7 +131,7 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
     const l = tab.offsetLeft - list.offsetLeft
     if (l < list.scrollLeft) list.scrollLeft = l - 8
     else if (l + tab.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = l + tab.offsetWidth - list.clientWidth + 8
-  }, [padId, pads.length])
+  }, [padId, pads.length, inArchive])
 
   // A mouse wheel has no sideways: over the tabs, its up and down scroll them left and right.
   useEffect(() => {
@@ -211,7 +213,7 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
             </div>
           )}
           {confirming && (
-            <p role="status">Archive this pad{lines ? ` and the ${lines} ${lines === 1 ? 'line' : 'lines'} at its top level, with everything under them` : ''}? Undo or the Archive brings it back.</p>
+            <p role="status">Archive this pad{lines ? ` and the ${lines} ${lines === 1 ? 'line' : 'lines'} at its top level, with everything under them` : ''}? Undo brings it back, and its lines are in the Archive.</p>
           )}
           <div className="actions">
             {sheet?.mode === 'edit' && !confirming && (
@@ -262,6 +264,10 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
             </div>
           )
         })}
+        <button type="button" className="side-item" aria-current={side.active && inArchive ? 'page' : undefined} title="The Archive: every archived line, the newest first" onClick={() => side.go(openArchive)}>
+          <span className="glyph"><LineIcon icon="archive" /></span>
+          <span className="name">Archive</span>
+        </button>
         <button type="button" className="side-item add" title="New pad" onClick={() => setSheet({ mode: 'new' })}>
           <span className="glyph plus" aria-hidden="true">+</span>
           <span className="name">New pad</span>
@@ -318,6 +324,11 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
         {/* After the last tab, scrolling with them (Kevin, 2026-12-01: not pinned). */}
         <button type="button" className="add" aria-label="New pad" title="New pad" onClick={() => setSheet({ mode: 'new' })}>+</button>
       </div>
+      {/* The Archive, beside the list of pads at the right: every archived line, in place of
+          the pad (Kevin, 2026-12-01). */}
+      <button type="button" className="archive-tab" aria-label="Open the Archive" aria-pressed={inArchive} title="The Archive: every archived line, the newest first" onClick={() => openArchive()}>
+        <LineIcon icon="archive" />
+      </button>
       <button
         type="button"
         className="jump"
