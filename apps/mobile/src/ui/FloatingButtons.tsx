@@ -11,6 +11,7 @@ import { menu } from './Menu'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
+import { CancelledMark } from '@hissypad/ui'
 import { clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, placeList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
@@ -90,7 +91,11 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
     )
   }
 
-  const state = sharedState(rows, targets)
+  // Cancelled is a way of being done: the Done side lights for it, drawn as its mark, and a
+  // tap on it makes the lines plainly done (More…, Cancelled sets it).
+  const shared = sharedState(rows, targets)
+  const cancelled = shared === 'cancelled'
+  const state = cancelled ? 'done' : shared
   // The pads and sub-pads to move to (iOS stacks them).
   const moveTo = () => {
     void Haptics.selectionAsync().catch(() => {})
@@ -121,7 +126,8 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
         </Round>
       )}
       {/* Three sides, each its own button: • (open), a dot in a ring (doing), × (crossed
-          out). The side the lines are on is filled; none for a mixed set. */}
+          out; a slashed ring for cancelled lines). The side the lines are on is filled;
+          none for a mixed set. */}
       <View accessibilityRole="radiogroup" accessibilityLabel="Line state" style={[s.round, s.switch, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
         {SIDES.map((side) => {
           const on = side === state
@@ -130,7 +136,7 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
             <Pressable
               key={side}
               accessibilityRole="radio"
-              accessibilityLabel={STATE_NAME[side]}
+              accessibilityLabel={side === 'done' && cancelled ? 'Cancelled' : STATE_NAME[side]}
               accessibilityState={{ checked: on }}
               hitSlop={{ top: 6, bottom: 6 }}
               onPress={() => {
@@ -143,6 +149,8 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
                 <Text style={[s.glyph, s.mark, { color: ink }]}>•</Text>
               ) : side === 'doing' ? (
                 <View style={[s.ring, { borderColor: ink }]}><View style={[s.dot, { backgroundColor: ink }]} /></View>
+              ) : cancelled ? (
+                <CancelledMark color={ink} size={14} />
               ) : (
                 <Text style={[s.glyph, s.mark, { color: ink }]}>×</Text>
               )}
@@ -160,7 +168,7 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
 
 const FLOATING = LINE_ACTIONS.filter((a) => a.floats && a.icon)
 const SIDES: LineState[] = ['open', 'doing', 'done']
-const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', done: 'Done' }
+const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', done: 'Done', cancelled: 'Cancelled' }
 
 // The row at its widest (four buttons, the switch, the chevron) is 366pt with its margin:
 // on a phone narrower than that (the app is portrait only) it sits closer together.

@@ -36,6 +36,13 @@ describe('wire format', () => {
     expect(toWire(normalizeRow({ id: 'd', doing: true })).doing).toBe(true)
     expect(fromWire(w).row).toMatchObject({ done: true, doing: false })
   })
+  it('cancelled round-trips, and reads false on a line a client that does not know it took done off', () => {
+    const r = normalizeRow({ id: 'c', done: true, cancelled: true })
+    expect(toWire(r).cancelled).toBe(true)
+    expect(fromWire(toWire(r)).row).toMatchObject({ done: true, cancelled: true })
+    expect(fromWire({ ...toWire(r), done: false }).row.cancelled).toBe(false)
+    expect(normalizeRow({ id: 'c', cancelled: true }).cancelled).toBe(false)
+  })
   it('sameRow notices a difference in any one column', () => {
     for (const k of ROW_KEYS) expect(sameRow(row, { ...row, [k]: 'different' })).toBe(false)
     expect(sameRow(row, { ...row })).toBe(true)

@@ -102,7 +102,9 @@ export function widgetSnapshot(
   const index = buildIndex(all)
   const item = (r: NodeRow, depth = 0): WidgetItem => {
     const line = r.text.split('\n')[0]!.trim()
-    const state = stateOf(r)
+    // The widgets know three states: a cancelled line is drawn done there.
+    const s = stateOf(r)
+    const state = s === 'cancelled' ? 'done' : s
     return {
       id: r.id,
       text: line.length > MAX_TEXT ? line.slice(0, MAX_TEXT - 1) + '…' : line,

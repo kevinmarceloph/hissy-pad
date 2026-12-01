@@ -8,7 +8,7 @@ import { Alert, Dimensions, Pressable, StyleSheet, Text, View } from 'react-nati
 import { menu } from './Menu'
 import { kindOf } from '@hissypad/core'
 import {
-  actionFace, cmdSetKind, cmdTogglePin, countOf, lineAbilities, lineActions, lineCount, refreshClipboard, useClipboard, usePad,
+  actionFace, cmdSetKind, cmdToggleCancelled, cmdTogglePin, countOf, lineAbilities, lineActions, lineCount, refreshClipboard, useClipboard, usePad,
   LINE_ACTIONS, LINE_KINDS, type LineActionGroup, type LineIcon as LineIconId,
 } from '@hissypad/state'
 import { cmdPickCategory, cmdPickSlot } from '@hissypad/state/hours'
@@ -53,7 +53,7 @@ export function Toolbar({ theme }: { theme: Theme }) {
     const held = ids
     menu('More', undefined, [
       // The alert can end the edit before an option is tapped; "Hour…" and "Category…" keep the lines it had.
-      ...tucked.map((a) => ({ text: actionFace(a, can).label, onPress: () => void (a.id === 'slot' ? cmdPickSlot(held) : a.id === 'category' ? cmdPickCategory(held) : a.id === 'pin' ? cmdTogglePin(held) : a.run()) })),
+      ...tucked.map((a) => ({ text: actionFace(a, can).label, onPress: () => void (a.id === 'slot' ? cmdPickSlot(held) : a.id === 'category' ? cmdPickCategory(held) : a.id === 'pin' ? cmdTogglePin(held) : a.id === 'cancel' ? cmdToggleCancelled(held) : a.run()) })),
       { text: 'Cancel', style: 'cancel' as const },
     ])
   }

@@ -79,14 +79,15 @@ describe('delivery', () => {
   it('brings back what is due once its day has started, by the day start, with a dot and no undo step', async () => {
     const stores = await openHours()
     stores.day.getState().adoptStart(6)
-    cmdBoomerang('2026-12-01', [id('B')])
+    // A day that is still ahead: one that has started already comes back at once.
+    cmdBoomerang('2027-03-01', [id('B')])
     const undoDepth = usePad.getState().past.length
     // 5am on the day: with a day that starts at 6 it is still the day before.
-    expect(await deliverBoomerangs(new Date(2026, 11, 1, 5))).toBe(0)
-    expect(await deliverBoomerangs(new Date(2026, 11, 1, 6))).toBe(1)
+    expect(await deliverBoomerangs(new Date(2027, 2, 1, 5))).toBe(0)
+    expect(await deliverBoomerangs(new Date(2027, 2, 1, 6))).toBe(1)
     expect(tableShape()).toBe('*B\nA\n  a1\nC')
     expect(usePad.getState().past.length).toBe(undoDepth)
-    expect(usePad.getState().all[id('B')]!.updatedAt).toBe(dayStartAt('2026-12-01', 6).toISOString())
+    expect(usePad.getState().all[id('B')]!.updatedAt).toBe(dayStartAt('2027-03-01', 6).toISOString())
   })
 
   it('the dot goes when the line is touched, or pressed', async () => {

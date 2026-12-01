@@ -40,6 +40,7 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     done: false,
     doneAt: null,
     doing: false,
+    cancelled: false,
     collapsed: false,
     numbered,
     header: false,
@@ -141,21 +142,25 @@ export function setText(rows: Rows, ctx: OpCtx, id: string, text: string): Rows 
 
 // Crossing out stamps doneAt (what "Recently done" sorts by); un-doing clears it.
 // `archived` lets it reach an archived line too, as Hours does: it still lists them.
-export function setDone(rows: Rows, ctx: OpCtx, ids: Iterable<string>, done: boolean, archived = false): Rows {
+// `cancelled` says which way it is done: finished (false) or dropped (true); a line already
+// done the other way is switched over, keeping its doneAt. Left out, a line done already
+// stays as it is and a newly done one is finished.
+export function setDone(rows: Rows, ctx: OpCtx, ids: Iterable<string>, done: boolean, archived = false, cancelled?: boolean): Rows {
   let out = rows
   for (const id of ids) {
     const r = out[id]
-    if (!r || (!archived && !isLive(r)) || r.done === done || (done && r.divider)) continue // a divider is never done
+    if (!r || (!archived && !isLive(r)) || (done && r.divider)) continue // a divider is never done
     const now = ctx.now()
-    out = { ...out, [id]: { ...out[id]!, done, doneAt: done ? now : null, doing: false, updatedAt: now } }
+    if (r.done !== done) out = { ...out, [id]: { ...r, done, doneAt: done ? now : null, doing: false, cancelled: done && cancelled === true, updatedAt: now } }
+    else if (done && cancelled !== undefined && r.cancelled !== cancelled) out = { ...out, [id]: { ...r, cancelled, updatedAt: now } }
   }
   return out
 }
 
-// Put lines in one of the three states. Done goes through setDone (doneAt, doing cleared).
+// Put lines in one of the four states. Done and cancelled go through setDone (doneAt, doing cleared).
 export function setState(rows: Rows, ctx: OpCtx, ids: Iterable<string>, state: LineState): Rows {
   const list = [...ids].filter((id) => isLive(rows[id]))
-  if (state === 'done') return setDone(rows, ctx, list, true)
+  if (state === 'done' || state === 'cancelled') return setDone(rows, ctx, list, true, false, state === 'cancelled')
   let out = setDone(rows, ctx, list, false)
   const doing = state === 'doing'
   for (const id of list) if (out[id]!.doing !== doing && !(doing && out[id]!.divider)) out = patch(out, ctx, id, { doing })
@@ -231,6 +236,14 @@ export function toggleDone(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows 
   return setDone(rows, ctx, list, !allDone)
 }
 
+// Cancelled (the toolbar's More): with every target cancelled already they open again;
+// otherwise they are all done as cancelled, a done line switched over. Dividers are left out.
+export function toggleCancelled(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
+  const list = [...ids].filter((id) => isLive(rows[id]) && !rows[id]!.divider)
+  const all = list.length > 0 && list.every((id) => rows[id]!.cancelled)
+  return setState(rows, ctx, list, all ? 'open' : 'cancelled')
+}
+
 // A list is numbered or not as a whole: numbering a line numbers the plain lines beside it
 // (same parent), and un-numbering one un-numbers the numbered ones. Headers keep their look,
 // and pad rows and lines sent out (due) are left alone.
@@ -271,7 +284,7 @@ export function setKind(rows: Rows, ctx: OpCtx, ids: Iterable<string>, kind: Nod
     if (!isLive(out[id]) || kindOf(out[id]!) === kind) continue
     out = patch(out, ctx, id, {
       numbered: kind === 'numbered', header: kind === 'header', divider: kind === 'divider',
-      ...(kind === 'divider' ? { done: false, doneAt: null, doing: false, collapsed: false } : {}),
+      ...(kind === 'divider' ? { done: false, doneAt: null, doing: false, cancelled: false, collapsed: false } : {}),
     })
   }
   if (kind === 'divider') out = ungroup(out, ctx, list.filter((id) => isLive(out[id]) && out[id]!.divider))

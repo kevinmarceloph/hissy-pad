@@ -13,7 +13,7 @@ type Props = {
 
 // A line's bullet in a list that is not its pad (Search's hits on the phone, the lines done
 // in an hour), drawn as the pad draws its own: a dot, a dot in a ring (doing), a cross
-// (done), a "#" for a header, its number for a numbered line, a short rule for a divider.
+// (done), a slashed ring (cancelled), a "#" for a header, its number for a numbered line, a short rule for a divider.
 // A pad's name has none. The box is the same size whatever it holds, so the words line up.
 export function HitMark({ hit, color, doneColor, accent }: Props) {
   const b = hitBullet(hit);
@@ -25,8 +25,9 @@ export function HitMark({ hit, color, doneColor, accent }: Props) {
           style={[
             styles.label,
             b.kind === 'header' && styles.bold,
-            { color: b.state === 'done' ? doneColor : color },
+            { color: b.state === 'done' || b.state === 'cancelled' ? doneColor : color },
             b.state === 'done' && { textDecorationLine: 'line-through', textDecorationColor: accent },
+            b.state === 'cancelled' && { textDecorationLine: 'line-through', textDecorationColor: doneColor },
             b.state === 'doing' && [styles.ringed, { borderColor: color }],
           ]}
         >
@@ -35,7 +36,7 @@ export function HitMark({ hit, color, doneColor, accent }: Props) {
       ) : b.kind === 'divider' ? (
         <View style={[styles.rule, { backgroundColor: doneColor }]} />
       ) : (
-        <StateMark state={b.state} color={b.state === 'done' ? doneColor : color} />
+        <StateMark state={b.state} color={b.state === 'done' || b.state === 'cancelled' ? doneColor : color} />
       )}
     </View>
   );

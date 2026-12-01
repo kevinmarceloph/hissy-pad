@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   dedent, indent, insertAfter, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop,
   remove, removeDone, setCollapsed, setDone, setKind, setNumbered, setText, splitNode, sweepDone, toggleDone, toggleNumbered, ungroup, splitOpen,
-  setState, sharedState,
+  setState, sharedState, toggleCancelled,
 } from './ops'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { Rows } from './types'
@@ -92,6 +92,47 @@ describe('text, done, collapse', () => {
     expect(rows[a]).toMatchObject({ done: false, doing: true, doneAt: null })
     rows = setState(rows, ctx, [a], 'open')
     expect(rows[a]).toMatchObject({ done: false, doing: false })
+  })
+
+  it('cancelled is a way of being done: done stays true, and any other state clears it', () => {
+    const ctx = testCtx()
+    let rows = pad(OUTLINE, ctx)
+    const a = idOf(rows, 'A')
+    rows = setState(rows, ctx, [a], 'doing')
+    rows = setState(rows, ctx, [a], 'cancelled')
+    expect(rows[a]).toMatchObject({ done: true, cancelled: true, doing: false })
+    const at = rows[a]!.doneAt
+    expect(at).not.toBeNull()
+    // Switched over to finished: still done, the same doneAt.
+    rows = setState(rows, ctx, [a], 'done')
+    expect(rows[a]).toMatchObject({ done: true, cancelled: false, doneAt: at })
+    rows = setState(rows, ctx, [a], 'cancelled')
+    expect(rows[a]).toMatchObject({ cancelled: true, doneAt: at })
+    // A plain cross-out leaves a cancelled line as it is; taking done away clears it.
+    expect(setDone(rows, ctx, [a], true)).toBe(rows)
+    rows = setState(rows, ctx, [a], 'open')
+    expect(rows[a]).toMatchObject({ done: false, cancelled: false, doneAt: null })
+  })
+
+  it('toggleCancelled cancels a mixed set, then opens it again', () => {
+    const ctx = testCtx()
+    let rows = pad(OUTLINE, ctx)
+    const [a, c] = [idOf(rows, 'A'), idOf(rows, 'C')]
+    rows = setState(rows, ctx, [a], 'done')
+    rows = toggleCancelled(rows, ctx, [a, c])
+    expect(sharedState(rows, [a, c])).toBe('cancelled')
+    expect(shape(rows)).toContain('~A')
+    rows = toggleCancelled(rows, ctx, [a, c])
+    expect(sharedState(rows, [a, c])).toBe('open')
+  })
+
+  it('a divider is never cancelled', () => {
+    const ctx = testCtx()
+    let rows = pad(OUTLINE, ctx)
+    const a = idOf(rows, 'A')
+    rows = setKind(rows, ctx, [a], 'divider')
+    expect(toggleCancelled(rows, ctx, [a])[a]).toMatchObject({ done: false, cancelled: false })
+    expect(setState(rows, ctx, [a], 'cancelled')[a]).toMatchObject({ done: false, cancelled: false })
   })
 
   it('sharedState is the state every line has, or null for a mixed set', () => {
@@ -428,7 +469,7 @@ describe('colliding ranks', () => {
   // Two devices created "the first line" offline: both picked rank a0. Inserting between
   // them must re-rank instead of throwing, and keep their id order.
   function twins(): Rows {
-    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, collapsed: false, numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null }
+    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null }
     return {
       a: { ...base, id: 'a', rank: 'a0', text: 'A' },
       b: { ...base, id: 'b', rank: 'a0', text: 'B' },

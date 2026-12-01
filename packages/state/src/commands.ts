@@ -3,7 +3,7 @@
 // selection goes afterwards.
 import {
   buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen,
-  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, setState, slotDoingHour, slotKey, todayKey, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type OpCtx, type Placement, type Rows,
+  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, slotDoingHour, slotKey, todayKey, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type OpCtx, type Placement, type Rows,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
 // dialog fallback; mobile: expo-clipboard). `html` is the same outline as nested lists,
@@ -243,6 +243,13 @@ export function cmdTogglePin(held?: readonly string[]) {
 export function cmdToggleDone() {
   const ids = targets()
   if (ids.length) apply((rows, ctx) => toggleDone(rows, ctx, ids), { label: 'cmdToggleDone' })
+}
+
+// Cancelled: done as dropped, not finished; with every target cancelled already, they open
+// again. `held` as for cmdTogglePin.
+export function cmdToggleCancelled(held?: readonly string[]) {
+  const ids = held ?? targets()
+  if (ids.length) apply((rows, ctx) => toggleCancelled(rows, ctx, ids), { label: 'cmdToggleCancelled' })
 }
 
 // setState, plus the hour it is now for the lines it makes doing (slotDoingHour). Done

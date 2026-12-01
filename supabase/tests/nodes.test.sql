@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(46);
+select plan(49);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -146,6 +146,13 @@ select is((select origin from public.nodes where id = 'aaaaaaaa-0000-0000-0000-0
 update public.nodes set repeat = '{"mode":"every","n":1,"unit":"w"}', origin = 'aaaaaaaa-0000-0000-0000-000000000002', updated_at = '2026-11-27T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select repeat_rule from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '{"mode":"every","n":1,"unit":"w"}', 'a rule written to repeat is kept in repeat_rule');
 select is((select origin from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'aaaaaaaa-0000-0000-0000-000000000002', 'origin round-trips');
+
+-- cancelled: a line done as dropped. False by default, and never true on a line that is not done.
+select is((select cancelled from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'cancelled defaults to false');
+update public.nodes set done = true, cancelled = true, updated_at = '2026-12-01T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select cancelled from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'cancelled round-trips on a done line');
+update public.nodes set done = false, updated_at = '2026-12-01T01:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select cancelled from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'a write that takes done away (a client that does not know cancelled) clears it');
 
 select * from finish();
 rollback;

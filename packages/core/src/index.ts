@@ -34,6 +34,7 @@ export {
   setText,
   setDone,
   toggleDone,
+  toggleCancelled,
   setState,
   sharedState,
   setNumbered,

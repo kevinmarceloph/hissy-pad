@@ -9,6 +9,7 @@ export interface NodeRow {
   done: boolean
   doneAt: string | null     // when `done` last flipped on; null when not done or done before the column existed
   doing: boolean            // being worked on: the middle of open, doing, done; never true on a done line
+  cancelled: boolean        // done as dropped, not finished: drawn with its own mark; only ever true on a done line
   collapsed: boolean        // synced across devices on purpose
   numbered: boolean         // shown as "1." within its run of consecutive numbered siblings
   header: boolean           // bold, with a "#" for a bullet; never numbered at the same time
@@ -37,6 +38,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
     done: r.done === true,
     doneAt: r.done === true ? (r.doneAt ?? null) : null,
     doing: r.doing === true && r.done !== true,
+    cancelled: r.cancelled === true && r.done === true,
     collapsed: r.collapsed === true,
     numbered: r.numbered === true,
     header: r.header === true && r.numbered !== true,
@@ -58,7 +60,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
 // Every column of a row, listed once. The Record type makes the compiler insist that a
 // new NodeRow field is added here too, which is what keeps sameRow honest.
 const ROW_FIELDS: Record<keyof NodeRow, true> = {
-  id: true, parentId: true, rank: true, text: true, done: true, doneAt: true, doing: true, collapsed: true,
+  id: true, parentId: true, rank: true, text: true, done: true, doneAt: true, doing: true, cancelled: true, collapsed: true,
   numbered: true, header: true, divider: true, pad: true, slot: true, category: true, pinned: true, countHidden: true, due: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true,
 }
 export const ROW_KEYS = Object.keys(ROW_FIELDS) as (keyof NodeRow)[]
@@ -72,12 +74,14 @@ export function sameRow(a: Partial<NodeRow>, b: Partial<NodeRow>): boolean {
 // set only ever grows; kindOf/setKind keep them exclusive.
 export type NodeKind = 'plain' | 'numbered' | 'header' | 'divider'
 
-// The three states a line goes through: open (•), doing (a dot in a ring), done (×). Stored
-// as two booleans (done, doing) so `done` keeps meaning what it always has everywhere else.
-export type LineState = 'open' | 'doing' | 'done'
+// The states a line goes through: open (•), doing (a dot in a ring), done (×), and cancelled
+// (−), a way of being done: dropped rather than finished. Stored as three booleans (done,
+// doing, cancelled) so `done` keeps meaning what it always has everywhere else: a cancelled
+// line is done, so it is crossed out, counted and cleared like any other (2026-12-01).
+export type LineState = 'open' | 'doing' | 'done' | 'cancelled'
 
-export function stateOf(r: Pick<NodeRow, 'done' | 'doing'>): LineState {
-  return r.done ? 'done' : r.doing ? 'doing' : 'open'
+export function stateOf(r: Pick<NodeRow, 'done' | 'doing'> & { cancelled?: boolean }): LineState {
+  return r.done ? (r.cancelled ? 'cancelled' : 'done') : r.doing ? 'doing' : 'open'
 }
 
 export function kindOf(r: Pick<NodeRow, 'numbered' | 'header'> & { divider?: boolean }): NodeKind {

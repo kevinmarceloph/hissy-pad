@@ -8,7 +8,7 @@
 // draw them as round buttons floating above it, Done as the open / doing / done switch.
 import { buildIndex, childrenOf, topmost, type NodeKind, type Rows, scopeSlot, type NodeRow } from '@hissypad/core'
 import {
-  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdUngroup, useClipboard,
+  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
 import { cmdOutOfHour, cmdPickSlot } from './hours/slots'
@@ -34,6 +34,7 @@ export interface LineAbilities {
   pinned: boolean   // every such target is pinned already (so Pin reads Unpin)
   child: boolean    // the last target can take a sub item (it is not a divider)
   paste: boolean    // the clipboard may hold text (off only where the platform can tell it does not)
+  cancelled: boolean // every target that can be done is cancelled (so Cancelled reads Reopen)
 }
 
 // `hour`: the rows are an open hour's lines. One of its own lines, at the root, moves in
@@ -52,7 +53,7 @@ export function lineAbilities(
   const pads = !hour && !zoomed
   const { all, slotId } = usePad.getState()
   const homes = hour && slotId !== null ? scopeSlot(all, slotId).homes : null
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste }
+  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false }
   let open = false
   let unpinned = false
   for (const id of tops) {
@@ -78,6 +79,8 @@ export function lineAbilities(
   can.child = last !== undefined && !rows[last]!.divider
   can.folded = can.children && !open
   can.pinned = can.pin && !unpinned
+  const doable = ids.filter((id) => rows[id] && !rows[id]!.divider && !rows[id]!.pad)
+  can.cancelled = doable.length > 0 && doable.every((id) => rows[id]!.cancelled)
   return can
 }
 
@@ -125,6 +128,13 @@ async function paste(where: 'above' | 'below'): Promise<string | void> {
 
 export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'done', group: 'mark', label: 'Done', name: 'Done', hint: 'Cross out', keys: '⌘Enter', floats: true, run: cmdToggleDone },
+  {
+    // The fourth state, a way of being done: dropped, not finished. Drawn with ⊘ in place of
+    // the cross; the floating switch lights its Done side for it (2026-12-01).
+    id: 'cancel', group: 'mark', label: 'Cancelled', name: 'Mark cancelled', hint: 'Done as cancelled: dropped, not finished', more: true,
+    run: () => cmdToggleCancelled(),
+    flip: { when: (c) => c.cancelled, label: 'Reopen', name: 'Reopen', hint: 'Not cancelled: open again' },
+  },
   // The arrows in the order Kevin set on 2026-11-27: left, right, bottom, down, up, top.
   { id: 'dedent', group: 'move', label: '←', name: 'Outdent', hint: 'Outdent', icon: 'dedent', keys: 'Shift+Tab', enabled: (c) => c.dedent, run: cmdDedent },
   { id: 'indent', group: 'move', label: '→', name: 'Indent', hint: 'Indent', icon: 'indent', keys: 'Tab', enabled: (c) => c.indent, run: cmdIndent },

@@ -25,6 +25,7 @@ interface Row {
   divider: number | null
   repeat: string | null
   origin: string | null
+  cancelled: number | null
   updated_at: string
   deleted_at: string | null
 }
@@ -43,6 +44,7 @@ const toRow = (r: Row): NodeRow => ({
   fresh: r.fresh === 1,
   repeat: r.repeat ?? null,
   origin: r.origin ?? null,
+  cancelled: r.cancelled === 1 && r.done === 1,
   collapsed: r.collapsed === 1,
   numbered: r.numbered === 1,
   header: r.header === 1,
@@ -58,7 +60,7 @@ const toRow = (r: Row): NodeRow => ({
 // fell two short when repeat and origin were added, and every sync failed: 2026-11-27).
 const NODE_COLUMNS = [
   'id', 'parent_id', 'rank', 'text', 'done', 'done_at', 'collapsed', 'numbered', 'header', 'pad', 'updated_at', 'deleted_at',
-  'slot', 'category', 'doing', 'pinned', 'count_hidden', 'due', 'fresh', 'divider', 'repeat', 'origin',
+  'slot', 'category', 'doing', 'pinned', 'count_hidden', 'due', 'fresh', 'divider', 'repeat', 'origin', 'cancelled',
 ] as const
 const UPSERT_NODE =
   `insert into nodes (${NODE_COLUMNS.join(', ')}) values (${NODE_COLUMNS.map(() => '?').join(', ')}) ` +
@@ -75,7 +77,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
           id text primary key, parent_id text, rank text not null, text text not null,
           done integer not null default 0, collapsed integer not null default 0, numbered integer not null default 0,
           header integer not null default 0, done_at text, pad integer not null default 0,
-          updated_at text not null, deleted_at text, slot text, category text, doing integer not null default 0, pinned integer not null default 0, count_hidden integer not null default 0, due text, fresh integer not null default 0, divider integer not null default 0, repeat text, origin text
+          updated_at text not null, deleted_at text, slot text, category text, doing integer not null default 0, pinned integer not null default 0, count_hidden integer not null default 0, due text, fresh integer not null default 0, divider integer not null default 0, repeat text, origin text, cancelled integer not null default 0
         );
         create table if not exists hours_rows (tbl text not null, key text not null, json text not null, dirty integer not null default 0, primary key (tbl, key));
         create table if not exists dirty (id text primary key);
@@ -96,6 +98,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
       if (!cols.some((c) => c.name === 'divider')) await d.execAsync('alter table nodes add column divider integer not null default 0')
       if (!cols.some((c) => c.name === 'repeat')) await d.execAsync('alter table nodes add column repeat text')
       if (!cols.some((c) => c.name === 'origin')) await d.execAsync('alter table nodes add column origin text')
+      if (!cols.some((c) => c.name === 'cancelled')) await d.execAsync('alter table nodes add column cancelled integer not null default 0')
       return d
     })())
 
@@ -150,7 +153,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
         for (const r of rows) {
           await d.runAsync(
             UPSERT_NODE,
-            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.category ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null,
+            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.category ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null, r.cancelled ? 1 : 0,
           )
           if (opts.dirty) await d.runAsync('insert or ignore into dirty (id) values (?)', r.id)
         }

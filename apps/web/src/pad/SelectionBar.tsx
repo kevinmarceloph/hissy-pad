@@ -12,8 +12,8 @@ import { MOD, shortcut } from '../platform/os'
 
 const FLOATING = LINE_ACTIONS.filter((a) => a.floats && a.icon)
 const SIDES: LineState[] = ['open', 'doing', 'done']
-const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', done: 'Done' }
-const GLYPH: Record<LineState, string> = { open: '•', doing: '', done: '×' }
+const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', done: 'Done', cancelled: 'Cancelled' }
+const GLYPH: Record<LineState, string> = { open: '•', doing: '', done: '×', cancelled: '' }
 
 // A rule is drawn before the first button of these groups.
 const RULE_BEFORE: ReadonlySet<LineActionGroup> = new Set(['add', 'move', 'tree', 'clip', 'pad', 'remove'])
@@ -167,7 +167,11 @@ export function SelectionBar() {
   // Nothing counted: blank lines, or section dividers (which are not items either).
   const dividers = n > 0 && selection.every((id) => rows[id]?.divider)
   const label = n === 0 ? 'Editing' : counted > 0 ? lineCount(counted) : dividers ? (n === 1 ? 'Divider' : 'Dividers') : n === 1 ? 'Blank line' : 'Blank lines'
-  const state = sharedState(rows, ids)
+  // Cancelled is a way of being done: the Done side lights for it, drawn as its mark, and a
+  // click on it makes the lines plainly done (More, Cancelled sets it).
+  const shared = sharedState(rows, ids)
+  const cancelled = shared === 'cancelled'
+  const state = cancelled ? 'done' : shared
   const close = () => {
     if (n > 0) clearSelection()
     else {
@@ -222,7 +226,8 @@ export function SelectionBar() {
           </BarMenu>
         )}
         {/* Three sides, each its own button: • (open), a dot in a ring (doing), × (crossed
-            out). The side the lines are on is filled; none for a mixed set. */}
+            out; a slashed ring for cancelled lines). The side the lines are on is filled;
+            none for a mixed set. */}
         <div className="switch" role="radiogroup" aria-label="Line state">
           {SIDES.map((side) => (
             <button
@@ -230,12 +235,12 @@ export function SelectionBar() {
               type="button"
               role="radio"
               aria-checked={side === state}
-              aria-label={STATE_NAME[side]}
-              title={side === 'done' ? `Done (${shortcut('⌘Enter')})` : STATE_NAME[side]}
-              className={side === state ? `s-${side} on` : `s-${side}`}
+              aria-label={side === 'done' && cancelled ? 'Cancelled' : STATE_NAME[side]}
+              title={side === 'done' ? (cancelled ? 'Cancelled: click to mark done instead' : `Done (${shortcut('⌘Enter')})`) : STATE_NAME[side]}
+              className={[`s-${side}`, side === state && 'on', side === 'done' && cancelled && 's-cancelled'].filter(Boolean).join(' ')}
               onClick={() => cmdSetState(side)}
             >
-              {GLYPH[side]}
+              {side === 'done' && cancelled ? '' : GLYPH[side]}
             </button>
           ))}
         </div>

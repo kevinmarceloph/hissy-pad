@@ -91,9 +91,9 @@ async function roots(admin: SupabaseClient, user: string): Promise<RootRow[]> {
 
 // A whole row, so a line that comes back keeps nothing of its old life.
 const line = (id: string, user: string, parent: string | null, rank: string, text: string, now: string) => ({
-  id, user_id: user, parent_id: parent, rank, text, done: false, done_at: null, doing: false, collapsed: false,
+  id, user_id: user, parent_id: parent, rank, text, done: false, done_at: null, doing: false, cancelled: false, collapsed: false,
   numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false,
-  count_hidden: false, due: null, fresh: parent === null, repeat: null, origin: null, updated_at: now, deleted_at: null,
+  count_hidden: false, due: null, fresh: parent === null, repeat: null, origin: null, cancelled: false, updated_at: now, deleted_at: null,
 })
 
 Deno.serve(async (req) => {

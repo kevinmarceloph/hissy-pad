@@ -371,6 +371,17 @@ body.is-dragging-rows .row .bullet { cursor: grabbing; }
   text-decoration-thickness: 1px;
 }
 .row.is-done .text a { color: inherit; }
+/* Cancelled, a way of being done (More, Cancelled): a slashed ring in place of the cross,
+   and the strike in gray, not the accent. The mark carries it, not the color. */
+.row.is-cancelled .text { text-decoration-color: var(--ink-mute); }
+.row.is-cancelled:not(.is-header, .is-numbered) .bullet::before, dialog.search .hit-mark.kind-plain.state-cancelled::before, .fab .switch .s-cancelled::before {
+  content: ''; width: 0.62rem; height: 0.62rem; box-sizing: border-box; border-radius: 50%;
+  border: 1.5px solid currentColor; background: linear-gradient(-45deg, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px));
+  translate: -50% -50%; color: var(--ink-mute); font-size: inherit;
+}
+.row.is-cancelled:is(.is-header, .is-numbered) .bullet::before, dialog.search .hit-mark:is(.kind-header, .kind-numbered).state-cancelled::before { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--ink-mute); }
+dialog.search .hit-mark.kind-plain.state-cancelled::before { position: absolute; left: 50%; top: 50%; }
+.fab .switch .s-cancelled::before { width: 14px; height: 14px; color: inherit; translate: none; }
 /* Inline marks, drawn with their symbols left in. Each decoration is set on the span, so
    an underline inside a crossed-out line shows both. */
 .mark.b { font-weight: 700; }

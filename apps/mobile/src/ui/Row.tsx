@@ -5,7 +5,7 @@ import { slotWords } from '@hissypad/state'
 import { apply, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
 import { inlineSpans, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
-import { CategoryBadge } from '@hissypad/ui'
+import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
 import { GUTTER, INDENT, INPUT_SHIFT, LINE, SIZE, mono, serif, type Theme } from '../theme'
 
@@ -158,6 +158,9 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
       ) : row.divider ? (
         // A section divider is not an item: no dot, but a faint one while its words are typed.
         <View style={[s.dot, { backgroundColor: isEditing ? theme.rule : 'transparent' }]} />
+      ) : row.cancelled ? (
+        // Cancelled (More…, Cancelled): a slashed ring in place of the cross.
+        <CancelledMark color={doneInk} size={13} />
       ) : row.done ? (
         <Text style={[s.cross, { color: doneInk }]}>×</Text>
       ) : row.doing ? (
@@ -231,7 +234,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
             }
             if (usePad.getState().editing?.id === row.id) usePad.setState({ editing: null })
           }}
-          style={[s.text, s.input, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: theme.accent }, divider && { color: theme.inkMute, textAlign: 'center' }]}
+          style={[s.text, s.input, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }, divider && { color: theme.inkMute, textAlign: 'center' }]}
           accessibilityLabel={divider ? 'Divider text' : 'Line text'}
         >
           {ANDROID ? <Text style={s.inputLine}>{draft}</Text> : null}
@@ -250,7 +253,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
         </Pressable>
       ) : (
         <Pressable style={s.textWrap} onPress={() => edit(row.id, 'end')}>
-          <Text style={[s.text, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: theme.accent }]}>
+          <Text style={[s.text, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }]}>
             {row.text === '' ? ' ' : marked(row.text, theme, row.done)}
             {row.slot && row.slot !== inSlot && (
               // The hour this line is in (Hours), in words, small, after the text.

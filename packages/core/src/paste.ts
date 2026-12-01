@@ -122,6 +122,7 @@ export function insertOutline(
       done: false,
       doneAt: null,
       doing: false,
+      cancelled: false,
       collapsed: false,
       numbered: l.numbered === true,
       header: l.header === true && l.numbered !== true,

@@ -31,6 +31,7 @@ export interface WireNode {
   divider?: boolean // same: added 2026-11-27
   repeat?: string | null // same: added 2026-11-27
   origin?: string | null // same: added 2026-11-27
+  cancelled?: boolean // same: added 2026-12-01
   updated_at: string
   deleted_at: string | null
   synced_at?: string
@@ -59,6 +60,7 @@ export function toWire(raw: NodeRow): WireNode {
     fresh: r.fresh,
     repeat_rule: r.repeat,
     origin: r.origin,
+    cancelled: r.cancelled,
     updated_at: r.updatedAt,
     deleted_at: r.deletedAt,
   }
@@ -88,6 +90,8 @@ export function fromWire(w: WireNode): { row: NodeRow; syncedAt: string } {
       fresh: w.fresh === true,
       repeat: w.repeat_rule ?? w.repeat ?? null,
       origin: w.origin ?? null,
+      // Like doing: a build that does not know the column can take a line's done away.
+      cancelled: w.cancelled === true && w.done,
       updatedAt: new Date(w.updated_at).toISOString(),
       deletedAt: w.deleted_at === null ? null : new Date(w.deleted_at).toISOString(),
     },
