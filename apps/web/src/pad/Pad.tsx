@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, scopeCategory, slotShown } from '@hissypad/core'
+import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, recurringHead, scopeCategory, slotShown } from '@hissypad/core'
 import { categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   todayShown, dayOwnShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
-import { CategoryAdd, CategoryHead, DueHead, ScheduledHead } from './Boomerangs'
+import { CategoryAdd, CategoryHead, DueHead, RecurringHead, ScheduledHead } from './Boomerangs'
 import { useDrag } from './useDrag'
 import { forceSync } from '@hissypad/state'
 import { MOD } from '../platform/os'
@@ -250,6 +250,10 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const stale = useMemo(() => (!ownShown ? null : staleHead(displayed, rows, dayId)), [ownShown, displayed, rows, dayId])
   // And one before the lines given to a later day, which come last.
   const upcoming = useMemo(() => (embedded || !isToday ? null : upcomingHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
+  // And in Hours' Schedule, under its lines with an hour: the recurring items' templates.
+  // (The Today tab has that heading from `heads`: a template is out for good.)
+  const partShown = usePad((s) => (s.zoomId === null && s.slotId === null ? s.partId : null))
+  const recurring = useMemo(() => (embedded && partShown === 'scheduled' ? recurringHead(displayed, rows, dayId) : null), [embedded, partShown, displayed, rows, dayId])
 
   const lone = visible.length === 1 && rows[visible[0]!.id]!.text === ''
 
@@ -262,6 +266,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {id === stale && <ScheduledHead title="Stale" />}
           {id === scheduled && <ScheduledHead />}
           {id === upcoming && <ScheduledHead title="Upcoming" />}
+          {id === recurring && <RecurringHead />}
           {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} />}
           {id === NEW_ROW ? (
             <div className="new-row" style={{ '--depth': depth } as React.CSSProperties} aria-hidden="true">+</div>

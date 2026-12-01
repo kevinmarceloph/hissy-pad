@@ -121,7 +121,7 @@ export function DayScreen({ clock = realClock, onPick, onBack, backLabel }: Prop
   // has, or, with no lines, what it falls back on (`byHour` is what was written on the
   // hours before 2026-11-27, read only).
   const hours = useMemo(
-    () => drawHours(daySlots(day, start), byHour, all, categories, theme.palette),
+    () => drawHours(daySlots(day, start), byHour, all, categories, theme.palette, start),
     [day, start, byHour, all, categories, theme.palette],
   );
   const cells: Record<number, HourCell> = {};

@@ -114,7 +114,7 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
     if (stored !== day) void open(day);
   }, [stored, day, open]);
   const drawn = useMemo(
-    () => drawHours(daySlots(day, start), stored === day ? byHour : {}, all, categories, theme.palette),
+    () => drawHours(daySlots(day, start), stored === day ? byHour : {}, all, categories, theme.palette, start),
     [day, start, stored, byHour, all, categories, theme.palette],
   );
   const cells: Record<number, HourCell> = {};

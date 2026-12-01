@@ -127,13 +127,16 @@ export function slotDoingHour(rows: Rows, ctx: OpCtx, ids: Iterable<string>, hou
 //     says how late ("Yesterday");
 //   - or it is to come: its slot is after the day (part 'upcoming'). The whole day's view
 //     lists those last, earliest first, so that a line with a day or an hour always has a
-//     place to be seen: the Inbox leaves out what Today holds (Kevin, 2026-11-30).
+//     place to be seen: the Inbox leaves out what Today holds (Kevin, 2026-11-30);
+//   - or it is the template of a recurring item (part 'recurring'): in no day, listed under
+//     every other line, in the whole day and in its part with hours (Kevin, 2026-12-01: the
+//     Recurring section is Today's and Hours' Schedule's, not the Inbox's).
 const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/
 export function daySlot(slot: string | null | undefined): string | null {
   return slot && DAY_ONLY.test(slot) ? slot : null
 }
 
-export type DayPart = 'own' | 'scheduled' | 'upcoming'
+export type DayPart = 'own' | 'scheduled' | 'upcoming' | 'recurring'
 export interface DayKey {
   day: string
   start: number
@@ -147,7 +150,7 @@ export function parseDayKey(key: string | null | undefined): DayKey | null {
   if (!key) return null
   let k = dayKeys.get(key)
   if (k === undefined) {
-    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|upcoming))?$/.exec(key)
+    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|upcoming|recurring))?$/.exec(key)
     k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayPart | undefined) ?? null } : null
     if (dayKeys.size > 64) dayKeys.clear()
     dayKeys.set(key, k)
@@ -171,11 +174,14 @@ function daysApart(a: string, b: string): number {
 export interface DayPlace {
   part: DayPart
   late: number  // days late; 0 for a line given to the day itself
-  first: string // what it is ordered by: '' for one of the day's own, '!' for a late one (the Stale section, under them), the first hour it has in the day, '~' and its day or hour for one to come
+  first: string // what it is ordered by: '' for one of the day's own, '!' for a late one (the Stale section, under them), the first hour it has in the day, '~' and its day or hour for one to come, '~~' for a template
 }
 // Where a line sits in a day's view; null when it is not in it.
 export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
-  if (!r || !r.slot || r.pad) return null
+  if (!r || r.pad) return null
+  // A template (repeat.ts keeps it at the root, in no hour): the same in every day.
+  if (r.repeat) return r.parentId === null && r.deletedAt === null ? { part: 'recurring', late: 0, first: '~~' } : null
+  if (!r.slot) return null
   const only = daySlot(r.slot)
   let was: string
   if (only) {
@@ -216,7 +222,8 @@ export function slotHolds(r: NodeRow, key: string): boolean {
   const k = parseDayKey(key)
   if (!k) return slotCovers(r.slot, key)
   const p = dayPlace(r, k)
-  return p !== null && (k.part === null || p.part === k.part)
+  // (The part with hours lists the templates too, under its own.)
+  return p !== null && (k.part === null || p.part === k.part || (k.part === 'scheduled' && p.part === 'recurring'))
 }
 
 // Whether a line's slot takes in one hour (a single-hour key, as Hours asks for its rows).
@@ -558,9 +565,10 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
     if (!dayOf) return slot
     const above = beside(r.rank, 'above')
     // (A line to come is shared with the same way: a line typed under it is for its day.
-    // So is a late one: a line typed in Stale stays there, beside it.)
+    // So is a late one: a line typed in Stale stays there, beside it. One typed under a
+    // template is the day's: a template has no day to share.)
     const place = above ? dayPlace(above, dayOf) : null
-    return above && place && (place.part !== 'own' || place.late > 0) ? above.slot! : dayOf.day
+    return above && above.slot && place && (place.part !== 'own' || place.late > 0) ? above.slot : dayOf.day
   }
   // The hour's own lines that the op moved among themselves, with the rank each takes in
   // its pad. Lines that share a parent there keep the order the view now has them in.

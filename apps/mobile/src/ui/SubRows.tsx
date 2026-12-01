@@ -6,12 +6,12 @@
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown, staleHead } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, recurringHead, scopeSlot, slotShown, staleHead } from '@hissypad/core'
 import type { TodayPart } from '@hissypad/core'
 import { usePad, visibleIds } from '@hissypad/state'
 import { serif, type Theme } from '../theme'
 import { Row } from './Row'
-import { ScheduledHead } from './Boomerangs'
+import { RecurringHead, ScheduledHead } from './Boomerangs'
 
 const noop = () => {}
 
@@ -37,6 +37,8 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
   // In Today's own part: a heading before its late lines, as the Today tab has.
   const dayId = usePad((st) => st.dayId)
   const stale = useMemo(() => (part === 'own' && subs ? staleHead(visible, subs, dayId) : null), [part, subs, visible, dayId])
+  // In its part with hours (Hours' Schedule): one before the recurring items' templates, which come last.
+  const recurring = useMemo(() => (part === 'scheduled' && subs ? recurringHead(visible, subs, dayId) : null), [part, subs, visible, dayId])
   // In an open hour: the current item (the first line not done) and what is under it, as a card.
   const table = usePad((st) => st.all)
   const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, scopeSlot(table, slot).archived) : null), [slot, subs, visible, table])
@@ -52,6 +54,7 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
       {subs && visible.map(({ id: sub, depth }) => (
         <Fragment key={sub}>
         {sub === stale && <ScheduledHead theme={theme} title="Stale" />}
+        {sub === recurring && <RecurringHead theme={theme} />}
         <Row
           row={subs[sub]!}
           depth={depth}

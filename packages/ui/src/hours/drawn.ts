@@ -1,7 +1,7 @@
-import { slotKey, slotProgress, type NodeRow, type Rows, type SlotCount } from '@hissypad/core';
+import { comingRepeats, slotKey, slotProgress, type NodeRow, type Rows, type SlotCount } from '@hissypad/core';
 import { findCategory, type Category } from '@hissypad/core/hours';
 import type { DayKey } from '@hissypad/core/hours';
-import { hourShown, type Entry, type HourShown } from '@hissypad/core/hours';
+import { hourShown, shiftDay, type Entry, type HourShown } from '@hissypad/core/hours';
 
 import type { HourCell } from './Mark';
 import type { Theme } from './theme';
@@ -32,10 +32,22 @@ export function drawHours(
   all: Rows,
   categories: Category[],
   palette: Theme['palette'],
+  // The hour the day starts at. With it, an hour with nothing in it yet shows the recurring
+  // item whose schedule falls on it (a day still to come has no instance of it yet).
+  start?: number,
 ): DrawnHour[] {
+  // The days of Hours the slots are in: an hour before the day start is the day before's.
+  const coming = new Map<DayKey, Map<string, NodeRow>>();
+  const comingAt = (day: DayKey, hour: number) => {
+    if (start === undefined) return undefined;
+    const on = hour < start ? shiftDay(day, -1) : day;
+    let map = coming.get(on);
+    if (!map) coming.set(on, (map = comingRepeats(all, on, start)));
+    return map.get(slotKey(day, hour));
+  };
   return slots.map(({ day, hour }) => {
     const { top, more, count } = slotProgress(all, slotKey(day, hour));
-    const says = hourShown(top, more, byHour[hour]);
+    const says = hourShown(top, more, byHour[hour], top ? undefined : comingAt(day, hour));
     const category = findCategory(categories, says.category);
     const cell: HourCell = {
       state: says.state,

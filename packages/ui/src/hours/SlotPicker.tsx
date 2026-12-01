@@ -132,8 +132,9 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
         all,
         stores?.categories.getState().list ?? [],
         theme.palette,
+        start,
       ),
-    [slots, stored, day, stores, all, theme.palette],
+    [slots, stored, day, stores, all, theme.palette, start],
   );
 
   // Six boxes to a row on a narrow window, all 24 in one line otherwise.

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addUnits, deliverRepeats, derivedId, makeRepeat, mirrorHours, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
+  addUnits, comingRepeats, deliverRepeats, derivedId, makeRepeat, mirrorHours, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
   setRepeat, setRepeatSlot, settleRepeats, shiftSlot, stopRepeat, unlinkRepeat, type RepeatChoice,
 } from './repeat'
 import { boomerang, comeBack, FOREVER, settleBoomerangs } from './boomerang'
 import { insertAt, moveNodes, remove, setDone, setSlot } from './ops'
-import { dayKey, scopeSlot, slotLabel } from './slot'
+import { dayKey, scopeSlot, slotKey, slotLabel, unscopeSlot } from './slot'
+import { hideScheduled, recurringHead, scheduledCount } from './schedule'
+import { buildIndex, flatten } from './tree'
 import { createPad, padCounts, scopePad, settleFixedPads } from './pads'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { NodeRow, OpCtx, Rows } from './types'
@@ -18,8 +20,9 @@ function table(outline: string) {
   const rows = settleFixedPads(pad(outline, ctx), ctx)
   return { ctx, rows }
 }
-// The top-level lines of a day's view (Today on that day), in its order.
-const dayTops = (rows: Rows, day: string) => Object.values(scopeSlot(rows, dayKey(day, 0)).rows).filter((r) => r.parentId === null).sort((a, b) => (a.rank < b.rank ? -1 : 1))
+// The top-level lines of a day's view (Today on that day), in its order, less the templates
+// it lists last.
+const dayTops = (rows: Rows, day: string) => Object.values(scopeSlot(rows, dayKey(day, 0)).rows).filter((r) => r.parentId === null && !r.repeat).sort((a, b) => (a.rank < b.rank ? -1 : 1))
 const rule = (rows: Rows, id: string) => parseRepeat(rows[id]!.repeat)!
 // A line made recurring, settled as the store does it.
 function made(outline: string, choice: RepeatChoice, patch: Partial<NodeRow> = {}) {
@@ -500,5 +503,57 @@ describe('hours set on an instance', () => {
     const added = insertAt(rows, ctx, { parentId: id, afterId: null }, 'new')
     rows = setSlot(added.rows, ctx, [added.newId], '2026-12-01T10')
     expect(mirrorHours(rows, ctx, [added.newId], 0)).toBe(rows)
+  })
+})
+
+describe('the Recurring section', () => {
+  const tops = (rows: Rows, key: string) => Object.values(scopeSlot(rows, key).rows).filter((r) => r.parentId === null).sort((a, b) => (a.rank < b.rank ? -1 : 1))
+
+  it('is Today\'s and the Schedule part\'s, under every other line, and not the Inbox\'s', () => {
+    const { rows, id, t } = made('A\nB', weekly, { slot: `${TODAY}T09` })
+    const b = idOf(rows, 'B')
+    const later = { ...rows, [b]: { ...rows[b]!, slot: '2026-12-03' } }
+    const whole = dayKey(TODAY, 0)
+    expect(tops(later, whole).map((r) => r.id)).toEqual([id, b, t])
+    expect(tops(later, dayKey(TODAY, 0, 'scheduled')).map((r) => r.id)).toEqual([id, t])
+    expect(tops(later, dayKey(TODAY, 0, 'own'))).toEqual([])
+    // Any day lists it, and the count of what is scheduled leaves it out.
+    expect(tops(later, dayKey('2027-01-01', 0)).map((r) => r.id)).toContain(t)
+    expect(scheduledCount(later, whole)).toBe(1)
+    const view = scopeSlot(later, whole).rows
+    expect(recurringHead(flatten(buildIndex(view), true), view, whole)).toBe(t)
+    expect(recurringHead(flatten(buildIndex(view), true), view, null)).toBeNull()
+    // The Inbox's view (its own lines, then the ones that are out) drops it.
+    expect(Object.keys(hideScheduled(scopePad(later, null, true), whole))).not.toContain(t)
+  })
+
+  it('a line typed under a template there is the day\'s, at the root', () => {
+    const { rows, ctx, t } = made('A', weekly)
+    const key = dayKey(TODAY, 0)
+    const view = scopeSlot(rows, key)
+    const res = insertAt(view.rows, ctx, { parentId: null, afterId: t }, 'new')
+    const [back] = unscopeSlot(rows, key, view, [res.rows[res.newId]!])
+    expect(back).toMatchObject({ parentId: null, slot: TODAY })
+  })
+})
+
+describe('comingRepeats', () => {
+  it('gives the hours a schedule will fill on a later day it falls on', () => {
+    const { rows, t } = made('A\n  a1', weekly, { slot: slotKey(TODAY, 9, 2) })
+    const a1 = Object.values(rows).find((r) => r.parentId === t)!.id
+    const table = { ...rows, [a1]: { ...rows[a1]!, slot: '9999-01-01T14' } }
+    const next = comingRepeats(table, '2026-12-08', 0)
+    expect([...next.keys()].sort()).toEqual(['2026-12-08T09', '2026-12-08T10', '2026-12-08T14'])
+    expect(next.get('2026-12-08T09')!.id).toBe(t)
+    expect(next.get('2026-12-08T14')!.id).toBe(a1)
+    expect(comingRepeats(table, '2026-12-15', 0).size).toBe(3)
+    // Not on a day it does not fall on, nor on one whose instance is made already.
+    expect(comingRepeats(table, '2026-12-09', 0).size).toBe(0)
+    expect(comingRepeats(table, TODAY, 0).size).toBe(0)
+  })
+
+  it('leaves out a rule that waits for the last one to be done', () => {
+    const { rows } = made('A', { mode: 'after', n: 1, unit: 'w', keep: 'reuse' }, { slot: `${TODAY}T09` })
+    expect(comingRepeats(rows, '2026-12-08', 0).size).toBe(0)
   })
 })

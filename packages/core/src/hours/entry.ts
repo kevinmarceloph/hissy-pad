@@ -77,7 +77,8 @@ export type HourShown = {
   more: number;
   category: string | null;
   state: HourState;
-  from: 'line' | 'old' | null;
+  // 'repeat': nothing is in the hour yet, and a recurring item's schedule will put a line there.
+  from: 'line' | 'old' | 'repeat' | null;
 };
 type TopLine = { text: string; category: string | null; done: boolean; doing?: boolean };
 
@@ -85,6 +86,7 @@ export function hourShown(
   top: TopLine | undefined,
   more = 0,
   old?: Entry,
+  coming?: Pick<TopLine, 'text' | 'category'>,
 ): HourShown {
   if (top) {
     return { title: firstLine(top.text), more, category: top.category, state: top.done ? 'done' : top.doing ? 'doing' : 'open', from: 'line' };
@@ -92,6 +94,7 @@ export function hourShown(
   if (old && (old.note.trim() !== '' || old.category !== null)) {
     return { title: firstLine(old.note), more: 0, category: old.category, state: old.state, from: 'old' };
   }
+  if (coming) return { title: `↻ ${firstLine(coming.text)}`, more: 0, category: coming.category, state: 'open', from: 'repeat' };
   return { title: '', more: 0, category: null, state: 'open', from: null };
 }
 

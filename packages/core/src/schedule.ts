@@ -41,17 +41,27 @@ export function upcomingHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], row
   return null
 }
 
+// Where the Recurring heading goes: the first top-level row that is a template. They come
+// last in the whole day and in its part with hours.
+export function recurringHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows, key: string | null): string | null {
+  const day = parseDayKey(key)
+  if (!day) return null
+  for (const f of flat) if (f.depth === 0 && dayPlace(rows[f.id], day)?.part === 'recurring') return f.id
+  return null
+}
+
 // Whether a top-level row of the day's view is under one of its headings (it has an hour in
 // the day, or is to come): not one of the day's own.
 export function isScheduled(r: NodeRow | undefined, key: string | null): boolean {
   const day = parseDayKey(key)
   const part = day ? dayPlace(r, day)?.part : undefined
-  return part === 'scheduled' || part === 'upcoming'
+  return part === 'scheduled' || part === 'upcoming' || part === 'recurring'
 }
 
 // The Inbox leaves out what Today holds (Kevin, 2026-11-30: anything scheduled is hidden
 // from the Inbox): its top-level lines that are in the day's view, each with what is under
-// it. The rows stay the Inbox's; they are only not drawn there. `keep` is the lines that
+// it. The templates of the recurring items go the same way: their section is Today's
+// (Kevin, 2026-12-01). The rows stay the Inbox's; they are only not drawn there. `keep` is the lines that
 // stay whatever their slot: the one being typed in (an hour typed at its front would take
 // it away) and the ones selected (a line marked doing, or given an hour, stays under the
 // hand until it is let go of).
@@ -62,7 +72,7 @@ export function hideScheduled(rows: Rows, key: string, keep: string | null | Rea
   const gone = new Set<string>()
   for (const id in rows) {
     const r = rows[id]!
-    if (r.parentId === null && !kept(id) && !r.due && dayPlace(r, day) !== null) gone.add(id)
+    if (r.parentId === null && !kept(id) && (r.due ? r.repeat : true) && dayPlace(r, day) !== null) gone.add(id)
   }
   if (gone.size === 0) return rows
   const out: Record<string, NodeRow> = {}
@@ -103,7 +113,7 @@ export function scheduledCount(all: Rows, key: string): number {
   let n = 0
   for (const id in rows) {
     const r = rows[id]!
-    if (r.parentId === null && !archived.has(id) && !r.done && !r.divider && !isBlank(r)) n++
+    if (r.parentId === null && !archived.has(id) && !r.repeat && !r.done && !r.divider && !isBlank(r)) n++
   }
   return n
 }

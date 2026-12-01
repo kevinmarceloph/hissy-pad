@@ -59,7 +59,7 @@ export function cmdUnlinkRepeat(ids: readonly string[], now: Date = new Date()) 
   void armDelivery()
 }
 
-// Go to an instance's template in Later, to edit what the next ones are made from.
+// Go to an instance's template (in Today's Recurring section), to edit what the next ones are made from.
 export function cmdOpenTemplate(id: string): boolean {
   const link = repeatOf(id)
   return link ? cmdOpenHit(link.templateId) : false

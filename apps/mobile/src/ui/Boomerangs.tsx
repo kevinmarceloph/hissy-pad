@@ -45,19 +45,22 @@ export function CategoryAdd({ afterId, padId, theme }: { afterId: string; padId:
   )
 }
 
+// The templates of the recurring items: a section of its own, under everything else in
+// Today and in Hours' Schedule. The same as the web's.
+export function RecurringHead({ theme }: { theme: Theme }) {
+  return (
+    <View style={[s.wrap, s.first, { borderTopColor: theme.rule }]}>
+      <View style={s.head}>
+        <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>↻ Recurring</Text>
+      </View>
+    </View>
+  )
+}
+
 export function DueHead({ due, first, theme }: { due: string; first: boolean; theme: Theme }) {
   // The day this moment belongs to, by the hour a day starts at in Hours.
   const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
-  // The templates of the recurring items: a section of its own, under every day.
-  if (due === FOREVER) {
-    return (
-      <View style={[s.wrap, s.first, { borderTopColor: theme.rule }]}>
-        <View style={s.head}>
-          <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>↻ Recurring</Text>
-        </View>
-      </View>
-    )
-  }
+  if (due === FOREVER) return <RecurringHead theme={theme} />
   return (
     <View style={[s.wrap, first && s.first, first && { borderTopColor: theme.rule }]}>
       {first && (

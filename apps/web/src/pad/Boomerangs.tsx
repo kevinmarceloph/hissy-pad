@@ -40,17 +40,20 @@ export function CategoryAdd({ afterId, padId }: { afterId: string; padId: PadId 
   )
 }
 
+// The templates of the recurring items: a section of its own, under everything else in
+// Today and in Hours' Schedule.
+export function RecurringHead() {
+  return (
+    <div className="due-head is-first">
+      <h2><span aria-hidden="true">↻</span> Recurring</h2>
+    </div>
+  )
+}
+
 export function DueHead({ due, first }: { due: string; first: boolean }) {
   // The day this moment belongs to, by the hour a day starts at in Hours.
   const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
-  // The templates of the recurring items: a section of its own, under every day.
-  if (due === FOREVER) {
-    return (
-      <div className="due-head is-first">
-        <h2><span aria-hidden="true">↻</span> Recurring</h2>
-      </div>
-    )
-  }
+  if (due === FOREVER) return <RecurringHead />
   return (
     <div className={first ? 'due-head is-first' : 'due-head'}>
       {first && <h2><LineIcon icon="boomerang" /> Later</h2>}

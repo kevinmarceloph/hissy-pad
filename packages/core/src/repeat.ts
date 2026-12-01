@@ -1,6 +1,7 @@
 // Recurring items, after Things (Kevin, 2026-11-27). A line made recurring gets a template:
-// a copy of it, with everything under it, kept at the root for good in a section of its own
-// below the days of the boomerangs. The template carries the rule in `repeat` (JSON) and is
+// a copy of it, with everything under it, kept at the root for good in a section of its own:
+// below the days of the boomerangs by rank, and drawn last in Today and in Hours' Schedule
+// (since 2026-12-01; in the Inbox until then). The template carries the rule in `repeat` (JSON) and is
 // "out" forever (`due` is FOREVER), so no pad's own lines count it and Sort never deals it,
 // the way they leave out a boomerang. What the user works on are instances: copies of the
 // template's tree, each with `origin` set to the template's id. The line that was made
@@ -635,6 +636,30 @@ function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number):
   for (const c of copyTree(placed.rows, t.id, top, (src) => derivedId(src, day), at, (slot) => slotOnDay(slot, day, start))) if (c.id === id || !all[c.id]) next[c.id] = c
   next[id] = { ...next[id]!, origin: t.id, fresh: true, slot: repeatSlot(rule, day) ?? day }
   return next
+}
+
+// The hours the schedules will fill on a day still to come (Kevin, 2026-12-01: an "every"
+// rule is definite, so a later day's strip of hours shows it before its instance is made):
+// each hour key of `day` (Hours' day, starting at `start`) with the template's line that
+// will be copied into it. Only schedules: a rule that waits for the last one to be done has
+// no day yet. A day whose instance is made already (before the rule's next) gives nothing.
+export function comingRepeats(all: Rows, day: string, start: number): Map<string, NodeRow> {
+  const out = new Map<string, NodeRow>()
+  let index: ReturnType<typeof buildIndex> | null = null
+  const templates = Object.values(all).filter((t) => t.repeat && isTemplate(t)).sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1))
+  for (const t of templates) {
+    const rule = parseRepeat(t.repeat)!
+    if (rule.mode !== 'every' || day < rule.next || onOrAfter(rule, day) !== day) continue
+    const put = (slot: string | null, line: NodeRow) => {
+      for (const hour of slotHours(slot)) if (!out.has(hour)) out.set(hour, line)
+    }
+    put(repeatSlot(rule, day), t)
+    for (const id of descendantIds((index ??= buildIndex(all)), t.id)) {
+      const line = all[id]!
+      if (isLive(line) && line.slot) put(slotOnDay(line.slot, day, start), line)
+    }
+  }
+  return out
 }
 
 // "Every 2 weeks, next Fri, Dec 11 at 9am" for a template's row and the picker: the rule, the

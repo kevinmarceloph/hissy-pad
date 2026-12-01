@@ -136,7 +136,7 @@ export function widgetSnapshot(
   const today = (): WidgetPad => {
     const view = scopeSlot(all, dayKey(day, start))
     const lines = Object.values(view.rows)
-      .filter((r) => r.parentId === null && !view.archived.has(r.id) && !r.divider && dayPlace(r, { day, start, part: null })?.part !== 'upcoming' && (!isBlank(r) || childrenOf(index, r.id).length > 0))
+      .filter((r) => r.parentId === null && !view.archived.has(r.id) && !r.divider && !['upcoming', 'recurring'].includes(dayPlace(r, { day, start, part: null })?.part ?? '') && (!isBlank(r) || childrenOf(index, r.id).length > 0))
       .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
     const items: WidgetItem[] = []
     let open = 0

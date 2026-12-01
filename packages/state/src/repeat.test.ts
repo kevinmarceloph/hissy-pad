@@ -8,7 +8,7 @@ import { resetHours } from './hours'
 import { cmdApplySlot, cmdPickSlot, cmdSetSlot, setSlotPickerOpener, slotPickerLines, targetSlot } from './hours/slots'
 import { cmdMakeRepeat, cmdOpenTemplate, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatMark, repeatOf, repeatWords } from './repeat'
 import { select } from './selection'
-import { loadPad, openPad, usePad } from './store'
+import { dayNow, loadPad, openPad, openToday, usePad } from './store'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
@@ -34,8 +34,11 @@ describe('recurring items', () => {
     const t = cmdMakeRepeat(a, weekly, NOW)
     expect(tableShape()).toBe(`A\n  a1\nB\n>${FOREVER} A`)
     expect(all()[t]!.parentId).toBeNull()
-    // The Inbox shows it under its own lines, and its own lines leave it out.
-    expect(shape(usePad.getState().rows)).toBe(`A\n  a1\nB\n>${FOREVER} A\n  a1`)
+    // The Inbox leaves it out; Today lists it, under everything else.
+    expect(shape(usePad.getState().rows)).toBe('A\n  a1\nB')
+    openToday()
+    expect(shape(usePad.getState().rows)).toBe(`>${FOREVER} A\n  a1`)
+    openPad(null)
     expect(repeatOf(a)).toMatchObject({ role: 'instance', templateId: t })
     expect(repeatOf(t)?.role).toBe('template')
     expect(repeatWords(t, NOW)).toBe('Every week, next Tue, Dec 8')
@@ -94,7 +97,9 @@ describe('recurring items', () => {
   it('a template moved out of the root, or called back, is an ordinary line again', () => {
     const t = cmdMakeRepeat(id('A'), weekly, NOW)
     const work = cmdNewPad('Work')
-    openPad(null)
+    // (B is given to the day, so Today is not left empty, which would open a blank line.)
+    cmdSetSlot(dayNow().day, [id('B')])
+    openToday()
     select([t], t)
     cmdMoveToPad(work)
     expect([all()[t]!.repeat, all()[t]!.due]).toEqual([null, null])
