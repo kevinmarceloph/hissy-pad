@@ -778,7 +778,7 @@ export function Pad() {
               <Text style={[s.hint, { color: theme.inkMute }]}>Type anything. Return for a new line, the toolbar for nesting and crossing out. Press and hold a bullet to drag.</Text>
             )}
             <Pressable style={s.tail} onPress={cmdAppendAtEnd} accessibilityLabel="Add a line at the end" />
-            <Account theme={theme} />
+            <Account theme={theme} statusOnly />
           </ScrollView>
           {pull !== 'idle' && (
             <View pointerEvents="none" style={s.pullClip} accessibilityLiveRegion="polite">

@@ -166,7 +166,7 @@ Expo. `App.tsx` mounts the pad; `src/setup.ts` wires the platform (SQLite, clipb
 | `src/ui/SubRows.tsx` | the sub items of one line as the pad's own rows, while the store is zoomed into it: Sort's card and the new item's sheet |
 | `src/ui/Create.tsx` | the new item's sheet: Sort's card with the place, the hour and the pad icon, and the pad's rows, toolbar and floating buttons for its sub items. The menu's New item opens it, and so do the widget's + and the Add control (`openCreate`) |
 | `src/keyboard.ts` | the keyboard's height, for a toolbar that sits right above it |
-| `src/ui/Account.tsx` | sign in and the sync line |
+| `src/ui/Account.tsx` | sign in and out with the sync line (the menu screen), or the sync line alone (`statusOnly`: the pad's foot) |
 | `src/chimes.ts` | Hours' chimes on the phone: local notifications with a text reply (needs a build with `expo-notifications`) |
 | `src/shake.ts` | shake to undo (needs a build with `expo-sensors`) |
 | `src/local/sqlite.ts` | LocalStore on expo-sqlite, one transaction at a time; adds new columns on open; also the Hours rows (`hours_rows`, JSON) |

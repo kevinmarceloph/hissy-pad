@@ -56,7 +56,9 @@ async function completeAuthFromUrlOnce(url: string): Promise<string | null> {
   }
 }
 
-export function Account({ theme }: { theme: Theme }) {
+// `statusOnly`: the line alone, with no way in or out (the pad's foot since 2026-12-01: sign
+// in and out are in the menu screen, as on the web).
+export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnly?: boolean }) {
   const session = usePad((s) => s.session)
   const sync = usePad((s) => s.sync)
   const [open, setOpen] = useState(false)
@@ -81,6 +83,15 @@ export function Account({ theme }: { theme: Theme }) {
     } else {
       setNote(`Google sign-in ${res.type}. If the browser showed the web app instead of returning here, hissypad://** is missing from Supabase's redirect URLs.`)
     }
+  }
+
+  if (statusOnly) {
+    return (
+      <View style={s.footRow}>
+        <Text style={[s.foot, { color: theme.inkMute }]}>{session ? `${syncLine(sync)} ` : 'Saved on this phone. Sign in from the menu to sync.'}</Text>
+        {session && sync?.state === 'error' && <Pressable onPress={requestSync}><Text style={[s.foot, { color: theme.link }]}>Retry</Text></Pressable>}
+      </View>
+    )
   }
 
   if (!session) {
