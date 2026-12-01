@@ -137,8 +137,7 @@ export function inlineSpans(text: string): InlineSpan[] {
   return out
 }
 
-// Small caps drawn by hand, for a platform whose font has none to switch on (Charter on
-// iOS): the text in capitals, cut into runs of letters that were already capitals (`small`
+// Small caps drawn by hand, for a platform whose font may have none to switch on: the text in capitals, cut into runs of letters that were already capitals (`small`
 // false, drawn at full size) and the rest (`small` true, drawn a size down). A section
 // divider's words are drawn this way on the phone; the web asks the browser for small caps.
 export function smallCapsRuns(text: string): { text: string; small: boolean }[] {

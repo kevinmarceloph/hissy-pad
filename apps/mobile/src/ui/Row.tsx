@@ -375,7 +375,8 @@ const s = StyleSheet.create({
   fresh: { width: 13, height: 13, borderRadius: 6.5, borderWidth: 2.5, marginTop: (LINE - 13) / 2, marginRight: 7 },
   divider: { flexDirection: 'row', alignItems: 'center' },
   dividerRule: { flexGrow: 1, flexShrink: 1, flexBasis: 16, minWidth: 16, height: StyleSheet.hairlineWidth * 2 },
-  dividerText: { flexShrink: 1, fontFamily: serif, fontSize: SIZE, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 0.7 },
+  // The system's sans-serif (no fontFamily), in small caps cut by hand (Kevin, 2026-12-01).
+  dividerText: { flexShrink: 1, fontSize: SIZE, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 1 },
   smallCap: { fontSize: Math.round(SIZE * 0.8) },
   slot: { fontSize: SIZE - 5, fontWeight: '400', fontStyle: 'normal', textDecorationLine: 'none' },
   chip: { fontSize: SIZE - 5, fontWeight: '400', textDecorationLine: 'none', fontVariant: ['tabular-nums'] },

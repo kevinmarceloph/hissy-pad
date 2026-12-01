@@ -416,6 +416,7 @@ A fourth line type beside bullet, header and numbered (Kevin): a rule across the
 - As text it is `---` or `--- Words ---` (copy, paste, the test helpers; `=Words` in `shape`). A long dash works too.
 - Backspace at its start does not fold it into the line above. Archive removes it.
 - `PULL_EPOCH` is 8 for the column.
+- Its words are in small caps in the system's sans-serif (Kevin, 2026-12-01; a serif in small caps the day before): the web asks the browser for small caps, the phone cuts them by hand (`smallCapsRuns`), since a phone's font may have none to switch on.
 - Not done: the watch does not know the column, so a divider is an ordinary open line there until `Rows.swift` learns it (a native build). A build from before this draws it as a plain line.
 
 ## A numbered line's number, 2026-11-27
