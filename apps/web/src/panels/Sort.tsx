@@ -35,7 +35,9 @@ export const oneLine = (t: string) => t.replace(/\r?\n/g, ' ')
 // A textarea as tall as its text, snapped to whole lines (a line is 25.5px, see CLAUDE.md).
 // The card's line: its category in front of the text, as on a line of the pad. A press on it
 // opens the category picker.
-export function CardLine({ category, onCategory, children }: { category: ReturnType<typeof useLineCategory>; onCategory: () => void; children: React.ReactNode }) {
+// `onSub`: the small button at the right of the line that adds a sub item (the toolbar's own
+// icon; Kevin, 2026-12-01: in place of the "Add a sub item" row, so a card with none is short).
+export function CardLine({ category, onCategory, onSub, children }: { category: ReturnType<typeof useLineCategory>; onCategory: () => void; onSub?: () => void; children: React.ReactNode }) {
   return (
     <div className="sort-line">
       {category && (
@@ -44,6 +46,7 @@ export function CardLine({ category, onCategory, children }: { category: ReturnT
         </button>
       )}
       {children}
+      {onSub && <button type="button" className="card-sub" title="Add a sub item" aria-label="Add a sub item" onClick={onSub}><LineIcon icon="addChild" /></button>}
     </div>
   )
 }
@@ -136,6 +139,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const zoomId = usePad((s) => s.zoomId)
+  const hasSubs = usePad((s) => s.zoomId !== null && Object.keys(s.rows).length > 0)
   // The pad being sorted. The store's own `rows` is what is under the card while it is zoomed into.
   const rows = useMemo(() => scopePad(all, padId), [all, padId])
   const choice = useSort()
@@ -339,13 +343,15 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
               {row.slot && <span className="slot" title="The hour this line is in">{slotWords(row.slot)}</span>}
               <button type="button" className="sort-hour" onClick={() => { if (cmdOpenHit(id)) onClose() }} title="See it in the pad" aria-label="See it in the pad"><PadIcon /></button>
             </div>
-            <CardLine category={category} onCategory={() => cmdPickCategory([id])}>
+            <CardLine category={category} onCategory={() => cmdPickCategory([id])} onSub={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }}>
               <CardText key={id} value={row.text} onChange={(text) => cmdSortSetText(id, text)} blocked={() => swiped.current} />
             </CardLine>
-            <div className="create-subs">
-              {!paused && zoomId === id && <Pad embedded undo={false} />}
-              <button type="button" className="create-add" onClick={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }}>Add a sub item</button>
-            </div>
+            {/* The sub items, under a rule; a line with none has neither. */}
+            {!paused && zoomId === id && hasSubs && (
+              <div className="create-subs">
+                <Pad embedded undo={false} />
+              </div>
+            )}
           </article>
         ) : (
           <div className="sort-empty" role="status">

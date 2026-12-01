@@ -1124,8 +1124,11 @@ dialog.create::backdrop { background: var(--paper); }
 .create-place select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .create .sort-hour:disabled { opacity: 0.4; cursor: default; }
 .create-subs { margin: 0.75rem 0 0; padding: 0.6rem 0 0; border-top: 1px solid var(--rule); }
-.create-add { display: block; width: 100%; min-height: 32px; padding: 0 0 0 var(--gutter); text-align: left; color: var(--ink-mute); font-style: italic; }
-.create-add::before { content: '+'; display: inline-block; width: 1.1rem; font-style: normal; }
+/* The small "add a sub item" at the right of a card's own line: the toolbar's icon. */
+.card-sub { flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; margin: -0.1rem -0.45rem 0 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.card-sub:hover { color: var(--accent); background: var(--accent-faint); }
+.row > .card-sub { position: absolute; top: 0.6rem; right: 0.35rem; margin: 0; }
+.row.card-first, .row.card-only { padding-right: 2.5rem; }
 .create-add:hover { color: var(--ink); }
 .sort-card.is-ghost { pointer-events: none; animation: sort-out 220ms ease-in forwards; }
 .sort-card.is-ghost .sort-text { margin-top: 1.75rem; }

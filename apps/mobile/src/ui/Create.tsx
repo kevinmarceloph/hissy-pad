@@ -247,7 +247,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                 <PadIcon color={theme.inkSoft} />
               </Pressable>
             </View>
-            <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])}>
+            <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])} theme={theme} onSub={() => { ensure(); cmdAppendAtEnd() }}>
               <CardField
                 ref={input}
                 value={text}
@@ -271,9 +271,12 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                 style={[card.text, card.lineText, { color: theme.ink }]}
               />
             </CardLine>
-            <View style={[card.subs, { borderTopColor: theme.rule }]}>
-              <SubRows id={row?.id ?? null} theme={theme} onAdd={() => { ensure(); cmdAppendAtEnd() }} />
-            </View>
+            {/* The sub items, under a rule; a line with none has neither. */}
+            {hasSubs && (
+              <View style={[card.subs, { borderTopColor: theme.rule }]}>
+                <SubRows id={row?.id ?? null} theme={theme} />
+              </View>
+            )}
           </View>
         </ScrollView>
         {/* The pad's own floating buttons and toolbar, for the sub item being typed or the

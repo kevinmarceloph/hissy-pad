@@ -120,7 +120,7 @@ export function CreateDialog({ depth, onClose, onOpen }: { depth: number; onClos
           {due && <span className="slot" title="Out until this day, then back in the Inbox">Out until {dueWords(due)}</span>}
           <button type="button" className="sort-hour" onClick={seeInPad} disabled={!row || !can} title="Add it and see it in its pad" aria-label="See it in the pad"><PadIcon /></button>
         </div>
-        <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])}>
+        <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])} onSub={() => { ensure(); cmdAppendAtEnd() }}>
           <AutoText
             className="sort-text"
             value={text}
@@ -139,10 +139,12 @@ export function CreateDialog({ depth, onClose, onOpen }: { depth: number; onClos
             placeholder="A new line"
           />
         </CardLine>
-        <div className="create-subs">
-          {row && <Pad embedded />}
-          <button type="button" className="create-add" onClick={() => { ensure(); cmdAppendAtEnd() }}>Add a sub item</button>
-        </div>
+        {/* The sub items, under a rule; a line with none has neither. */}
+        {row && hasSubs && (
+          <div className="create-subs">
+            <Pad embedded />
+          </div>
+        )}
       </article>
       <CardFab
         slot={slot}

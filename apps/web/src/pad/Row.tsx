@@ -6,7 +6,8 @@ import {
   cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissypad/state'
-import { apply } from '@hissypad/state'
+import { apply, cmdAddChildOf } from '@hissypad/state'
+import { LineIcon } from '../app/icons'
 import { daySlot, scopeSlot, slotChip, slotPast, inlineSpans, toggleCollapsed, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
@@ -285,6 +286,12 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
             </button>
           )}
         </div>
+      )}
+      {(card === 'first' || card === 'only') && !archived && (
+        // An hour's current item, as a card: the toolbar's "add a sub item", small, at its right.
+        <button type="button" className="card-sub" tabIndex={-1} title="Add a sub item" aria-label="Add a sub item to this card" onMouseDown={(e) => e.preventDefault()} onClick={() => cmdAddChildOf(row.id)}>
+          <LineIcon icon="addChild" />
+        </button>
       )}
       {archived && (
         // Archived, and still in its hour: the mark at the right brings it back where it

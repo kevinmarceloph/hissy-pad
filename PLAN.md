@@ -733,11 +733,11 @@ Checked by hand on the web (phone width and desktop) and in the iPhone simulator
 Kevin, after seeing round 5's card:
 
 - **The current item is the first line that is not done**, not the hour's first line: `hourCard(visible, rows, skip)` in core finds the first top-level line that is not done, not a divider and not archived, and the card is that line with what is shown under it, where it sits in the hour's list. An hour with everything done has no such card. (The hour's row in the list still says its first line: `hourShown` is not changed.)
-- **Closer to Sort's and the new item's card**: the line itself is larger (21px on the web through `--size` on the row, 20pt on the phone), with a rule under it and its sub items listed below. A line with nothing under it is a short card; there is no "Add a sub item" row in an hour's card (Return then Tab makes one, as in a pad).
+- **Closer to Sort's and the new item's card**: the line itself is larger (21px on the web through `--size` on the row, 20pt on the phone), with a rule under it and its sub items listed below. A line with nothing under it is a short card; there is no "Add a sub item" row in an hour's card (the small button at the right of its line makes one, and so does Return then Tab, as in a pad).
 - **An empty card** when the hour has no current item, none at all ("What is this hour for?") or all done ("What is next?"), drawn by `HostedLines` where the next line goes: a tap opens a new line, which is then the card with the caret in it, and the find-then-add button is at its top right. The floating find button is away while the empty card shows.
 - **One icon for find-then-add**: a magnifier with a plus at its upper right (`FindAddIcon`), on the floating button (round now, like +) and on the empty card.
 
-Not done, asked back: Kevin's note says the "Add a sub item" row goes "everywhere" when a card has no sub items. On Sort's card and the new item's card that row is the only way to add the first sub item, so they are left as they were until he says how the first one is added there.
+**"Add a sub item" is a small button** (Kevin, the same day): the toolbar's own icon (`addChild`) at the right of a card's own line, in place of the row of words under it. On Sort's card and the new item's card (`CardLine` with `onSub`, web and phone) the sub items and the rule over them are drawn only when there are some, so a card with none is short; the phone's `SubRows` has no add row any more. On an hour's card the same button is on the row (`cmdAddChildOf`: a sub item under that line, after its last one).
 
 Checked by hand on the web (phone width) and in the iPhone simulator.
 

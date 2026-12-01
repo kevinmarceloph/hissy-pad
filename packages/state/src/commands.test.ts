@@ -4,7 +4,7 @@ import { loadPad, usePad } from './store'
 import { undo } from './history'
 import { edit, select, stopEditing } from './selection'
 import {
-  cmdAddAbove, cmdAddAt, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
+  cmdAddAbove, cmdAddAt, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
   cmdEnter, cmdSetText, cmdIndent, cmdMove, cmdPasteAfterSelection, cmdPasteInto, cmdSetKind, cmdTextChanged, cmdToggleCollapsed, cmdToggleNumbered,
   cmdUngroup, copyPayload, setClipboard,
 } from './commands'
@@ -20,6 +20,24 @@ describe('commands', () => {
   beforeEach(async () => {
     resetStore('A\nB\n  B1\n  B2\nC')
     await loadPad()
+  })
+
+  it('adds a sub item under a given line, after its last one, and edits it', () => {
+    cmdAddChildOf(id('B'))
+    expect(shown()).toBe('A\nB\n  B1\n  B2\n  \nC')
+    expect(editing()).toMatchObject({ id: id(''), caret: 0 })
+    // Under a line with none, with nothing selected.
+    stopEditing()
+    cmdSetText(id(''), 'B3')
+    cmdAddChildOf(id('C'))
+    expect(shown()).toBe('A\nB\n  B1\n  B2\n  B3\nC\n  ')
+    // Never under a divider.
+    cmdSetText(id(''), 'C1')
+    stopEditing()
+    sel('A')
+    cmdSetKind('divider')
+    cmdAddChildOf(id('A'))
+    expect(shown()).toBe('=A\nB\n  B1\n  B2\n  B3\nC\n  C1')
   })
 
   it('Enter at the start of a line opens a blank one above and edits it; elsewhere it splits', () => {

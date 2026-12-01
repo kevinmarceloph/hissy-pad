@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
-import { apply, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
+import { apply, cmdAddChildOf, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
 import { inlineSpans, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
@@ -38,6 +38,8 @@ interface Props {
   // In an open hour: where the line sits in the first item's card.
   card?: CardPlace | null
 }
+
+import { LineIcon } from './LineIcons'
 
 const BIG = 20
 const BIG_LINE = 28
@@ -282,6 +284,12 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
           </Text>
         </Pressable>
       )}
+      {big && !archived && (
+        // An hour's current item, as a card: the toolbar's "add a sub item", small, at its right.
+        <Pressable accessibilityRole="button" accessibilityLabel="Add a sub item to this card" hitSlop={8} onPress={() => cmdAddChildOf(row.id)} style={({ pressed }) => [s.cardSub, { opacity: pressed ? 0.5 : 1 }]}>
+          <LineIcon icon="addChild" color={theme.inkSoft} ground={theme.paperRaised} />
+        </Pressable>
+      )}
       {archived && (
         // Archived, and still in its hour: the box at the right brings it back where it was
         // in its pad, as done or as open as it is (Kevin, 2026-11-27).
@@ -361,6 +369,7 @@ const s = StyleSheet.create({
   bigText: { fontSize: BIG, lineHeight: BIG_LINE },
   bigLine: { lineHeight: BIG_LINE },
   bigBullet: { minHeight: BIG_LINE },
+  cardSub: { width: 30, height: BIG_LINE, alignItems: 'center', justifyContent: 'center', marginRight: -6 },
   bullet: { width: GUTTER, minHeight: LINE, alignItems: 'center', justifyContent: 'center' },
   archived: { width: 28, height: LINE, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3 },

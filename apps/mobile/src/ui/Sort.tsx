@@ -74,7 +74,9 @@ function CardText({ value, onChange, theme }: { value: string; onChange: (text: 
 
 // The card's line: its category in front of the text, as on a line of the pad. A press on it
 // opens the category picker.
-export function CardLine({ category, onCategory, children }: { category: ReturnType<typeof useLineCategory>; onCategory: () => void; children: ReactNode }) {
+// `onSub`: the small button at the right of the line that adds a sub item (the toolbar's own
+// icon; Kevin, 2026-12-01: in place of the "Add a sub item" row, so a card with none is short).
+export function CardLine({ category, onCategory, onSub, theme, children }: { category: ReturnType<typeof useLineCategory>; onCategory: () => void; onSub?: () => void; theme?: Theme; children: ReactNode }) {
   return (
     <View style={s.line}>
       {category && (
@@ -83,6 +85,11 @@ export function CardLine({ category, onCategory, children }: { category: ReturnT
         </Pressable>
       )}
       {children}
+      {onSub && theme && (
+        <Pressable onPress={onSub} hitSlop={8} accessibilityRole="button" accessibilityLabel="Add a sub item" style={({ pressed }) => [s.sub, { opacity: pressed ? 0.5 : 1 }]}>
+          <LineIcon icon="addChild" color={theme.inkSoft} ground={theme.paperRaised} />
+        </Pressable>
+      )}
     </View>
   )
 }
@@ -96,6 +103,7 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const zoomId = usePad((s) => s.zoomId)
+  const hasSubs = usePad((s) => s.zoomId !== null && Object.keys(s.rows).length > 0)
   const targeted = usePad((s) => s.editing !== null || s.selection.length > 0)
   // The keyboard and the line toolbar take most of the screen: while either is up the card
   // has the room and the buttons under it wait.
@@ -310,14 +318,17 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
                   <PadIcon color={theme.inkSoft} />
                 </Pressable>
               </View>
-              <CardLine category={category} onCategory={() => cmdPickCategory([id])}>
+              <CardLine category={category} onCategory={() => cmdPickCategory([id])} theme={theme} onSub={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }}>
                 <CardText key={id} value={row.text} onChange={(t) => cmdSortSetText(id, t)} theme={theme} />
               </CardLine>
-              <View style={[s.subs, { borderTopColor: theme.rule }]}>
-                <ScrollView style={[s.subScroll, compact && s.subScrollCompact]} keyboardShouldPersistTaps="handled">
-                  {!paused && <SubRows id={id} theme={theme} onAdd={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }} />}
-                </ScrollView>
-              </View>
+              {/* The sub items, under a rule; a line with none has neither. */}
+              {!paused && hasSubs && (
+                <View style={[s.subs, { borderTopColor: theme.rule }]}>
+                  <ScrollView style={[s.subScroll, compact && s.subScrollCompact]} keyboardShouldPersistTaps="handled">
+                    <SubRows id={id} theme={theme} />
+                  </ScrollView>
+                </View>
+              )}
             </Animated.View>
           ) : (
             <View style={s.empty} accessibilityRole="summary">
@@ -381,6 +392,7 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   lineText: { flex: 1 },
   badge: { marginTop: (29 - 24) / 2 },
+  sub: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', marginRight: -6 },
   subs: { marginTop: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth },
   stamp: { position: 'absolute', top: 10, zIndex: 1, paddingHorizontal: 8, paddingVertical: 1, borderWidth: 1.5, borderRadius: 4 },
   stampLeft: { right: 12, transform: [{ rotate: '6deg' }] },

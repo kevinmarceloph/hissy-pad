@@ -5,20 +5,20 @@
 // `rows` is the lines put in it and what is under them.
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { View } from 'react-native'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, recurringHead, scopeSlot, slotShown, staleHead } from '@hissypad/core'
 import type { TodayPart } from '@hissypad/core'
 import { usePad, visibleIds } from '@hissypad/state'
-import { serif, type Theme } from '../theme'
+import type { Theme } from '../theme'
 import { Row } from './Row'
 import { RecurringHead, ScheduledHead } from './Boomerangs'
 
 const noop = () => {}
 
 // `id` is the line whose sub items these are, or null when it is not made yet; `slot` is
-// the hour whose lines these are instead. `onAdd` opens a new blank sub item at the end
-// (the caller makes or zooms into the line first); without it there is no button for one.
-export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: { id?: string | null; slot?: string | null; part?: TodayPart | null; theme: Theme; onAdd?: () => void }) {
+// the hour whose lines these are instead. (A new sub item is the caller's: the small button
+// on the card's own line.)
+export function SubRows({ id = null, slot = null, part = null, theme }: { id?: string | null; slot?: string | null; part?: TodayPart | null; theme: Theme }) {
   const rows = usePad((st) => st.rows)
   // `part`: one of Today's two sections, shown by the store for Hours (openPart).
   const zoomed = usePad((st) => (part !== null ? st.partId === part && st.slotId === null && st.zoomId === null : slot !== null ? st.slotId === slot : id !== null && st.zoomId === id))
@@ -73,18 +73,6 @@ export function SubRows({ id = null, slot = null, part = null, theme, onAdd }: {
         />
         </Fragment>
       ))}
-      {onAdd && (
-        <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="Add a sub item" style={({ pressed }) => [s.add, { opacity: pressed ? 0.5 : 1 }]}>
-          <Text style={[s.addPlus, { color: theme.inkMute }]}>+</Text>
-          <Text style={[s.addWords, { color: theme.inkMute }]}>Add a sub item</Text>
-        </Pressable>
-      )}
     </View>
   )
 }
-
-const s = StyleSheet.create({
-  add: { flexDirection: 'row', alignItems: 'center', minHeight: 36 },
-  addPlus: { width: 36, textAlign: 'center', fontFamily: serif, fontSize: 17 },
-  addWords: { fontFamily: serif, fontStyle: 'italic', fontSize: 16 },
-})

@@ -105,7 +105,12 @@ export function cmdAddBelow() {
 // a selection), unfolding it first so the new line shows. A divider takes no sub items.
 export function cmdAddChild() {
   const id = targets().at(-1)
-  if (!id) return
+  if (id) cmdAddChildOf(id)
+}
+
+// A new sub item under one line of the view, after its last one, ready to type into: the
+// small button on a card's own line (an hour's current item).
+export function cmdAddChildOf(id: string) {
   const row = usePad.getState().rows[id]
   if (!row || row.divider) return
   let newId = ''
