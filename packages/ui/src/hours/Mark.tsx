@@ -30,12 +30,13 @@ export function Mark({ fill, outline, faint, icon, style }: Props) {
   // The box as laid out: its width is a share of a row, so the icon's size comes from it.
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   const size = icon && room ? iconSize(room.width, room.height) : 0;
-  const measure = icon
-    ? (event: { nativeEvent: { layout: { width: number; height: number } } }) => {
-        const { width, height } = event.nativeEvent.layout;
-        setRoom((was) => (was && was.width === width && was.height === height ? was : { width, height }));
-      }
-    : undefined;
+  // Measured always, not only while there is an icon: an hour's category often comes after
+  // its box is first laid out (the categories load after the lines, or a line is tagged then),
+  // and a box that took no layout then never hears its size again, so its icon stayed at 0.
+  const measure = (event: { nativeEvent: { layout: { width: number; height: number } } }) => {
+    const { width, height } = event.nativeEvent.layout;
+    setRoom((was) => (was && was.width === width && was.height === height ? was : { width, height }));
+  };
   const drawn = size > 0 && (
     <View aria-hidden style={styles.icon}>
       {icon && iconIsCode(icon) ? (
