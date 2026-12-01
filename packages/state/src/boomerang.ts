@@ -215,7 +215,12 @@ export function stopBoomerangTimer() {
   timer = null
 }
 
-setAfterSettle(() => void deliverBoomerangs().catch(() => {}))
+// Hours is opened here, after load, and never when this module is imported: an import runs
+// before the app has configured Hours' backend and chimes, and the stores would open on the
+// in-memory backend with nothing that can chime (2026-11-29 to 2026-12-01, on both apps).
+setAfterSettle(() => {
+    void deliverBoomerangs().catch(() => {})
+})
 
 // The store asks here which day it is: Hours' day, by its day start (midnight until Hours'
 // settings are read). A day that is on screen is looked at again every minute.
@@ -223,6 +228,5 @@ setDayClock(() => {
   const start = hoursIfOpen()?.day.getState().start ?? 0
   return { day: boomerangToday(start), start }
 })
-void openHours().then(() => refreshDay()).catch(() => {})
 const tick = setInterval(() => refreshDay(), 60_000) as unknown as { unref?: () => void }
 tick.unref?.()

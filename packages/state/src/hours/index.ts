@@ -34,6 +34,7 @@ export { syncLine as hoursSyncLine, type SyncStatus as HoursSyncStatus } from '.
 
 let backend: HoursBackend = createMemoryBackend();
 export function configureHoursBackend(b: HoursBackend) {
+  if (opened) console.error('configureHoursBackend after openHours: Hours is already open on the backend it had');
   backend = b;
 }
 
@@ -54,6 +55,7 @@ export interface ChimePlatform {
 
 let chimePlatform: ChimePlatform | null = null;
 export function configureChimes(p: ChimePlatform | null) {
+  if (opened) console.error('configureChimes after openHours: Hours is already open without these chimes');
   chimePlatform = p;
 }
 export function getChimePlatform(): ChimePlatform | null {

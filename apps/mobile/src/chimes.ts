@@ -55,7 +55,21 @@ async function applyChimes(minutes: number[]): Promise<ChimeOutcome> {
 
   const permission = await N.requestPermissionsAsync();
   if (!permission.granted) return 'denied';
+  await schedule(N, chosen);
+  return 'on';
+}
 
+// Cancels this app's chimes and adds one per minute, with today's words. Permission is the
+// caller's to have asked for. One run at a time: a press and a quiet resume interleaved
+// would leave doubles.
+let queue: Promise<void> = Promise.resolve()
+function schedule(N: Notifications, chosen: number[]): Promise<void> {
+  const run = queue.then(() => scheduleNow(N, chosen))
+  queue = run.catch(() => {})
+  return run
+}
+
+async function scheduleNow(N: Notifications, chosen: number[]): Promise<void> {
   await N.setNotificationCategoryAsync(CATEGORY, [
     {
       identifier: LOG_ACTION,
@@ -90,14 +104,22 @@ async function applyChimes(minutes: number[]): Promise<ChimeOutcome> {
       }
     }
   }
-  return 'on';
 }
 
 
-// The schedule lives in the operating system and outlasts the app, so there is nothing to
-// start again. Whether notifications are still allowed is not checked here.
+// The schedule lives in the operating system and outlasts the app, but so do the words it
+// was made with: a chime scheduled by an older build keeps that build's title. So when the
+// app opens it schedules again, quietly: only where notifications are already allowed, never
+// with a prompt.
 function resumeChimes(minutes: number[]): ChimeOutcome {
-  return cleanChimes(minutes).length > 0 ? 'on' : 'off'
+  const chosen = cleanChimes(minutes)
+  const N = notifications()
+  if (N && chosen.length > 0) {
+    void N.getPermissionsAsync()
+      .then((p) => (p.granted ? schedule(N, chosen) : undefined))
+      .catch(() => {})
+  }
+  return chosen.length > 0 ? 'on' : 'off'
 }
 
 // Calls back with the slot a reply belongs to.
