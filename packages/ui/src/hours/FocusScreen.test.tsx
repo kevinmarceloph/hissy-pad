@@ -49,12 +49,21 @@ describe('the focus screen', () => {
   it('is the hour the clock is in: its line, its pad, and nothing of the day around it', async () => {
     const on = await setup();
     await act(async () => void cmdSetSlot(slotKey('2026-11-19', 14), [id('send invoice')]));
-    // The hour line says the hour and the day. It is no button: the strip of the day's
-    // hours under it leads to the list of every hour.
+    // The hour line says the hour and the day. It is no button: the list icon at its right
+    // leads to the list of every hour.
     expect(screen.getByLabelText('2pm, Right now, Thu, Nov 19')).toHaveTextContent('2pmRight nowThu, Nov 19');
-    expect(screen.getByRole('img', { name: /^No hour of this day is marked done yet\./ })).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Show every hour'));
     expect(on.onList).toHaveBeenCalled();
+    // Under it, the day's hours as boxes: a tap on one goes to that hour (the hour the clock
+    // is in as following it), and the hour on screen is marked.
+    expect(screen.getByRole('group', { name: /^No hour of this day is marked done yet\./ })).toBeTruthy();
+    expect(screen.getByLabelText('Go to 2pm')).toHaveAttribute('aria-current', 'true');
+    await fireEvent.press(screen.getByLabelText('Go to 9am'));
+    expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 9 });
+    await fireEvent.press(screen.getByLabelText('Go to 11pm'));
+    expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 23 });
+    await fireEvent.press(screen.getByLabelText('Go to 2pm'));
+    expect(on.onGo).toHaveBeenLastCalledWith(null);
     // The hour's pad is the store's view of that hour, drawn by the host.
     expect(usePad.getState().slotId).toBe('2026-11-19T14');
     expect(screen.getByTestId('host-rows').textContent).toBe('send invoice');

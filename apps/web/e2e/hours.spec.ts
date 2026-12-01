@@ -16,9 +16,26 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await expect(rows).toHaveCount(1)
   // The hour's first item is drawn as a card.
   await expect(rows.first()).toHaveClass(/in-card card-only/)
-  // The strip of the day's hours leads to the list of every hour, where the hour's row says
-  // its first line; a tap on the row comes back to the hour, and so do the back button and
-  // the strip there.
+  // The strip of the day's hours: a press on a box goes to that hour, and a drag along the
+  // strip goes through the hours it passes, staying on the one it is let go on.
+  const head = page.locator('.hours [role="heading"][aria-level="1"]')
+  await page.getByRole('button', { name: 'Go to 9am', exact: true }).click()
+  await expect(head).toHaveAttribute('aria-label', /^9am, /)
+  const a = (await page.getByRole('button', { name: 'Go to 3am', exact: true }).boundingBox())!
+  const b = (await page.getByRole('button', { name: 'Go to 6am', exact: true }).boundingBox())!
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width / 2 - 20, b.y + b.height / 2, { steps: 4 })
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 })
+  await expect(head).toHaveAttribute('aria-label', /^6am, /)
+  await page.mouse.up()
+  await expect(head).toHaveAttribute('aria-label', /^6am, /)
+  // (Unless the clock is in 6am itself: then the screen is already back on the hour it is now.)
+  const backToNow = page.getByRole('button', { name: 'Back to the hour it is now' })
+  if (await backToNow.count()) await backToNow.click()
+  await expect(rows).toHaveCount(1)
+  // The list icon at the top right leads to the list of every hour, where the hour's row
+  // says its first line; a tap on the row comes back to the hour, and so does the back button.
   await page.getByRole('button', { name: 'Show every hour' }).click()
   await page.getByRole('button', { name: /^Back to \d{1,2}(am|pm)$/ }).first().click()
   await expect(rows).toHaveCount(1)

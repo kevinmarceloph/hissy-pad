@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useRef, type ComponentRef } from 'react';
+import { Platform, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 
 import { categoryShort } from '@hissypad/core/hours';
 import { daySlots, hourLabel, slotState, type DayKey } from '@hissypad/core/hours';
@@ -19,11 +20,17 @@ type Props = {
   // The hour on screen (the focus screen's), marked with a bar over its box. The hour the
   // clock is in has its bar under: where the bar is tells the two apart, not its color.
   at?: number | undefined;
-  // With these the whole strip is a button (Kevin, 2026-12-01, round 5): from one hour out
-  // to the day's hours, and from those back.
-  onPress?: (() => void) | undefined;
-  pressLabel?: string | undefined;
+  // With this each box is a button for its hour, and a finger dragged along the strip passes
+  // over the hours one by one (Kevin, 2026-12-01, round 7). `slot` is the calendar slot.
+  // `scrub` is true while the finger is still down on its way across, false for a tap and
+  // for the hour the finger is lifted on.
+  onHour?: ((slot: { day: DayKey; hour: number }, scrub: boolean) => void) | undefined;
 };
+
+// How far a finger moves along the strip before it is a scrub and not a tap.
+const SCRUB_AFTER = 6;
+// Web only: the browser must not pan or select while a finger is dragged along the strip.
+const NO_PAN = Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle) : null;
 
 const plural = (n: number) => (n === 1 ? 'hour' : 'hours');
 const hours = (n: number) => `${n}h`;
@@ -50,21 +57,65 @@ export function stripWords(summary: Summary): string {
 // is solid once its hour is done, an outline around a core while it is being done, a
 // colored outline when something is in it, and a thin grey one when it is empty (see
 // Mark). A bar under a box marks the hour in progress. Under it, only the four hour ticks.
-export function DayStrip({ day, start, now, cells, summary, at, onPress, pressLabel }: Props) {
+// With `onHour` a tap on a box goes to its hour and a drag along the strip goes through them.
+export function DayStrip({ day, start, now, cells, summary, at, onHour }: Props) {
   const theme = useTheme();
   const marked = at !== undefined;
+  const slots = daySlots(day, start);
 
-  const strip = (
+  // Scrubbing: a drag along the boxes. A tap is each box's own; once the finger has moved
+  // sideways the strip takes the touch, and says the hour under the finger each time it changes.
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const frame = useRef({ x: 0, width: 0 });
+  const from = useRef(0);
+  const under = useRef<number | null>(null);
+  const hourAt = (pageX: number) => {
+    const { x, width } = frame.current;
+    if (width <= 0) return null;
+    return Math.min(slots.length - 1, Math.max(0, Math.floor(((pageX - x) / width) * slots.length)));
+  };
+  const say = (e: GestureResponderEvent, scrub: boolean) => {
+    const i = hourAt(e.nativeEvent.pageX);
+    if (i === null || (scrub && i === under.current)) return;
+    under.current = i;
+    onHour?.(slots[i]!, scrub);
+  };
+  const scrubbing = onHour
+    ? {
+        onStartShouldSetResponderCapture: (e: GestureResponderEvent) => {
+          from.current = e.nativeEvent.pageX;
+          under.current = null;
+          box.current?.measure((_x, _y, width, _h, pageX) => (frame.current = { x: pageX, width }));
+          return false;
+        },
+        onMoveShouldSetResponderCapture: (e: GestureResponderEvent) => Math.abs(e.nativeEvent.pageX - from.current) > SCRUB_AFTER,
+        onResponderGrant: (e: GestureResponderEvent) => say(e, true),
+        onResponderMove: (e: GestureResponderEvent) => say(e, true),
+        onResponderRelease: (e: GestureResponderEvent) => say(e, false),
+        onResponderTerminationRequest: () => false,
+      }
+    : null;
+
+  return (
     <View>
-      <View style={styles.strip} role="img" aria-label={stripWords(summary)}>
-        {daySlots(day, start).map((slot) => {
+      <View ref={box} style={[styles.strip, onHour ? NO_PAN : null]} role={onHour ? 'group' : 'img'} aria-label={stripWords(summary)} {...scrubbing}>
+        {slots.map((slot) => {
           const { hour } = slot;
           const state = slotState(slot.day, hour, now);
-          return (
-            <View key={hour} style={styles.slot}>
+          const drawn = (
+            <>
               {marked && <View style={[styles.now, hour === at && { backgroundColor: theme.ink }]} />}
               <Mark style={styles.cell} {...hourBox(cells[hour], theme.ink)} faint={state === 'future'} />
               <View style={[styles.now, state === 'now' && { backgroundColor: theme.accent }]} />
+            </>
+          );
+          return onHour ? (
+            <Tap key={hour} aria-label={`Go to ${hourLabel(hour)}`} aria-current={hour === at ? 'true' : undefined} onPress={() => onHour(slot, false)} hitSlop={{ top: 6, bottom: 6 }} style={styles.slot} activeStyle={{ opacity: 0.6 }}>
+              {drawn}
+            </Tap>
+          ) : (
+            <View key={hour} style={styles.slot}>
+              {drawn}
             </View>
           );
         })}
@@ -78,16 +129,9 @@ export function DayStrip({ day, start, now, cells, summary, at, onPress, pressLa
       </View>
     </View>
   );
-  if (!onPress) return strip;
-  return (
-    <Tap aria-label={pressLabel} onPress={onPress} hitSlop={{ top: 4, bottom: 4 }} style={styles.press} activeStyle={{ opacity: 0.6 }}>
-      {strip}
-    </Tap>
-  );
 }
 
 const styles = StyleSheet.create({
-  press: { borderRadius: 4 },
   strip: { flexDirection: 'row', gap: 2 },
   slot: { flex: 1, gap: 2 },
   cell: { height: 22 },

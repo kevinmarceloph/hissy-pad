@@ -753,3 +753,12 @@ Kevin: the Recurring section should go to the Today "pad" and to Hours' Schedule
 - Moving a line to the pad under the Today tab works now (`cmdMoveTo` took the open pad for the place the line was in).
 - Checked on the web (Today, Inbox, Schedule, tomorrow's strip). Not checked on the phone by hand: the Schedule heading there is `SubRows`.
 
+## Hours, round 7: the strip takes taps and scrubs, 2026-12-01
+
+Kevin, on the strip of hours of round 5:
+
+- **A tap on a box goes to that hour.** Each box of `DayStrip` is a button ("Go to 3pm") when the strip is given `onHour`. On the one-hour screen it moves the screen to that hour (the hour the clock is in as following it); on the list of hours it opens that hour's own screen, as a tap on its row does.
+- **A scrub goes through the hours.** A finger (or a pressed mouse) dragged along the strip moves the one-hour screen to each hour it passes, so each is seen on the way, and stays on the hour it is lifted on. The boxes keep their taps: the strip takes the touch only once it has moved 6pt sideways (`onMoveShouldSetResponderCapture`), and finds the hour from where the finger is across its measured width. On the list of hours only the hour the finger is lifted on counts.
+- **The list icon is back** at the top right of the one-hour screen ("Show every hour"), now the only way to the list of hours. The strip on the list no longer goes back: the back button at the top left does.
+
+Checked by hand in the iPhone simulator (a tap and a scrub); the web's is in the Playwright test (a press on a box, and a mouse dragged from 3am to 6am).

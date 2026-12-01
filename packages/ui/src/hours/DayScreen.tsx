@@ -48,7 +48,8 @@ type Props = {
   // A tap on an hour: its calendar slot. The Hours shell opens the hour's own screen.
   onPick?: ((slot: { day: DayKey; hour: number }) => void) | undefined;
   // Back to the one hour the user came from (Kevin, 2026-12-01, round 5): a button at the
-  // top left, where the phone had the app's name, and a tap on the strip of hours.
+  // top left, where the phone had the app's name. (A tap on a box of the strip of hours
+  // goes to that hour's own screen, as a tap on its row does: `onPick`.)
   // `backLabel` names that hour ("2pm").
   onBack?: (() => void) | undefined;
   backLabel?: string | undefined;
@@ -202,7 +203,7 @@ export function DayScreen({ clock = realClock, onPick, onBack, backLabel }: Prop
             <>
               {/* Always in view, above the hours. What it says in words is its label. */}
               <View style={styles.summary}>
-                <DayStrip day={day} start={start} now={now} cells={cells} summary={summary} onPress={onBack} pressLabel={backLabel ? `Back to ${backLabel}` : 'Back to the hour'} />
+                <DayStrip day={day} start={start} now={now} cells={cells} summary={summary} onHour={onPick ? (slot, scrub) => !scrub && onPick(slot) : undefined} />
                 {error && (
                   <Text role="alert" style={[styles.count, { color: theme.accent }]}>
                     That change was not saved and has been undone: {error}

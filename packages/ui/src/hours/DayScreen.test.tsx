@@ -72,16 +72,16 @@ describe('DayScreen', () => {
     expect(screen.queryByText('Fresh start')).toBeNull();
   });
 
-  it('goes back to the hour that was open from the button at the top left and from the strip of hours', async () => {
-    const { onBack } = await setup();
+  it('goes back to the hour that was open from the button at the top left, and to an hour from its box in the strip', async () => {
+    const { onBack, onPick } = await setup();
     await screen.findByLabelText(/1 of 14 hours done\./);
-    // The button says the hour; the strip is a button with the same name.
-    const ways = screen.getAllByLabelText('Back to 2pm');
-    expect(ways).toHaveLength(2);
-    expect(ways[0]).toHaveTextContent('2pm');
-    await fireEvent.press(ways[0]!);
-    await fireEvent.press(ways[1]!);
-    expect(onBack).toHaveBeenCalledTimes(2);
+    const back = screen.getByLabelText('Back to 2pm');
+    expect(back).toHaveTextContent('2pm');
+    await fireEvent.press(back);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    // A box of the strip is its hour's own screen, as its row is.
+    await fireEvent.press(screen.getByLabelText('Go to 4pm'));
+    expect(onPick).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 16 });
   });
 
   it('hands the hour tapped to its host, and has nothing to set on an hour', async () => {

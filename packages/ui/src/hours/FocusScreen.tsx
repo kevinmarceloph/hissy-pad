@@ -44,7 +44,7 @@ type Props = {
   // The hour on screen, a calendar slot; null follows the clock.
   at: Slot | null;
   clock?: (() => Date) | undefined;
-  // The strip of the day's hours: out to the list of every hour.
+  // The list icon at the top right: out to the list of every hour.
   onList(): void;
   // Another hour (null: back to the one the clock is in).
   onGo(slot: Slot | null): void;
@@ -53,8 +53,9 @@ type Props = {
 };
 
 // Hours' home (Kevin, 2026-11-27, round 4: "focus mode"; 2026-12-01, round 5): one hour.
-// Top to bottom: the hour line, the day's hours as a strip of boxes (a tap goes to the list
-// of every hour, and a tap on an hour there comes back here on it), the hours before and
+// Top to bottom: the hour line, with the list icon at its right (out to the list of every hour, where a
+// tap on an hour comes back here on it), the day's hours as a strip of boxes (a tap on one
+// goes to that hour, and a drag along it shows each hour it passes), the hours before and
 // after with the start of what each holds, the hour's pad (its first line in a card, drawn
 // by the host) with the lines done in it, and pinned at the bottom the ways to Today's two
 // sections and how the sync stands. Over the pad float + (a new line in the hour) and
@@ -159,11 +160,16 @@ export function FocusScreen({ at, clock = realClock, onList, onGo, onPart }: Pro
             </Text>
           </View>
         </View>
+        {/* Out to the list of the day's hours: the only way there, at the top right. */}
+        <Tap aria-label="Show every hour" onPress={onList} style={styles.listButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
+          <ListIcon color={theme.ink} />
+        </Tap>
         </View>
 
-        {/* The day at a glance, and the way out to its hours (Kevin, 2026-12-01). */}
+        {/* The day at a glance (Kevin, 2026-12-01): a tap on a box goes to its hour, and a
+            finger dragged along the strip shows each hour it passes. */}
         <View style={styles.strip}>
-          <DayStrip day={day} start={start} now={now} cells={cells} summary={summary} at={slot.hour} onPress={onList} pressLabel="Show every hour" />
+          <DayStrip day={day} start={start} now={now} cells={cells} summary={summary} at={slot.hour} onHour={(to) => go(to)} />
         </View>
 
         {/* The hours before and after, right under the hour line and slim (Kevin,
@@ -294,7 +300,22 @@ function Plus({ color, size }: { color: string; size: number }) {
   );
 }
 
+// Three lines with a dot before each: a list. Drawn with Views, like the other icons here.
+function ListIcon({ color }: { color: string }) {
+  return (
+    <View style={{ gap: 3.5 }}>
+      {[0, 1, 2].map((n) => (
+        <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+          <View style={{ width: 2.5, height: 2.5, borderRadius: 1.25, backgroundColor: color }} />
+          <View style={{ width: 12, height: 1.5, borderRadius: 1, backgroundColor: color }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  listButton: { width: 40, height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 4, marginRight: -8 },
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
   // The hour line: the hour large, the day beside it.
