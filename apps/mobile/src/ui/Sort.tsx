@@ -19,6 +19,7 @@ import {
   type SortSide, type SortDir, type SortSession,
 } from '@hissypad/state'
 import { useKeyboardHeight } from '../keyboard'
+import { useShakeAction } from '../shake'
 import { serif, type Theme } from '../theme'
 import { FloatingButtons } from './FloatingButtons'
 import { SubRows } from './SubRows'
@@ -172,6 +173,9 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
     if (busy.current) return
     setSession(sortSessionBack(session))
   }
+
+  // A shake is Back while a card has been sent; before that it undoes like anywhere else.
+  useShakeAction(() => (sent.length ? { title: 'Take back the last card?', button: 'Back', run: back } : null), !paused)
 
   // The responder is made once; it reaches the current card through this ref.
   const sendRef = useRef(send)

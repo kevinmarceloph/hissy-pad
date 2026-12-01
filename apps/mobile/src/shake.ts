@@ -3,7 +3,11 @@
 // plugin turns off, so a shake while typing gets this prompt and not both). A build from
 // before expo-sensors was added has no accelerometer module, and shaking simply does
 // nothing there.
-import { useEffect } from 'react'
+//
+// A screen can take the shake over while it is up (`useShakeAction`): Sort does, so a
+// shake takes back the last card the way its Back button does, session and all, rather
+// than undoing one step of the store under it.
+import { useEffect, useRef } from 'react'
 import { Alert, AppState } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
 import * as Haptics from 'expo-haptics'
@@ -30,9 +34,45 @@ function accelerometer(): AccelerometerModule | null {
 
 let asking = false
 
+export interface ShakeAction {
+  title: string // the question, "Take back the last card?"
+  button: string // the button that does it
+  run: () => void
+}
+
+// The screen's action, or null when it has none to offer right now (then the shake undoes).
+let override: (() => ShakeAction | null) | null = null
+
+// While the calling screen is mounted, a shake asks its `action()` first. Read on each
+// shake, so it sees the screen's current state.
+export function useShakeAction(action: () => ShakeAction | null, on = true) {
+  const ref = useRef(action)
+  ref.current = action
+  useEffect(() => {
+    if (!on) return
+    const mine = () => ref.current()
+    override = mine
+    return () => {
+      if (override === mine) override = null
+    }
+  }, [on])
+}
+
 function ask() {
+  if (asking) return
+  const taken = override?.() ?? null
+  if (taken) {
+    asking = true
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
+    const done = () => { asking = false }
+    Alert.alert(taken.title, undefined, [
+      { text: taken.button, onPress: () => { done(); taken.run() } },
+      { text: 'Cancel', style: 'cancel' as const, onPress: done },
+    ], { cancelable: true, onDismiss: done })
+    return
+  }
   const { past, future } = usePad.getState()
-  if (asking || (past.length === 0 && future.length === 0)) return
+  if (past.length === 0 && future.length === 0) return
   asking = true
   void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {})
   const done = () => { asking = false }
