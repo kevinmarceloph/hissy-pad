@@ -1,12 +1,14 @@
 import AppKit
+import Carbon.HIToolbox
 import HissyPadKit
 import UserNotifications
 import WebKit
 
 // HissyPad for the Mac. One window around the web app, served from a folder on this Mac
 // under the app's own scheme (app://hissypad/), so it opens with no network. What the shell
-// adds: the menu bar, a link scheme for sign-in (hissypad://), notifications for chimes, and
-// a copy of the live site's build fetched in the background (HissyPadKit's Updater).
+// adds: the menu bar, a link scheme for sign-in (hissypad://), notifications for chimes, a
+// copy of the live site's build fetched in the background (HissyPadKit's Updater), and
+// quick capture: a line for the Inbox from any app (QuickCapture.swift).
 //
 // The page knows it is here by `window.hissypadMac` (apps/web/src/platform/os.ts) and talks
 // back through `window.webkit.messageHandlers.hissypad`.
@@ -47,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   private var updater: Updater?
   private var checkedAt = Date.distantPast
   private var loaded = false
+  // Quick capture: Control-Option-Space in any app, or File > Quick Capture.
+  private let quick = QuickCapture()
+  private var hotKey: HotKey?
   // Links that arrived before the page was up.
   private var links: [URL] = []
   private let env = ProcessInfo.processInfo.environment
@@ -69,6 +74,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     NSApp.mainMenu = buildMenu()
     buildWindow()
     if canNotify { UNUserNotificationCenter.current().delegate = self }
+    quick.send = { [weak self] text, card, done in
+      guard let self, self.loaded else { return done(nil) }
+      self.web.callAsyncJavaScript("return window.hissypadCapture ? await window.hissypadCapture(text, card) : null", arguments: ["text": text, "card": card], in: nil, in: .page) { result in
+        if case .success(let value) = result { done(value as? String) } else { done(nil) }
+      }
+    }
+    quick.showApp = { [weak self] in
+      self?.window.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+    }
+    if probe == nil { hotKey = HotKey(keyCode: kVK_Space, modifiers: controlKey | optionKey) { [weak self] in self?.quick.toggle() } }
 
     if showing == nil {
       web.loadHTMLString("<body style='font: 17px Charter, Georgia, serif; padding: 3rem; background: #f7f4ec; color: #1f1c17'><p>HissyPad has no copy of itself to open yet. It fetches one when this Mac is online: connect, then choose Reload from the View menu.</p></body>", baseURL: nil)
@@ -170,6 +186,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
     if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
     return nil
+  }
+
+  // A file picked on the page (Import): the system's own panel.
+  func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+    panel.canChooseDirectories = false
+    panel.beginSheetModal(for: window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
   }
 
   // The web process can be put down under memory pressure: bring the page back.
@@ -301,6 +325,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     menu("File") { m in
       add(m, "New Item", #selector(pageCommand(_:)), "n", tag: 0)
       add(m, "Search…", #selector(pageCommand(_:)), "k", tag: 1)
+      // The same key works from any other app (HotKey).
+      add(m, "Quick Capture", #selector(quickCapture), " ", [.control, .option])
       m.addItem(.separator())
       add(m, "Close Window", #selector(NSWindow.performClose(_:)), "w")
     }
@@ -349,6 +375,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: \(json(name)) }))", completionHandler: nil)
   }
 
+  @objc private func quickCapture() {
+    quick.show()
+  }
+
   @objc private func zoom(_ sender: NSMenuItem) {
     let next = sender.tag == 0 ? 1 : min(2, max(0.6, web.pageZoom + CGFloat(sender.tag) * 0.1))
     web.pageZoom = next
@@ -371,7 +401,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   // HISSYPAD_PROBE=<folder> opens the app with no saved data, waits, runs HISSYPAD_PROBE_JS
   // (the body of an async function) in the page, writes what it returned to probe.json and
-  // the window to shot.png, and quits.
+  // the window to shot.png, and quits. HISSYPAD_PROBE_QUICK=<words> first opens the quick
+  // capture line, types the words, writes the line to quick.png and presses Return (or
+  // Command-Return with HISSYPAD_PROBE_QUICK_CARD set).
   private func runProbe() {
     guard let folder = probe.map({ URL(fileURLWithPath: $0, isDirectory: true) }) else { return }
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -380,6 +412,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     let wait = Double(env["HISSYPAD_PROBE_WAIT"] ?? "") ?? 3
     let script = env["HISSYPAD_PROBE_JS"] ?? "return { secure: window.isSecureContext, uuid: typeof crypto.randomUUID, idb: typeof indexedDB, title: document.title, text: document.body.innerText.slice(0, 400) }"
+    if let words = env["HISSYPAD_PROBE_QUICK"] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + wait * 0.6) {
+        self.quick.show()
+        self.quick.type(words)
+        if let view = self.quick.view, let shot = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+          view.cacheDisplay(in: view.bounds, to: shot)
+          try? shot.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("quick.png"))
+        }
+        self.quick.submit(card: self.env["HISSYPAD_PROBE_QUICK_CARD"] != nil)
+      }
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
       self.web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
         var out: Any = NSNull()

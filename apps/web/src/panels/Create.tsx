@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { isLive, type Place } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
 import {
-  cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, placeFromKey, placeKey, placeList, usePad,
+  cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeKey, placeList, usePad,
 } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { PadIcon } from '../app/icons'
@@ -18,15 +18,17 @@ import { SelectionBar } from '../pad/SelectionBar'
 import { AutoText, CardFab, CardLine, oneLine } from './Sort'
 
 // `depth` is what cmdCreateBegin returned as the card was asked for. `onOpen` runs after
-// the pad icon: the app shows the pad, at the new line.
-export function CreateDialog({ depth, onClose, onOpen }: { depth: number; onClose: () => void; onOpen: () => void }) {
+// the pad icon: the app shows the pad, at the new line. `edit` is a line that is there
+// already (one just captured, cmdCreateEditBegin): the card opens on it, under "Captured",
+// and Cancel takes back what was changed here, not the line.
+export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; edit?: string; onClose: () => void; onOpen: () => void }) {
   const all = usePad((s) => s.all)
   const hasSubs = usePad((s) => s.zoomId !== null && Object.keys(s.rows).length > 0)
-  const [place, setPlace] = useState<Place>(createDefaultPlace)
+  const [place, setPlace] = useState<Place>(() => (edit ? createPlaceOf(usePad.getState().all, edit) : createDefaultPlace()))
   // The line's id, in a ref as well as in state: keystrokes can arrive faster than a render,
   // and each one must find the line the first one made instead of making another.
-  const [id, setIdState] = useState<string | null>(null)
-  const idRef = useRef<string | null>(null)
+  const [id, setIdState] = useState<string | null>(edit ?? null)
+  const idRef = useRef<string | null>(edit ?? null)
   const setId = (next: string | null) => {
     idRef.current = next
     setIdState(next)
@@ -94,19 +96,21 @@ export function CreateDialog({ depth, onClose, onOpen }: { depth: number; onClos
   return (
     <dialog
       className="create"
-      aria-label="New item"
+      aria-label={edit ? 'Captured item' : 'New item'}
       ref={(d) => {
         if (!d || d.open) return
         d.showModal()
         // showModal puts focus on the first button; the line is what is typed first.
-        d.querySelector<HTMLTextAreaElement>('.sort-text')?.focus()
+        const line = d.querySelector<HTMLTextAreaElement>('.sort-text')
+        line?.focus()
+        line?.setSelectionRange(line.value.length, line.value.length)
       }}
       onClose={() => finish(true)}
     >
       <div className="create-head">
-        <button type="button" onClick={() => finish(false)} title="Take it back: nothing is added">Cancel</button>
-        <h2>New item</h2>
-        <button type="button" className="primary" onClick={() => finish(true)} disabled={!can}>Add</button>
+        <button type="button" onClick={() => finish(false)} title={edit ? 'Take back what was changed here: the line stays as it was caught' : 'Take it back: nothing is added'}>Cancel</button>
+        <h2>{edit ? 'Captured' : 'New item'}</h2>
+        <button type="button" className="primary" onClick={() => finish(true)} disabled={!can}>{edit ? 'Done' : 'Add'}</button>
       </div>
       <article className="sort-card create-card">
         <div className="sort-top">

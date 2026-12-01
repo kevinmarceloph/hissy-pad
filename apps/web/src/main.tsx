@@ -9,7 +9,7 @@ import { webChimes } from './platform/chimes'
 import { supabase } from './platform/supabase'
 import { copyText, readClipboard } from './platform/clipboard'
 import { isMacApp } from './platform/os'
-import { bindMacLinks } from './platform/mac'
+import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
 import './styles.css'
 
@@ -45,7 +45,10 @@ configureHoursBackend(idb.hours)
 configureChimes(webChimes)
 bindAuth(supabase)
 // The Mac app serves the page from its own folder and keeps it current itself.
-if (isMacApp()) bindMacLinks(supabase, showToast)
+if (isMacApp()) {
+  bindMacLinks(supabase, showToast)
+  bindMacCapture(import.meta.env.VITE_SUPABASE_URL as string | undefined)
+}
 else registerSW({ immediate: true })
 
 createRoot(document.getElementById('root')!).render(

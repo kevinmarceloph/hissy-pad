@@ -13,6 +13,10 @@ export interface Shared {
 
 const NOTE_MAX = 5000
 
+// The name of the small window the bookmarklet opens. The app knows by it that closing a
+// captured line's card is the end of the window (App.tsx).
+export const CAPTURE_WINDOW = 'hissypad'
+
 export function readShare(search: string, hash: string): Shared | null {
   const q = new URLSearchParams(search)
   const h = new URLSearchParams(hash.replace(/^#/, ''))
@@ -42,6 +46,10 @@ export function bookmarklet(origin: string): string {
   const body =
     `var e=encodeURIComponent,s=String(window.getSelection?window.getSelection():'').slice(0,${NOTE_MAX}),` +
     `u=${page}+'url='+e(location.href)+'&title='+e(document.title)+(s?'&note='+e(s):''),` +
-    `w=window.open(u,'hissypad','width=440,height=280');if(!w)location.href=u`
+    `w=window.open(u,'${CAPTURE_WINDOW}','width=440,height=280');if(!w)location.href=u`
   return `javascript:(function(){${body}})()`
 }
+
+// Where the capture page goes for the card of the line it just saved: the app, asked for
+// that line (App.tsx reads ?card=).
+export const cardUrl = (id: string) => `/?card=${encodeURIComponent(id)}`

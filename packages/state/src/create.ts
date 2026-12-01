@@ -24,6 +24,19 @@ export function cmdCreateBegin(forDay: boolean | string = false): number {
   return get().past.length
 }
 
+// Open the card on a line that is there already (one just captured: capture.ts), with the
+// store zoomed into it. Returns the undo depth, or null when the line is not here. Cancel
+// then takes back what was changed on the card; the line itself stays.
+export function cmdCreateEditBegin(id: string): number | null {
+  if (!isLive(get().all[id])) return null
+  forSlot = null
+  usePad.setState({ editing: null, selection: [], anchorId: null, focusId: null })
+  const depth = get().past.length
+  zoomTo(id)
+  log('create:edit', { id: id.slice(0, 8) })
+  return depth
+}
+
 // The place the card opens on: the pad shown.
 export function createDefaultPlace(): Place {
   // Under Today the pad is whichever was open before it: an item made for today is the Inbox's.

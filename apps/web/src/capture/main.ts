@@ -2,7 +2,7 @@
 // account signed in to this browser, says how it went, and gets out of the way. No React
 // and no store: it is a small window over another page, so it has to be there at once.
 import { supabase } from '../platform/supabase'
-import { captureBody, readShare, type Shared } from './share'
+import { captureBody, cardUrl, CAPTURE_WINDOW, readShare, type Shared } from './share'
 import '../styles.css'
 
 // The theme picked in the app's menu (TopBar.tsx).
@@ -12,7 +12,7 @@ try {
 } catch { /* the device's own */ }
 
 const root = document.getElementById('capture')!
-const popup = window.name === 'hissypad' || window.opener !== null
+const popup = window.name === CAPTURE_WINDOW || window.opener !== null
 
 function show(title: string, detail = '', action?: { label: string; run: () => void }) {
   root.replaceChildren()
@@ -36,9 +36,21 @@ function show(title: string, detail = '', action?: { label: string; run: () => v
 
 const openApp = { label: 'Open HissyPad', run: () => { if (popup) window.open('/', '_blank'); else location.assign('/') } }
 
-// Out of the way: a window the bookmarklet opened closes, anything else goes to the pad.
-function leave() {
-  window.setTimeout(() => { if (popup) window.close(); else location.replace('/') }, 1300)
+// The line is saved. Its card, in the app, is where it can be edited: its words, its pad,
+// its hour, the lines under it. The small window grows for it.
+function edit(id: string) {
+  if (popup) {
+    try { window.resizeTo(560, 720) } catch { /* the browser keeps its size */ }
+  }
+  location.replace(cardUrl(id))
+}
+
+// Out of the way. A window the bookmarklet opened closes after a moment, unless Edit is
+// pressed first. Anything else (Share on Android, the page opened in a tab) is on its way
+// to the app anyway, so it goes there with the line's card open.
+function leave(id: string | undefined): number {
+  if (!popup) return window.setTimeout(() => (id ? edit(id) : location.replace('/')), 1000)
+  return window.setTimeout(() => window.close(), 2600)
 }
 
 async function send(shared: Shared) {
@@ -58,10 +70,12 @@ async function send(shared: Shared) {
   } catch {
     return show('No connection', 'The line was not added.', retry)
   }
-  const answer = (await res.json().catch(() => null)) as { text?: string; duplicate?: boolean; error?: string } | null
+  const answer = (await res.json().catch(() => null)) as { id?: string; text?: string; duplicate?: boolean; error?: string } | null
   if (!res.ok || !answer) return show('Not added', answer?.error ?? `The server said ${res.status}.`, retry)
-  show(answer.duplicate ? 'Already in your pad' : 'Added to your Inbox', answer.text ?? '')
-  leave()
+  const id = answer.id
+  const timer = leave(id)
+  const editIt = popup && id ? { label: 'Edit', run: () => { window.clearTimeout(timer); edit(id) } } : undefined
+  show(answer.duplicate ? 'Already in your pad' : 'Added to your Inbox', answer.text ?? '', editIt)
 }
 
 const shared = readShare(location.search, location.hash)

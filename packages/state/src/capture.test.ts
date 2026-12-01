@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadPad, usePad } from './store'
-import { captureSaid, cmdCapture, sharedFrom, sharedLine, shareTokenDue } from './capture'
+import { captureSaid, cardIdFrom, cmdCapture, sharedFrom, sharedLine, shareTokenDue, whenLineHere } from './capture'
+import { cmdCreateEditBegin, cmdCreateEnd, cmdCreateSetText } from './create'
+import { cmdAddToPad, WIDGET_INBOX } from './widget'
 import { resetStore, tableShape } from './testing'
 
 const signIn = () => usePad.setState({ session: { access_token: 'jwt', user: { id: 'u1' } } as never })
@@ -29,7 +31,7 @@ describe('capture from the share sheet', () => {
   it('signed in, it goes to the capture function and nothing is added here', async () => {
     signIn()
     const fetch = answer(200, { id: 'x', text: 'A page https://example.com/a', duplicate: false })
-    expect(await cmdCapture({ text: 'A page', url: 'https://example.com/a' }, { url: 'https://db.test', fetch })).toBe('added')
+    expect(await cmdCapture({ text: 'A page', url: 'https://example.com/a' }, { url: 'https://db.test', fetch })).toEqual({ outcome: 'added', id: 'x' })
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://db.test/functions/v1/capture')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer jwt')
@@ -39,29 +41,83 @@ describe('capture from the share sheet', () => {
 
   it('says so when the link was there already', async () => {
     signIn()
-    const outcome = await cmdCapture({ text: 'https://example.com/a' }, { url: 'https://db.test', fetch: answer(200, { duplicate: true }) })
+    const { outcome } = await cmdCapture({ text: 'https://example.com/a' }, { url: 'https://db.test', fetch: answer(200, { duplicate: true }) })
     expect(outcome).toBe('duplicate')
     expect(captureSaid(outcome)).toBe('Already in your pad')
   })
 
   it('with no account it is added to the top of the Inbox here, and the server is not asked', async () => {
     const fetch = answer(200, {})
-    expect(await cmdCapture({ text: 'A page', url: 'https://example.com/a' }, { url: 'https://db.test', fetch })).toBe('local')
+    expect((await cmdCapture({ text: 'A page', url: 'https://example.com/a' }, { url: 'https://db.test', fetch })).outcome).toBe('local')
     expect(fetch).not.toHaveBeenCalled()
     expect(tableShape()).toBe('A page https://example.com/a\nA\nB')
   })
 
   it('is added here when the server refuses or cannot be reached', async () => {
     signIn()
-    expect(await cmdCapture({ text: 'one' }, { url: 'https://db.test', fetch: answer(401, { error: 'Not signed in' }) })).toBe('local')
+    expect((await cmdCapture({ text: 'one' }, { url: 'https://db.test', fetch: answer(401, { error: 'Not signed in' }) })).outcome).toBe('local')
     const down = vi.fn(async () => { throw new Error('offline') })
-    expect(await cmdCapture({ text: 'two' }, { url: 'https://db.test', fetch: down as never })).toBe('local')
+    expect((await cmdCapture({ text: 'two' }, { url: 'https://db.test', fetch: down as never })).outcome).toBe('local')
     expect(tableShape()).toBe('two\none\nA\nB')
   })
 
   it('adds nothing for nothing', async () => {
-    expect(await cmdCapture({ text: '  ' }, { url: 'https://db.test', fetch: answer(200, {}) })).toBe('nothing')
+    expect(await cmdCapture({ text: '  ' }, { url: 'https://db.test', fetch: answer(200, {}) })).toEqual({ outcome: 'nothing', id: '' })
     expect(tableShape()).toBe('A\nB')
+  })
+})
+
+describe('the card of a captured line', () => {
+  beforeEach(async () => {
+    resetStore('A\nB')
+    await loadPad()
+  })
+
+  it('a line added here is here at once, and its card opens zoomed into it', async () => {
+    const { id } = await cmdCapture({ text: 'one' }, { url: undefined })
+    expect(await whenLineHere(id)).toBe(true)
+    const depth = cmdCreateEditBegin(id)
+    expect(depth).not.toBeNull()
+    expect(usePad.getState().zoomId).toBe(id)
+    // Cancel takes back what the card changed; the captured line stays.
+    cmdCreateSetText(id, 'one, edited')
+    expect(cmdCreateEnd(depth!, id, false)).toBe('')
+    expect(tableShape()).toBe('one\nA\nB')
+    expect(usePad.getState().zoomId).toBeNull()
+  })
+
+  it('edits made on the card are kept on Done', async () => {
+    const { id } = await cmdCapture({ text: 'one' }, { url: undefined })
+    const depth = cmdCreateEditBegin(id)!
+    cmdCreateSetText(id, 'one, edited')
+    expect(cmdCreateEnd(depth, id, true)).toBe(id)
+    expect(tableShape()).toBe('one, edited\nA\nB')
+  })
+
+  it('a line the server took is waited for, and given up on in time', async () => {
+    vi.useFakeTimers()
+    try {
+      const id = '11111111-2222-4333-8444-555555555555'
+      const late = whenLineHere(id, 5000)
+      cmdAddToPad(WIDGET_INBOX, 'from the server', id)
+      expect(await late).toBe(true)
+      const never = whenLineHere('99999999-2222-4333-8444-555555555555', 5000)
+      vi.advanceTimersByTime(5000)
+      expect(await never).toBe(false)
+      expect(await whenLineHere('')).toBe(false)
+      expect(cmdCreateEditBegin('99999999-2222-4333-8444-555555555555')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads the line asked for from a link', () => {
+    const id = '11111111-2222-4333-8444-555555555555'
+    expect(cardIdFrom(`hissypad://card?id=${id}`)).toBe(id)
+    expect(cardIdFrom(`?card=${id}`)).toBe(id)
+    expect(cardIdFrom(`https://x.test/?debug=1&card=${id}#pads`)).toBe(id)
+    expect(cardIdFrom('hissypad://card?id=nope')).toBeNull()
+    expect(cardIdFrom('hissypad://add?pad=main')).toBeNull()
   })
 })
 

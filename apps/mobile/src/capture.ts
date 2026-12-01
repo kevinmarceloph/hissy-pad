@@ -2,7 +2,8 @@
 //
 // Android: sharing text or a link to HissyPad opens the app with it (the expo-sharing
 // plugin in app.json adds the intent filter). It is sent to the capture function, or added
-// here when that cannot be done (cmdCapture), and a toast says which.
+// here when that cannot be done (cmdCapture), a toast says which, and the line's card
+// opens (ui/Create.tsx) so it can be edited: saved first, then the card.
 //
 // iPhone: the share extension (targets/share) sends on its own, without opening the app,
 // so it needs a way to sign in that is not the app's session: a capture token, which can
@@ -12,12 +13,14 @@
 //                    removes it when the server refuses it)
 //   capture.install  a name for this install, so its token can be found and revoked
 // What the extension could not send it queues like Siri does (widget.actions), and the app
-// adds it when it is next in front.
+// adds it when it is next in front. Its card has an Edit button, which opens the app at
+// hissypad://card?id=<the line's id>: the card of that line, once it is here.
 import { useEffect } from 'react'
 import { AppState, Platform, ToastAndroid } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
 import { ExtensionStorage } from '@bacons/apple-targets'
-import { captureSaid, cmdCapture, log, sharedFrom, shareTokenDue, usePad } from '@hissypad/state'
+import { captureSaid, cardIdFrom, cmdCapture, log, sharedFrom, shareTokenDue, usePad, whenLineHere } from '@hissypad/state'
+import { openCard } from './ui/Create'
 import { supabase } from './supabase'
 
 type Sharing = typeof import('expo-sharing')
@@ -54,9 +57,10 @@ async function takeShared() {
     // Cleared before the wait, so coming back to the front does not send it twice.
     S.clearSharedPayloads()
     const shared = sharedFrom(payloads)
-    const outcome = shared ? await cmdCapture(shared, { url: process.env.EXPO_PUBLIC_SUPABASE_URL }) : 'nothing'
+    const { outcome, id } = shared ? await cmdCapture(shared, { url: process.env.EXPO_PUBLIC_SUPABASE_URL }) : { outcome: 'nothing' as const, id: '' }
     log('capture:share', { outcome })
     ToastAndroid.show(captureSaid(outcome), ToastAndroid.SHORT)
+    void showCard(id)
   } catch (e) {
     log('capture:share', { error: (e as Error).message })
   } finally {
@@ -64,9 +68,25 @@ async function takeShared() {
   }
 }
 
+// The card of a captured line, once the line is here: at once when it was added here (or
+// queued by the share extension and drained on the way in), after a sync when the server
+// took it. A line that does not come in time is left for the Inbox to show.
+async function showCard(id: string) {
+  if (!id) return
+  const here = await whenLineHere(id)
+  log('capture:card', { here })
+  if (here) openCard(id)
+}
+
 // expo-sharing announces a share by opening hissypad://expo-sharing…: that is no sign-in
 // link and no widget link, so the app's link handler asks here first. True when it was one.
+// So is hissypad://card?id=…, the share extension's Edit.
 export function handleShareUrl(url: string): boolean {
+  if (/^hissypad:\/\/card\b/i.test(url)) {
+    const id = cardIdFrom(url)
+    if (id) void showCard(id)
+    return true
+  }
   if (!/^[a-z][a-z0-9+.-]*:\/\/expo-sharing/i.test(url)) return false
   if (ready) void takeShared()
   return true

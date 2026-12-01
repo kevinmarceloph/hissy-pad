@@ -17,7 +17,7 @@ import { menu } from './Menu'
 import { isLive, MAIN_PLACE, type Place } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
 import {
-  cmdAppendAtEnd, cmdCreateBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, placeFromKey, placeList, placeName, usePad,
+  cmdAppendAtEnd, cmdCreateBegin, cmdCreateEditBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeList, placeName, usePad,
   WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY, widgetHourKey,
 } from '@hissypad/state'
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
@@ -33,7 +33,9 @@ import { cmdPickBoomerang, dueWords } from '@hissypad/state'
 
 // `pad` is a widget pad key ('main', 'inbox' or a pad's row id), or null for the pad shown.
 // `depth` is the undo stack's length as the sheet opens (cmdCreateBegin), for Cancel.
-type Ask = { pad: string | null; seq: number; depth: number }
+// `edit` is a line that is there already (one just captured, openCard): the sheet opens on
+// it, under "Captured", and Cancel takes back what was changed here, not the line.
+type Ask = { pad: string | null; seq: number; depth: number; edit?: string }
 let seq = 0
 let current: Ask | null = null
 const listeners = new Set<(a: Ask | null) => void>()
@@ -52,6 +54,27 @@ export function openCreate(pad: string | null = null) {
     sub.remove()
     if (mine === seq) open()
   })
+}
+
+// The card of a line that is there already: the one a share just added (capture.ts).
+// False when the line is not here.
+export function openCard(id: string): boolean {
+  const mine = ++seq
+  const open = () => {
+    const depth = cmdCreateEditBegin(id)
+    if (depth !== null) set({ pad: null, seq: mine, depth, edit: id })
+  }
+  if (!isLive(usePad.getState().all[id])) return false
+  if (AppState.currentState === 'active') {
+    open()
+    return true
+  }
+  const sub = AppState.addEventListener('change', (state) => {
+    if (state !== 'active') return
+    sub.remove()
+    if (mine === seq) open()
+  })
+  return true
 }
 
 function useAsk(): Ask | null {
@@ -89,14 +112,15 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
   const selection = usePad((st) => st.selection)
   const depth = ask.depth
   const [place, setPlace] = useState<Place>(() => {
+    if (ask.edit) return createPlaceOf(usePad.getState().all, ask.edit)
     if (ask.pad === null) return createDefaultPlace()
     if (ask.pad === WIDGET_MAIN || ask.pad === WIDGET_INBOX || ask.pad === WIDGET_TODAY || ask.pad === WIDGET_HOUR) return MAIN_PLACE
     return placeFromKey(usePad.getState().all, ask.pad) ?? MAIN_PLACE
   })
   // The line's id, in a ref as well as in state: keystrokes can arrive faster than a render,
   // and each one must find the line the first one made instead of making another.
-  const [id, setIdState] = useState<string | null>(null)
-  const idRef = useRef<string | null>(null)
+  const [id, setIdState] = useState<string | null>(ask.edit ?? null)
+  const idRef = useRef<string | null>(ask.edit ?? null)
   const setId = (next: string | null) => {
     idRef.current = next
     setIdState(next)
@@ -153,7 +177,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
 
   // Every pad and sub-pad (iOS stacks them).
   function pickPlace() {
-    menu('Add to', undefined, [
+    menu(ask.edit ? 'Move to' : 'Add to', undefined, [
       ...placeList(all).map((p) => ({
         text: categoryPrefix(p.category) + p.label,
         onPress: () => {
@@ -177,12 +201,12 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
       {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
       <View style={[s.root, { backgroundColor: theme.paper, paddingBottom: kb }]}>
         <View style={s.head}>
-          <Pressable onPress={() => finish(false)} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cancel" accessibilityHint="Takes it back: nothing is added">
+          <Pressable onPress={() => finish(false)} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cancel" accessibilityHint={ask.edit ? 'Takes back what was changed here: the line stays' : 'Takes it back: nothing is added'}>
             <Text style={[s.btnText, { color: theme.inkSoft }]}>Cancel</Text>
           </Pressable>
-          <Text numberOfLines={1} style={[s.title, { color: theme.ink }]}>New item</Text>
-          <Pressable onPress={() => finish(true)} disabled={!can} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel="Add" accessibilityState={{ disabled: !can }}>
-            <Text style={[s.btnText, s.addText, { color: can ? theme.accent : theme.inkMute }]}>Add</Text>
+          <Text numberOfLines={1} style={[s.title, { color: theme.ink }]}>{ask.edit ? 'Captured' : 'New item'}</Text>
+          <Pressable onPress={() => finish(true)} disabled={!can} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel={ask.edit ? 'Done' : 'Add'} accessibilityState={{ disabled: !can }}>
+            <Text style={[s.btnText, s.addText, { color: can ? theme.accent : theme.inkMute }]}>{ask.edit ? 'Done' : 'Add'}</Text>
           </Pressable>
         </View>
         <View style={s.scroll}>

@@ -22,7 +22,9 @@ cd apps/mac && swift test    # the shell's logic (paths, the build list, links)
 | Keeps it current | `Updater` asks the live site for `files.json` (written by the web build) on launch and when the app comes to the front, at most every 10 minutes. A newer build is fetched whole into `~/Library/Application Support/HissyPad/web/<version>` and swapped in when the app is not in front. So a push to `main` reaches the Mac app with no rebuild. HissyPad > Check for Updates… does it now. |
 | Signs in | The page sends the email link and Google's page to `hissypad://auth`. The system hands that link to the app, the app hands its tokens to the page (`window.hissypadOpen`, `apps/web/src/platform/mac.ts`). Anything that is not the app's own page opens in the browser. |
 | Chimes | The page asks the app to show a notification (`macAsk` in `apps/web/src/platform/os.ts`). The sound is still the page's. Closing the window hides it, so chimes keep ringing; the Dock icon brings it back. |
-| Menus | File: New Item (⌘N), Search (⌘K). View: the four modes (⌘1-4), zoom, Reload. The page gets its keys first, so ⌘Z is still its own undo. |
+| Menus | File: New Item (⌘N), Search (⌘K), Quick Capture (⌃⌥Space). View: the four modes (⌘1-4), zoom, Reload. The page gets its keys first, so ⌘Z is still its own undo. |
+| Quick capture | ⌃⌥Space in any app (while HissyPad is running) opens one line over whatever is in front (`QuickCapture.swift`). Return puts it at the top of the Inbox; ⌘Return does that and opens the line's card in the app's window; Esc, or a click elsewhere, puts the line away with its words kept. The page does the adding (`window.hissypadCapture`, `apps/web/src/platform/mac.ts`): the capture function when signed in and online, a line made on this Mac otherwise. If another app has the key, only the menu item opens it. |
+| File inputs | A file picked on the page (More > Import…) opens the system's panel. |
 | Theme | The page tells the app Light, Dark or System, and the window follows. |
 
 The page knows it is in the app by `window.hissypadMac`, set before it runs.
@@ -35,4 +37,4 @@ A shell change (anything under `apps/mac`) needs `build.sh --install` again. A w
 HISSYPAD_PROBE=/tmp/probe apps/mac/build/HissyPad.app/Contents/MacOS/HissyPad
 ```
 
-Opens the app with no saved data and no update check, waits `HISSYPAD_PROBE_WAIT` seconds (3), runs `HISSYPAD_PROBE_JS` (the body of an async function) in the page, writes what it returned to `probe.json` and the window to `shot.png`, and quits. `HISSYPAD_PROBE_SIZE=1180x780` sizes the window. `HISSYPAD_WEB=<folder>` serves another build, with updates off.
+Opens the app with no saved data and no update check, waits `HISSYPAD_PROBE_WAIT` seconds (3), runs `HISSYPAD_PROBE_JS` (the body of an async function) in the page, writes what it returned to `probe.json` and the window to `shot.png`, and quits. `HISSYPAD_PROBE_SIZE=1180x780` sizes the window. `HISSYPAD_WEB=<folder>` serves another build, with updates off. `HISSYPAD_PROBE_QUICK="some words"` opens the quick capture line first, types the words, writes the line to `quick.png` and presses Return (⌘Return with `HISSYPAD_PROBE_QUICK_CARD=1`).

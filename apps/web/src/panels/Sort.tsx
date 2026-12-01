@@ -81,13 +81,28 @@ export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, on
 
 export function AutoText({ caret, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { caret?: number | 'end' }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
+  const fit = () => {
     const ta = ref.current
     if (!ta) return
     const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24
     ta.style.height = 'auto'
     ta.style.height = `${Math.max(1, Math.round(ta.scrollHeight / lh)) * lh}px`
-  })
+  }
+  useLayoutEffect(fit)
+  // Words that are there before the field has its width (a card opened on a line that
+  // exists, inside a dialog not yet shown) wrap at every letter: fit again when it has one.
+  useEffect(() => {
+    const ta = ref.current
+    if (!ta || typeof ResizeObserver === 'undefined') return
+    let width = ta.clientWidth
+    const seen = new ResizeObserver(() => {
+      if (ta.clientWidth === width) return
+      width = ta.clientWidth
+      fit()
+    })
+    seen.observe(ta)
+    return () => seen.disconnect()
+  }, [])
   // `caret`: focus the field on mount with the caret there.
   useLayoutEffect(() => {
     const ta = ref.current

@@ -10,6 +10,11 @@
 // With no token (signed out), no network or a refusal, the line is queued the way Siri's
 // is (widget.actions, QueuedAction in targets/_shared/Models.swift) and the app adds it
 // the next time it is in front.
+//
+// The line is saved first. Then the card has an Edit button for a moment: it opens the app
+// at hissypad://card?id=<the line's id>, where the line's own card is (its words, its pad,
+// its hour, the lines under it; apps/mobile/src/capture.ts). A queued line's id is the
+// queued action's, which the app keeps as the row's.
 import UIKit
 import UniformTypeIdentifiers
 
@@ -23,6 +28,7 @@ private struct Grant: Decodable {
 }
 
 private struct Answer: Decodable {
+  let id: String?
   let duplicate: Bool?
 }
 
@@ -92,17 +98,46 @@ final class ShareViewController: UIViewController {
   private let card = UIView()
   private let titleLabel = UILabel()
   private let detailLabel = UILabel()
+  private let editButton = UIButton(type: .system)
+  private var lineId: String?
+  private var finished = false
 
   override func viewDidLoad() {
     super.viewDidLoad()
     draw()
     Task { @MainActor in
       let capture = await gather()
-      let outcome = capture.isEmpty ? Outcome.nothing : await send(capture)
+      let (outcome, id) = capture.isEmpty ? (Outcome.nothing, nil) : await send(capture)
+      lineId = id
       show(outcome)
-      try? await Task.sleep(nanoseconds: outcome == .added || outcome == .duplicate ? 900_000_000 : 1_800_000_000)
-      extensionContext?.completeRequest(returningItems: nil)
+      // Long enough to reach Edit; a queued line's words take longer to read.
+      try? await Task.sleep(nanoseconds: outcome == .added || outcome == .duplicate ? 3_000_000_000 : 3_500_000_000)
+      finish()
     }
+  }
+
+  private func finish() {
+    if finished { return }
+    finished = true
+    extensionContext?.completeRequest(returningItems: nil)
+  }
+
+  // Edit: the app, at the line's card. An extension is not handed a way to open its app,
+  // so the application object is found up the responder chain and asked by name.
+  @objc private func edit() {
+    guard let id = lineId, let url = URL(string: "hissypad://card?id=\(id)") else { return }
+    let selector = NSSelectorFromString("openURL:options:completionHandler:")
+    var responder: UIResponder? = self
+    while let here = responder {
+      if let kind = NSClassFromString("UIApplication"), here.isKind(of: kind), here.responds(to: selector) {
+        typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+        let open = unsafeBitCast(here.method(for: selector), to: Open.self)
+        open(here, selector, url as NSURL, NSDictionary(), nil)
+        break
+      }
+      responder = here.next
+    }
+    finish()
   }
 
   // MARK: what was shared
@@ -137,7 +172,7 @@ final class ShareViewController: UIViewController {
 
   // MARK: sending
 
-  private func send(_ capture: Capture) async -> Outcome {
+  private func send(_ capture: Capture) async -> (Outcome, String?) {
     let defaults = UserDefaults(suiteName: appGroup)
     if let stored = defaults?.string(forKey: tokenKey), let data = stored.data(using: .utf8),
       let grant = try? JSONDecoder().decode(Grant.self, from: data), let target = URL(string: grant.url + "/functions/v1/capture") {
@@ -149,24 +184,25 @@ final class ShareViewController: UIViewController {
       if let (data, response) = try? await URLSession.shared.data(for: request), let http = response as? HTTPURLResponse {
         if http.statusCode == 200 {
           let answer = try? JSONDecoder().decode(Answer.self, from: data)
-          return answer?.duplicate == true ? .duplicate : .added
+          return (answer?.duplicate == true ? .duplicate : .added, answer?.id)
         }
         // The token was revoked: forget it, and the app makes another.
         if http.statusCode == 401, defaults?.string(forKey: tokenKey) == stored { defaults?.removeObject(forKey: tokenKey) }
       }
     }
-    queue(capture.line, in: defaults)
-    return .queued
+    let id = UUID().uuidString.lowercased()
+    queue(capture.line, id: id, in: defaults)
+    return (.queued, id)
   }
 
   // For the app to add when it is next in front (Shared.enqueue in targets/widget/Shared.swift,
   // which this target does not have).
-  private func queue(_ line: String, in defaults: UserDefaults?) {
+  private func queue(_ line: String, id: String, in defaults: UserDefaults?) {
     var waiting: [QueuedAction] = []
     if let text = defaults?.string(forKey: actionsKey), let data = text.data(using: .utf8) {
       waiting = (try? JSONDecoder().decode([QueuedAction].self, from: data)) ?? []
     }
-    waiting.append(QueuedAction(id: UUID().uuidString.lowercased(), dir: "add", pad: inboxKey, text: line))
+    waiting.append(QueuedAction(id: id, dir: "add", pad: inboxKey, text: line))
     guard let data = try? JSONEncoder().encode(waiting), let text = String(data: data, encoding: .utf8) else { return }
     defaults?.set(text, forKey: actionsKey)
   }
@@ -200,9 +236,21 @@ final class ShareViewController: UIViewController {
     detailLabel.textAlignment = .center
     detailLabel.numberOfLines = 0
     detailLabel.isHidden = true
-    let stack = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
+    editButton.setTitle("Edit", for: .normal)
+    editButton.titleLabel?.font = Self.serif(17)
+    editButton.setTitleColor(Self.color(0x1f1c17, 0xebe6db), for: .normal)
+    editButton.layer.borderWidth = 1
+    editButton.layer.borderColor = Self.color(0xcfc8b8, 0x4a463f).cgColor
+    editButton.layer.cornerRadius = 8
+    editButton.heightAnchor.constraint(equalToConstant: 44).isActive = true
+    editButton.accessibilityHint = "Opens HissyPad at this line's card"
+    editButton.addTarget(self, action: #selector(edit), for: .touchUpInside)
+    editButton.isHidden = true
+    let stack = UIStackView(arrangedSubviews: [titleLabel, detailLabel, editButton])
     stack.axis = .vertical
     stack.spacing = 6
+    stack.setCustomSpacing(14, after: titleLabel)
+    stack.setCustomSpacing(14, after: detailLabel)
     stack.translatesAutoresizingMaskIntoConstraints = false
     card.addSubview(stack)
     view.addSubview(card)
@@ -221,6 +269,7 @@ final class ShareViewController: UIViewController {
     titleLabel.text = outcome.title
     detailLabel.text = outcome.detail
     detailLabel.isHidden = outcome.detail.isEmpty
+    editButton.isHidden = lineId == nil
     UIAccessibility.post(notification: .announcement, argument: outcome.title)
   }
 }

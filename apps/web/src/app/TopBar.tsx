@@ -11,6 +11,7 @@ import { PadTabs } from '../pads/PadTabs'
 import { CategoryList, CategoryTabs } from '../pads/CategoryTabs'
 import { Account, SignInDialog, signOut, syncEnabled } from './Account'
 import { CaptureDialog } from './Capture'
+import { ImportDialog } from './Import'
 import { showToast, useToast } from './toast'
 import { MOD, macAsk } from '../platform/os'
 import { CategoryIcon, HoursIcon, MenuIcon, PadIcon, PlusIcon, SearchIcon, SortIcon } from './icons'
@@ -60,6 +61,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   const signedIn = usePad((s) => s.session !== null)
   const searchDialog = useRef<HTMLDialogElement>(null)
   const captureDialog = useRef<HTMLDialogElement>(null)
+  const importDialog = useRef<HTMLDialogElement>(null)
   // The hour Search was opened for, from that hour's search button in Hours: the line
   // picked is put in it. Null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
@@ -171,6 +173,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
               <button type="button" role="menuitem" title="Every archived line, the newest first, each with the pad it was in" onClick={() => pick(() => onView('archive'))}>Archive</button>
               <button type="button" role="menuitem" title="The categories hours and lines can go in: add, rename, recolor, reorder, archive" onClick={() => pick(() => setCategories(true))}>Categories</button>
               <button type="button" role="menuitem" title="Send links and thoughts to the Inbox from outside HissyPad: the bookmarklet" onClick={() => pick(() => captureDialog.current?.showModal())}>Capture…</button>
+              <button type="button" role="menuitem" title="Bring a browser's exported bookmarks in as a pad of their own" onClick={() => pick(() => importDialog.current?.showModal())}>Import…</button>
               {logEnabled() && (
                 <button type="button" role="menuitem" title="Debug log (?debug=1 turned this on)" onClick={() => pick(() => { setLogText(dumpLog()); logDialog.current?.showModal() })}>Log</button>
               )}
@@ -214,6 +217,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       {toast && <output className="toast" aria-live="polite">{toast}</output>}
       <DonePanel dialog={doneDialog} />
       <CaptureDialog dialog={captureDialog} />
+      <ImportDialog dialog={importDialog} onDone={(said) => { onView('pad'); setToast(said) }} />
       <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView('pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />

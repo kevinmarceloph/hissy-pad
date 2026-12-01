@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, usePad } from '@hissypad/state'
+import { cardIdFrom, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -16,6 +16,8 @@ import {
 } from '@hissypad/state/hours'
 import { showToast } from './toast'
 import { MOD, isMacApp } from '../platform/os'
+import { CAPTURE_WINDOW } from '../capture/share'
+import { CARD_EVENT } from '../platform/mac'
 
 const VIEWS: Record<string, View> = { '#hours': 'hours', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'archive' }
 const HASHES: Record<View, string> = { hours: '#hours', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', archive: '#archive' }
@@ -55,7 +57,38 @@ export function App() {
   // card draws the pad's own rows and toolbar for the sub items, and two pads would both
   // answer the keys.
   // It holds the undo depth the card opened at.
-  const [creating, setCreating] = useState<number | null>(null)
+  const [creating, setCreating] = useState<{ depth: number; edit?: string } | null>(null)
+  // ?card=<id>: the capture page's Edit (src/capture/main.ts). The line was saved by the
+  // server before this page opened, so it is waited for, then its card opens. In the small
+  // window the bookmarklet opened, closing the card closes the window.
+  // The Mac app's quick capture asks the same with an event (platform/mac.ts).
+  const captured = useRef(false)
+  useEffect(() => {
+    if (load !== 'ready') return
+    const openCard = (id: string, inWindow: boolean) => void whenLineHere(id).then((here) => {
+      // Not over another card or a picker: the line is saved, and is in the Inbox.
+      if (document.querySelector('dialog[open]')) return
+      const depth = here ? cmdCreateEditBegin(id) : null
+      if (depth === null) return showToast('The captured line is not here yet. It will be in your Inbox.')
+      captured.current = inWindow
+      setCreating({ depth, edit: id })
+    })
+    const id = cardIdFrom(location.search)
+    if (id) {
+      history.replaceState(null, '', location.pathname + location.hash)
+      openCard(id, window.name === CAPTURE_WINDOW)
+    }
+    const onCard = (e: Event) => {
+      const asked = (e as CustomEvent<string>).detail
+      if (typeof asked === 'string') openCard(asked, false)
+    }
+    window.addEventListener(CARD_EVENT, onCard)
+    return () => window.removeEventListener(CARD_EVENT, onCard)
+  }, [load])
+  const endCreating = () => {
+    setCreating(null)
+    if (captured.current) window.close()
+  }
 
   // Sort keeps a pad of its own: the store swaps to it in Sort and back out of it.
   useEffect(() => { if (load === 'ready') setSortMode(view === 'sort') }, [view, load])
@@ -113,7 +146,7 @@ export function App() {
       {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView('pad')} /> : view === 'hours' ? <Hours /> : view === 'archive' ? <Archive at={archiveAt} onClose={() => setView('pad')} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from the menu's Categories…, or from Category… on a line's toolbar.</p> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'hours' || (view === 'category' && catId !== null)) && creating === null && <SelectionBar />}
-      {creating !== null && <CreateDialog depth={creating} onClose={() => setCreating(null)} onOpen={() => { setCreating(null); setView('pad') }} />}
+      {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView('pad') }} />}
       {picking && (
         <SlotDialog
           value={picking.value}
@@ -184,7 +217,7 @@ export function App() {
       <TopBar
         view={view}
         onView={setView}
-        onCreate={() => setCreating(cmdCreateBegin())}
+        onCreate={() => setCreating({ depth: cmdCreateBegin() })}
         onArchived={(id) => {
           setArchiveAt((at) => ({ id, rev: (at?.rev ?? 0) + 1 }))
           setView('archive')

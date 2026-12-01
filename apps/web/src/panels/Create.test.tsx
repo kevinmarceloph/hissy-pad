@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { idOf } from '@hissypad/core'
 import { App } from '../app/App'
+import { CARD_EVENT } from '../platform/mac'
 import { cmdNewPad, openPad, resetStore, tableShape, usePad } from '@hissypad/state'
 
 async function mount(outline: string) {
@@ -74,5 +75,30 @@ describe('the new item card', () => {
     await user.click(button('Add a sub item'))
     await user.click(button('Cancel'))
     expect(whole()).toBe('A')
+  })
+
+  // A captured line's card (the capture page's Edit, the Mac app's quick capture): the
+  // line is there already, and the card edits it.
+  it('opens on a line that was captured: Done keeps the changes, Cancel takes them back', async () => {
+    const user = userEvent.setup()
+    await mount('A page https://example.com/a\nB')
+    const id = idOf(usePad.getState().all, 'A page https://example.com/a')
+    window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: id }))
+    expect(await screen.findByRole('dialog', { name: 'Captured item' })).toBeInTheDocument()
+    expect(line().value).toBe('A page https://example.com/a')
+    expect(usePad.getState().zoomId).toBe(id)
+    await user.click(button('Add a sub item'))
+    await user.keyboard('read by Friday')
+    await user.click(button('Done'))
+    expect(whole()).toBe('A page https://example.com/a\n  read by Friday\nB')
+
+    window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: id }))
+    await screen.findByRole('dialog', { name: 'Captured item' })
+    await user.click(line())
+    await user.keyboard(' and more')
+    expect(whole()).toBe('A page https://example.com/a and more\n  read by Friday\nB')
+    await user.click(button('Cancel'))
+    expect(whole()).toBe('A page https://example.com/a\n  read by Friday\nB')
+    expect(usePad.getState().zoomId).toBeNull()
   })
 })

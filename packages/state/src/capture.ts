@@ -6,6 +6,7 @@
 // Android hands the share to the app, which calls cmdCapture. On an iPhone the share
 // extension (apps/mobile/targets/share) sends it itself, with a capture token the app
 // gets it: shareTokenDue is the decision of when to get one, kept here so it can be tested.
+import { isLive } from '@hissypad/core'
 import { usePad } from './store'
 import { requestSync } from './sync'
 import { cmdAddToPad, WIDGET_INBOX } from './widget'
@@ -17,6 +18,9 @@ export interface Shared {
 }
 
 export type CaptureOutcome = 'added' | 'duplicate' | 'local' | 'nothing'
+// How it went, and the line's id ('' when nothing was added): the row is here already when
+// it was added here, and on its way by sync when the server took it (whenLineHere).
+export interface Captured { outcome: CaptureOutcome; id: string }
 
 // What a share sheet handed over, as expo-sharing gives it: texts and links. Files and
 // pictures are not lines.
@@ -44,9 +48,9 @@ export interface CaptureServer {
 
 // Send it to the capture function as the signed-in account; if that cannot be done (no
 // account, no network, a refusal), add it to the top of the Inbox here.
-export async function cmdCapture(shared: Shared, server: CaptureServer): Promise<CaptureOutcome> {
+export async function cmdCapture(shared: Shared, server: CaptureServer): Promise<Captured> {
   const line = sharedLine(shared)
-  if (!line) return 'nothing'
+  if (!line) return { outcome: 'nothing', id: '' }
   const token = usePad.getState().session?.access_token
   if (server.url && token) {
     const abort = new AbortController()
@@ -63,9 +67,9 @@ export async function cmdCapture(shared: Shared, server: CaptureServer): Promise
         signal: abort.signal,
       })
       if (res.ok) {
-        const answer = (await res.json().catch(() => null)) as { duplicate?: boolean } | null
+        const answer = (await res.json().catch(() => null)) as { id?: unknown; duplicate?: boolean } | null
         requestSync() // the line is on the server: fetch it
-        return answer?.duplicate ? 'duplicate' : 'added'
+        return { outcome: answer?.duplicate ? 'duplicate' : 'added', id: typeof answer?.id === 'string' ? answer.id : '' }
       }
     } catch {
       // no network, or out of time: it is added here
@@ -73,8 +77,36 @@ export async function cmdCapture(shared: Shared, server: CaptureServer): Promise
       clearTimeout(timer)
     }
   }
-  cmdAddToPad(WIDGET_INBOX, line)
-  return 'local'
+  return { outcome: 'local', id: cmdAddToPad(WIDGET_INBOX, line) }
+}
+
+// Wait for a captured line to be in this device's table: at once when it was added here,
+// after a sync when the server took it. False when it has not come in `ms`. The card that
+// edits a captured line opens on this (the line is saved first, then it can be edited).
+export function whenLineHere(id: string, ms = 12_000): Promise<boolean> {
+  const here = () => isLive(usePad.getState().all[id])
+  if (!id) return Promise.resolve(false)
+  if (here()) return Promise.resolve(true)
+  return new Promise((done) => {
+    const end = (ok: boolean) => {
+      clearTimeout(timer)
+      clearInterval(ask)
+      off()
+      done(ok)
+    }
+    const off = usePad.subscribe(() => { if (here()) end(true) })
+    const timer = setTimeout(() => end(false), ms)
+    // The first sync may have started before the server had the line: ask again.
+    const ask = setInterval(requestSync, 2000)
+    requestSync()
+  })
+}
+
+// hissypad://card?id=… (the iPhone's share extension, after Edit) or ?card=… on the web
+// (the capture page): the id of the line whose card is asked for, or null.
+export function cardIdFrom(url: string): string | null {
+  const m = /[?&#](?:id|card)=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[&#]|$)/i.exec(url)
+  return m ? m[1]!.toLowerCase() : null
 }
 
 export function captureSaid(outcome: CaptureOutcome): string {

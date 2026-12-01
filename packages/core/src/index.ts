@@ -108,6 +108,7 @@ export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isS
 export { slotWithout, daySlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'
 export { hourPrefix, slotByPrefix } from './hourprefix'
+export { parseBookmarks, isBookmarksFile, type Bookmarks } from './bookmarks'
 export { parseOutline, insertOutline, toOutline, toOutlineHtml, dividerText, type OutlineLine, type OutlineFormat } from './paste'
 export { testCtx, pad, shape, idOf } from './testing'
 export { type LocalStore, createMemoryStore, changedRows } from './sync/store'
