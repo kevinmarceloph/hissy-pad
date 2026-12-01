@@ -205,6 +205,14 @@ describe('Today\'s two sections inside Hours', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
+  it('has a floating button for a new line on Unscheduled, away while a line is typed in', async () => {
+    const { day } = await setup('own');
+    await fireEvent.press(screen.getByLabelText('New line in Today'));
+    const made = usePad.getState().editing!.id;
+    expect(all()[made]).toMatchObject({ parentId: null, slot: day });
+    expect(screen.queryByLabelText('New line in Today')).toBeNull();
+  });
+
   it('shows the day\'s lines with an hour as a pad, and gives the view back when it goes', async () => {
     const { view } = await setup('scheduled');
     expect(usePad.getState().partId).toBe('scheduled');
@@ -212,6 +220,7 @@ describe('Today\'s two sections inside Hours', () => {
     expect(screen.getByRole('heading', { name: 'Schedule' })).toBeTruthy();
     // No space to tap for a new line: one made here would take the hour of the last line.
     expect(screen.queryByLabelText('Add a line to Today')).toBeNull();
+    expect(screen.queryByLabelText('New line in Today')).toBeNull();
     await act(async () => view.unmount());
     expect(usePad.getState().partId).toBeNull();
   });

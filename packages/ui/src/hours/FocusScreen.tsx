@@ -263,6 +263,9 @@ type PartProps = { part: TodayPart; onBack(): void };
 export function PartScreen({ part, onBack }: PartProps) {
   const theme = useTheme();
   const name = part === 'own' ? 'Unscheduled' : 'Schedule';
+  // The same new-line button as the hour's, on Unscheduled only, away while the host's
+  // toolbar has the bottom of the screen.
+  const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
   // No app name here, on the phone either (Kevin, 2026-12-01): the way back is at the top left.
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
@@ -282,9 +285,18 @@ export function PartScreen({ part, onBack }: PartProps) {
           </View>
         </Tap>
         </View>
-        <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
-          <PartLines part={part} />
-        </ScrollView>
+        <View style={styles.main}>
+          <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
+            <PartLines part={part} />
+          </ScrollView>
+          {part === 'own' && !busy && (
+            <View style={styles.floating} pointerEvents="box-none">
+              <Tap aria-label="New line in Today" onPress={cmdAppendAtEnd} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
+                <Plus color={theme.accent} size={18} />
+              </Tap>
+            </View>
+          )}
+        </View>
       </View>
     </View>
   );
