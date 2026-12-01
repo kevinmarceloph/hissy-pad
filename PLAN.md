@@ -701,6 +701,15 @@ Kevin: a hint in the hour it is now about today's hourly lines left open, no lis
 - A line typed under a late line in a day's view shares its slot, as one typed under a scheduled line shares its hour (`tag` in `unscopeSlot`), so it stays in Stale where it was typed.
 - The hint: `overdueHours(all, day, start, now)` counts the open lines with an hour in the day before now and none from now on (pad rows, dividers, blank, archived and done lines left out) and says the earliest hour one of them starts in. `FocusScreen` shows it over the hour's pad, only in the hour it is now: "2 open in earlier hours today, from 9am"; a tap goes to that hour, and the Next arrow sweeps on from there.
 
+## Hours with no network, 2026-12-01
+
+Kevin, after some time offline: lines could be added, but the categories and the day start were gone until the network came back. The cause: from 2026-11-29 an import of the state package opened Hours before the apps had named its storage, so it ran on an in-memory default. Its rows and its sync cursors were never written to the device, and every start read them from the server. The same day's earlier fix moved the open to after load. This one takes the default away:
+
+- `openHours()` waits for `configureHoursBackend`. There is no in-memory fallback in an app; tests name `createMemoryBackend()` in their setup files.
+- A read of the device's rows that fails is forgotten, so the next caller tries again.
+- The pad's day is asked again when Hours opens and whenever the day start changes (it was read as starting at midnight until the minute's tick).
+- Not recoverable: an Hours change made between 2026-11-29 and 2026-12-01 on a device with no network at the time, and closed before it synced.
+
 ## Hours, round 5, 2026-12-01
 
 Kevin's list, and what each became:

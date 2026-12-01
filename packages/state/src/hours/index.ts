@@ -8,7 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
-  cleanDayStart, createMemoryBackend, formatChimes, HoursStore, parseChimes,
+  cleanDayStart, formatChimes, HoursStore, parseChimes,
   type Category, type CategoryPatch, type ChimeOutcome, type ColorKey, type DayKey, type HoursBackend,
 } from '@hissypad/core/hours';
 
@@ -20,7 +20,7 @@ import { createFlagStore, type FlagsStore } from './flag-store';
 import { createSupabaseRemote } from './remote';
 import { adoptLineCategories } from './line-categories';
 import { cmdSlotAdd } from './slots';
-import { usePad } from '../store';
+import { refreshDay, usePad } from '../store';
 
 export * from './category-store';
 export * from './chime-store';
@@ -32,10 +32,20 @@ export { syncLine as hoursSyncLine, type SyncStatus as HoursSyncStatus } from '.
 
 // ---- what a platform provides ---------------------------------------------------------
 
-let backend: HoursBackend = createMemoryBackend();
+// Where this device keeps Hours' rows. There is no default: openHours waits until the app has
+// named one, so Hours can never run on rows that are gone when the app closes. (From
+// 2026-11-29 to 2026-12-01 it opened on an in-memory default before the apps had configured
+// it: categories and the day start came from the server on every start, and were missing
+// with no network.) Tests name `createMemoryBackend()` in their setup files.
+let backend: HoursBackend | null = null;
+let taken = false;
+let nameBackend: (b: HoursBackend) => void = () => {};
+let configured = new Promise<HoursBackend>((resolve) => (nameBackend = resolve));
 export function configureHoursBackend(b: HoursBackend) {
-  if (opened) console.error('configureHoursBackend after openHours: Hours is already open on the backend it had');
+  if (taken) console.error('configureHoursBackend after Hours read its rows: it stays on the backend it had');
+  if (backend) configured = Promise.resolve(b);
   backend = b;
+  nameBackend(b);
 }
 
 // How this device rings. Web: a timer in the page, a sound and a notification. Phone:
@@ -55,7 +65,7 @@ export interface ChimePlatform {
 
 let chimePlatform: ChimePlatform | null = null;
 export function configureChimes(p: ChimePlatform | null) {
-  if (opened) console.error('configureChimes after openHours: Hours is already open without these chimes');
+  if (taken) console.error('configureChimes after Hours read its rows: it is already open without these chimes');
   chimePlatform = p;
 }
 export function getChimePlatform(): ChimePlatform | null {
@@ -94,10 +104,23 @@ let engine: SyncEngine | null = null;
 let signedIn: { remote: Remote; userId: string } | null = null;
 
 // Opens the local rows and reads the lists and this device's settings. One store per run:
-// every caller gets the same promise.
+// every caller gets the same promise. Nothing here needs the network: what the device holds
+// is what is shown, and sync brings the rest when it can. A read that fails is forgotten, so
+// the next caller tries again instead of getting the same failure for the rest of the run.
 export function openHours(): Promise<HoursStores> {
-  return (opened ??= (async () => {
-    const store = new HoursStore(backend, () => engine?.requestSync());
+  if (opened) return opened;
+  const opening: Promise<HoursStores> = open();
+  opened = opening;
+  opening.catch(() => {
+    if (opened === opening) opened = null;
+  });
+  return opening;
+}
+
+async function open(): Promise<HoursStores> {
+  {
+    const store = new HoursStore(await configured, () => engine?.requestSync());
+    taken = true;
     await store.open();
     await adoptDeviceSettings(store);
     const day = createDayStore(store, undefined, {
@@ -135,9 +158,14 @@ export function openHours(): Promise<HoursStores> {
     });
     const stores: HoursStores = { store, day, categories, flags, chimes, sync: syncStore };
     ready = stores;
+    // The pad's day is Hours' day: until now it was read with a day that starts at midnight.
+    refreshDay();
+    day.subscribe((s, before) => {
+      if (s.start !== before.start) refreshDay();
+    });
     if (signedIn) await startEngine(stores, signedIn.remote, signedIn.userId);
     return stores;
-  })());
+  }
 }
 
 // A category made from the pad's category picker, in place: the same as adding one on the
@@ -249,4 +277,5 @@ export function resetHours() {
   stopHoursSync();
   opened = null;
   ready = null;
+  taken = false;
 }

@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
+import { createMemoryBackend } from '@hissypad/core/hours'
+import { configureHoursBackend } from '@hissypad/state/hours'
+
+// Hours waits for the app to say where its rows are kept. Under test: in memory.
+configureHoursBackend(createMemoryBackend())
 
 // The app opens on Hours when the address has no mode in it; the tests are about the pad
 // unless they set a hash of their own.
