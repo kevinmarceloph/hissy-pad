@@ -81,24 +81,63 @@ describe('the new item card', () => {
   // line is there already, and the card edits it.
   it('opens on a line that was captured: Done keeps the changes, Cancel takes them back', async () => {
     const user = userEvent.setup()
-    await mount('A page https://example.com/a\nB')
-    const id = idOf(usePad.getState().all, 'A page https://example.com/a')
+    await mount('a thought\nB')
+    const id = idOf(usePad.getState().all, 'a thought')
     window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: id }))
     expect(await screen.findByRole('dialog', { name: 'Captured item' })).toBeInTheDocument()
-    expect(line().value).toBe('A page https://example.com/a')
+    // No link at its end: one field, as on a new item's card.
+    expect(line().value).toBe('a thought')
+    expect(screen.queryByRole('textbox', { name: 'Link' })).toBeNull()
     expect(usePad.getState().zoomId).toBe(id)
     await user.click(button('Add a sub item'))
-    await user.keyboard('read by Friday')
+    await user.keyboard('think it over')
     await user.click(button('Done'))
-    expect(whole()).toBe('A page https://example.com/a\n  read by Friday\nB')
+    expect(whole()).toBe('a thought\n  think it over\nB')
 
     window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: id }))
     await screen.findByRole('dialog', { name: 'Captured item' })
     await user.click(line())
     await user.keyboard(' and more')
-    expect(whole()).toBe('A page https://example.com/a and more\n  read by Friday\nB')
+    expect(whole()).toBe('a thought and more\n  think it over\nB')
     await user.click(button('Cancel'))
-    expect(whole()).toBe('A page https://example.com/a\n  read by Friday\nB')
+    expect(whole()).toBe('a thought\n  think it over\nB')
     expect(usePad.getState().zoomId).toBeNull()
+  })
+
+  it('a captured link is two fields, its name and its link, and still one line', async () => {
+    const user = userEvent.setup()
+    await mount('A page https://example.com/a\nB')
+    const id = idOf(usePad.getState().all, 'A page https://example.com/a')
+    window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: id }))
+    await screen.findByRole('dialog', { name: 'Captured item' })
+    const name = screen.getByRole('textbox', { name: 'Name' }) as HTMLTextAreaElement
+    const link = screen.getByRole('textbox', { name: 'Link' }) as HTMLInputElement
+    const keep = screen.getByRole('checkbox', { name: 'Keep the link on the line' }) as HTMLInputElement
+    expect(name.value).toBe('A page')
+    expect(link.value).toBe('https://example.com/a')
+    expect(keep.checked).toBe(true)
+
+    // The name alone changes; the link stays after it.
+    await user.clear(name)
+    await user.type(name, 'A better name')
+    expect(whole()).toBe('A better name https://example.com/a\nB')
+    // The link alone changes.
+    await user.type(link, '?x=1')
+    expect(whole()).toBe('A better name https://example.com/a?x=1\nB')
+    // Left out: the line is the name. The link waits in its field and comes back.
+    await user.click(keep)
+    expect(whole()).toBe('A better name\nB')
+    expect(link).toBeDisabled()
+    expect(link.value).toBe('https://example.com/a?x=1')
+    await user.click(keep)
+    expect(whole()).toBe('A better name https://example.com/a?x=1\nB')
+    // No name: the line is the link, and Done still keeps it.
+    await user.clear(name)
+    expect(whole()).toBe('https://example.com/a?x=1\nB')
+    expect(button('Done')).toBeEnabled()
+    await user.type(name, 'Named again')
+    await user.click(keep)
+    await user.click(button('Done'))
+    expect(whole()).toBe('Named again\nB')
   })
 })

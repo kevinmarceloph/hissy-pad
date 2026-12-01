@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isLive, type Place } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
+import { useLinkFields } from './useLinkFields'
 import {
   cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeKey, placeList, usePad,
 } from '@hissypad/state'
@@ -88,6 +89,9 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
   }
 
   const text = row ? row.text : draft
+  // A captured line that ends in a link: its name and its link are two fields, and the box
+  // beside the link leaves it out. The line is still the two together.
+  const link = useLinkFields(row ? row.text : null, edit !== undefined, (line) => { const have = liveId(); if (have) cmdCreateSetText(have, line) })
   const slot = row?.slot ?? null
   const due = row?.due ?? null
   const category = useLineCategory(row?.category)
@@ -127,8 +131,8 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
         <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])} onSub={() => { ensure(); cmdAppendAtEnd() }}>
           <AutoText
             className="sort-text"
-            value={text}
-            onChange={(e) => onText(e.target.value)}
+            value={link ? link.name : text}
+            onChange={(e) => (link ? link.setName(oneLine(e.target.value)) : onText(e.target.value))}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
@@ -139,10 +143,16 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
                 e.currentTarget.blur()
               }
             }}
-            aria-label="Line text"
-            placeholder="A new line"
+            aria-label={link ? 'Name' : 'Line text'}
+            placeholder={link ? 'A name for the link' : 'A new line'}
           />
         </CardLine>
+        {link && (
+          <div className="create-link">
+            <input type="checkbox" checked={link.include} onChange={(e) => link.setInclude(e.target.checked)} aria-label="Keep the link on the line" title="Keep the link on the line, after the name" />
+            <input type="url" value={link.url} onChange={(e) => link.setUrl(e.target.value)} disabled={!link.include} aria-label="Link" placeholder="https://" spellCheck={false} autoCapitalize="off" autoCorrect="off" />
+          </div>
+        )}
         {/* The sub items, under a rule; a line with none has neither. */}
         {row && hasSubs && (
           <div className="create-subs">

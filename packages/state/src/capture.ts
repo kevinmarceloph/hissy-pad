@@ -6,7 +6,7 @@
 // Android hands the share to the app, which calls cmdCapture. On an iPhone the share
 // extension (apps/mobile/targets/share) sends it itself, with a capture token the app
 // gets it: shareTokenDue is the decision of when to get one, kept here so it can be tested.
-import { isLive } from '@hissypad/core'
+import { isLive, URL_RE } from '@hissypad/core'
 import { usePad } from './store'
 import { requestSync } from './sync'
 import { cmdAddToPad, WIDGET_INBOX } from './widget'
@@ -128,4 +128,27 @@ export function shareTokenDue(stored: string | null, userId: string | null): 'mi
   }
   if (!userId) return stored ? 'clear' : 'keep'
   return user === userId ? 'keep' : 'mint'
+}
+
+// A captured line on its card, as two fields: its name and its link (Kevin, 2026-12-01).
+// The line itself stays one line, the name then the link, as a capture makes it. A line is
+// split only when it ends in a link (or is one): a link in the middle of a sentence is part
+// of the words. null for a line with no such link.
+export function splitLink(text: string): { name: string; url: string } | null {
+  const line = text.trim()
+  let last: RegExpMatchArray | null = null
+  for (const m of line.matchAll(URL_RE)) last = m
+  if (!last || last.index! + last[0].length !== line.length) return null
+  // The link has to stand apart from the words before it.
+  if (last.index! > 0 && !/\s/.test(line[last.index! - 1]!)) return null
+  return { name: line.slice(0, last.index!).trim(), url: last[0] }
+}
+
+// The two fields as one line again. With `include` false, or no link typed, the line is the
+// name alone; with no name it is the link alone.
+export function joinLink(name: string, url: string, include = true): string {
+  const words = name.replace(/\s*\n\s*/g, ' ')
+  const link = include ? url.trim().replace(/\s+/g, '') : ''
+  if (!link) return words
+  return words.trim() ? `${words.trim()} ${link}` : link
 }

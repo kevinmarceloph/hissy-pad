@@ -8,6 +8,9 @@ import { applyAll, cmdBoomerang, dayNow, initPrefs, resetStore, usePad } from '@
 import { cmdSetSlot } from '@hissypad/state/hours'
 import { adoptLineCategories } from '@hissypad/state/hours'
 
+// The Settings screen (the gear): its rows.
+const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
+
 async function mount(outline?: string) {
   resetStore(outline)
   const utils = render(<App />)
@@ -119,8 +122,8 @@ describe('pads', () => {
   it('Fresh start keeps what was sent right and archives the rest into a dated pad', async () => {
     const user = userEvent.setup()
     await mount('a\nb\n  b1\nc')
-    await user.click(screen.getByRole('button', { name: 'More' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Fresh start…' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Fresh start…' }))
     expect(screen.queryByRole('tree')).not.toBeInTheDocument()
     const leaving = screen.getByRole('listbox', { name: /move to the new pad/ })
     expect(within(leaving).getAllByRole('option')).toHaveLength(4)
@@ -154,8 +157,8 @@ describe('pads', () => {
   it('Escape leaves Fresh start without changing anything', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
-    await user.click(screen.getByRole('button', { name: 'More' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Fresh start…' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Fresh start…' }))
     await user.click(screen.getByRole('option', { name: 'a' }))
     await user.click(screen.getByRole('button', { name: 'Keep the selected lines' }))
     await user.keyboard('{Escape}')
@@ -207,9 +210,9 @@ describe('pads', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Make pad' }))
     }
     expect(counts()).toEqual(['', '1', '1', '1'])
-    await user.click(screen.getByRole('button', { name: 'More' }))
-    expect(screen.queryByRole('menuitemcheckbox')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'More' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
     await user.click(tab('trip'))
     await user.click(tab('trip'))
     const box = () => screen.getByRole('checkbox', { name: 'Show the count of open lines on this tab' })

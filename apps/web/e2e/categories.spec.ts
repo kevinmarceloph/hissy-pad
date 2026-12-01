@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test'
 
 const SHOTS = process.env.CATEGORY_SHOTS // a directory: save screenshots of the list and the picker
 
-// Categories are edited from the top menu, and the pad's Category… picker can make one in
+// Categories are edited from Settings (the gear), and the pad's Category… picker can make one in
 // place: the line gets it at once and the pad draws its icon before the text.
-test('the top menu edits categories, and the picker makes one in place for the line', async ({ page }, info) => {
+test('Settings edits categories, and the picker makes one in place for the line', async ({ page }, info) => {
   await page.goto('/#pads')
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Categories' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('region', { name: 'Settings' }).getByRole('button', { name: 'Categories' }).click()
   const list = page.getByRole('dialog', { name: 'Categories' })
   await expect(list.getByRole('heading', { name: 'Categories' })).toBeVisible()
   await list.getByRole('button', { name: 'Add a category' }).click()
@@ -18,6 +18,8 @@ test('the top menu edits categories, and the picker makes one in place for the l
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/list-${info.project.name}.png` })
   await list.getByText('Close').click()
   await expect(list).toHaveCount(0)
+  // The dialog closes on Settings: the gear again goes back to the pad.
+  await page.getByRole('button', { name: 'Settings' }).click()
 
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const give = page.getByRole('button', { name: 'Give a category' }).first()

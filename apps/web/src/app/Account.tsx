@@ -4,7 +4,7 @@ import { supabase } from '../platform/supabase'
 import { requestSync, syncLine } from '@hissypad/state'
 import { authRedirect, isMacApp } from '../platform/os'
 
-// Whether this build has a server to sign in to; without one the menu offers no sign-in.
+// Whether this build has a server to sign in to; without one Settings offers no sign-in.
 export const syncEnabled = supabase !== null
 
 export async function signOut() {
@@ -30,7 +30,7 @@ export function Account() {
   }, [])
 
   if (!syncEnabled) return <span>{isMacApp() ? 'Saved on this Mac only.' : 'Saved in this browser only.'}</span>
-  if (!session) return <span>{isMacApp() ? 'Saved on this Mac.' : 'Saved in this browser.'} Sign in from the menu to sync across devices.</span>
+  if (!session) return <span>{isMacApp() ? 'Saved on this Mac.' : 'Saved in this browser.'} Sign in from Settings to sync across devices.</span>
 
   const line = syncLine(sync, online)
 
@@ -43,7 +43,7 @@ export function Account() {
   )
 }
 
-// The sign-in form, opened from the menu's "Sign in…".
+// The sign-in form, opened from Settings' "Sign in…".
 export function SignInDialog({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
   const [email, setEmail] = useState('')
   const [note, setNote] = useState<string | null>(null)

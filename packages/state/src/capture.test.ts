@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadPad, usePad } from './store'
-import { captureSaid, cardIdFrom, cmdCapture, sharedFrom, sharedLine, shareTokenDue, whenLineHere } from './capture'
+import { linkFieldsFollow, linkFieldsOf, linkLine } from './linkFields'
+import { captureSaid, cardIdFrom, cmdCapture, joinLink, splitLink, sharedFrom, sharedLine, shareTokenDue, whenLineHere } from './capture'
 import { cmdCreateEditBegin, cmdCreateEnd, cmdCreateSetText } from './create'
 import { cmdAddToPad, WIDGET_INBOX } from './widget'
 import { resetStore, tableShape } from './testing'
@@ -138,5 +139,50 @@ describe('the share extension\'s capture token', () => {
     expect(shareTokenDue(kept, 'u2')).toBe('mint')
     expect(shareTokenDue(kept, null)).toBe('clear')
     expect(shareTokenDue(null, null)).toBe('keep')
+  })
+})
+
+describe('a captured line as a name and a link', () => {
+  it('splits a line that ends in a link, or is one', () => {
+    expect(splitLink('A page https://example.com/a?x=1')).toEqual({ name: 'A page', url: 'https://example.com/a?x=1' })
+    expect(splitLink('https://example.com/a')).toEqual({ name: '', url: 'https://example.com/a' })
+    expect(splitLink('  Two  words   https://example.com/ ')).toEqual({ name: 'Two  words', url: 'https://example.com/' })
+  })
+
+  it('leaves a line alone when the link is in the middle, or there is none', () => {
+    expect(splitLink('See https://example.com/a for more')).toBeNull()
+    expect(splitLink('a thought')).toBeNull()
+    expect(splitLink('glued:https://example.com/a')).toBeNull()
+  })
+
+  it('puts them together as one line: the name, then the link', () => {
+    expect(joinLink('A page', 'https://example.com/a')).toBe('A page https://example.com/a')
+    expect(joinLink('', 'https://example.com/a')).toBe('https://example.com/a')
+    expect(joinLink('A page', ' https://example.com/a ')).toBe('A page https://example.com/a')
+    // Left out, or emptied: the name alone.
+    expect(joinLink('A page', 'https://example.com/a', false)).toBe('A page')
+    expect(joinLink('A page', '')).toBe('A page')
+    // What split gave, join gives back.
+    const line = 'A page https://example.com/a'
+    const { name, url } = splitLink(line)!
+    expect(joinLink(name, url)).toBe(line)
+  })
+})
+
+describe('the two fields of a captured line\'s card', () => {
+  it('open on a line that ends in a link, and on no other', () => {
+    expect(linkFieldsOf('A page https://example.com/a')).toEqual({ name: 'A page', url: 'https://example.com/a', include: true })
+    expect(linkFieldsOf('a thought')).toBeNull()
+    expect(linkFieldsOf(null)).toBeNull()
+  })
+
+  it('follow the line when it changes from outside, and keep a link that was left out', () => {
+    const fields = linkFieldsOf('A page https://example.com/a')!
+    expect(linkFieldsFollow(fields, 'A page https://example.com/a')).toBe(fields)
+    expect(linkFieldsFollow(fields, 'Renamed https://example.com/b')).toEqual({ name: 'Renamed', url: 'https://example.com/b', include: true })
+    const out = { ...fields, include: false }
+    expect(linkLine(out)).toBe('A page')
+    expect(linkFieldsFollow(out, 'A page')).toBe(out)
+    expect(linkFieldsFollow(fields, 'just words')).toEqual({ name: 'just words', url: 'https://example.com/a', include: false })
   })
 })

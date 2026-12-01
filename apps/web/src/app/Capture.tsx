@@ -6,7 +6,7 @@ import { isMacApp } from '../platform/os'
 // The Mac app's page is served from the app itself; a browser has to be sent to the site.
 const SITE = 'https://hissypad.marcelo.ph'
 
-// More > Capture: the ways to send a link or a thought to the Inbox from outside the app.
+// Settings > Capture: the ways to send a link or a thought to the Inbox from outside the app.
 // For now the bookmarklet (src/capture/share.ts) and, on Android, Share.
 export function CaptureDialog({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
   const link = useRef<HTMLAnchorElement>(null)

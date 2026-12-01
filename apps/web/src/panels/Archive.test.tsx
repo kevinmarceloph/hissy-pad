@@ -5,6 +5,9 @@ import { idOf, scopePad, shape } from '@hissypad/core'
 import { clock, cmdDeleteSelection, cmdMoveToPad, cmdNewPad, openPad, resetStore, select, setAll, usePad } from '@hissypad/state'
 import { App } from '../app/App'
 
+// The Settings screen (the gear): its rows.
+const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
+
 const all = () => usePad.getState().all
 const id = (t: string) => Object.values(all()).find((r) => r.text === t)!.id
 const inbox = () => shape(scopePad(all(), null))
@@ -31,8 +34,8 @@ async function mount() {
 }
 
 const openArchive = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByRole('button', { name: 'More' }))
-  await user.click(screen.getByRole('menuitem', { name: 'Archive' }))
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  await user.click(settings().getByRole('button', { name: 'Archive' }))
   return screen.getByRole('tree', { name: 'Archived lines' })
 }
 const lines = () => screen.queryAllByRole('treeitem')
@@ -68,8 +71,8 @@ describe('the Archive screen', () => {
   it('says so when nothing is archived', async () => {
     const user = userEvent.setup()
     await mount()
-    await user.click(screen.getByRole('button', { name: 'More' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Archive' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Archive' }))
     expect(screen.getByText('Nothing is archived.')).toBeInTheDocument()
   })
 

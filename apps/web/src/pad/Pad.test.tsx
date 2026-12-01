@@ -7,6 +7,9 @@ import { configureLocalStore, resetStore, usePad } from '@hissypad/state'
 import { adoptLineCategories, cmdSetCategory } from '@hissypad/state/hours'
 import { SAMPLE_CATEGORIES } from '@hissypad/core/hours'
 
+// The Settings screen (the gear): its rows.
+const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
+
 async function mount(outline?: string) {
   resetStore(outline)
   const utils = render(<App />)
@@ -314,16 +317,17 @@ describe('Done panel', () => {
   it('a crossed-out line shows up under Done and Undone clears it', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
-    await user.click(screen.getByRole('button', { name: 'More' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Recently done' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Recently done' }))
     let dlg = screen.getByRole('dialog', { name: 'Recently done' })
     expect(dlg).toHaveTextContent('Nothing is crossed out.')
     await user.click(within(dlg).getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
     await startEditing('a')
     await user.keyboard('{Meta>}{Enter}{/Meta}')
     expect(texts()).toBe('~a\nb')
-    await user.click(screen.getByRole('button', { name: 'More' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Recently done' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Recently done' }))
     dlg = screen.getByRole('dialog', { name: 'Recently done' })
     expect(within(dlg).getByText('a')).toHaveClass('is-done')
     await user.click(within(dlg).getByRole('button', { name: 'Undone' }))

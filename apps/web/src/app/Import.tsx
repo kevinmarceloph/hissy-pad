@@ -5,7 +5,7 @@ import { MOD } from '../platform/os'
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-// More > Import: a browser's exported bookmarks, into a pad of their own (state/import.ts).
+// Settings > Import: a browser's exported bookmarks, into a pad of their own (state/import.ts).
 // The file is read here, in the browser: it is sent nowhere but to the pad.
 // `onDone` runs after the import, with what to say: the app shows the new pad.
 export function ImportDialog({ dialog, onDone }: { dialog: RefObject<HTMLDialogElement | null>; onDone: (said: string) => void }) {

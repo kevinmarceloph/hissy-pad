@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { idOf, shape } from '@hissypad/core'
 import { cmdToggleDone, resetStore, select, usePad } from '@hissypad/state'
 import { App } from './App'
 import { useToast } from './toast'
+
+// The Settings screen (the gear): its rows.
+const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
 
 async function mount(outline?: string) {
   resetStore(outline)
@@ -38,7 +41,7 @@ describe('top bar', () => {
   it('the theme choice is applied to the page and remembered', async () => {
     const user = userEvent.setup()
     await mount('a')
-    await user.click(button('More'))
+    await user.click(button('Settings'))
     await user.selectOptions(screen.getByLabelText('Theme'), 'Dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(localStorage.getItem('hissypad.theme')).toBe('dark')
@@ -89,16 +92,38 @@ describe('top bar', () => {
     expect(await screen.findByRole('button', { name: 'Hours', pressed: true })).toBeInTheDocument()
   })
 
-  it('Done, Archive, Categories and Fresh start are behind More; Fresh start still counts as the pad', async () => {
+  it('the gear opens Settings and a second press goes back to where it was opened from', async () => {
+    const user = userEvent.setup()
+    await mount('a')
+    await user.click(button('Sort'))
+    await user.click(button('Settings'))
+    expect(location.hash).toBe('#settings')
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    // A row with a dialog opens it over the screen.
+    await user.click(settings().getByRole('button', { name: 'Import…' }))
+    expect(screen.getByRole('dialog', { name: 'Import' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('dialog', { name: 'Import' })).getByRole('button', { name: 'Cancel' }))
+    await user.click(button('Settings'))
+    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
+    expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(button('Settings'))
+    await user.click(settings().getByRole('button', { name: 'Back' }))
+    expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('Done, Archive, Categories and Fresh start are on the Settings screen, behind the gear; Fresh start still counts as the pad', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
-    expect(screen.queryByRole('menuitem', { name: 'Archive' })).toBeNull()
-    await user.click(button('More'))
-    expect(screen.getByRole('menuitem', { name: 'Recently done' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Categories' })).toBeInTheDocument()
-    await user.click(screen.getByRole('menuitem', { name: 'Fresh start…' }))
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
+    await user.click(button('Settings'))
+    expect(button('Settings')).toHaveAttribute('aria-pressed', 'true')
+    expect(settings().getByRole('button', { name: 'Recently done' })).toBeInTheDocument()
+    expect(settings().getByRole('button', { name: 'Archive' })).toBeInTheDocument()
+    expect(settings().getByRole('button', { name: 'Categories' })).toBeInTheDocument()
+    expect(settings().getByRole('button', { name: 'Capture…' })).toBeInTheDocument()
+    expect(settings().getByRole('button', { name: 'Import…' })).toBeInTheDocument()
+    await user.click(settings().getByRole('button', { name: 'Fresh start…' }))
+    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
     expect(button('Pad')).toHaveAttribute('aria-pressed', 'true')
     await user.click(button('Cancel'))
     expect(screen.getByRole('tree')).toBeInTheDocument()

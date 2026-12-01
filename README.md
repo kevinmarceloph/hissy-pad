@@ -138,13 +138,13 @@ curl https://<project>.supabase.co/functions/v1/capture \
 
 `text` (or `title`) or `url`, or both; `note` becomes a line under it. A link with no words gets its page's title. The same link caught twice is one line. The token is a session's access token or a capture token: `select create_capture_token('my script')` as a signed-in user gives one, shown once (`hp_...`), and `revoke_capture_token(id)` ends it. It needs the function on the Supabase project: `supabase functions deploy capture`.
 
-On the web, More > Capture… has a bookmarklet to drag to the bookmarks bar: pressed on a page, it sends the page's title, its link and what is selected. On Android, the app installed from the browser is in the share sheet. Both open `capture.html`, which sends as the account signed in to that browser.
+On the web, Settings (the gear) > Capture… has a bookmarklet to drag to the bookmarks bar: pressed on a page, it sends the page's title, its link and what is selected. On Android, the app installed from the browser is in the share sheet. Both open `capture.html`, which sends as the account signed in to that browser.
 
-Every one of these saves the line first, then offers its card (the new item's card, on the line that was caught) to change its words, its pad, its hour or the lines under it: an Edit button in the bookmarklet's window and on the iPhone's share card, and straight away after a share on Android, where the app is in front anyway.
+Every one of these saves the line first, then offers its card (the new item's card, on the line that was caught) to change its words, its pad, its hour or the lines under it (a link's name and its link are two fields there, with a box to leave the link out; the line is still the two together): an Edit button in the bookmarklet's window and on the iPhone's share card, and straight away after a share on Android, where the app is in front anyway.
 
 On the Mac, Control-Option-Space in any app opens one line for the Inbox (the Mac app has to be running); Command-Return also opens the line's card.
 
-More > Import… on the web and the Mac takes a browser's exported bookmarks (the HTML file Chrome, Firefox, Safari and Edge write) and makes a pad of its own from them: a folder is a line, its bookmarks under it.
+Settings > Import… on the web and the Mac takes a browser's exported bookmarks (the HTML file Chrome, Firefox, Safari and Edge write) and makes a pad of its own from them: a folder is a line, its bookmarks under it.
 
 The phone apps are in the share sheet too: share a link or text from any app and pick HissyPad. On an iPhone it is sent without leaving the app you are in (a share extension, `apps/mobile/targets/share`); on Android the share opens HissyPad. Signed out or offline, the line is added on the phone and syncs like any other. Both need a build, not an update.
 

@@ -16,6 +16,7 @@ import { AppState, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, Tex
 import { menu } from './Menu'
 import { isLive, MAIN_PLACE, type Place } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
+import { useLinkFields } from './useLinkFields'
 import {
   cmdAppendAtEnd, cmdCreateBegin, cmdCreateEditBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeList, placeName, usePad,
   WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY, widgetHourKey,
@@ -190,6 +191,9 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
   }
 
   const text = row ? row.text : draft
+  // A captured line that ends in a link: its name and its link are two fields, and the box
+  // beside the link leaves it out. The line is still the two together.
+  const link = useLinkFields(row ? row.text : null, ask.edit !== undefined, (line) => { const have = liveId(); if (have) cmdCreateSetText(have, line) })
   const slot = row?.slot ?? null
   const due = row?.due ?? null
   const category = useLineCategory(row?.category)
@@ -274,8 +278,8 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
             <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])} theme={theme} onSub={() => { ensure(); cmdAppendAtEnd() }}>
               <CardField
                 ref={input}
-                value={text}
-                onChangeText={onText}
+                value={link ? link.name : text}
+                onChangeText={(value) => (link ? link.setName(oneLine(value)) : onText(value))}
                 multiline
                 scrollEnabled={false}
                 autoCapitalize="sentences"
@@ -286,15 +290,46 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                 // autocorrect fixes on return) can reach the field a moment before the store.
                 onSubmitEditing={(e) => {
                   const last = oneLine(e.nativeEvent.text)
+                  if (link) {
+                    if (last !== link.name) link.setName(last)
+                    if (last.trim() !== '' || (link.include && link.url.trim() !== '') || hasSubs) finish(true)
+                    return
+                  }
                   if (last !== text) onText(last)
                   if (last.trim() !== '' || hasSubs) finish(true)
                 }}
-                placeholder="A new line"
+                placeholder={link ? 'A name for the link' : 'A new line'}
                 placeholderTextColor={theme.inkMute}
-                accessibilityLabel="Line text"
+                accessibilityLabel={link ? 'Name' : 'Line text'}
                 style={[card.text, card.lineText, { color: theme.ink }]}
               />
             </CardLine>
+            {link && (
+              <View style={s.link}>
+                <Pressable
+                  onPress={() => link.setInclude(!link.include)}
+                  hitSlop={10}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: link.include }}
+                  accessibilityLabel="Keep the link on the line"
+                  style={[s.linkBox, { borderColor: link.include ? theme.accent : theme.inkMute, backgroundColor: link.include ? theme.accent : 'transparent' }]}
+                >
+                  {link.include && <Text style={[s.linkTick, { color: theme.paper }]}>✓</Text>}
+                </Pressable>
+                <TextInput
+                  value={link.url}
+                  onChangeText={link.setUrl}
+                  editable={link.include}
+                  keyboardType="url"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="https://"
+                  placeholderTextColor={theme.inkMute}
+                  accessibilityLabel="Link"
+                  style={[s.linkField, { borderColor: theme.rule, color: link.include ? theme.ink : theme.inkMute, textDecorationLine: link.include ? 'none' : 'line-through' }]}
+                />
+              </View>
+            )}
             {/* The sub items, under a rule; a line with none has neither. */}
             {hasSubs && (
               <View style={[card.subs, { borderTopColor: theme.rule }]}>
@@ -325,4 +360,8 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 96 },
   place: { flexShrink: 1, marginRight: 'auto' },
   placeText: { fontFamily: serif, fontSize: 14 },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
+  linkBox: { width: 22, height: 22, borderRadius: 5, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  linkTick: { fontSize: 14, lineHeight: 16, fontWeight: '700' },
+  linkField: { flex: 1, minHeight: 40, paddingHorizontal: 10, paddingVertical: 6, borderWidth: StyleSheet.hairlineWidth * 2, borderRadius: 6, fontFamily: serif, fontSize: 15 },
 })

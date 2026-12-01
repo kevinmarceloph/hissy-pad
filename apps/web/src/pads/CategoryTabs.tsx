@@ -104,7 +104,7 @@ export function CategoryList({ active, go }: { active: boolean; go: (open: () =>
   const catId = usePad((s) => s.catId)
   const categories = useCategoryChoices()
   const counts = useMemo(() => categoryCounts(all), [all])
-  if (categories.length === 0) return <p className="side-none">None yet. Make one from the menu's Categories.</p>
+  if (categories.length === 0) return <p className="side-none">None yet. Make one from Settings' Categories.</p>
 
   const item = (id: string, label: string, title: string) => {
     const count = counts.get(id) ?? 0

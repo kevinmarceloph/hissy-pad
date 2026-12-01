@@ -9,6 +9,7 @@ import { PullToRefresh } from './PullToRefresh'
 import { FreshStart } from '../pads/FreshStart'
 import { Sort } from '../panels/Sort'
 import { Archive } from '../panels/Archive'
+import { Settings } from '../panels/Settings'
 import { CreateDialog } from '../panels/Create'
 import { BoomerangDialog, CategoryDialog, Hours, preloadHours, SlotDialog } from '../panels/Hours'
 import {
@@ -19,8 +20,8 @@ import { MOD, isMacApp } from '../platform/os'
 import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
-const VIEWS: Record<string, View> = { '#hours': 'hours', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'archive' }
-const HASHES: Record<View, string> = { hours: '#hours', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', archive: '#archive' }
+const VIEWS: Record<string, View> = { '#hours': 'hours', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'archive', '#settings': 'settings' }
+const HASHES: Record<View, string> = { hours: '#hours', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', archive: '#archive', settings: '#settings' }
 const viewFromHash = (): View => VIEWS[location.hash] ?? 'hours'
 
 export function App() {
@@ -31,7 +32,12 @@ export function App() {
   // The address carries the mode (#hours, #pads, #sort), so a link or a bookmark opens it
   // straight away. Written only when the mode changes, so a sign-in's #access_token is left
   // for Supabase to read on load.
-  const setView = (next: View) => {
+  // Where Settings was opened from: its Back, and a second press of the gear, go there.
+  const before = useRef<View>('pad')
+  const setView = (asked: View) => {
+    const now = shown.current
+    const next = asked === 'settings' && now === 'settings' ? before.current : asked
+    if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'archive' ? 'pad' : now
     setViewState(next)
     const hash = HASHES[next]
     if (location.hash !== hash) history.replaceState(null, '', hash)
@@ -143,7 +149,7 @@ export function App() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView('pad')} /> : view === 'hours' ? <Hours /> : view === 'archive' ? <Archive at={archiveAt} onClose={() => setView('pad')} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from the menu's Categories…, or from Category… on a line's toolbar.</p> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView('pad')} /> : view === 'hours' ? <Hours /> : view === 'archive' ? <Archive at={archiveAt} onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onArchive={() => setView('archive')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'hours' || (view === 'category' && catId !== null)) && creating === null && <SelectionBar />}
       {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView('pad') }} />}

@@ -1,0 +1,78 @@
+// Settings, as a screen of its own (Kevin, 2026-12-01): the gear in the top bar, where the
+// hamburger's menu was. Laid out like the phone's menu screen (apps/mobile/src/ui/
+// MenuScreen.tsx): groups of rows, each a name and what it is for. A row that opens a
+// dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
+// event, app/TopBar.tsx), since the dialogs live there.
+import type { ReactNode } from 'react'
+import { logEnabled, usePad } from '@hissypad/state'
+import { syncEnabled } from '../app/Account'
+import { setTheme, useTheme, type Theme } from '../app/theme'
+import { isMacApp } from '../platform/os'
+
+export const MENU_EVENT = 'hissypad:menu'
+const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, { detail: what }))
+
+// `onArchive` and `onFresh` go to those screens; `onClose` goes back to where Settings was
+// opened from.
+export function Settings({ onArchive, onFresh, onClose }: { onArchive: () => void; onFresh: () => void; onClose: () => void }) {
+  const theme = useTheme((s) => s.theme)
+  const who = usePad((s) => s.session?.user.email ?? null)
+  const signedIn = usePad((s) => s.session !== null)
+  // Fresh start needs something in the open pad to pick from.
+  const empty = usePad((s) => s.zoomId === null && !Object.values(s.rows).some((r) => r.deletedAt === null))
+
+  const row = (label: string, says: string, onClick: () => void, disabled = false) => (
+    <button type="button" className="settings-row" onClick={onClick} disabled={disabled} aria-label={label} title={says}>
+      <span className="settings-text">
+        <span className="settings-label">{label}</span>
+        <span className="settings-says">{says}</span>
+      </span>
+      <span className="settings-chevron" aria-hidden="true" />
+    </button>
+  )
+  const group = (title: string, children: ReactNode) => (
+    <section className="settings-group" aria-label={title}>
+      <h3>{title}</h3>
+      <div className="settings-card">{children}</div>
+    </section>
+  )
+  const here = isMacApp() ? 'this Mac' : 'this browser'
+
+  return (
+    <section className="settings" aria-labelledby="settings-title">
+      <div className="archive-top">
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" className="link" onClick={onClose}>Back</button>
+      </div>
+      {group('Look back', <>
+        {row('Recently done', 'What was crossed out, newest first', () => ask('done'))}
+        {row('Archive', 'Archived lines, each with its pad', onArchive)}
+      </>)}
+      {group('Set up', <>
+        {row('Categories', 'Names, icons and colors', () => ask('categories'))}
+        {row('Fresh start…', 'Pick what stays in the open pad; the rest moves to a new pad', onFresh, empty)}
+        <label className="settings-row">
+          <span className="settings-text">
+            <span className="settings-label">Theme</span>
+            <span className="settings-says">Paper by day, ink by night, or as the system has it</span>
+          </span>
+          <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} aria-label="Theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+      </>)}
+      {group('Bring in', <>
+        {row('Capture…', 'Send links and thoughts to the Inbox from outside HissyPad: the bookmarklet', () => ask('capture'))}
+        {row('Import…', "A browser's exported bookmarks, as a pad of their own", () => ask('import'))}
+      </>)}
+      {(syncEnabled || logEnabled()) && group('Account', <>
+        {syncEnabled && (signedIn
+          ? row('Sign out', who ? `Signed in as ${who}. Stops syncing on ${here}` : `Stops syncing on ${here}`, () => ask('signout'))
+          : row('Sign in…', 'Sync your lines across devices', () => ask('signin')))}
+        {logEnabled() && row('Debug log', 'Every op, selection and sync step (?debug=1 turned this on)', () => ask('log'))}
+      </>)}
+    </section>
+  )
+}

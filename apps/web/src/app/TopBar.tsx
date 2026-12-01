@@ -6,32 +6,18 @@ import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
 import { SearchPanel } from '../panels/Search'
 import { CategoriesDialog } from '../panels/Hours'
-import { clearLog, dumpLog, logEnabled } from '@hissypad/state'
+import { clearLog, dumpLog } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { CategoryList, CategoryTabs } from '../pads/CategoryTabs'
-import { Account, SignInDialog, signOut, syncEnabled } from './Account'
+import { Account, SignInDialog, signOut } from './Account'
 import { CaptureDialog } from './Capture'
 import { ImportDialog } from './Import'
 import { showToast, useToast } from './toast'
+import { applyTheme, useTheme } from './theme'
 import { MOD, macAsk } from '../platform/os'
-import { CategoryIcon, HoursIcon, MenuIcon, PadIcon, PlusIcon, SearchIcon, SortIcon } from './icons'
+import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SortIcon } from './icons'
 
-type Theme = 'system' | 'light' | 'dark'
-export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'archive'
-
-
-function readTheme(): Theme {
-  try {
-    const t = localStorage.getItem('hissypad.theme')
-    return t === 'light' || t === 'dark' ? t : 'system'
-  } catch {
-    return 'system'
-  }
-}
-
-export function applyTheme(t: Theme) {
-  document.documentElement.dataset.theme = t === 'system' ? '' : t
-}
+export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'archive' | 'settings'
 
 const MODES: { view: 'pad' | 'hours' | 'category' | 'sort'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
@@ -50,15 +36,13 @@ export type Side = { go: (view: 'pad' | 'category', open: () => void) => void }
 // category in it, and the account line at its foot.
 export function TopBar({ view, onView, onCreate, onArchived, side }: { view: View; onView: (view: View) => void; onCreate: () => void; onArchived: (id: string) => void; side?: Side }) {
   const rows = usePad((s) => s.rows)
-  const [theme, setTheme] = useState<Theme>(readTheme)
+  const theme = useTheme((t) => t.theme)
   const toast = useToast((s) => s.text)
   const toastAt = useToast((s) => s.at)
   const setToast = showToast
   const logDialog = useRef<HTMLDialogElement>(null)
   const doneDialog = useRef<HTMLDialogElement>(null)
   const signInDialog = useRef<HTMLDialogElement>(null)
-  const who = usePad((s) => s.session?.user.email ?? null)
-  const signedIn = usePad((s) => s.session !== null)
   const searchDialog = useRef<HTMLDialogElement>(null)
   const captureDialog = useRef<HTMLDialogElement>(null)
   const importDialog = useRef<HTMLDialogElement>(null)
@@ -73,10 +57,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     return () => setSlotFinder(null)
   }, [])
   const [logText, setLogText] = useState('')
-  const [menu, setMenu] = useState(false)
   const [categories, setCategories] = useState(false)
-  // Sort's card or the new item's: `rows` is only what is under one line then.
-  const zoomed = usePad((s) => s.zoomId !== null)
 
   useEffect(() => {
     applyTheme(theme)
@@ -85,7 +66,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     void macAsk({ type: 'theme', theme })
   }, [theme])
 
-  // The Mac app's File menu: New Item and Search arrive as an event.
+  // The Mac app's File menu (New Item, Search) and Settings' rows arrive as an event.
   const create = useRef(onCreate)
   create.current = onCreate
   useEffect(() => {
@@ -94,6 +75,14 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       const what = (e as CustomEvent<string>).detail
       if (what === 'new') create.current()
       else if (what === 'search') searchDialog.current?.showModal()
+      // Settings' rows (panels/Settings.tsx): the dialogs are here.
+      else if (what === 'done') doneDialog.current?.showModal()
+      else if (what === 'categories') setCategories(true)
+      else if (what === 'capture') captureDialog.current?.showModal()
+      else if (what === 'import') importDialog.current?.showModal()
+      else if (what === 'signin') signInDialog.current?.showModal()
+      else if (what === 'signout') void signOut()
+      else if (what === 'log') { setLogText(dumpLog()); logDialog.current?.showModal() }
     }
     window.addEventListener('hissypad:menu', onMenu)
     return () => window.removeEventListener('hissypad:menu', onMenu)
@@ -118,24 +107,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // The menu closes on a press outside it and on Escape.
-  useEffect(() => {
-    if (!menu) return
-    const away = (e: Event) => {
-      if (!(e.target as HTMLElement).closest?.('.top .more')) setMenu(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenu(false)
-    }
-    document.addEventListener('pointerdown', away)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', away)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [menu])
-
-  const liveCount = Object.values(rows).filter((r) => r.deletedAt === null).length
   const doneCount = Object.values(rows).filter((r) => r.deletedAt === null && r.done).length
   // Today's archived lines, and whether they are listed.
   const inDay = usePad((s) => s.dayId !== null && s.slotId === null && s.zoomId === null)
@@ -150,11 +121,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     setToast(n === 0 ? 'Nothing crossed out' : `Archived ${n} ${n === 1 ? 'line' : 'lines'}. ${MOD}+Z brings them back.`)
   }
 
-  function pick(run: () => void) {
-    setMenu(false)
-    run()
-  }
-
   const tools = (
       <nav className="tools" aria-label="New item, search and more">
         <button type="button" className="icon" aria-label="New item" title="A new item: its words, its pad, its hour and its sub items" onClick={onCreate}>
@@ -163,38 +129,10 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         <button type="button" className="icon" aria-label="Search" title={`Find a line in any pad (${MOD}+K)`} onClick={() => searchDialog.current?.showModal()}>
           <SearchIcon />
         </button>
-        <span className="more">
-          <button type="button" className="icon" aria-label="More" aria-haspopup="menu" aria-expanded={menu} title="Done, Archive, Categories, Fresh start and the theme" onClick={() => setMenu((open) => !open)}>
-            <MenuIcon />
-          </button>
-          {menu && (
-            <div className="more-menu" role="menu" aria-label="More">
-              <button type="button" role="menuitem" aria-label="Recently done" title="Crossed-out lines, newest first" onClick={() => pick(() => doneDialog.current?.showModal())}>Done</button>
-              <button type="button" role="menuitem" title="Every archived line, the newest first, each with the pad it was in" onClick={() => pick(() => onView('archive'))}>Archive</button>
-              <button type="button" role="menuitem" title="The categories hours and lines can go in: add, rename, recolor, reorder, archive" onClick={() => pick(() => setCategories(true))}>Categories</button>
-              <button type="button" role="menuitem" title="Send links and thoughts to the Inbox from outside HissyPad: the bookmarklet" onClick={() => pick(() => captureDialog.current?.showModal())}>Capture…</button>
-              <button type="button" role="menuitem" title="Bring a browser's exported bookmarks in as a pad of their own" onClick={() => pick(() => importDialog.current?.showModal())}>Import…</button>
-              {logEnabled() && (
-                <button type="button" role="menuitem" title="Debug log (?debug=1 turned this on)" onClick={() => pick(() => { setLogText(dumpLog()); logDialog.current?.showModal() })}>Log</button>
-              )}
-              <button type="button" role="menuitem" disabled={(liveCount === 0 && !zoomed) || view === 'fresh'} title="Pick what stays in the open pad; the rest moves to a new pad" onClick={() => pick(() => onView('fresh'))}>Fresh start…</button>
-              {/* The way in and out of syncing (Kevin, 2026-12-01: in the menu, not at the foot). */}
-              {syncEnabled && (signedIn ? (
-                <button type="button" role="menuitem" title={who ? `Signed in as ${who}` : 'Stop syncing on this device'} onClick={() => pick(() => void signOut())}>Sign out</button>
-              ) : (
-                <button type="button" role="menuitem" title="Sync your lines across devices" onClick={() => pick(() => signInDialog.current?.showModal())}>Sign in…</button>
-              ))}
-              <label className="select">
-                <span>Theme</span>
-                <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} aria-label="Theme">
-                  <option value="system">System</option>
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select>
-              </label>
-            </div>
-          )}
-        </span>
+        {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
+        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Archive, Categories, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
+          <GearIcon />
+        </button>
       </nav>
   )
   const rest = (
