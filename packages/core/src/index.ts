@@ -49,6 +49,7 @@ export {
   dedent,
   ungroup,
   splitOpen,
+  duplicate,
   moveSibling, moveToBottom, moveToTop,
   mergeIntoPrev,
   removeDone,

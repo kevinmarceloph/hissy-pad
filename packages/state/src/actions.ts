@@ -8,7 +8,7 @@
 // draw them as round buttons floating above it, Done as the open / doing / done switch.
 import { buildIndex, childrenOf, topmost, type NodeKind, type Rows, scopeSlot, type NodeRow } from '@hissypad/core'
 import {
-  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
+  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
 import { cmdOutOfHour, cmdPickSlot } from './hours/slots'
@@ -88,7 +88,7 @@ export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'pad' 
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'copy' | 'cut' | 'paste' | 'move' | 'archive' | 'hour' | 'category' | 'boomerang' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'move' | 'archive' | 'hour' | 'category' | 'boomerang' | 'more'
 
 export interface LineAction {
   id: string
@@ -165,6 +165,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
       return n ? undefined : 'Nothing to split: it needs both done and open sub items.'
     },
   },
+  { id: 'duplicate', group: 'clip', label: 'Duplicate', name: 'Duplicate', hint: 'Duplicate: a copy of each line, with its sub items, right below it', icon: 'duplicate', run: () => void cmdDuplicate() },
   { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection() },
   { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: cmdCutSelection },
   { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below') },

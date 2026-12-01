@@ -474,6 +474,45 @@ export function splitOpen(rows: Rows, ctx: OpCtx, ids: Iterable<string>): { rows
   return { rows: out, newIds }
 }
 
+// Duplicate: a copy of each line, with all it holds, goes right after it. A copy keeps
+// everything the line has (text, type, state, category, hour, pin) but is no pad, carries
+// no recurring rule (a template's copy is a plain line, out of Later) and links to no
+// template. Archived sub items stay behind. Returns the copies' ids, in the lines' order.
+export function duplicate(rows: Rows, ctx: OpCtx, ids: Iterable<string>): { rows: Rows; newIds: string[] } {
+  const index0 = buildIndex(rows)
+  const tops = topmost(index0, ids)
+  const order = flatten(index0, false).map((r) => r.id).filter((id) => tops.includes(id))
+  let out = rows
+  const newIds: string[] = []
+  const copy = (src: NodeRow, parentId: string | null, rank: string): NodeRow => {
+    const template = src.repeat !== null
+    return {
+      ...src, id: ctx.newId(), parentId, rank, pad: false, fresh: false, repeat: null, origin: null,
+      due: template ? null : src.due, updatedAt: ctx.now(), deletedAt: null,
+    }
+  }
+  for (const id of order) {
+    const index = buildIndex(out)
+    const src = live(out, id)
+    const g = gapRanks(out, ctx, { parentId: index.parentOf.get(id) ?? null, afterId: id }, 1)
+    out = g.rows
+    const top = copy(src, src.parentId, g.ranks[0]!)
+    const made: Record<string, NodeRow> = { [top.id]: top }
+    const walk = (fromId: string, toId: string) => {
+      for (const kid of childrenOf(index, fromId)) {
+        if (kid.deletedAt !== null) continue
+        const c = copy(kid, toId, kid.rank)
+        made[c.id] = c
+        walk(kid.id, c.id)
+      }
+    }
+    walk(id, top.id)
+    out = { ...out, ...made }
+    newIds.push(top.id)
+  }
+  return { rows: out, newIds }
+}
+
 // Alt+Up / Alt+Down: a selection moves as a block past the nearest unselected sibling.
 // Nodes under different parents move within their own parent independently.
 export function moveSibling(rows: Rows, ctx: OpCtx, ids: Iterable<string>, dir: 'up' | 'down'): Rows {

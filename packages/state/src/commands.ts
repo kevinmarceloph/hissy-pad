@@ -2,7 +2,7 @@
 // handler (Pad). Each one picks its targets from the store and decides where the caret or
 // selection goes afterwards.
 import {
-  buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen,
+  buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
   homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, slotDoingHour, slotKey, todayKey, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type OpCtx, type Placement, type Rows,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
@@ -209,6 +209,23 @@ export function cmdSplitOpen(): number {
     return res.rows
   }, { label: 'cmdSplitOpen' })
   if (made.length) select(made, made[0]!)
+  return made.length
+}
+
+// The toolbar's Duplicate: a copy of each target, with all it holds, right after it. The
+// copies are left selected.
+export function cmdDuplicate(): number {
+  const ids = targets()
+  let made: string[] = []
+  if (ids.length) apply((rows, ctx) => {
+    const res = duplicate(rows, ctx, ids)
+    made = res.newIds
+    return res.rows
+  }, { label: 'cmdDuplicate' })
+  if (made.length) {
+    stopEditing()
+    select(made, made[0]!, made.at(-1)!)
+  }
   return made.length
 }
 

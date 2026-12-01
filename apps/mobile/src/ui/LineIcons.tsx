@@ -82,6 +82,17 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
       body = <><Chevron x={10} y={3.5} dir="up" color={color} /><Chevron x={10} y={16.5} dir="down" color={color} /></>
       break
     // A sheet over its copy. `ground` hides the corner of the one behind.
+    // A row and its copy under it, the copy with a plus.
+    case 'duplicate':
+      body = (
+        <>
+          <View style={{ position: 'absolute', left: 3, top: 3, width: 14, height: 5.5, borderRadius: 1, borderWidth: W, borderColor: color }} />
+          <View style={{ position: 'absolute', left: 3, top: 11, width: 14, height: 5.5, borderRadius: 1, borderWidth: W, borderColor: color }} />
+          <V x={10} y={12} len={3.5} color={color} />
+          <H x={8.25} y={13.75} len={3.5} color={color} />
+        </>
+      )
+      break
     case 'copy':
       body = (
         <>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dedent, indent, insertAfter, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop,
-  remove, removeDone, setCollapsed, setDone, setKind, setNumbered, setText, splitNode, sweepDone, toggleDone, toggleNumbered, ungroup, splitOpen,
+  remove, removeDone, setCollapsed, setDone, setKind, setNumbered, setText, splitNode, sweepDone, toggleDone, toggleNumbered, ungroup, splitOpen, duplicate,
   setState, sharedState, toggleCancelled,
 } from './ops'
 import { idOf, pad, shape, testCtx } from './testing'
@@ -507,6 +507,35 @@ describe('ungroup', () => {
     const r = rows()
     expect(shape(ungroup(r, testCtx(), [idOf(r, 'B1')]))).toBe('A\nB\n  B1\n  B1a\n  B2\nC\n  C1')
     expect(shape(ungroup(r, testCtx(), [idOf(r, 'B'), idOf(r, 'B1'), idOf(r, 'C')]))).toBe('A\nB\nB1\nB1a\nB2\nC\nC1')
+  })
+})
+
+describe('duplicate', () => {
+  it('a copy of the line, with all it holds, goes right after it; archived sub items stay behind', () => {
+    const ctx = testCtx()
+    let r = pad('A\nB\n  B1\n    B1a\n  B2\nC', ctx)
+    r = remove(r, ctx, [idOf(r, 'B2')])
+    r = setDone(r, ctx, [idOf(r, 'B1a')], true)
+    r = { ...r, [idOf(r, 'B')]: { ...r[idOf(r, 'B')]!, category: 'cat1', slot: '2026-12-01T15' } }
+    const { rows: out, newIds } = duplicate(r, ctx, [idOf(r, 'B')])
+    expect(shape(out)).toBe('A\nB\n  B1\n    ~B1a\nB\n  B1\n    ~B1a\nC')
+    expect(newIds).toHaveLength(1)
+    expect(newIds[0]).not.toBe(idOf(r, 'B'))
+    expect(out[newIds[0]!]).toMatchObject({ category: 'cat1', slot: '2026-12-01T15', deletedAt: null })
+  })
+  it('several lines each get their copy below them; a sub item of a selected line is not copied twice', () => {
+    const ctx = testCtx()
+    const r = pad('A\nB\n  B1\nC', ctx)
+    const { rows: out, newIds } = duplicate(r, ctx, [idOf(r, 'A'), idOf(r, 'B'), idOf(r, 'B1')])
+    expect(shape(out)).toBe('A\nA\nB\n  B1\nB\n  B1\nC')
+    expect(newIds.map((id) => out[id]!.text)).toEqual(['A', 'B'])
+  })
+  it("a recurring item's template copies as a plain line, with no rule and no day", () => {
+    const ctx = testCtx()
+    let r = pad('A\nT', ctx)
+    r = { ...r, [idOf(r, 'T')]: { ...r[idOf(r, 'T')]!, repeat: '{}', due: '9999-12-31', origin: null } }
+    const { rows: out, newIds } = duplicate(r, ctx, [idOf(r, 'T')])
+    expect(out[newIds[0]!]).toMatchObject({ repeat: null, due: null, origin: null })
   })
 })
 

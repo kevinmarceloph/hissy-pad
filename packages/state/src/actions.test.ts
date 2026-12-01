@@ -134,6 +134,16 @@ describe('the toolbar registry', () => {
     expect(lineAbilities({ ...rows, [c]: { ...rows[c]!, divider: true } }, [c]).child).toBe(false)
   })
 
+  it('Duplicate puts a copy of each line, with its sub items, right below it, and selects the copies', () => {
+    pick('B')
+    const original = idOf(usePad.getState().rows, 'B')
+    action('duplicate').run()
+    expect(shown()).toBe('A\nB\n  B1\nB\n  B1\nC')
+    const { rows, selection } = usePad.getState()
+    expect(selection.map((id) => rows[id]!.text)).toEqual(['B'])
+    expect(selection[0]).not.toBe(original)
+  })
+
   it('Fold reads Unfold once every target with sub items is folded, and then opens them', () => {
     const can = () => lineAbilities(usePad.getState().rows, usePad.getState().selection)
     pick('B')

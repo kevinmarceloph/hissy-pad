@@ -30,6 +30,8 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   // Two chevrons closing on each other; the same two opening.
   fold: <Icon d="M6 3.5l4 4 4-4M6 16.5l4-4 4 4" />,
   unfold: <Icon d="M6 7.5l4-4 4 4M6 12.5l4 4 4-4" />,
+  // A row and its copy under it, the copy with a plus.
+  duplicate: <Icon d="M10 12v3.5M8.25 13.75h3.5"><rect x="3" y="3" width="14" height="5.5" rx="1" /><rect x="3" y="11" width="14" height="5.5" rx="1" /></Icon>,
   // A sheet over its copy.
   copy: <Icon d="M6.5 6.5v-2a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-2"><rect x="3.5" y="6.5" width="10" height="10" rx="1" /></Icon>,
   cut: <Icon d="M7.6 12.6L14.5 3.5M12.4 12.6L5.5 3.5"><circle cx="6" cy="14.5" r="2.5" /><circle cx="14" cy="14.5" r="2.5" /></Icon>,
