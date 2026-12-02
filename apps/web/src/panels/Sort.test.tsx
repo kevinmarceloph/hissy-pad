@@ -3,9 +3,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { shape } from '@hissypad/core'
 import { App } from '../app/App'
-import { cmdNewPad, dayNow, openPad, resetStore, tableShape, usePad } from '@hissypad/state'
+import { cmdNewPad, dayNow, openPad, resetStore, slotWords, tableShape, usePad } from '@hissypad/state'
 import { cmdSetSlot, setSlotPickerOpener } from '@hissypad/state/hours'
-import { slotKey, slotLabel, todayKey } from '@hissypad/core'
+import { slotKey, todayKey } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 
 async function mount(outline: string) {
@@ -273,7 +273,8 @@ describe('sort', () => {
     expect(button('Put in an hour')).toBeInTheDocument()
     // The card on screen is given an hour: it says it.
     act(() => void cmdSetSlot(slot, [a.id]))
-    expect(screen.getByText(slotLabel(slot, todayKey()))).toBeInTheDocument()
+    // In the store's own words: during that hour it reads "Now", not "Today 3pm".
+    expect(screen.getByText(slotWords(slot))).toBeInTheDocument()
     const asked: string[][] = []
     setSlotPickerOpener((ids) => asked.push([...ids]))
     await user.click(button(/^Hour: .*, change$/))
