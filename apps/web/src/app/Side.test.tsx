@@ -93,6 +93,22 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(await screen.findByRole('dialog')).toBeTruthy()
   })
 
+  it('asks the app to fill or restore the window on a double click at the top of the sidebar, not on a button there', async () => {
+    const user = userEvent.setup()
+    const asked: unknown[] = []
+    ;(window as unknown as { webkit?: unknown }).webkit = { messageHandlers: { hissypad: { postMessage: (m: unknown) => { asked.push(m); return Promise.resolve(null) } } } }
+    await mount('a')
+    const zooms = () => asked.filter((m) => (m as { type: string }).type === 'titleDoubleClick').length
+    await user.dblClick(screen.getByRole('heading', { name: 'HissyPad' }))
+    expect(zooms()).toBe(1)
+    await user.dblClick(screen.getByRole('heading', { name: 'Inbox' }))
+    expect(zooms()).toBe(2)
+    await user.dblClick(screen.getByRole('button', { name: 'Search' }))
+    await user.dblClick(screen.getByRole('button', { name: 'Hours' }))
+    expect(zooms()).toBe(2)
+    delete (window as unknown as { webkit?: unknown }).webkit
+  })
+
   it('signs in through its own link', () => {
     expect(authRedirect()).toBe('hissypad://auth')
     const calls: unknown[] = []

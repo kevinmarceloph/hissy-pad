@@ -25,6 +25,7 @@ cd apps/mac && swift test    # the shell's logic (paths, the build list, links)
 | Menus | File: New Item (⌘N), Search (⌘K), Quick Capture (⌃⌥Space). View: the four modes (⌘1-4), zoom, Reload. The page gets its keys first, so ⌘Z is still its own undo. |
 | Quick capture | ⌃⌥Space in any app (while HissyPad is running) opens one line over whatever is in front (`QuickCapture.swift`). Return puts it at the top of the Inbox; ⌘Return does that and opens the line's card in the app's window; Esc, or a click elsewhere, puts the line away with its words kept. The page does the adding (`window.hissypadCapture`, `apps/web/src/platform/mac.ts`): the capture function when signed in and online, a line made on this Mac otherwise. If another app has the key, only the menu item opens it. |
 | File inputs | A file picked on the page (More > Import…) opens the system's panel. |
+| Double click | The window has no title bar of its own, so a double click on the top of the sidebar or on the column's title asks the app (`titleDoubleClick`) to do what System Settings says a title bar does: fill and restore, minimize, or nothing. |
 | Theme | The page tells the app Light, Dark or System, and the window follows. |
 
 The page knows it is in the app by `window.hissypadMac`, set before it runs.
