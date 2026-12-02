@@ -20,7 +20,7 @@ import { SubRows } from './SubRows'
 import { BoomerangPicker, CategoriesApp, CategoryPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
 import { ArchiveHead, CategoryAdd, CategoryHead, DueHead } from './Boomerangs'
 import {
-  cmdAddCategory, cmdApplyCategory, cmdMoveCategory, cmdUpdateCategory, useAllCategories, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
+  cmdAddCategory, cmdApplyCategory, cmdMoveCategory, cmdPlaceCategory, cmdUpdateCategory, useAllCategories, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
   cmdOpenCategories,
 } from '@hissypad/state/hours'
 import { SearchSheet } from './Search'
@@ -625,6 +625,7 @@ export function Pad() {
               all={allCategories}
               onUpdate={(id, patch) => void cmdUpdateCategory(id, patch)}
               onMove={(id, by) => void cmdMoveCategory(id, by)}
+              onPlace={(id, index) => void cmdPlaceCategory(id, index)}
               value={categorizing.value}
               hasAny={categorizing.hasAny}
               count={categorizing.count}

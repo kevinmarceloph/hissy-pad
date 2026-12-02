@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import type { Category, CategoryPatch, ColorKey } from '@hissypad/core/hours';
 
 import { CategoryBadge } from './CategoryBadge';
@@ -33,6 +33,9 @@ type Props = {
   // each row has an Edit button and arrows beside its choice.
   onUpdate?(id: string, patch: CategoryPatch): void;
   onMove?(id: string, by: -1 | 1): void;
+  // A category was dragged to this place among the active ones. With it (and the edit
+  // handlers), each row has a grip at its left.
+  onPlace?(id: string, index: number): void;
   scheme?: 'light' | 'dark' | null;
 };
 
@@ -49,13 +52,61 @@ export function CategoryPicker({ scheme = null, ...props }: Props) {
   );
 }
 
-function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel, onCreate, all, onUpdate, onMove }: Omit<Props, 'scheme'>) {
+// Space between rows: `styles.list`'s gap, which a dragged row's neighbors move by too.
+const GAP = 6;
+
+type Drag = { id: string; from: number; start: number; dy: number };
+
+// Where a dragged row lands: the number of other rows whose middle is above its own.
+export function dropIndex(heights: { y: number; h: number }[], from: number, dy: number): number {
+  const me = heights[from];
+  if (!me) return from;
+  const middle = me.y + me.h / 2 + dy;
+  return heights.filter((r, i) => i !== from && r.y + r.h / 2 < middle).length;
+}
+
+function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel, onCreate, all, onUpdate, onMove, onPlace }: Omit<Props, 'scheme'>) {
   const theme = useTheme();
   const noneOff = !(hasAny ?? value !== null);
   const [making, setMaking] = useState(false);
   const canEdit = !!onUpdate && !!onMove;
   // The category whose editor is open, if any.
   const [open, setOpen] = useState<string | null>(null);
+  const canDrag = canEdit && !!onPlace && categories.length > 1;
+  const [drag, setDrag] = useState<Drag | null>(null);
+  // The order a drop asked for, shown until the list that comes back has it.
+  const [dropped, setDropped] = useState<string[] | null>(null);
+  const order = categories.map((c) => `${c.id}:${c.position}`).join(',');
+  useEffect(() => setDropped(null), [order]);
+  const frames = useRef<Record<string, { y: number; h: number }>>({});
+  const shown = dropped
+    ? dropped.flatMap((id) => categories.filter((c) => c.id === id))
+    : categories;
+  const heights = shown.map((c) => frames.current[c.id] ?? { y: 0, h: 0 });
+  const to = drag ? dropIndex(heights, drag.from, drag.dy) : -1;
+  // How far a row is drawn from where it sits while another is dragged past it.
+  const shift = (index: number): number => {
+    if (!drag) return 0;
+    if (index === drag.from) return drag.dy;
+    const by = (heights[drag.from]?.h ?? 0) + GAP;
+    if (drag.from < to && index > drag.from && index <= to) return -by;
+    if (drag.from > to && index >= to && index < drag.from) return by;
+    return 0;
+  };
+  const grab = (id: string, from: number, e: GestureResponderEvent) => {
+    setOpen(null);
+    setDrag({ id, from, start: e.nativeEvent.pageY, dy: 0 });
+  };
+  const follow = (e: GestureResponderEvent) => setDrag((d) => (d ? { ...d, dy: e.nativeEvent.pageY - d.start } : d));
+  const drop = () => {
+    if (drag && to !== drag.from) {
+      const ids = shown.map((c) => c.id);
+      ids.splice(to, 0, ...ids.splice(drag.from, 1));
+      setDropped(ids);
+      onPlace!(drag.id, to);
+    }
+    setDrag(null);
+  };
   if (making && onCreate) {
     return (
       <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
@@ -75,9 +126,9 @@ function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel,
           {onCreate ? 'No categories yet. Make one here.' : "No categories yet. Add them under the menu's Categories."}
         </Text>
       ) : (
-        <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <ScrollView style={styles.scroll} scrollEnabled={!drag} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <View role="radiogroup" aria-label="Category" style={styles.list}>
-            {categories.map((c, index) => {
+            {shown.map((c, index) => {
               const on = c.id === value;
               const editing = canEdit && open === c.id;
               const rowProps: RowProps = {
@@ -85,15 +136,41 @@ function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel,
                 list: all ?? categories,
                 open: editing,
                 first: index === 0,
-                last: index === categories.length - 1,
+                last: index === shown.length - 1,
                 onOpen: () => setOpen(c.id),
                 onClose: () => setOpen(null),
                 onUpdate: (patch) => onUpdate!(c.id, patch),
                 onMove: (by) => onMove!(c.id, by),
               };
               return (
-                <View key={c.id} style={editing && [styles.editing, { borderColor: theme.line, backgroundColor: theme.paperRaised }]}>
+                <View
+                  key={c.id}
+                  onLayout={(e: LayoutChangeEvent) => {
+                    const { y, height } = e.nativeEvent.layout;
+                    frames.current[c.id] = { y, h: height };
+                  }}
+                  style={[
+                    editing && [styles.editing, { borderColor: theme.line, backgroundColor: theme.paperRaised }],
+                    drag && { transform: [{ translateY: shift(index) }] },
+                    drag?.id === c.id && [styles.lifted, { backgroundColor: theme.paper }],
+                  ]}>
                   <View style={styles.line}>
+                    {canDrag && (
+                      // Its own handle, so a drag never picks a category or scrolls the list.
+                      // The arrows do the same for a keyboard or a screen reader.
+                      <View
+                        aria-hidden
+                        accessible={false}
+                        onStartShouldSetResponder={() => true}
+                        onResponderTerminationRequest={() => false}
+                        onResponderGrant={(e) => grab(c.id, index, e)}
+                        onResponderMove={follow}
+                        onResponderRelease={drop}
+                        onResponderTerminate={() => setDrag(null)}
+                        style={[styles.grip, webGrab]}>
+                        <Text style={[styles.gripGlyph, { color: theme.inkSoft }]}>{'\u2807'}</Text>
+                      </View>
+                    )}
                     <Tap
                       role="radio"
                       aria-checked={on}
@@ -158,6 +235,9 @@ function Picker({ categories, value, hasAny, count = 1, title, onPick, onCancel,
 const styles = StyleSheet.create({
   sheet: { padding: 20, gap: 12, width: '100%', maxHeight: '100%' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  grip: { width: 22, minHeight: ROW, alignItems: 'center', justifyContent: 'center' },
+  gripGlyph: { fontSize: 22, lineHeight: 26 },
+  lifted: { zIndex: 1, borderRadius: 4, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   pencil: { fontSize: SIZE, lineHeight: 24 },
   edit: { width: 36, minHeight: ROW, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', borderRadius: 4 },
   editing: { borderWidth: 1, borderRadius: 4, padding: 4 },
@@ -173,3 +253,6 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   action: { minHeight: ROW, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1, borderRadius: 4 },
 });
+
+// The web's grab cursor, and no text selected by a mouse drag; nothing on a phone.
+const webGrab = (Platform.OS === 'web' ? { cursor: 'grab', userSelect: 'none', touchAction: 'none' } : {}) as ViewStyle;

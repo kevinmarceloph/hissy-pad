@@ -3,7 +3,7 @@
 // phone (packages/ui) and drawn here through react-native-web; they are loaded on first
 // use so the pad itself does not carry them.
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { cmdMoveCategory, cmdUpdateCategory, useAllCategories, useCategoryChoices } from '@hissypad/state/hours'
+import { cmdMoveCategory, cmdPlaceCategory, cmdUpdateCategory, useAllCategories, useCategoryChoices } from '@hissypad/state/hours'
 import type { ColorKey } from '@hissypad/core/hours'
 import { Pad } from '../pad/Pad'
 
@@ -135,6 +135,7 @@ export function CategoryDialog({ value, hasAny, count, onPick, onCreate, onClose
           all={all}
           onUpdate={(id, patch) => void cmdUpdateCategory(id, patch)}
           onMove={(id, by) => void cmdMoveCategory(id, by)}
+          onPlace={(id, index) => void cmdPlaceCategory(id, index)}
         />
       </Suspense>
     </dialog>

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_CATEGORIES } from '@hissypad/core/hours';
 
 import { fireEvent, render, screen } from '../testing/rntl';
-import { CategoryPicker } from './CategoryPicker';
+import { CategoryPicker, dropIndex } from './CategoryPicker';
 
 const list = [{ ...SAMPLE_CATEGORIES[0]!, icon: '💻' }, SAMPLE_CATEGORIES[1]!];
 
@@ -109,5 +109,27 @@ describe('the category picker', () => {
     // The choices still pick.
     await fireEvent.press(screen.getByRole('radio', { name: list[0]!.label }));
     expect(onPick).toHaveBeenLastCalledWith(list[0]!.id);
+  });
+
+  it('drops a dragged row where its middle passes the others', () => {
+    const rows = [0, 1, 2, 3].map((i) => ({ y: i * 50, h: 44 }));
+    expect(dropIndex(rows, 0, 0)).toBe(0);
+    expect(dropIndex(rows, 0, 20)).toBe(0);
+    expect(dropIndex(rows, 0, 55)).toBe(1);
+    expect(dropIndex(rows, 0, 500)).toBe(3);
+    expect(dropIndex(rows, 3, -60)).toBe(2);
+    expect(dropIndex(rows, 3, -500)).toBe(0);
+  });
+
+  it('has a grip only when a drop can be placed', async () => {
+    const { container, unmount } = await render(
+      <CategoryPicker categories={list} value={null} onPick={() => {}} onUpdate={() => {}} onMove={() => {}} onCancel={() => {}} />,
+    );
+    expect(container.textContent).not.toContain('\u2807');
+    unmount();
+    const placed = await render(
+      <CategoryPicker categories={list} value={null} onPick={() => {}} onUpdate={() => {}} onMove={() => {}} onPlace={() => {}} onCancel={() => {}} />,
+    );
+    expect(placed.container.textContent?.split('\u2807').length).toBe(list.length + 1);
   });
 });

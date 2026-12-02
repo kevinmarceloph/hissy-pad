@@ -26,6 +26,9 @@ export type CategoryState = {
   update(id: string, patch: CategoryPatch): Promise<void>;
   // Swaps places with the active neighbor above (-1) or below (1).
   move(id: string, by: -1 | 1): Promise<void>;
+  // Puts it at this place among the active ones (a drag's drop): the active categories keep
+  // the positions they had between them, handed out in the new order.
+  place(id: string, index: number): Promise<void>;
 };
 
 export type CategoriesStore = StoreApi<CategoryState>;
@@ -98,6 +101,20 @@ export function createCategoryStore(store: CategoryStore, options: Options = {})
           patchCategory(self, { position: tie ? other.position + by : other.position }, now),
           patchCategory(other, { position: self.position }, now),
         ]);
+      },
+
+      async place(id, index) {
+        const active = activeCategories(get().list);
+        const from = active.findIndex((c) => c.id === id);
+        const to = Math.min(active.length - 1, Math.max(0, index));
+        if (from < 0 || to === from) return;
+        const order = active.slice();
+        order.splice(to, 0, ...order.splice(from, 1));
+        // Strictly rising, so a tie from another device cannot keep two in either order.
+        const slots = active.map((c) => c.position).sort((a, b) => a - b);
+        for (let i = 1; i < slots.length; i++) if (slots[i]! <= slots[i - 1]!) slots[i] = slots[i - 1]! + 1;
+        const now = clock().getTime();
+        await write(order.flatMap((c, i) => (c.position === slots[i] ? [] : [patchCategory(c, { position: slots[i]! }, now)])));
       },
     };
   });

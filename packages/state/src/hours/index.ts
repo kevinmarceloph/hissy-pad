@@ -188,6 +188,11 @@ export async function cmdMoveCategory(id: string, by: -1 | 1): Promise<void> {
   await (await openHours()).categories.getState().move(id, by);
 }
 
+// A drag's drop in the category picker: the category at this place among the active ones.
+export async function cmdPlaceCategory(id: string, index: number): Promise<void> {
+  await (await openHours()).categories.getState().place(id, index);
+}
+
 // ---- settings -----------------------------------------------------------------------------
 
 // A device that kept its settings before they synced: each becomes a row stamped 0, so it

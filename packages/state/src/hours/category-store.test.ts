@@ -56,6 +56,34 @@ describe('category store', () => {
     expect(reloaded.getState().list.slice(0, 2).map((c) => c.label)).toEqual(['Admin', 'Deep work']);
   });
 
+  it('places a category anywhere in one write, past archived ones, and keeps it there', async () => {
+    const { store, categories, labels } = await setup();
+    const active = () => categories.getState().list.filter((c) => !c.archived).map((c) => c.label);
+    const first = active();
+    await categories.getState().place('drift', 0);
+    expect(active()).toEqual(['Drift', ...first.filter((l) => l !== 'Drift')]);
+    await categories.getState().place('drift', 99);
+    expect(active()).toEqual(first);
+    await categories.getState().update('admin', { archived: true });
+    const live = active();
+    const firstId = categories.getState().list.find((c) => c.label === live[0])!.id;
+    await categories.getState().place(firstId, 1);
+    expect(active()).toEqual([live[1], live[0], ...live.slice(2)]);
+    expect(labels()).toContain('Admin');
+
+    const reloaded = createCategoryStore(store, options);
+    await reloaded.getState().load();
+    expect(reloaded.getState().list.filter((c) => !c.archived).map((c) => c.label)).toEqual(active());
+  });
+
+  it('places past a tie', async () => {
+    const tied = SAMPLE_CATEGORIES.map((c) => (c.id === 'admin' ? { ...c, position: 0 } : c));
+    const { categories, labels } = await setup(new MemoryStore([], tied));
+    const before = labels();
+    await categories.getState().place(categories.getState().list[0]!.id, 2);
+    expect(labels()).toEqual([before[1], before[2], before[0], ...before.slice(3)]);
+  });
+
   it('moves past an archived category in one step', async () => {
     const { categories, labels } = await setup();
     await categories.getState().update('admin', { archived: true });
