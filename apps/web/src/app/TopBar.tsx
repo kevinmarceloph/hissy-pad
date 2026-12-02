@@ -5,7 +5,7 @@ import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
 import { SearchPanel } from '../panels/Search'
-import { CategoriesDialog } from '../panels/Hours'
+import { CategoriesDialog, HoursSettingsDialog } from '../panels/Hours'
 import { clearLog, dumpLog } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { CategoryList, CategoryTabs } from '../pads/CategoryTabs'
@@ -63,6 +63,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   }, [])
   const [logText, setLogText] = useState('')
   const [categories, setCategories] = useState(false)
+  const [hoursSettings, setHoursSettings] = useState(false)
 
   useEffect(() => {
     applyTheme(theme)
@@ -83,6 +84,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       // Settings' rows (panels/Settings.tsx): the dialogs are here.
       else if (what === 'done') doneDialog.current?.showModal()
       else if (what === 'categories') setCategories(true)
+      else if (what === 'hours') setHoursSettings(true)
       else if (what === 'capture') captureDialog.current?.showModal()
       else if (what === 'import') importDialog.current?.showModal()
       else if (what === 'signin') signInDialog.current?.showModal()
@@ -135,7 +137,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
           <SearchIcon />
         </button>
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
-        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Deleted, Categories, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
+        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Deleted, Categories, Hours, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
           <GearIcon />
         </button>
       </nav>
@@ -172,6 +174,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <ImportDialog dialog={importDialog} onDone={(said) => { onView('pad'); setToast(said) }} />
       <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
+      {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView('pad')} onArchived={onArchived} assign={assign} only={archiveOnly} onDone={() => { setAssign(null); setArchiveOnly(false) }} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">

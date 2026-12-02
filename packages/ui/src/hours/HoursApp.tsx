@@ -4,9 +4,9 @@ import { openHours, type HoursStores } from '@hissypad/state/hours';
 
 import { CategoriesScreen } from './CategoriesScreen';
 import type { TodayPart } from '@hissypad/core';
-import { dayKey, hourLabel, type Slot } from '@hissypad/core/hours';
+import type { Slot } from '@hissypad/core/hours';
 
-import { DayScreen, Settings } from './DayScreen';
+import { Settings } from './DayScreen';
 import { BrandContext } from './host';
 import { FocusScreen, PartScreen } from './FocusScreen';
 import { LinesContext, type RenderLines } from './HostedLines';
@@ -15,9 +15,10 @@ import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 
 // Flags are hidden since 2026-11-27 (Kevin: kept for a later version): FlagsScreen and the
 // flag store are still here, with no way in.
-// 'focus' is home (Kevin, 2026-11-27, round 4): one hour. 'day' is the list of a day's
-// hours, 'own' and 'scheduled' are Today's two sections.
-type Screen = 'focus' | 'day' | TodayPart;
+// 'focus' is home (Kevin, 2026-11-27, round 4): one hour. 'own' and 'scheduled' are Today's
+// two sections. The list of a day's hours (DayScreen) is deprecated since 2026-12-03 (Kevin):
+// nothing leads to it, and the file stays until he decides to delete it.
+type Screen = 'focus' | TodayPart;
 
 type Props = {
   // The host's own Light / Dark choice; null or absent follows the device.
@@ -32,16 +33,15 @@ type Props = {
 
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
 // lines put in it (FocusScreen): somewhere to stay while getting things done. From there:
-// the list of the day's hours (a tap on one comes back on that hour; its back button and
-// its strip come back on the hour that was open), Today's lines with no hour and its schedule. The web app and the phone
-// both mount this; it opens the hours' local rows on first use.
+// any other hour or day (its strip, its chevrons, its calendar), Today's lines with no hour
+// and its schedule. The web app and the phone both mount this; it opens the hours' local
+// rows on first use.
 export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
   const { ready: stores, failed } = useHoursStores();
   const [screen, setScreen] = useState<Screen>('focus');
   // The hour the focus screen is on; null follows the clock.
   const [at, setAt] = useState<Slot | null>(null);
 
-  const back = () => setScreen('day');
   const home = () => setScreen('focus');
 
   return (
@@ -57,18 +57,8 @@ export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
           sync={stores.sync}
           chimes={stores.chimes}>
           <LinesContext.Provider value={renderLines ?? null}>
-            {screen === 'day' ? (
-              <DayScreen
-                onBack={home}
-                backLabel={hourLabel(at ? at.hour : new Date().getHours())}
-                onPick={(slot) => {
-                  const now = new Date();
-                  setAt(slot.day === dayKey(now) && slot.hour === now.getHours() ? null : slot);
-                  home();
-                }}
-              />
-            ) : screen === 'focus' ? (
-              <FocusScreen at={at} onList={back} onGo={setAt} onPart={setScreen} />
+            {screen === 'focus' ? (
+              <FocusScreen at={at} onGo={setAt} onPart={setScreen} />
             ) : (
               <PartScreen part={screen} onBack={home} />
             )}

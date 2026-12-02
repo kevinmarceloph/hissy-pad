@@ -10,7 +10,6 @@ import { usePad } from '@hissypad/state';
 import { getChimePlatform } from '@hissypad/state/hours';
 
 import { DayStrip } from './DayStrip';
-import { useBrand } from './host';
 import { drawHours } from './drawn';
 import { HourRow } from './HourRow';
 import type { HourCell } from './Mark';
@@ -40,8 +39,9 @@ const TO_EDGE = `max(${GUTTER}px, calc((100vw - ${MAX_WIDTH}px) / 2 + ${GUTTER}p
 const BESIDE = Platform.OS === 'web' ? ({ marginRight: `calc(-1 * ${TO_EDGE})` } as unknown as ViewStyle) : null;
 const BACK = Platform.OS === 'web' ? ({ paddingRight: TO_EDGE } as unknown as ViewStyle) : null;
 
-// What is open over the hours: the calendar, the menu, or the settings the menu leads to.
-type Panel = 'calendar' | 'menu' | 'settings';
+// What is open over the hours: the calendar. (The menu and the settings it led to are gone
+// since 2026-12-01: the settings are a row of each app's own Settings.)
+type Panel = 'calendar';
 
 type Props = {
   clock?: (() => Date) | undefined;
@@ -55,16 +55,16 @@ type Props = {
   backLabel?: string | undefined;
 };
 
+// @deprecated since 2026-12-03 (Kevin): nothing leads here any more. The one-hour screen has
+// the day's strip, the day picker and the sync line, and Hours' settings are in each app's
+// Settings. What only this screen still has: a row for every hour of the day at once (its
+// first line, its `1/3` and `✕N`). Kept, with its tests, until Kevin decides to delete it;
+// `Settings`, `DayPicker` and the icons below are still used elsewhere.
 export function DayScreen({ clock = realClock, onPick, onBack, backLabel }: Props) {
   const theme = useTheme();
   const now = useNow(clock);
-  // On the phone (a host with a brand) Hours has no menu of its own. The name itself is not
-  // drawn here any more: the way back to the hour is at the top left.
-  const brand = useBrand();
-
   const day = useDay((s) => s.day);
   const start = useDay((s) => s.start);
-  const setStart = useDay((s) => s.setStart);
   const today = dayOf(now, start);
   const status = useDay((s) => s.status);
   const error = useDay((s) => s.error);
@@ -131,13 +131,13 @@ export function DayScreen({ clock = realClock, onPick, onBack, backLabel }: Prop
 
   const summary = summarize(counted, day, now, categories, start);
 
-  const toggle = (which: Panel) => setPanel(panel === which || (which === 'menu' && panel === 'settings') ? null : which);
+  const toggle = (which: Panel) => setPanel(panel === which ? null : which);
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
       <View style={styles.column}>
-        {/* One line: back to the hour, then at the right earlier, the day, the calendar,
-            later, and the menu. */}
+        {/* One line: back to the hour, then at the right earlier, the day, the calendar
+            and later. */}
         <View role="banner" style={styles.header}>
           {onBack && (
             <Tap aria-label={backLabel ? `Back to ${backLabel}` : 'Back to the hour'} onPress={onBack} style={styles.backButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
@@ -171,14 +171,6 @@ export function DayScreen({ clock = realClock, onPick, onBack, backLabel }: Prop
               <Chevron color={theme.ink} forward />
             </Tap>
           </View>
-          {!brand && <Tap
-            aria-label="Hours menu"
-            aria-expanded={panel === 'menu' || panel === 'settings'}
-            onPress={() => toggle('menu')}
-            style={[styles.iconButton, (panel === 'menu' || panel === 'settings') && { backgroundColor: theme.paperRaised }]}
-            activeStyle={{ backgroundColor: theme.paperRaised }}>
-            <MenuIcon color={theme.ink} />
-          </Tap>}
         </View>
 
         <View style={styles.body}>
@@ -253,28 +245,11 @@ export function DayScreen({ clock = realClock, onPick, onBack, backLabel }: Prop
             </>
           )}
 
-          {/* The calendar and the menu open over the hours; a press outside closes them. */}
+          {/* The calendar opens over the hours; a press outside closes it. */}
           {panel && <Pressable aria-hidden onPress={() => setPanel(null)} style={styles.away} />}
           {panel === 'calendar' && (
             <View style={[styles.panel, styles.calendar, onBack ? styles.calendarRight : null, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
               <DayPicker day={day} today={today} onPick={go} />
-            </View>
-          )}
-          {panel === 'menu' && (
-            <Menu onSettings={() => setPanel('settings')} />
-          )}
-          {panel === 'settings' && (
-            <View style={[styles.panel, styles.settingsPanel, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
-              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.settings}>
-                <Settings
-                  start={start}
-                  onStart={(hour) => {
-                    // The hours are about to be redrawn; the choice is made.
-                    setPanel(null);
-                    void setStart(hour);
-                  }}
-                />
-              </ScrollView>
             </View>
           )}
         </View>
@@ -322,16 +297,6 @@ export function CalendarIcon({ color }: { color: string }) {
           <View key={n} style={{ width: 2, height: 2, borderRadius: 1, backgroundColor: color }} />
         ))}
       </View>
-    </View>
-  );
-}
-
-function MenuIcon({ color }: { color: string }) {
-  return (
-    <View style={{ gap: 3.5 }}>
-      {[0, 1, 2].map((n) => (
-        <View key={n} style={{ width: 16, height: 1.5, borderRadius: 1, backgroundColor: color }} />
-      ))}
     </View>
   );
 }
@@ -412,27 +377,7 @@ export function DayPicker({ day, today, onPick, from }: { day: DayKey; today: Da
   );
 }
 
-// ---- the menu: the ways out to the user's own lists, the settings, and where the log lives ----
-
-type MenuProps = { onSettings(): void };
-
-function Menu({ onSettings }: MenuProps) {
-  const theme = useTheme();
-  const sync = useSync();
-  const item = (name: string, label: string, onPress: () => void, role: 'link' | 'button' = 'link') => (
-    <Tap role={role} aria-label={name} onPress={onPress} style={styles.menuItem} activeStyle={{ backgroundColor: theme.paper }}>
-      <Text style={[styles.navText, { color: theme.ink }]}>{label}</Text>
-    </Tap>
-  );
-  return (
-    <View role="menu" aria-label="Hours menu" style={[styles.panel, styles.menu, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
-      {item('Settings', 'Settings', onSettings, 'button')}
-      <Text role="status" style={[styles.count, styles.syncLine, { color: theme.inkSoft, borderTopColor: theme.line }]}>
-        {sync.line}
-      </Text>
-    </View>
-  );
-}
+// ---- the settings, drawn by each app's own Settings (HoursSettingsApp) ----
 
 // The device's settings: the hour a day starts at, and the chimes.
 export function Settings({ start, onStart }: { start: number; onStart(hour: number): void }) {
@@ -553,11 +498,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6,
   },
   calendar: { left: 0, width: 300, maxWidth: '100%' },
-  menu: { right: 0, minWidth: 220 },
   menuItem: { minHeight: ROW, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
-  syncLine: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 4, marginTop: 4, borderTopWidth: StyleSheet.hairlineWidth },
-  settingsPanel: { left: 0, right: 0, maxHeight: '100%', padding: 0 },
-  settings: { gap: 20, padding: 14 },
   picker: { gap: 2 },
   pickerHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   pickerTitle: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE, fontWeight: '700' },

@@ -120,6 +120,7 @@ describe('top bar', () => {
     expect(settings().getByRole('button', { name: 'Recently done' })).toBeInTheDocument()
     expect(settings().getByRole('button', { name: 'Deleted' })).toBeInTheDocument()
     expect(settings().getByRole('button', { name: 'Categories' })).toBeInTheDocument()
+    expect(settings().getByRole('button', { name: 'Day start and chimes' })).toBeInTheDocument()
     expect(settings().getByRole('button', { name: 'Capture…' })).toBeInTheDocument()
     expect(settings().getByRole('button', { name: 'Import…' })).toBeInTheDocument()
     await user.click(settings().getByRole('button', { name: 'Fresh start…' }))

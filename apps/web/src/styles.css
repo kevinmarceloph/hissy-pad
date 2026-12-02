@@ -540,7 +540,7 @@ dialog.slot-dialog { padding: 0; width: min(34rem, calc(100vw - 1.5rem)); }
    So the dialog is a column and the sheet shrinks inside it: its list scrolls, its buttons stay. */
 dialog.slot-dialog[open] { display: flex; flex-direction: column; }
 dialog.slot-dialog > * { max-height: none; min-height: 0; flex-shrink: 1; }
-dialog.categories-dialog[open] { height: min(44rem, calc(100dvh - 3rem)); display: flex; flex-direction: column; }
+dialog.categories-dialog[open], dialog.hours-settings-dialog[open] { height: min(44rem, calc(100dvh - 3rem)); display: flex; flex-direction: column; }
 .row.is-done .chip { color: var(--ink-mute); }
 
 .tail {

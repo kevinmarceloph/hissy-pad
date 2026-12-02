@@ -34,14 +34,23 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   const backToNow = page.getByRole('button', { name: 'Back to the hour it is now' })
   if (await backToNow.count()) await backToNow.click()
   await expect(rows).toHaveCount(1)
-  // The list icon at the top right leads to the list of every hour, where the hour's row
-  // says its first line; a tap on the row comes back to the hour, and so does the back button.
-  await page.getByRole('button', { name: 'Show every hour' }).click()
-  await page.getByRole('button', { name: /^Back to \d{1,2}(am|pm)$/ }).first().click()
+  // Another day, the same hour: the chevrons at the two ends of the strip, and the calendar
+  // behind the day beside the hour. A day away the hour has no lines; back on it, it has its own.
+  const hourNow = (await head.getAttribute('aria-label'))!.split(',')[0]!
+  await page.getByRole('button', { name: 'Later day' }).click()
+  await expect(head).toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('button', { name: 'Earlier day' }).click()
   await expect(rows).toHaveCount(1)
-  await page.getByRole('button', { name: 'Show every hour' }).click()
-  await page.getByRole('button', { name: /, now: Write the proposal$/ }).click()
+  await page.getByRole('button', { name: 'Pick a day' }).click()
+  await page.getByRole('button', { name: 'Earlier month' }).click()
+  await page.getByRole('button', { name: / 15$/ }).click()
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('button', { name: 'Pick a day' }).click()
+  await page.getByRole('button', { name: 'Back to today' }).click()
   await expect(rows).toHaveCount(1)
+  // The list of every hour has no way in any more (deprecated 2026-12-03).
+  await expect(page.getByRole('button', { name: 'Show every hour' })).toHaveCount(0)
   // The line keeps its chip in its own hour, which is the hour it is now: "Now 1am".
   await expect(rows.first().locator('.slot')).toHaveText(/^Now \d{1,2}(am|pm)$/)
 
@@ -193,4 +202,21 @@ test('the hour picker takes hours that are apart, and a swipe across its rows', 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await picker.getByRole('button', { name: /^Put in (Today|Now) 10am-2pm$/ }).click()
   await expect(row.locator('.slot')).toHaveText(/^(Today|Now) 10am-2pm$/)
+})
+
+// Hours' settings are a row of the Settings screen (the gear), not a menu on the list of hours.
+test('Settings has the hour a day starts at and the chimes', async ({ page }) => {
+  await page.goto('/#pads')
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('region', { name: 'Settings' }).getByRole('button', { name: 'Day start and chimes' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Hours settings' })
+  await expect(dialog.getByRole('heading', { name: 'Day starts at 12am' })).toBeVisible()
+  await dialog.getByRole('radio', { name: '6am' }).click()
+  await expect(dialog.getByRole('heading', { name: 'Day starts at 6am' })).toBeVisible()
+  await expect(dialog.getByRole('group', { name: 'Chime at' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  // Hours has no menu of its own.
+  await page.getByRole('button', { name: 'Hours', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Hours menu' })).toHaveCount(0)
 })

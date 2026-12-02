@@ -35,7 +35,7 @@ function Both() {
   return (
     <>
       <DayScreen clock={clock} onPick={setAt} />
-      <FocusScreen at={at} clock={clock} onList={() => {}} onGo={setAt} onPart={() => {}} />
+      <FocusScreen at={at} clock={clock} onGo={setAt} onPart={() => {}} />
     </>
   );
 }

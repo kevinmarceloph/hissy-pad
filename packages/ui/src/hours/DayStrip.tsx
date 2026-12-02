@@ -32,6 +32,13 @@ const SCRUB_AFTER = 6;
 // Web only: the browser must not pan or select while a finger is dragged along the strip.
 const NO_PAN = Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle) : null;
 
+// Web only, and it does nothing by itself: react-native-web's search for the node that a
+// pressed box and the box now under the pointer share never tries the topmost node that
+// takes touches (getLowestCommonAncestor stops one short). With the strip as that node, a
+// quick drag that left its first box in one move was never offered to the strip, and the
+// scrub did not start. One more such node above the strip, and the strip is found.
+const ABOVE = { onStartShouldSetResponder: () => false };
+
 const plural = (n: number) => (n === 1 ? 'hour' : 'hours');
 const hours = (n: number) => `${n}h`;
 
@@ -97,7 +104,7 @@ export function DayStrip({ day, start, now, cells, summary, at, onHour }: Props)
     : null;
 
   return (
-    <View>
+    <View {...(onHour ? ABOVE : null)}>
       <View ref={box} style={[styles.strip, onHour ? NO_PAN : null]} role={onHour ? 'group' : 'img'} aria-label={stripWords(summary)} {...scrubbing}>
         {slots.map((slot) => {
           const { hour } = slot;

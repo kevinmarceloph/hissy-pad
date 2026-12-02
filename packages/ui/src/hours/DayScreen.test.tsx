@@ -8,9 +8,9 @@ import { createCategoryStore } from '@hissypad/state/hours';
 import { createChimeStore } from '@hissypad/state/hours';
 import { createDayStore } from '@hissypad/state/hours';
 import { createFlagStore } from '@hissypad/state/hours';
-import { StoresProvider } from './provider';
+import { StoresProvider, useDay } from './provider';
 
-import { DayScreen } from './DayScreen';
+import { DayScreen, Settings } from './DayScreen';
 
 // The chime module is native notifications; the screen only asks it two small things.
 
@@ -40,8 +40,16 @@ const blank = (hour: number, over: Partial<Entry> = {}): Entry => ({
   day: '2026-11-19', hour, note: '', category: null, flags: [], state: 'open', updatedAt: 1, ...over,
 });
 
+// Hours' settings, as each app's own Settings draws them (HoursSettingsApp): the list of
+// hours has no menu of its own since 2026-12-01.
+function HoursSettings() {
+  const start = useDay((s) => s.start);
+  const setStart = useDay((s) => s.setStart);
+  return <Settings start={start} onStart={(hour) => void setStart(hour)} />;
+}
+
 // Entries can come from any EntryStore (some tests break it); categories from memory.
-async function setup(store: EntryStore = new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS), categoryRows = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS)) {
+async function setup(store: EntryStore = new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS), categoryRows = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS), settings = false) {
   const day = createDayStore(store, clock);
   const categories = createCategoryStore(categoryRows);
   const flags = createFlagStore(categoryRows);
@@ -52,6 +60,7 @@ async function setup(store: EntryStore = new MemoryStore(seed, SAMPLE_CATEGORIES
   await render(
     <StoresProvider day={day} categories={categories} flags={flags}>
       <DayScreen clock={clock} onPick={onPick} onBack={onBack} backLabel="2pm" />
+      {settings && <HoursSettings />}
     </StoresProvider>,
   );
   return { store, day, categories, flags, onPick, onBack };
@@ -140,12 +149,8 @@ describe('DayScreen', () => {
     expect(screen.getByLabelText('10am: Untagged, done')).toBeTruthy();
     expect(screen.getByLabelText(/Untagged 1h/)).toBeTruthy();
 
-    // The category list is edited from the app's top menu, not from Hours.
-    await fireEvent.press(screen.getByLabelText('Hours menu'));
-    expect(screen.queryByLabelText('Edit categories')).toBeNull();
-    // Flags are hidden (kept for a later version): no way in from the menu.
-    expect(screen.queryByLabelText('Edit flags')).toBeNull();
-    expect(screen.getByLabelText('Settings')).toBeTruthy();
+    // The list has no menu of its own: categories and Hours' settings are in the app's Settings.
+    expect(screen.queryByLabelText('Hours menu')).toBeNull();
   });
 
   it('shows a category by its icon in the rows and the legend', async () => {
@@ -239,21 +244,16 @@ describe('DayScreen', () => {
 
   it('lets the day start at another hour', async () => {
     const rows: Entry[] = [...seed, { ...blank(1, { note: 'could not sleep' }), day: '2026-11-20' }];
-    const { store, day } = await setup(new MemoryStore(rows));
+    const { store, day } = await setup(new MemoryStore(rows), undefined, true);
     expect(await screen.findByLabelText(/1 of 14 hours done\./)).toBeTruthy();
     expect(screen.queryByLabelText('1am: could not sleep')).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText('Hours menu'));
-    await fireEvent.press(screen.getByLabelText('Settings'));
     expect(screen.getByText('Day starts at 12am')).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: '6am' }));
 
     // 6am to 6am: eight hours are over at 2:25pm, and Friday's 1am is part of Thursday.
     expect(await screen.findByLabelText(/1 of 8 hours done\./)).toBeTruthy();
-    // Choosing closes the settings; opening them again shows the choice.
     expect(screen.queryByText('Day starts at 12am')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Hours menu'));
-    await fireEvent.press(screen.getByLabelText('Settings'));
     expect(screen.getByText('Day starts at 6am')).toBeTruthy();
     expect(screen.getByRole('radio', { name: '6am', checked: true })).toBeTruthy();
     expect(screen.getByLabelText('1am: could not sleep')).toBeTruthy();
@@ -261,10 +261,8 @@ describe('DayScreen', () => {
   });
 
   it('has no chimes control when nothing can chime', async () => {
-    await setup();
-    await fireEvent.press(await screen.findByLabelText('Hours menu'));
-    await fireEvent.press(screen.getByLabelText('Settings'));
-    expect(screen.getByText('Day starts at 12am')).toBeTruthy();
+    await setup(undefined, undefined, true);
+    expect(await screen.findByText('Day starts at 12am')).toBeTruthy();
     expect(screen.queryByText('Chimes are off')).toBeNull();
   });
 
@@ -283,12 +281,11 @@ describe('DayScreen', () => {
     await render(
       <StoresProvider day={createDayStore(new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS), clock)} categories={categories} flags={flags} chimes={chimes}>
         <DayScreen clock={clock} />
+        <HoursSettings />
       </StoresProvider>,
     );
 
-    await fireEvent.press(await screen.findByLabelText('Hours menu'));
-    await fireEvent.press(screen.getByLabelText('Settings'));
-    expect(screen.getByText('Chimes are off')).toBeTruthy();
+    expect(await screen.findByText('Chimes are off')).toBeTruthy();
     await fireEvent.press(screen.getByRole('checkbox', { name: ':55' }));
     await fireEvent.press(screen.getByRole('checkbox', { name: ':30' }));
     expect(await screen.findByText('Chimes at :30 and :55')).toBeTruthy();

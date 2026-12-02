@@ -51,6 +51,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       </>)}
       {group('Set up', <>
         {row('Categories', 'Names, icons and colors', () => ask('categories'))}
+        {row('Day start and chimes', 'Hours: the hour a day starts at, and the minutes past each hour it chimes', () => ask('hours'))}
         {row('Fresh start…', 'Pick what stays in the open pad; the rest moves to a new pad', onFresh, empty)}
         <label className="settings-row">
           <span className="settings-text">

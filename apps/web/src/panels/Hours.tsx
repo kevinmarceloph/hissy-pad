@@ -18,6 +18,7 @@ export function preloadHours() {
 const HoursApp = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.HoursApp })))
 const SlotPicker = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.SlotPicker })))
 const CategoriesApp = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.CategoriesApp })))
+const HoursSettingsApp = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.HoursSettingsApp })))
 const BoomerangPicker = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.BoomerangPicker })))
 const CategoryPicker = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.CategoryPicker })))
 
@@ -152,6 +153,30 @@ export function CategoriesDialog({ onClose }: { onClose: () => void }) {
     >
       <Suspense fallback={<p className="hint" aria-busy="true">Opening…</p>}>
         <CategoriesApp scheme={scheme} onClose={onClose} />
+      </Suspense>
+    </dialog>
+  )
+}
+
+// Hours' settings (the hour a day starts at, the chimes), from the Settings screen (Kevin,
+// 2026-12-01): they were behind a menu on the list of hours.
+export function HoursSettingsDialog({ onClose }: { onClose: () => void }) {
+  const scheme = useScheme()
+  return (
+    <dialog
+      className="import slot-dialog hours-settings-dialog"
+      aria-labelledby="hours-settings-title"
+      ref={(d) => {
+        if (d && !d.open) d.showModal()
+      }}
+      onClose={onClose}
+    >
+      <div className="archive-top">
+        <h2 id="hours-settings-title">Hours settings</h2>
+        <button type="button" className="link" onClick={onClose}>Close</button>
+      </div>
+      <Suspense fallback={<p className="hint" aria-busy="true">Opening…</p>}>
+        <HoursSettingsApp scheme={scheme} />
       </Suspense>
     </dialog>
   )
