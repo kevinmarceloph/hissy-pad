@@ -1,10 +1,11 @@
 #!/bin/bash
 # Builds HissyPad.app into apps/mac/build: the web app (apps/web/dist) inside a small Swift
-# shell, signed ad hoc, so it runs on this Mac only.
+# shell, signed with the Developer ID certificate in the keychain (ad hoc without one).
 #
 #   apps/mac/build.sh             build
 #   apps/mac/build.sh --install   build, then copy to /Applications and open it
 #   apps/mac/build.sh --no-web    reuse apps/web/dist as it is
+#   apps/mac/build.sh --notarize  also have Apple notarize it, and leave build/HissyPad.zip for other Macs
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -12,10 +13,12 @@ repo="$(cd "$here/../.." && pwd)"
 app="$here/build/HissyPad.app"
 install=0
 web=1
+notarize=0
 for arg in "$@"; do
   case "$arg" in
     --install) install=1 ;;
     --no-web) web=0 ;;
+    --notarize) notarize=1 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -47,7 +50,34 @@ done
 iconutil -c icns "$icons" -o "$app/Contents/Resources/AppIcon.icns"
 rm -rf "$icons"
 
-codesign --force --sign - "$app" >/dev/null 2>&1
+# Signing: with the Developer ID Application certificate when this Mac's keychain has one
+# (hardened runtime and a timestamp, which notarization asks for), else ad hoc, which runs on
+# this Mac only.
+identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
+if [ -n "$identity" ]; then
+  codesign --force --options runtime --timestamp --sign "$identity" "$app"
+  codesign --verify --strict "$app"
+  echo "Signed as $identity"
+else
+  codesign --force --sign - "$app" >/dev/null 2>&1
+  echo "Signed ad hoc: no Developer ID Application certificate in the keychain"
+fi
+
+# Notarizing: Apple checks the app and the ticket is stapled to it, so another Mac opens it
+# with no warning. It needs the credentials saved once under the profile named below:
+#   xcrun notarytool store-credentials hissypad-notary --apple-id <id> --team-id <team> --password <app-specific password>
+if [ "$notarize" = 1 ]; then
+  [ -n "$identity" ] || { echo "--notarize needs a Developer ID Application certificate" >&2; exit 1; }
+  zip="$here/build/HissyPad.zip"
+  rm -f "$zip"
+  ditto -c -k --keepParent "$app" "$zip"
+  xcrun notarytool submit "$zip" --keychain-profile hissypad-notary --wait
+  xcrun stapler staple "$app"
+  # The zip to hand to another Mac holds the stapled app.
+  rm -f "$zip"
+  ditto -c -k --keepParent "$app" "$zip"
+  echo "Notarized: $zip"
+fi
 echo "Built $app"
 
 if [ "$install" = 1 ]; then

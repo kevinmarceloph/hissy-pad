@@ -614,7 +614,7 @@ Kevin asked for a Mac app with the desktop web's feature set, and a two-column i
 - **The title bar**: the page draws under it, and it stays the window's handle, so nothing to press sits in the top 28px. The toast is shown there.
 - **Chimes**: the notification goes through the shell (`macAsk`), the sound is the page's.
 
-Not done: a Developer ID signature and notarization (the app runs on the Mac that built it), a native menu for the line actions, more than one window. Not checked by hand: the keys in the real window (the shell's menus give the page its keys first, as WebKit does), a sign-in through the link, and a chime's notification.
+Signed with a Developer ID since 2026-12-03 (`build.sh`; `--notarize` is there but its credentials are not saved yet, so the app has not been notarized). Not done: a native menu for the line actions, more than one window. Not checked by hand: the keys in the real window (the shell's menus give the page its keys first, as WebKit does), a sign-in through the link, and a chime's notification.
 
 ## Capture, 2026-11-29
 

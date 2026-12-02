@@ -8,7 +8,16 @@ The web app in a window of its own. A small Swift shell (AppKit + WKWebView, no 
 apps/mac/build.sh --install
 ```
 
-That builds the web app, builds the shell (`swift build -c release`), puts both in `apps/mac/build/HissyPad.app`, signs it ad hoc and copies it to `/Applications`. There is no Developer ID certificate here, so the app runs on the Mac that built it. Build from a checkout with `apps/web/.env.local` in place, or the copy inside the app is local-only until the first update.
+That builds the web app, builds the shell (`swift build -c release`), puts both in `apps/mac/build/HissyPad.app`, signs it and copies it to `/Applications`. It signs with the Developer ID Application certificate in this Mac's keychain (hardened runtime, timestamped; since 2026-12-03), or ad hoc on a Mac without one, where the app then runs only on that Mac. Build from a checkout with `apps/web/.env.local` in place, or the copy inside the app is local-only until the first update.
+
+For another Mac the app also has to be notarized, or Gatekeeper turns it away ("Unnotarized Developer ID"):
+
+```bash
+xcrun notarytool store-credentials hissypad-notary --apple-id <Apple ID> --team-id 22M56484D3   # once; asks for an app-specific password
+apps/mac/build.sh --notarize   # signs, has Apple check it, staples the ticket, leaves build/HissyPad.zip
+```
+
+The certificate was made in the developer portal from a request made in Keychain Access, and needed Apple's "Developer ID Certification Authority" (G2) certificate imported into the login keychain before it counted as valid.
 
 ```bash
 cd apps/mac && swift test    # the shell's logic (paths, the build list, links)

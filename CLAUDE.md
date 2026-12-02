@@ -148,7 +148,7 @@ pnpm typecheck
 pnpm --filter @hissypad/web e2e     # Playwright drag tests, desktop + phone profiles
 pnpm --filter @hissypad/web build   # apps/web/dist, what Render serves
 supabase start && supabase test db  # local stack + pgTAP (RLS, last-write-wins)
-apps/mac/build.sh --install         # the Mac app: build, sign ad hoc, copy to /Applications
+apps/mac/build.sh --install         # the Mac app: build, sign (Developer ID if the keychain has it), copy to /Applications; --notarize for other Macs
 ```
 
 Mobile commands (Expo, EAS, env pull, update channels) are in `README.md`. The phone cannot reach the local Supabase stack; `apps/mobile/.env.local` holds the hosted values and `.env.local.localstack` the local copy.
