@@ -5,7 +5,7 @@ import { dayDate, dayKey, dayOf, daySlots, dayTitle, hourLabel, shiftDay, type E
 import { usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, slotPickerLines, type HoursStores } from '@hissypad/state/hours';
 
-import { CalendarIcon, Chevron, DayPicker } from './DayScreen';
+import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
 import { drawHours } from './drawn';
 import { hourBox, Mark } from './Mark';
 import { RepeatSection } from './RepeatSection';

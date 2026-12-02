@@ -19,10 +19,10 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   // The strip of the day's hours: a press on a box goes to that hour, and a drag along the
   // strip goes through the hours it passes, staying on the one it is let go on.
   const head = page.locator('.hours [role="heading"][aria-level="1"]')
-  await page.getByRole('button', { name: 'Go to 9am', exact: true }).click()
+  await page.getByRole('button', { name: /^Go to 9am($|,)/ }).click()
   await expect(head).toHaveAttribute('aria-label', /^9am, /)
-  const a = (await page.getByRole('button', { name: 'Go to 3am', exact: true }).boundingBox())!
-  const b = (await page.getByRole('button', { name: 'Go to 6am', exact: true }).boundingBox())!
+  const a = (await page.getByRole('button', { name: /^Go to 3am($|,)/ }).boundingBox())!
+  const b = (await page.getByRole('button', { name: /^Go to 6am($|,)/ }).boundingBox())!
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
   await page.mouse.down()
   await page.mouse.move(b.x + b.width / 2 - 20, b.y + b.height / 2, { steps: 4 })

@@ -256,6 +256,19 @@ export function slotCounts(all: Rows): Record<string, SlotCount> {
   return out
 }
 
+// The hours that have a line still to do: a live line put in the hour and not crossed out.
+// Unlike `slotCounts`, an archived line does not count: it is out of the way, so the hour's
+// box in the strip shows no dot for it.
+export function slotsOpen(all: Rows): Set<string> {
+  const out = new Set<string>()
+  for (const id in all) {
+    const r = all[id]!
+    if (r.slot === null || r.done || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
+    for (const key of slotHours(r.slot)) out.add(key)
+  }
+  return out
+}
+
 // The lines crossed out during each hour (by doneAt, device local time) beyond the ones
 // assigned to that hour, which slotCounts already has, in the order they were crossed out.
 // A line cleared or deleted since still counts: the work was done then. Blank lines and pad

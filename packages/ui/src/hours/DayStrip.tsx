@@ -20,6 +20,9 @@ type Props = {
   // The hour on screen (the focus screen's), marked with a bar over its box. The hour the
   // clock is in has its bar under: where the bar is tells the two apart, not its color.
   at?: number | undefined;
+  // The hours with a line still to do: a dot under the box (Kevin, 2026-12-03). The hour
+  // the clock is in keeps its bar there, dot or no dot: a bar is "now", a dot is "not done".
+  undone?: ReadonlySet<number> | undefined;
   // With this each box is a button for its hour, and a finger dragged along the strip passes
   // over the hours one by one (Kevin, 2026-12-01, round 7). `slot` is the calendar slot.
   // `scrub` is true while the finger is still down on its way across, false for a tap and
@@ -65,7 +68,7 @@ export function stripWords(summary: Summary): string {
 // colored outline when something is in it, and a thin grey one when it is empty (see
 // Mark). A bar under a box marks the hour in progress. Under it, only the four hour ticks.
 // With `onHour` a tap on a box goes to its hour and a drag along the strip goes through them.
-export function DayStrip({ day, start, now, cells, summary, at, onHour }: Props) {
+export function DayStrip({ day, start, now, cells, summary, at, undone, onHour }: Props) {
   const theme = useTheme();
   const marked = at !== undefined;
   const slots = daySlots(day, start);
@@ -113,11 +116,15 @@ export function DayStrip({ day, start, now, cells, summary, at, onHour }: Props)
             <>
               {marked && <View style={[styles.now, hour === at && { backgroundColor: theme.ink }]} />}
               <Mark style={styles.cell} {...hourBox(cells[hour], theme.ink)} faint={state === 'future'} />
-              <View style={[styles.now, state === 'now' && { backgroundColor: theme.accent }]} />
+              {state === 'now' ? (
+                <View style={[styles.under, { backgroundColor: theme.accent }]} />
+              ) : (
+                <View style={styles.under}>{undone?.has(hour) && <View style={[styles.dot, { backgroundColor: theme.accent }]} />}</View>
+              )}
             </>
           );
           return onHour ? (
-            <Tap key={hour} aria-label={`Go to ${hourLabel(hour)}`} aria-current={hour === at ? 'true' : undefined} onPress={() => onHour(slot, false)} hitSlop={{ top: 6, bottom: 6 }} style={styles.slot} activeStyle={{ opacity: 0.6 }}>
+            <Tap key={hour} aria-label={`Go to ${hourLabel(hour)}${undone?.has(hour) ? ', lines left to do' : ''}`} aria-current={hour === at ? 'true' : undefined} onPress={() => onHour(slot, false)} hitSlop={{ top: 6, bottom: 6 }} style={styles.slot} activeStyle={{ opacity: 0.6 }}>
               {drawn}
             </Tap>
           ) : (
@@ -143,6 +150,8 @@ const styles = StyleSheet.create({
   slot: { flex: 1, gap: 2 },
   cell: { height: 22 },
   now: { height: 3, borderRadius: 1.5 },
+  under: { height: 4, borderRadius: 2, alignItems: 'center' },
+  dot: { width: 4, height: 4, borderRadius: 2 },
   ticks: { flexDirection: 'row', marginTop: 2 },
   tick: { flex: 1, fontFamily: serif, fontSize: 12, lineHeight: 16 },
 });

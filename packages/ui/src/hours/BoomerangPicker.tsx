@@ -5,7 +5,7 @@ import { dayDate, dayOf, shiftDay } from '@hissypad/core/hours';
 import { boomerangChoices } from '@hissypad/state';
 import { hoursIfOpen, openHours, type HoursStores } from '@hissypad/state/hours';
 
-import { DayPicker } from './DayScreen';
+import { DayPicker } from './DayPicker';
 import { Tap } from './Tap';
 import { LINE, ROW, SchemeContext, serif, SIZE, SMALL, useTheme } from './theme';
 

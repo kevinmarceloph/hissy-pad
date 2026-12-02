@@ -6,7 +6,7 @@ import { CategoriesScreen } from './CategoriesScreen';
 import type { TodayPart } from '@hissypad/core';
 import type { Slot } from '@hissypad/core/hours';
 
-import { Settings } from './DayScreen';
+import { Settings } from './HoursSettings';
 import { BrandContext } from './host';
 import { FocusScreen, PartScreen } from './FocusScreen';
 import { LinesContext, type RenderLines } from './HostedLines';
@@ -16,8 +16,7 @@ import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 // Flags are hidden since 2026-11-27 (Kevin: kept for a later version): FlagsScreen and the
 // flag store are still here, with no way in.
 // 'focus' is home (Kevin, 2026-11-27, round 4): one hour. 'own' and 'scheduled' are Today's
-// two sections. The list of a day's hours (DayScreen) is deprecated since 2026-12-03 (Kevin):
-// nothing leads to it, and the file stays until he decides to delete it.
+// two sections. The list of a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin).
 type Screen = 'focus' | TodayPart;
 
 type Props = {

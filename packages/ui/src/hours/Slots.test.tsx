@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { vi } from 'vitest';
 import { fireEvent as dom } from '@testing-library/react';
-import { idOf, insertAt, setDone, slotKey } from '@hissypad/core';
-import { dayDate, MemoryStore, type Slot } from '@hissypad/core/hours';
+import { idOf, insertAt, setDone, slotDoneExtra, slotKey } from '@hissypad/core';
+import { dayDate, daySlots, hourLabel, MemoryStore, slotState, type Slot } from '@hissypad/core/hours';
 import { applyAll, cmdDeleteSelection, cmdSetText, loadPad, resetStore, select, usePad, zoomTo } from '@hissypad/state';
 import { cmdSetSlot, cmdSlotUnarchive, createCategoryStore, createDayStore, createFlagStore, openHours, setSlotFinder } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen, within } from '../testing/rntl';
-import { DayScreen } from './DayScreen';
+import { drawHours } from './drawn';
 import { FocusScreen } from './FocusScreen';
 import { LinesContext } from './HostedLines';
 import { StoresProvider } from './provider';
@@ -27,14 +27,38 @@ function HostRows() {
   return <p data-testid="host-rows">{Object.values(rows).map((r) => r.text).sort().join(' | ')}</p>;
 }
 
-// The list of the day's hours and the one-hour screen, both at once (the app shows one or
-// the other): a row of the list says what an hour holds, the focus screen is the hour open.
-// A tap on a row puts the focus screen on that hour, as in the app.
+// What each hour of the day holds, in words: its first line, its lines done out of all, its
+// state and the lines crossed out in it beside its own. The app had a list of a day's hours
+// that said this (DayScreen, deleted 2026-12-03); the tests keep one, drawn from the same
+// `drawHours` the strip of hours uses. A press on a row puts the focus screen on that hour.
+function HourList({ onPick }: { onPick(slot: Slot): void }) {
+  const rows = usePad((s) => s.all);
+  const extras = slotDoneExtra(rows);
+  return (
+    <>
+      {drawHours(daySlots('2026-11-19', 0), {}, rows, [], {} as never, 0).map(({ day, hour, says, count }) => {
+        const state = slotState(day, hour, clock());
+        const total = count.done + count.open;
+        const extra = extras[slotKey(day, hour)] ?? 0;
+        const spoken = [
+          says.title || (says.from !== null ? '(blank line)' : state === 'future' ? 'not yet' : 'blank'),
+          total > 1 ? `${count.done} of ${total} done` : null,
+          says.state === 'open' ? null : says.state,
+          extra > 0 ? `${extra} more done` : null,
+        ].filter(Boolean).join(', ');
+        return (
+          <button key={hour} type="button" aria-label={`${hourLabel(hour)}${state === 'now' ? ', now' : ''}: ${spoken}`} onClick={() => onPick({ day, hour })} />
+        );
+      })}
+    </>
+  );
+}
+
 function Both() {
   const [at, setAt] = useState<Slot | null>(null);
   return (
     <>
-      <DayScreen clock={clock} onPick={setAt} />
+      <HourList onPick={setAt} />
       <FocusScreen at={at} clock={clock} onGo={setAt} onPart={() => {}} />
     </>
   );
@@ -71,8 +95,8 @@ describe('the pad\'s lines in an hour', () => {
     });
     // The first line as the pad has them, and how many of the hour's lines are done.
     expect(screen.getByLabelText('2pm, now: call the bank, 0 of 3 done')).toBeTruthy();
-    // On the hour's row in the list only: the hour's own screen has no count.
-    expect(screen.getAllByText('0/3')).toHaveLength(1);
+    // The hour's own screen has no count.
+    expect(screen.queryByText('0/3')).toBeNull();
     // A later line crossed out changes nothing about the hour.
     await act(async () => void cross(id('send invoice')));
     expect(screen.getByLabelText('2pm, now: call the bank, 1 of 3 done')).toBeTruthy();

@@ -56,12 +56,12 @@ describe('the focus screen', () => {
     // Under it, the day's hours as boxes: a tap on one goes to that hour (the hour the clock
     // is in as following it), and the hour on screen is marked.
     expect(screen.getByRole('group', { name: /^No hour of this day is marked done yet\./ })).toBeTruthy();
-    expect(screen.getByLabelText('Go to 2pm')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByLabelText('Go to 2pm, lines left to do')).toHaveAttribute('aria-current', 'true');
     await fireEvent.press(screen.getByLabelText('Go to 9am'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 9 });
     await fireEvent.press(screen.getByLabelText('Go to 11pm'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 23 });
-    await fireEvent.press(screen.getByLabelText('Go to 2pm'));
+    await fireEvent.press(screen.getByLabelText('Go to 2pm, lines left to do'));
     expect(on.onGo).toHaveBeenLastCalledWith(null);
     // Another day, the same hour: a day back and a day on at the two ends of the strip, and
     // the day beside the hour opens the calendar.

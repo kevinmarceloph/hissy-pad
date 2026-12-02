@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPEAT_DAY, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
+import { REPEAT_DAY, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotsOpen, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
 import type { NodeRow, Rows } from './types'
 import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
@@ -47,6 +47,8 @@ describe('a run of hours', () => {
     const gone = { ...row('a', '2026-11-24T14', true), deletedAt: '2026-11-24T15:00:00.000Z' }
     const all = table(gone, row('b', '2026-11-24T14'))
     expect(slotCounts(all)).toEqual({ '2026-11-24T14': { done: 1, open: 1 } })
+    // The hours with a line still to do.
+    expect([...slotsOpen(all)]).toEqual(['2026-11-24T14'])
     // Where it was in its pad, not after the live ones, and as the row is stored.
     expect(slotLines(all, '2026-11-24T14').map((r) => r.id)).toEqual(['a', 'b'])
     expect(slotLines(all, '2026-11-24T14')[0]!.deletedAt).toBe('2026-11-24T15:00:00.000Z')
