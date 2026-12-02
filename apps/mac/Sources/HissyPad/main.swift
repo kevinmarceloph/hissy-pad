@@ -214,6 +214,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
       window.backgroundColor = dark ? paperDark : paper
       replyHandler(nil, nil)
+    case "titleDoubleClick":
+      // A double click where a title bar would be (the top of the sidebar, the column's
+      // title) does what System Settings says one on a title bar does: fill, minimize, nothing.
+      let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
+      if action == "Minimize" { window.performMiniaturize(nil) } else if action != "None" { window.zoom(nil) }
+      replyHandler(nil, nil)
     case "notifyState":
       notifyState(replyHandler)
     case "notifyAsk":

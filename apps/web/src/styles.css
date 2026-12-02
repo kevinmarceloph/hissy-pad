@@ -1281,3 +1281,5 @@ button.settings-row:disabled { cursor: default; opacity: 0.5; }
 .settings-says { font-size: 0.8rem; color: var(--ink-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-chevron { flex: none; width: 0.5rem; height: 0.5rem; margin-right: 0.2rem; border: solid var(--ink-mute); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 .settings-row select { flex: none; border: 1px solid var(--rule); border-radius: 4px; padding: 0.25rem 0.4rem; background: var(--paper); cursor: pointer; }
+/* A double click on these fills or restores the Mac app's window: it selects no words. */
+.side-top, .desk-head { -webkit-user-select: none; user-select: none; cursor: default; }

@@ -188,6 +188,22 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     </>
   )
 
+  // The Mac app has no title bar of its own to double-click: the top of the sidebar and the
+  // column's title stand in for it, and the app fills or restores its window.
+  const desk = side !== undefined
+  useEffect(() => {
+    if (!desk) return
+    const onDouble = (e: MouseEvent) => {
+      const at = e.target as HTMLElement
+      if (!at.closest?.('.side-top, .desk-head') && !at.matches?.('.top.side')) return
+      if (at.closest('button, a, input, select, textarea, label, .more-menu, dialog')) return
+      e.preventDefault()
+      void macAsk({ type: 'titleDoubleClick' })
+    }
+    document.addEventListener('dblclick', onDouble)
+    return () => document.removeEventListener('dblclick', onDouble)
+  }, [desk])
+
   if (side) {
     const item = (m: (typeof MODES)[number]) => (
       <button key={m.view} type="button" className="side-item" aria-current={mode === m.view ? 'page' : undefined} title={m.title} onClick={() => onView(m.view)}>
