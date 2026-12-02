@@ -93,7 +93,7 @@ Since 2026-11-27 Categories is a mode of its own, between Pad and Sort (the tag 
 
 ## Cancelled
 
-Since 2026-12-01 a line can be done as cancelled (`cancelled` on the row, only true with `done`; the toolbar's More, Cancelled / Reopen). It is a kind of done, so every `done` check counts it; read the state through `stateOf` and set it through `setState` or `setDone`'s `cancelled`, never by writing the column alone. It is drawn with a slashed ring and a gray strike (`CancelledMark` in `packages/ui`, `.is-cancelled` in the stylesheet). The watch and the widgets do not know it; the server clears it on a row that is not done. Details in `PLAN.md` under "Cancelled".
+Since 2026-12-01 a line can be done as cancelled (`cancelled` on the row, only true with `done`; the toolbar's More, Mark as Cancelled / Reopen, or a long press on the switch's Done side, which offers Mark as Completed and Mark as Cancelled). It is a kind of done, so every `done` check counts it; read the state through `stateOf` and set it through `setState` or `setDone`'s `cancelled`, never by writing the column alone. It is drawn with a slashed ring and a gray strike (`CancelledMark` in `packages/ui`, `.is-cancelled` in the stylesheet). The watch and the widgets do not know it; the server clears it on a row that is not done. Details in `PLAN.md` under "Cancelled".
 
 ## Archive and Deleted
 

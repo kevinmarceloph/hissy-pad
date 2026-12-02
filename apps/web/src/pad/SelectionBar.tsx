@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CatMark } from './CatMark'
 import { createPortal } from 'react-dom'
 import { kindOf, sharedState, type LineState } from '@hissypad/core'
@@ -36,8 +36,22 @@ interface MenuItem {
 export function BarMenu({ name, title, menuLabel, className, buttonClass, items, children, below = false, disabled = false }: { name: string; title: string; menuLabel: string; className: string; buttonClass?: string; items: MenuItem[]; children: ReactNode; below?: boolean; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
+  return (
+    <span className={className}>
+      <button ref={button} type="button" className={buttonClass} onClick={() => setOpen((m) => !m)} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={name} title={title}>{children}</button>
+      <PopMenu open={open} onClose={() => setOpen(false)} anchor={button} label={menuLabel} items={items} below={below} />
+    </span>
+  )
+}
+
+// The menu itself, for BarMenu and for anything else that opens one from a button (a long
+// press on the switch's Done side). Placed above `anchor` (or under it with `below`),
+// closed by a press outside it or by Escape.
+export function PopMenu({ open, onClose, anchor, label, items, below = false }: { open: boolean; onClose: () => void; anchor: RefObject<HTMLElement | null>; label: string; items: MenuItem[]; below?: boolean }) {
   const menu = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ left: number; bottom?: number; top?: number } | null>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
 
   useLayoutEffect(() => {
     if (!open) {
@@ -45,14 +59,14 @@ export function BarMenu({ name, title, menuLabel, className, buttonClass, items,
       return
     }
     const place = () => {
-      const r = button.current?.getBoundingClientRect()
+      const r = anchor.current?.getBoundingClientRect()
       if (!r) return
       const half = 96 // half the menu's widest (16rem is the cap; most are narrower)
       const left = Math.min(Math.max(r.left + r.width / 2, half + 8), window.innerWidth - half - 8)
       setAt(below ? { left, top: r.bottom + 8 } : { left, bottom: window.innerHeight - r.top + 8 })
     }
     place()
-    const bar = button.current?.closest('.selbar')
+    const bar = anchor.current?.closest('.selbar')
     bar?.addEventListener('scroll', place)
     window.addEventListener('resize', place)
     window.visualViewport?.addEventListener('resize', place)
@@ -61,20 +75,20 @@ export function BarMenu({ name, title, menuLabel, className, buttonClass, items,
       window.removeEventListener('resize', place)
       window.visualViewport?.removeEventListener('resize', place)
     }
-  }, [open, below])
+  }, [open, below, anchor])
 
   useEffect(() => {
     if (!open) return
     const close = (e: Event) => {
       const t = e.target as Node
-      if (!button.current?.contains(t) && !menu.current?.contains(t)) setOpen(false)
+      if (!anchor.current?.contains(t) && !menu.current?.contains(t)) closeRef.current()
     }
     // Escape closes the menu and stops there: the selection stays as it was.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopPropagation()
       e.preventDefault() // a dialog the bar is in (the new item's card) stays open
-      setOpen(false)
+      closeRef.current()
     }
     document.addEventListener('pointerdown', close)
     window.addEventListener('keydown', onKey, true)
@@ -82,21 +96,85 @@ export function BarMenu({ name, title, menuLabel, className, buttonClass, items,
       document.removeEventListener('pointerdown', close)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [open])
+  }, [open, anchor])
 
+  if (!open || !at) return null
+  return createPortal(
+    <div ref={menu} className="bar moveto-menu" role="menu" aria-label={label} style={at.top !== undefined ? { left: at.left, top: at.top, bottom: 'auto' } : { left: at.left, bottom: at.bottom }} onMouseDown={(e) => e.preventDefault()}>
+      {items.map((it) => (
+        <button key={it.key} type="button" role="menuitem" className={it.className} title={it.title ?? it.label} disabled={it.disabled} onClick={() => { closeRef.current(); it.run() }}><CatMark id={it.category} />{it.label}</button>
+      ))}
+    </div>,
+    // Inside a modal dialog (the new item's card) the page behind is inert and under it.
+    anchor.current?.closest('dialog') ?? document.body,
+  )
+}
+
+// How long a press on the switch's Done side is held before it opens the menu of the two
+// ways of being done instead of crossing out.
+const HOLD_MS = 450
+
+// The switch's Done side: a click crosses the lines out (or makes cancelled ones plainly
+// done); a long press, or a right click, opens "Mark as Completed" / "Mark as Cancelled".
+function DoneSide({ on, cancelled }: { on: boolean; cancelled: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const held = useRef(false)
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+  }
+  useEffect(() => stop, [])
+  const show = () => {
+    stop()
+    held.current = true
+    setOpen(true)
+  }
   return (
-    <span className={className}>
-      <button ref={button} type="button" className={buttonClass} onClick={() => setOpen((m) => !m)} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={name} title={title}>{children}</button>
-      {open && at && createPortal(
-        <div ref={menu} className="bar moveto-menu" role="menu" aria-label={menuLabel} style={at.top !== undefined ? { left: at.left, top: at.top, bottom: 'auto' } : { left: at.left, bottom: at.bottom }} onMouseDown={(e) => e.preventDefault()}>
-          {items.map((it) => (
-            <button key={it.key} type="button" role="menuitem" className={it.className} title={it.title ?? it.label} disabled={it.disabled} onClick={() => { setOpen(false); it.run() }}><CatMark id={it.category} />{it.label}</button>
-          ))}
-        </div>,
-        // Inside a modal dialog (the new item's card) the page behind is inert and under it.
-        button.current?.closest('dialog') ?? document.body,
-      )}
-    </span>
+    <>
+      <button
+        ref={ref}
+        type="button"
+        role="radio"
+        aria-checked={on}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={cancelled ? 'Cancelled' : STATE_NAME.done}
+        title={`${cancelled ? 'Cancelled: click to mark completed instead' : `Done (${shortcut('⌘Enter')})`}. Hold for Completed or Cancelled`}
+        className={['s-done', on && 'on', cancelled && 's-cancelled'].filter(Boolean).join(' ')}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          held.current = false
+          stop()
+          timer.current = setTimeout(show, HOLD_MS)
+        }}
+        onPointerUp={stop}
+        onPointerLeave={stop}
+        onPointerCancel={stop}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          show()
+        }}
+        onClick={() => {
+          // The click that ends a long press opened the menu; it does not cross out too.
+          if (held.current) { held.current = false; return }
+          cmdSetState('done')
+        }}
+      >
+        {cancelled ? '' : GLYPH.done}
+      </button>
+      <PopMenu
+        open={open}
+        onClose={() => setOpen(false)}
+        anchor={ref}
+        label="Mark as"
+        items={[
+          { key: 'done', label: 'Mark as Completed', run: () => cmdSetState('done') },
+          { key: 'cancelled', label: 'Mark as Cancelled', run: () => cmdSetState('cancelled') },
+        ]}
+      />
+    </>
   )
 }
 
@@ -229,18 +307,20 @@ export function SelectionBar() {
             out; a slashed ring for cancelled lines). The side the lines are on is filled;
             none for a mixed set. */}
         <div className="switch" role="radiogroup" aria-label="Line state">
-          {SIDES.map((side) => (
+          {SIDES.map((side) => side === 'done' ? (
+            <DoneSide key={side} on={state === 'done'} cancelled={cancelled} />
+          ) : (
             <button
               key={side}
               type="button"
               role="radio"
               aria-checked={side === state}
-              aria-label={side === 'done' && cancelled ? 'Cancelled' : STATE_NAME[side]}
-              title={side === 'done' ? (cancelled ? 'Cancelled: click to mark done instead' : `Done (${shortcut('⌘Enter')})`) : STATE_NAME[side]}
-              className={[`s-${side}`, side === state && 'on', side === 'done' && cancelled && 's-cancelled'].filter(Boolean).join(' ')}
+              aria-label={STATE_NAME[side]}
+              title={STATE_NAME[side]}
+              className={side === state ? `s-${side} on` : `s-${side}`}
               onClick={() => cmdSetState(side)}
             >
-              {side === 'done' && cancelled ? '' : GLYPH[side]}
+              {GLYPH[side]}
             </button>
           ))}
         </div>

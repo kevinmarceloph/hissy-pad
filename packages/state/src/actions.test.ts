@@ -160,7 +160,7 @@ describe('the toolbar registry', () => {
     const can = () => lineAbilities(usePad.getState().rows, usePad.getState().selection)
     const c = () => usePad.getState().rows[idOf(usePad.getState().rows, 'C')]!
     pick('C')
-    expect(actionFace(action('cancel'), can())).toMatchObject({ label: 'Cancelled' })
+    expect(actionFace(action('cancel'), can())).toMatchObject({ label: 'Mark as Cancelled' })
     action('cancel').run()
     expect(c()).toMatchObject({ done: true, cancelled: true })
     expect(actionFace(action('cancel'), can())).toMatchObject({ label: 'Reopen' })

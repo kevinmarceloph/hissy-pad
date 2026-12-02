@@ -146,6 +146,19 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
                 void Haptics.selectionAsync().catch(() => {})
                 cmdSetState(side)
               }}
+              // A long press on the Done side asks which way the lines are done.
+              {...(side === 'done' ? {
+                accessibilityHint: 'Hold for Mark as Completed or Mark as Cancelled',
+                delayLongPress: 400,
+                onLongPress: () => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
+                  menu('Mark as', undefined, [
+                    { text: 'Mark as Completed', onPress: () => cmdSetState('done') },
+                    { text: 'Mark as Cancelled', onPress: () => cmdSetState('cancelled') },
+                    { text: 'Cancel', style: 'cancel' as const },
+                  ])
+                },
+              } : null)}
               style={({ pressed }) => [s.side, on && { backgroundColor: theme.accentSoft, borderColor: theme.accent }, pressed && !on && { backgroundColor: theme.accentFaint }]}
             >
               {side === 'open' ? (

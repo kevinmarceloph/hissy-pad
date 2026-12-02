@@ -34,7 +34,7 @@ export interface LineAbilities {
   pinned: boolean   // every such target is pinned already (so Pin reads Unpin)
   child: boolean    // the last target can take a sub item (it is not a divider)
   paste: boolean    // the clipboard may hold text (off only where the platform can tell it does not)
-  cancelled: boolean // every target that can be done is cancelled (so Cancelled reads Reopen)
+  cancelled: boolean // every target that can be done is cancelled (so Mark as Cancelled reads Reopen)
   archive: boolean  // the rows are the Archive's: a line there is edited where it is, and cannot be moved among the others
 }
 
@@ -134,7 +134,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   {
     // The fourth state, a way of being done: dropped, not finished. Drawn with ⊘ in place of
     // the cross; the floating switch lights its Done side for it (2026-12-01).
-    id: 'cancel', group: 'mark', label: 'Cancelled', name: 'Mark cancelled', hint: 'Done as cancelled: dropped, not finished', more: true,
+    id: 'cancel', group: 'mark', label: 'Mark as Cancelled', name: 'Mark as Cancelled', hint: 'Done as cancelled: dropped, not finished', more: true,
     run: () => cmdToggleCancelled(),
     flip: { when: (c) => c.cancelled, label: 'Reopen', name: 'Reopen', hint: 'Not cancelled: open again' },
   },
