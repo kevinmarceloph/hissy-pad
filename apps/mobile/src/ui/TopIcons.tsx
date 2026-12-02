@@ -49,12 +49,17 @@ export function SearchIcon({ color }: { color: string }) {
   )
 }
 
-export function MenuIcon({ color }: { color: string }) {
+// Settings: a gear, the web's gear in the top bar (Kevin, 2026-12-02: in place of the
+// hamburger). Four bars crossed at 45° are the eight teeth; a ring filled with the cell's
+// ground covers their middles, and a small ring is the hole.
+export function GearIcon({ color, ground }: { color: string; ground: string }) {
   return (
-    <View style={[i.box, { gap: 3.5 }]}>
-      {[0, 1, 2].map((n) => (
-        <View key={n} style={{ width: 16, height: W, borderRadius: 1, backgroundColor: color }} />
+    <View style={i.box}>
+      {[0, 45, 90, 135].map((deg) => (
+        <View key={deg} style={{ position: 'absolute', width: 17, height: 3.5, borderRadius: 1, backgroundColor: color, transform: [{ rotate: `${deg}deg` }] }} />
       ))}
+      <View style={{ position: 'absolute', width: 12.5, height: 12.5, borderRadius: 7, borderWidth: W, borderColor: color, backgroundColor: ground }} />
+      <View style={{ position: 'absolute', width: 5, height: 5, borderRadius: 3, borderWidth: W, borderColor: color }} />
     </View>
   )
 }
@@ -112,8 +117,8 @@ export function BottomNav({ mode, onMode, onMenu, menuOn = false, theme }: { mod
           )
         })}
       </View>
-      <Pressable accessibilityRole="tab" accessibilityState={{ selected: menuOn }} accessibilityLabel="Menu: New item, Search, the lists and the settings" onPress={onMenu} style={[i.navCell, { backgroundColor: menuOn ? theme.paperRaised : theme.paper, borderTopColor: menuOn ? theme.accent : 'transparent' }]}>
-        <MenuIcon color={menuOn ? theme.ink : theme.inkMute} />
+      <Pressable accessibilityRole="tab" accessibilityState={{ selected: menuOn }} accessibilityLabel="Settings: New item, Search, the lists and the settings" onPress={onMenu} style={[i.navCell, { backgroundColor: menuOn ? theme.paperRaised : theme.paper, borderTopColor: menuOn ? theme.accent : 'transparent' }]}>
+        <GearIcon color={menuOn ? theme.ink : theme.inkMute} ground={menuOn ? theme.paperRaised : theme.paper} />
       </Pressable>
     </View>
   )
