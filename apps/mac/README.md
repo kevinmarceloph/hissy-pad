@@ -8,7 +8,7 @@ The web app in a window of its own. A small Swift shell (AppKit + WKWebView, no 
 apps/mac/build.sh --install
 ```
 
-That builds the web app, builds the shell (`swift build -c release`), puts both in `apps/mac/build/HissyPad.app`, signs it and copies it to `/Applications`. It signs with the Developer ID Application certificate in this Mac's keychain (hardened runtime, timestamped; since 2026-12-03), or ad hoc on a Mac without one, where the app then runs only on that Mac. Build from a checkout with `apps/web/.env.local` in place, or the copy inside the app is local-only until the first update.
+That fetches the live site's web build (so the app has the hosted Supabase keys, whatever `apps/web/.env.local` points at; `--local-web` builds the web app from the checkout instead, to try a change), builds the shell (`swift build -c release`), puts both in `apps/mac/build/HissyPad.app`, signs it and copies it to `/Applications`. It signs with the Developer ID Application certificate in this Mac's keychain (hardened runtime, timestamped; since 2026-12-03), or ad hoc on a Mac without one, where the app then runs only on that Mac. A `--local-web` build made with `.env.local` on the local Supabase stack talks to that stack: the script warns, and refuses to notarize it.
 
 For another Mac the app also has to be notarized, or Gatekeeper turns it away ("Unnotarized Developer ID"):
 

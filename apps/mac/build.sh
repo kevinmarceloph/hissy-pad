@@ -2,9 +2,15 @@
 # Builds HissyPad.app into apps/mac/build: the web app (apps/web/dist) inside a small Swift
 # shell, signed with the Developer ID certificate in the keychain (ad hoc without one).
 #
+# The web app inside is the live site's build by default: what a browser gets, with the
+# hosted Supabase keys. A build from this checkout takes its keys from apps/web/.env.local,
+# which may point at the local Supabase stack, and such an app syncs with nothing on
+# another Mac (2026-12-03: "Send link" said "Load failed" there).
+#
 #   apps/mac/build.sh             build
 #   apps/mac/build.sh --install   build, then copy to /Applications and open it
-#   apps/mac/build.sh --no-web    reuse apps/web/dist as it is
+#   apps/mac/build.sh --local-web build the web app from this checkout instead (to try a change)
+#   apps/mac/build.sh --no-web    the same, reusing apps/web/dist as it is
 #   apps/mac/build.sh --notarize  also have Apple notarize it, and leave build/HissyPad.zip for other Macs
 set -euo pipefail
 
@@ -12,21 +18,47 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 app="$here/build/HissyPad.app"
 install=0
-web=1
+web=live
 notarize=0
 for arg in "$@"; do
   case "$arg" in
     --install) install=1 ;;
-    --no-web) web=0 ;;
+    --local-web) web=local ;;
+    --no-web) web=dist ;;
     --notarize) notarize=1 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
 
-if [ "$web" = 1 ]; then
-  (cd "$repo" && pnpm --filter @hissypad/web build)
+webdir="$here/build/web"
+rm -rf "$webdir"
+mkdir -p "$here/build"
+if [ "$web" = live ]; then
+  site="$(/usr/libexec/PlistBuddy -c 'Print :HissyPadSite' "$here/Info.plist")"
+  mkdir -p "$webdir"
+  curl -fsS "$site/files.json" -o "$webdir/files.json"
+  python3 -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1]))["files"]))' "$webdir/files.json" | while IFS= read -r file; do
+    case "$file" in /*|*..*|"") echo "files.json names a path outside the build: $file" >&2; exit 1 ;; esac
+    mkdir -p "$webdir/$(dirname "$file")"
+    curl -fsS "$site/$file" -o "$webdir/$file"
+  done
+  [ -f "$webdir/index.html" ] || { echo "$site gave no index.html" >&2; exit 1; }
+  echo "Web app: the live build from $site"
+else
+  if [ "$web" = local ]; then
+    (cd "$repo" && pnpm --filter @hissypad/web build)
+  fi
+  [ -f "$repo/apps/web/dist/files.json" ] || { echo "apps/web/dist has no files.json: build the web app first" >&2; exit 1; }
+  cp -R "$repo/apps/web/dist" "$webdir"
+  echo "Web app: built from this checkout"
 fi
-[ -f "$repo/apps/web/dist/files.json" ] || { echo "apps/web/dist has no files.json: build the web app first" >&2; exit 1; }
+# A build that talks to the local Supabase stack works on this Mac only, and only while
+# the stack runs.
+localstack=0
+if grep -rqE 'https?://(127\.0\.0\.1|localhost):544[0-9]{2}' "$webdir"; then
+  localstack=1
+  echo "WARNING: this web build points at the local Supabase stack (apps/web/.env.local). Not for another Mac." >&2
+fi
 
 (cd "$here" && swift build -c release)
 
@@ -34,7 +66,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$here/Info.plist" "$app/Contents/Info.plist"
 cp "$here/.build/release/HissyPad" "$app/Contents/MacOS/HissyPad"
-cp -R "$repo/apps/web/dist" "$app/Contents/Resources/web"
+cp -R "$webdir" "$app/Contents/Resources/web"
 # The service worker's files are for browsers.
 rm -f "$app/Contents/Resources/web/sw.js" "$app/Contents/Resources/web"/workbox-*.js "$app/Contents/Resources/web/registerSW.js"
 
@@ -68,6 +100,7 @@ fi
 #   xcrun notarytool store-credentials hissypad-notary --apple-id <id> --team-id <team> --password <app-specific password>
 if [ "$notarize" = 1 ]; then
   [ -n "$identity" ] || { echo "--notarize needs a Developer ID Application certificate" >&2; exit 1; }
+  [ "$localstack" = 0 ] || { echo "--notarize is for other Macs, and this build points at the local Supabase stack" >&2; exit 1; }
   zip="$here/build/HissyPad.zip"
   rm -f "$zip"
   ditto -c -k --keepParent "$app" "$zip"
