@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { idOf, insertAt, setDone, setSlot, slotKey } from '@hissypad/core';
+import { idOf, insertAt, remove, setDone, setSlot, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
 import { applyAll, dayNow, loadPad, resetStore, usePad } from '@hissypad/state';
 import { cmdSetSlot, createCategoryStore, createDayStore, createFlagStore } from '@hissypad/state/hours';
@@ -211,6 +211,17 @@ describe('Today\'s two sections inside Hours', () => {
     const made = usePad.getState().editing!.id;
     expect(all()[made]).toMatchObject({ parentId: null, slot: day });
     expect(screen.queryByLabelText('New line in Today')).toBeNull();
+  });
+
+  it('shows or hides Unscheduled\'s archived lines with the same toggle as an hour\'s', async () => {
+    await setup('own');
+    expect(screen.queryByLabelText(/archived/)).toBeNull();
+    await act(async () => applyAll((rows, ctx) => remove(rows, ctx, [idOf(rows, 'draft the post')])));
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
+    await fireEvent.press(screen.getByLabelText('Hide archived items'));
+    expect(screen.getByTestId('host-rows').textContent).toBe('');
+    await fireEvent.press(screen.getByLabelText('Show 1 archived item'));
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
   });
 
   it('shows the day\'s lines with an hour as a pad, and gives the view back when it goes', async () => {

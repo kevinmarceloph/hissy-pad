@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
-import { closePart, closeSlot, cmdAppendAtEnd, openPart, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
+import { archivedInView, closePart, closeSlot, cmdAppendAtEnd, openPart, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
 import { cmdFindForSlot, useLineCategory } from '@hissypad/state/hours';
 
 import { CategoryBadge } from './CategoryBadge';
@@ -140,7 +140,8 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
 
 // One of Today's two sections as a pad of its own, drawn by the host's editor the way an
 // hour is: the store is asked to show it, and gives the view back when this goes. Under
-// Today's own lines, empty space that takes a tap for a new one.
+// Today's own lines, empty space that takes a tap for a new one, and the archived lines'
+// toggle.
 export function PartLines({ part }: { part: TodayPart }) {
   const theme = useTheme();
   const render = useHostedLines();
@@ -157,6 +158,10 @@ export function PartLines({ part }: { part: TodayPart }) {
     [part],
   );
   const mine = render !== null && shown === part;
+  // Unscheduled's archived lines, shown or not: the same toggle as an open hour's (one
+  // setting for the hours and for Today).
+  const archived = usePad((s) => (s.partId === part ? archivedInView(s) : 0));
+  const archivedShown = usePad((s) => s.archivedShown);
   return (
     <View>
       {mine && render({ part })}
@@ -164,6 +169,13 @@ export function PartLines({ part }: { part: TodayPart }) {
         <Tap aria-label="Add a line to Today" onPress={cmdAppendAtEnd} style={empty ? styles.blank : styles.space} activeStyle={null}>
           {empty ? <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing is waiting for an hour. Tap here to add a line.</Text> : null}
         </Tap>
+      )}
+      {mine && part === 'own' && archived > 0 && (
+        <View style={styles.foot}>
+          <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text style={[styles.small, styles.underline, { color: theme.inkSoft }]}>{archivedShown ? 'Hide archived' : `Show ${archived} archived`}</Text>
+          </Tap>
+        </View>
       )}
       {mine && part === 'scheduled' && empty && (
         <Text style={[styles.small, styles.hint, styles.blank, { color: theme.inkQuiet }]}>Nothing in Today has an hour yet.</Text>
