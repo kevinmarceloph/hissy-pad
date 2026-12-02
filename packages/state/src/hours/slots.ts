@@ -1,7 +1,7 @@
 // Lines of the pad inside an hour. A line carries the slot it is assigned to (core/slot.ts);
 // these are the commands the pad's toolbar and the Hours screen run on it. They go through
 // the pad's own store, so each one is an undo step and syncs like any other edit.
-import { daySlot, slotWithout, mirrorHours, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, unarchiveTo, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, type NodeRow } from '@hissypad/core';
+import { daySlot, slotWithout, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, unarchiveTo, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, type NodeRow } from '@hissypad/core';
 import { DAY_START_DEFAULT, dayOf } from '@hissypad/core/hours';
 
 import { applyAll, archiveShown, setClassifier, usePad } from '../store';
@@ -35,9 +35,9 @@ export function cmdSetSlot(slot: string | null, ids: readonly string[] = targets
       const all = leaving ? unarchiveTo(table, ctx, ids) : table;
       let out = setSlot(all, ctx, ids.filter((id) => !isTemplate(all[id])), slot, archived);
       for (const id of ids) if (isTemplate(all[id])) out = setRepeatSlot(out, ctx, id, slot, today, start);
-      // Hours set on a recurring item, or on a line under it, are its template's too: the
-      // next one comes with them.
-      return mirrorHours(out, ctx, ids, start);
+      // Hours set on a recurring item, or on a line under it, are that one's alone: the
+      // template keeps the hours it was given (Kevin, 2026-12-03).
+      return out;
     }, { label: 'cmdSetSlot' });
   }
   return ids.length;
