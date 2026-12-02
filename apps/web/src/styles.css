@@ -534,6 +534,12 @@ body.is-dragging-rows .row .category { cursor: grabbing; }
 .app.is-hours .top { flex: none; margin-bottom: 0.25rem; }
 .hours { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 -16px; background: var(--paper); }
 dialog.slot-dialog { padding: 0; width: min(34rem, calc(100vw - 1.5rem)); }
+/* The pickers inside are React Native sheets with `maxHeight: '100%'`. WebKit (Safari, the
+   Mac app) reads that against this dialog's auto height as next to nothing and squeezes the
+   sheet down to its title (2026-12-03: the category picker listed nothing in the Mac app).
+   So the dialog is a column and the sheet shrinks inside it: its list scrolls, its buttons stay. */
+dialog.slot-dialog[open] { display: flex; flex-direction: column; }
+dialog.slot-dialog > * { max-height: none; min-height: 0; flex-shrink: 1; }
 dialog.categories-dialog[open] { height: min(44rem, calc(100dvh - 3rem)); display: flex; flex-direction: column; }
 .row.is-done .chip { color: var(--ink-mute); }
 
