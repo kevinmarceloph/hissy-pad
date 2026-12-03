@@ -7,7 +7,7 @@ import { LineIcon } from './LineIcons'
 
 // Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button at the
 // pad's top right (PadTools in PadChips.tsx).
-export type Mode = 'pad' | 'hours' | 'category'
+export type Mode = 'pad' | 'hours' | 'today' | 'category'
 
 const W = 1.5 // stroke
 
@@ -28,6 +28,16 @@ export function PadIcon({ color }: { color: string }) {
 // Hours: a clock, the toolbar's Hour… icon.
 export function HoursIcon({ color }: { color: string }) {
   return <LineIcon icon="hour" color={color} ground="transparent" />
+}
+
+// Today: the calendar page with the day marked on it.
+export function TodayIcon({ color }: { color: string }) {
+  return (
+    <View style={i.box}>
+      <CalendarIcon color={color} />
+      <View style={{ position: 'absolute', left: 8.25, top: 10.5, width: 3.5, height: 3.5, borderRadius: 2, backgroundColor: color }} />
+    </View>
+  )
 }
 
 // Later: a calendar page, rings at the top.
@@ -78,6 +88,7 @@ export function PlusIcon({ color }: { color: string }) {
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: 'hours', label: 'Hours: the day, one row per hour' },
+  { mode: 'today', label: 'Today: the lines given to the day, its schedule and what is to come' },
   { mode: 'pad', label: 'Pad: the outline' },
   { mode: 'category', label: "Categories: one category's lines from every pad" },
 ]
@@ -112,7 +123,7 @@ export function BottomNav({ mode, onMode, onMenu, menuOn = false, theme }: { mod
               style={[i.navCell, { backgroundColor: ground, borderTopColor: on ? theme.accent : 'transparent' }]}
             >
               {/* Categories is the toolbar's Category… tag. */}
-              {m.mode === 'pad' ? <PadIcon color={color} /> : m.mode === 'hours' ? <HoursIcon color={color} /> : <LineIcon icon="category" color={color} ground={ground} />}
+              {m.mode === 'pad' ? <PadIcon color={color} /> : m.mode === 'hours' ? <HoursIcon color={color} /> : m.mode === 'today' ? <TodayIcon color={color} /> : <LineIcon icon="category" color={color} ground={ground} />}
             </Pressable>
           )
         })}

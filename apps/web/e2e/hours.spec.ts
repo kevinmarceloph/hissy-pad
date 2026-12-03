@@ -176,7 +176,8 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and no 
   await expect(rows).toHaveCount(before + 1)
   await expect(rows.filter({ hasText: 'Water the plants' })).toHaveCount(1)
   await expect(rows.filter({ hasText: 'Water the plants' }).locator('.slot')).toHaveText('Today')
-  await page.getByRole('button', { name: 'Today. Back to the hour' }).click()
+  await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Hours', exact: true }).click()
   await expect(page.getByRole('button', { name: /^Today: [1-9]\d* to schedule, / })).toBeVisible()
 })
 

@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { openHours, type HoursStores } from '@hissypad/state/hours';
 
 import { CategoriesScreen } from './CategoriesScreen';
-import { todayShown, usePad } from '@hissypad/state';
 import type { Slot } from '@hissypad/core/hours';
 
 import { Settings } from './HoursSettings';
@@ -15,10 +14,11 @@ import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 
 // Flags are hidden since 2026-11-27 (Kevin: kept for a later version): FlagsScreen and the
 // flag store are still here, with no way in.
-// 'focus' is home (Kevin, 2026-11-27, round 4): one hour. 'today' is Today, whole (since
-// 2026-12-04; 'own' and 'scheduled', its two parts, were screens of their own before). The
-// list of a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin).
-type Screen = 'focus' | 'today';
+// 'focus' is Hours (Kevin, 2026-11-27, round 4): one hour. 'today' is Today, whole: a mode
+// of its own in both apps, between Hours and Pad (Kevin, 2026-12-04; a screen behind Hours'
+// Today button for a few hours before that). The host says which is on screen. The list of
+// a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin).
+export type HoursScreen = 'focus' | 'today';
 
 type Props = {
   // The host's own Light / Dark choice; null or absent follows the device.
@@ -29,6 +29,10 @@ type Props = {
   // The app's name, for the left of each screen's first row (host.tsx). The phone hands it
   // in; with it, the day's own menu is left out.
   brand?: ReactNode;
+  // Which of the two screens to draw: the hour (Hours) or the day (Today).
+  screen?: HoursScreen;
+  // The hour's Today button was pressed: the host goes to its Today mode.
+  onToday?: () => void;
 };
 
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
@@ -36,22 +40,10 @@ type Props = {
 // any other hour or day (its strip, its chevrons, its calendar), Today's lines with no hour
 // and its schedule. The web app and the phone both mount this; it opens the hours' local
 // rows on first use.
-export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
+export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', onToday }: Props) {
   const { ready: stores, failed } = useHoursStores();
-  // Today asked for from outside (a search hit in it, a widget): the store shows the day
-  // and this goes to its screen, at mount and while mounted.
-  const [screen, setScreen] = useState<Screen>(() => (todayShown() ? 'today' : 'focus'));
-  useEffect(
-    () =>
-      usePad.subscribe((s, was) => {
-        if (todayShown(s) && !todayShown(was)) setScreen('today');
-      }),
-    [],
-  );
   // The hour the focus screen is on; null follows the clock.
   const [at, setAt] = useState<Slot | null>(null);
-
-  const home = () => setScreen('focus');
 
   return (
     <SchemeContext.Provider value={scheme}>
@@ -67,9 +59,9 @@ export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
           chimes={stores.chimes}>
           <LinesContext.Provider value={renderLines ?? null}>
             {screen === 'focus' ? (
-              <FocusScreen at={at} onGo={setAt} onToday={() => setScreen('today')} />
+              <FocusScreen at={at} onGo={setAt} onToday={() => onToday?.()} />
             ) : (
-              <TodayScreen onBack={home} />
+              <TodayScreen />
             )}
           </LinesContext.Provider>
         </StoresProvider>

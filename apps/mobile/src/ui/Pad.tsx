@@ -147,9 +147,9 @@ export function Pad() {
   shownMode.current = screen
   useEffect(() => usePad.subscribe((st, was) => {
     if (was.catId !== null && st.catId === null && shownMode.current === 'category') setMode('pad')
-    // Today is behind Hours' Today button: opened from anywhere else (a widget, a line found
-    // in Search), the mode follows it there.
-    if (todayShown(st) && !todayShown(was) && shownMode.current !== 'hours') setMode('hours')
+    // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a widget, a
+    // line found in Search), the mode follows it there.
+    if (todayShown(st) && !todayShown(was) && shownMode.current !== 'today') setMode('today')
   }), [])
   // The pad's list is on screen: in the Pad mode, and in Categories once a category is open.
   const padShown = screen === 'pad' || (screen === 'category' && catId !== null)
@@ -716,7 +716,7 @@ export function Pad() {
         </View>
       </Modal>
       {!creating && pickers}
-      <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'hours' : 'pad') }}>{pickers}</CreateSheet>
+      <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'today' : 'pad') }}>{pickers}</CreateSheet>
       <Modal visible={sheet === 'categories'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
         {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
         <View style={{ flex: 1, backgroundColor: theme.paper, paddingTop: 12 }}>
@@ -734,20 +734,20 @@ export function Pad() {
           {sheet === 'settings' && <HoursSettingsApp />}
         </View>
       </Modal>
-      <SearchSheet visible={sheet === 'search'} assign={assign} withArchived={withArchived} onClose={() => { setSheet(null); setAssign(null); setWithArchived(false) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'hours' : 'pad') }} onArchived={openArchived} theme={theme} />
+      <SearchSheet visible={sheet === 'search'} assign={assign} withArchived={withArchived} onClose={() => { setSheet(null); setAssign(null); setWithArchived(false) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'today' : 'pad') }} onArchived={openArchived} theme={theme} />
       <DoneSheet visible={sheet === 'done'} onClose={() => setSheet(null)} theme={theme} />
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}
       {screen === 'deleted' && <DeletedView onClose={() => setDeleted(false)} theme={theme} bottom={0} />}
-      {screen === 'hours' && (
+      {(screen === 'hours' || screen === 'today') && (
         <View style={s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
               the toolbar and the floating buttons below act on them. */}
-          <HoursApp brand={<Brand theme={theme} />} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : <SubRows today theme={theme} />)} />
+          <HoursApp brand={<Brand theme={theme} />} screen={screen === 'today' ? 'today' : 'focus'} onToday={() => switchMode('today')} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : <SubRows today theme={theme} />)} />
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}
-      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayShown() ? 'hours' : 'pad')} onClose={() => setSorting(false)} brand={<Brand theme={theme} />} />}
+      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayShown() ? 'today' : 'pad')} onClose={() => setSorting(false)} brand={<Brand theme={theme} />} />}
       {load === 'loading' ? (
         screen === 'pad' && <Text style={[s.hint, { color: theme.inkMute }]}>Opening your pad…</Text>
       ) : (

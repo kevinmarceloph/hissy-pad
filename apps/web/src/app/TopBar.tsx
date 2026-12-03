@@ -15,16 +15,17 @@ import { ImportDialog } from './Import'
 import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, macAsk } from '../platform/os'
-import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon } from './icons'
+import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
-export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'deleted' | 'settings'
+export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'today' | 'deleted' | 'settings'
 
 // Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
 // the pads' (PadTabs; the column's title in the Mac app, DeskHead).
-const MODES: { view: 'pad' | 'hours' | 'category'; label: string; title: string; icon: () => ReactNode }[] = [
+const MODES: { view: 'pad' | 'hours' | 'today' | 'category'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
+  { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
   { view: 'pad', label: 'Pad', title: 'Pad: the outline', icon: PadIcon },
   { view: 'category', label: 'Categories', title: "Categories: one category's lines from every pad, by pad, with the lines over and under them", icon: CategoryIcon },
 ]
@@ -180,7 +181,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'hours' : 'pad')} onArchived={onArchived} assign={assign} withArchived={withArchived} onDone={() => { setAssign(null); setWithArchived(false) }} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} withArchived={withArchived} onDone={() => { setAssign(null); setWithArchived(false) }} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
           <h2 id="log-title">Debug log</h2>
@@ -267,6 +268,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         <div className="side-nav">
           <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
+          {item(MODES[1]!)}
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
           <SideHead list="categories" title="Categories" folded={folded.includes('categories')} />

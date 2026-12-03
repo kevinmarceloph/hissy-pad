@@ -58,6 +58,8 @@ export function LineIcon({ icon }: { icon: LineIconId }) {
 export const PadIcon = () => <Icon d="M7.5 5h9M7.5 10h9M7.5 15h9M3.5 5h.01M3.5 10h.01M3.5 15h.01" />
 // Hours: a clock.
 export const HoursIcon = () => <LineIcon icon="hour" />
+// Today: a calendar page with the day marked on it.
+export const TodayIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /><circle cx="10" cy="12.2" r="1.7" fill="currentColor" stroke="none" /></Icon>
 // A cross: crossed out, done. Sort's up.
 export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
 // Sort: a line on its way into a tray. The same icon as the toolbar's Move to….

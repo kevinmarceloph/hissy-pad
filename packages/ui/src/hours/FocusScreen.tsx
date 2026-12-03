@@ -308,13 +308,12 @@ export function FocusScreen({ at, clock = realClock, onGo, onToday }: Props) {
   );
 }
 
-type TodayProps = { onBack(): void };
 
 // Today, inside Hours (Kevin, 2026-12-04: the Today pad moved here from the row of pads, and
 // took the place of the Unscheduled and Schedule screens): the day's own lines, then Stale,
 // Hourly Schedule, Future Dates and Recurring, each folded away or open.
 // The host's own pad editor draws it, so every pad command works.
-export function TodayScreen({ onBack }: TodayProps) {
+export function TodayScreen() {
   const theme = useTheme();
   const name = 'Today';
   const today = dayNow();
@@ -328,25 +327,11 @@ export function TodayScreen({ onBack }: TodayProps) {
   // "Archive N completed", as the pad has it (Kevin, 2026-12-04): every crossed-out line of
   // the day, the ones in a folded section too. Undo brings them back.
   const done = usePad((s) => (todayShown(s) ? doneInView(s) : 0));
-  // No app name here, on the phone either (Kevin, 2026-12-01): the way back is at the top left.
-  return (
-    <View style={[styles.screen, { backgroundColor: theme.paper }]}>
-      <View style={styles.column}>
-        <View style={styles.top}>
-        <Tap aria-label={`${name}. Back to the hour`} onPress={onBack} style={styles.head} activeStyle={{ backgroundColor: theme.paperRaised }}>
-          <View style={styles.back}>
-            <Chevron color={theme.inkSoft} />
-          </View>
-          <View style={styles.when}>
-            <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }]}>
-              {name}
-            </Text>
-            <Text numberOfLines={1} style={[styles.date, { color: theme.inkSoft }]}>
-              {dayDate(today.day)}
-            </Text>
-          </View>
-        </Tap>
-        <View style={styles.notes}>
+  // A mode of its own (Kevin, 2026-12-04): no way back here. On the phone the first row is
+  // the app's name at the left, as on its other screens, and the notes go under it.
+  const brand = useBrand();
+  const notes = (
+    <>
           {archived > 0 && (
             <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
               <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
@@ -357,8 +342,26 @@ export function TodayScreen({ onBack }: TodayProps) {
               <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>Archive {done} completed</Text>
             </Tap>
           )}
+    </>
+  );
+  return (
+    <View style={[styles.screen, { backgroundColor: theme.paper }]}>
+      <View style={styles.column}>
+        <View style={styles.top}>
+          {brand}
+          <View style={[styles.head, brand ? styles.headRight : null]}>
+            <View style={brand ? styles.whenRight : styles.when}>
+              <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }, brand ? styles.right : null]}>
+                {name}
+              </Text>
+              <Text numberOfLines={1} style={[styles.date, { color: theme.inkSoft }, brand ? styles.right : null]}>
+                {dayDate(today.day)}
+              </Text>
+            </View>
+          </View>
+          {!brand && <View style={styles.notes}>{notes}</View>}
         </View>
-        </View>
+        {brand && (archived > 0 || done > 0) ? <View style={styles.notesRow}>{notes}</View> : null}
         <View style={styles.main}>
           <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
             <TodayLines />
@@ -391,6 +394,7 @@ const styles = StyleSheet.create({
   archivedText: { fontFamily: serif, fontSize: 13 },
   // Today's two notes: side by side, one under the other when the row is too narrow.
   notes: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', marginRight: -10 },
+  notesRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', marginRight: -10 },
   note: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },

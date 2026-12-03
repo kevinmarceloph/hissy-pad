@@ -20,12 +20,11 @@ async function mount(outline?: string) {
 
 const texts = () => shape(usePad.getState().rows)
 const tab = (name: string) => screen.getAllByRole('tab').find((t) => t.querySelector('.name')!.textContent === name)!
-// Today is behind Hours' Today button (2026-12-04; a tab of the row of pads before): the
-// mode, then the button, then the day's lines drawn by the pad's own editor.
+// Today is a mode of its own, between Hours and Pad (2026-12-04; a tab of the row of pads
+// before): its button, then the day's lines drawn by the pad's own editor.
 async function goToday(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('button', { name: 'Hours' }))
-  await user.click(await screen.findByLabelText(/^Today: /, {}, { timeout: 8000 }))
-  await screen.findByRole('heading', { name: 'Today' })
+  await user.click(screen.getByRole('button', { name: 'Today' }))
+  await screen.findByRole('heading', { name: 'Today' }, { timeout: 8000 })
 }
 const goPad = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Pad' }))
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
@@ -314,7 +313,7 @@ describe('a category view', () => {
       applyAll((all, ctx) => setCategory(all, ctx, [idOf(all, 'a1')], work.id))
     })
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Pad', 'Categories'])
+    expect(modes).toEqual(['Hours', 'Today', 'Pad', 'Categories'])
     await user.click(screen.getByRole('button', { name: 'Pad' }))
     expect(rowByText('💻a1')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Categories' }))
@@ -536,8 +535,11 @@ describe('Today', () => {
     // call mum, old bill (late) and Work's ship it. Buy milk has an hour.
     await user.click(screen.getByRole('button', { name: 'Hours' }))
     expect(await screen.findByLabelText(/^Today: 3 to schedule, /, {}, { timeout: 8000 })).toBeInTheDocument()
+    // The button goes to the Today mode.
     await user.click(screen.getByLabelText(/^Today: /))
     await screen.findByRole('heading', { name: 'Today' })
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Hours' })).toHaveAttribute('aria-pressed', 'false')
     await user.click(within(row('call mum')).getByRole('button', { name: 'Select line' }))
     await user.keyboard('{Meta>}{Enter}{/Meta}{Escape}')
     await user.click(within(row('ship it')).getByRole('button', { name: 'Select line' }))

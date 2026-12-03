@@ -193,25 +193,23 @@ describe('Today inside Hours', () => {
       return setSlot(out, ctx, [idOf(out, 'draft the post'), idOf(out, 'water the plants')], day);
     });
     cmdSetSlot(slotKey(day, 16), [id('water the plants')]);
-    const onBack = vi.fn();
     const view = await render(
       <StoresProvider {...s}>
         <LinesContext.Provider value={() => <HostRows />}>
-          <TodayScreen onBack={onBack} />
+          <TodayScreen />
         </LinesContext.Provider>
       </StoresProvider>,
     );
-    return { onBack, view, day };
+    return { view, day };
   }
 
-  it('shows the whole day as a pad, its own lines and the ones with an hour, and goes back', async () => {
-    const { onBack } = await setup();
+  it('shows the whole day as a pad, its own lines and the ones with an hour, with no way back: it is a mode', async () => {
+    await setup();
     expect(todayShown()).toBe(true);
     expect(usePad.getState().partId).toBeNull();
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
     expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Today. Back to the hour'));
-    expect(onBack).toHaveBeenCalled();
+    expect(screen.queryByLabelText(/Back to the hour/)).toBeNull();
   });
 
   it('leaves out the lines of a folded section, and has them back when it is opened', async () => {

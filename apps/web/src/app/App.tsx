@@ -22,8 +22,8 @@ import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // #archive is the Pads mode with the Archive open in place of the pad.
-const VIEWS: Record<string, View> = { '#hours': 'hours', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
-const HASHES: Record<View, string> = { hours: '#hours', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', deleted: '#deleted', settings: '#settings' }
+const VIEWS: Record<string, View> = { '#hours': 'hours', '#today': 'today', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
+const HASHES: Record<View, string> = { hours: '#hours', today: '#today', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', deleted: '#deleted', settings: '#settings' }
 const viewFromHash = (): View => VIEWS[location.hash] ?? 'hours'
 
 export function App() {
@@ -119,9 +119,9 @@ export function App() {
   shown.current = view
   useEffect(() => usePad.subscribe((s, was) => {
     if (was.catId !== null && s.catId === null && shown.current === 'category') setView('pad')
-    // Today is behind Hours' Today button: opened from anywhere else (a line found in
-    // Search), the mode follows it there.
-    if (todayShown(s) && !todayShown(was) && shown.current !== 'hours') setView('hours')
+    // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a line found
+    // in Search), the mode follows it there.
+    if (todayShown(s) && !todayShown(was) && shown.current !== 'today') setView('today')
   }), [])
 
   useEffect(() => {
@@ -162,10 +162,10 @@ export function App() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView(todayShown() ? 'hours' : 'pad')} /> : view === 'hours' ? <Hours /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView(todayShown() ? 'today' : 'pad')} /> : view === 'hours' || view === 'today' ? <Hours screen={view === 'today' ? 'today' : 'focus'} onToday={() => setView('today')} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
-      {(view === 'pad' || view === 'hours' || (view === 'category' && catId !== null)) && creating === null && <SelectionBar />}
-      {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(todayShown() ? 'hours' : 'pad') }} />}
+      {(view === 'pad' || view === 'hours' || view === 'today' || (view === 'category' && catId !== null)) && creating === null && <SelectionBar />}
+      {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(todayShown() ? 'today' : 'pad') }} />}
       {picking && (
         <SlotDialog
           value={picking.value}
@@ -232,7 +232,7 @@ export function App() {
   )
 
   return (
-    <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')} style={desk ? ({ '--side': `${sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
+    <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' || view === 'today' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')} style={desk ? ({ '--side': `${sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
       <PullToRefresh />
       <TopBar
         view={view}
@@ -246,7 +246,7 @@ export function App() {
         {...(desk ? { side: { go } } : {})}
       />
       {desk ? <div className="desk-main">{(view === 'pad' || view === 'category') && creating === null && <DeskHead view={view} onSort={() => setView('sort')} />}{body}</div> : body}
-      {!desk && view !== 'hours' && <footer className="foot"><Account /></footer>}
+      {!desk && view !== 'hours' && view !== 'today' && <footer className="foot"><Account /></footer>}
     </main>
   )
 }
