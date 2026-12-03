@@ -1,9 +1,9 @@
 // Undo and redo. An entry (HistoryEntry in store.ts) holds only the rows one op touched,
 // as they were and as they became. Undo puts the `before` values back with a fresh
 // updatedAt, so the undo itself syncs and never reverts rows another device changed since.
-import { buildIndex, flatten, type NodeRow, type Rows } from '@hissypad/core'
+import type { NodeRow, Rows } from '@hissypad/core'
 import { log, rowBrief } from './log'
-import { breakCoalesce, ctx, persist, setAll, usePad } from './store'
+import { breakCoalesce, ctx, persist, setAll, unfoldedIds, usePad } from './store'
 
 const get = () => usePad.getState()
 const set = usePad.setState
@@ -32,8 +32,7 @@ function afterHistoryMove(all: Rows, touched: string[]) {
   // being shown (an undo of a move to another pad lands on nothing, and that is fine).
   // Redoing a pad's deletion while it is open falls back to the main pad (setAll).
   setAll(all, { editing: null })
-  const { rows } = get()
-  const vis = new Set(flatten(buildIndex(rows), true).map((r) => r.id))
+  const vis = new Set(unfoldedIds())
   const sel = touched.filter((id) => vis.has(id))
   set({ selection: sel, anchorId: sel[0] ?? null, focusId: sel.at(-1) ?? null })
 }

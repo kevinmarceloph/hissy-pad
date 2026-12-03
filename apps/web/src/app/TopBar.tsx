@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { archivedInView, archiveOnScreen, archiveShown, setArchiveOlder, setArchivedShown, usePad } from '@hissypad/state'
-import { cmdDeleteDone } from '@hissypad/state'
+import { cmdDeleteDone, todayShown } from '@hissypad/state'
 import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
@@ -175,7 +175,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView('pad')} onArchived={onArchived} assign={assign} only={archiveOnly} onDone={() => { setAssign(null); setArchiveOnly(false) }} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'hours' : 'pad')} onArchived={onArchived} assign={assign} only={archiveOnly} onDone={() => { setAssign(null); setArchiveOnly(false) }} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
           <h2 id="log-title">Debug log</h2>

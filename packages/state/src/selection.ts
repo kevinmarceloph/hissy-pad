@@ -1,9 +1,9 @@
 // What is selected and what is being edited, in the pad shown. Selection is a list of
 // row ids in visible order with an anchor (where a shift-range starts) and a focus (where
 // it ends); editing is one row id with a caret.
-import { buildIndex, childrenOf, flatten, isLive } from '@hissypad/core'
+import { buildIndex, childrenOf, isLive } from '@hissypad/core'
 import { log } from './log'
-import { usePad, type Caret, type PadState } from './store'
+import { unfoldedIds, usePad, type Caret, type PadState } from './store'
 
 const get = () => usePad.getState()
 const set = usePad.setState
@@ -35,7 +35,8 @@ export function stopEditing() {
 }
 
 export function visibleIds(state: PadState = get()): string[] {
-  return flatten(buildIndex(state.rows), true).map((r) => r.id)
+  // (A day's view leaves out the rows of its folded sections.)
+  return unfoldedIds(state)
 }
 
 export function select(ids: string[], anchorId: string | null, focusId: string | null = anchorId) {

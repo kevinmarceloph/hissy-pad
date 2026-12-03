@@ -105,7 +105,7 @@ export {
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { FOREVER, isBoomeranged, boomerang, comeBack, boomerangGroups, deliverDue, dayStartAt, clearFresh, dueLabel, dueHeads, settleBoomerangs, type BoomerangGroup } from './boomerang'
-export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isScheduled, hideScheduled, unscheduledCount, scheduledCount, type TodayPart } from './schedule'
+export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isScheduled, hideScheduled, unscheduledCount, scheduledCount, daySection, daySections, hoursPlanned, parseFolded, formatFolded, DAY_SECTIONS, SECTION_TITLE, FOLDED_DEFAULT, type TodayPart, type DaySection, type SectionHead } from './schedule'
 export { slotWithout, daySlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'
 export { hourPrefix, slotByPrefix } from './hourprefix'

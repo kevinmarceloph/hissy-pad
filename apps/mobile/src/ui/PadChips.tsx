@@ -7,7 +7,7 @@ import { useEffect, useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
 import { categoryCounts, NO_CATEGORY, type FixedPad } from '@hissypad/core'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, padList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, cmdOpenCategories, lineCategories, useCategoryChoices, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import { activeCategories, categoryName } from '@hissypad/core/hours'
@@ -37,7 +37,7 @@ export function PadChips({ theme }: { theme: Theme }) {
   // The Archive stands where the pad does: no pad's chip is the open one then.
   const inArchive = usePad(archiveShown)
   const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
-  const pads = useMemo(() => padList(all), [all, dayId])
+  const pads = useMemo(() => tabList(all), [all, dayId])
 
   function manage(id: string, name: string) {
     const lines = padTopLines(all, id)

@@ -137,7 +137,7 @@ describe('sort', () => {
     expect(res.rows[id('A')]).toMatchObject({ done: true, due: null, parentId: null })
   })
 
-  it('Sort deals a pad: the Today view steps aside on the way in and is back on the way out', () => {
+  it('Sort deals a pad: the Today view gives way to it, and does not come back by itself', () => {
     setSortMode(false)
     cmdSortSend(id('A'), 'right')
     openToday()
@@ -151,14 +151,10 @@ describe('sort', () => {
     expect(shape(usePad.getState().rows)).toBe('A\nB\n  B1\n\nC\nD')
     expect(whole()).toBe('A\nB\n  B1\n\nC\nD')
     expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['B', 'C', 'D'])
-    setSortMode(false)
-    expect(todayShown()).toBe(true)
-    expect(shape(usePad.getState().rows)).toBe('A')
-    // With a pad open, nothing comes back.
-    openPad(null)
-    setSortMode(true)
+    // Today is Hours' screen (2026-12-04): leaving Sort lands on the pad, not on the day.
     setSortMode(false)
     expect(todayShown()).toBe(false)
+    expect(usePad.getState().padId).toBeNull()
   })
 
   it('each send is one undo step, pad creation included, and Back also drops edits made since', () => {

@@ -7,7 +7,7 @@
 // view's, made when it is drawn: nothing is kept by rank any more (settleSchedule is gone).
 import type { NodeRow, Rows } from './types'
 import { isBlank, type FlatRow } from './tree'
-import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot, slotHours, slotKey, type DayPart } from './slot'
+import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot, slotHours, slotKey, type DayKey, type DayPart } from './slot'
 
 export type TodayPart = DayPart
 
@@ -138,4 +138,94 @@ export function overdueHours(all: Rows, day: string, start: number, now: string)
     if (first === null || hours[0]! < first) first = hours[0]!
   }
   return { count, first }
+}
+
+// The day's view in sections (Kevin, 2026-12-04): under the day's own lines, which have no
+// heading, come Stale, Hourly Schedule, Future Dates and Recurring, each with a heading that
+// folds it away. Which ones are folded follows the account (an hour_settings row, kept by
+// the hours side); Recurring starts folded.
+export type DaySection = 'stale' | 'scheduled' | 'upcoming' | 'recurring'
+export const DAY_SECTIONS: readonly DaySection[] = ['stale', 'scheduled', 'upcoming', 'recurring']
+export const SECTION_TITLE: Record<DaySection, string> = { stale: 'Stale', scheduled: 'Hourly Schedule', upcoming: 'Future Dates', recurring: 'Recurring' }
+export const FOLDED_DEFAULT: readonly DaySection[] = ['recurring']
+
+// The setting as it is kept: the folded sections' names with commas between them ('' for
+// none). Nothing kept yet is the default.
+export function parseFolded(value: string | null | undefined): DaySection[] {
+  if (value === null || value === undefined) return [...FOLDED_DEFAULT]
+  const names = value.split(',').map((n) => n.trim())
+  return DAY_SECTIONS.filter((s) => names.includes(s))
+}
+export function formatFolded(folded: readonly DaySection[]): string {
+  return DAY_SECTIONS.filter((s) => folded.includes(s)).join(',')
+}
+
+// The section a top-level row of a day's view is in; null for one of the day's own.
+export function daySection(r: NodeRow | undefined, day: DayKey): DaySection | null {
+  const p = dayPlace(r, day)
+  if (!p) return null
+  if (p.part === 'own') return p.late > 0 ? 'stale' : null
+  return p.part
+}
+
+export interface SectionHead {
+  section: DaySection
+  folded: boolean
+  count: number // its top-level lines
+}
+// A day's view as it is drawn: `shown` is `flat` without the rows of the folded sections,
+// and `heads` says which headings go before which row (under the key null: after the last
+// row, where the heading of a folded section with nothing shown after it goes). `flat` is
+// the rows in order with their depths; a row under a top-level one is in that one's section.
+// `keep` is the top-level rows that stay whatever is folded, each with what is under it: the
+// line under the hand (typed in, or selected), which an hour typed at its front would
+// otherwise take off the screen mid-word. Its section's heading still says folded.
+// With no day key (the view is not a day's) everything is shown and there are no headings.
+export function daySections<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  rows: Rows,
+  key: string | null,
+  folded: readonly DaySection[],
+  keep: ReadonlySet<string> | null = null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  const heads = new Map<string | null, SectionHead[]>()
+  const day = parseDayKey(key)
+  if (!day) return { shown: [...flat], heads }
+  const shown: T[] = []
+  const made = new Map<DaySection, SectionHead>()
+  let waiting: SectionHead[] = []
+  let at: DaySection | null = null
+  let kept = false
+  for (const f of flat) {
+    // A row that is not in the table (a placeholder being dragged) stays where it is drawn.
+    if (f.depth === 0 && rows[f.id]) {
+      at = daySection(rows[f.id], day)
+      kept = keep !== null && keep.has(f.id)
+      if (at !== null) {
+        let head = made.get(at)
+        if (!head) {
+          head = { section: at, folded: folded.includes(at), count: 0 }
+          made.set(at, head)
+          waiting.push(head)
+        }
+        head.count++
+      }
+    }
+    if (at !== null && made.get(at)!.folded && !kept) continue
+    if (waiting.length > 0) {
+      heads.set(f.id, waiting)
+      waiting = []
+    }
+    shown.push(f)
+  }
+  if (waiting.length > 0) heads.set(null, waiting)
+  return { shown, heads }
+}
+
+// How much of what is left of a day has something in it (Kevin, 2026-12-04: Hours' Today
+// button says "x/y hours planned"): of its hours from `now` on (hour keys), the ones with a
+// line still to do. `open` is slotsOpen's answer.
+export function hoursPlanned(hours: readonly string[], open: ReadonlySet<string>, now: string): { planned: number; left: number } {
+  const left = hours.filter((h) => h >= now)
+  return { planned: left.filter((h) => open.has(h)).length, left: left.length }
 }

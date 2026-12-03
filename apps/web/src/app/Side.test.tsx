@@ -37,24 +37,23 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.queryByRole('group', { name: 'Mode' })).toBeNull()
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
-    expect(pads().getByRole('button', { name: /Today/ }).getAttribute('aria-current')).toBeNull()
+    // Today is not a pad of the list (2026-12-04): it is behind Hours' Today button.
+    expect(pads().queryByRole('button', { name: /Today/ })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Inbox' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hours' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Sort' })).toBeTruthy()
   })
 
-  it('opens Today from the side: it is the one marked, the Inbox is not, and the column says so', async () => {
+  it('opens Today from Hours, and a pad from the side takes its place', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
-    await user.click(pads().getByRole('button', { name: /Today/ }))
-    expect(pads().getByRole('button', { name: /Today/ }).getAttribute('aria-current')).toBe('page')
-    expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Hours' }))
+    await user.click(await screen.findByLabelText(/^Today: /, {}, { timeout: 8000 }))
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
     // Nothing is given to the day yet.
     expect(texts()).toBe('')
     await user.click(pads().getByRole('button', { name: /Inbox/ }))
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
-    expect(pads().getByRole('button', { name: /Today/ }).getAttribute('aria-current')).toBeNull()
     expect(texts()).toBe('a\nb')
   })
 

@@ -6,7 +6,7 @@ import { Animated, Keyboard, LayoutAnimation, Modal, Platform, Pressable, Refres
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
 import { apply, archiveOnScreen, archiveShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
@@ -18,7 +18,7 @@ import { DeletedView } from './Deleted'
 import { SortView } from './Sort'
 import { SubRows } from './SubRows'
 import { BoomerangPicker, CategoriesApp, CategoryPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
-import { ArchiveHead, CategoryAdd, CategoryHead, DueHead, ScheduledHead } from './Boomerangs'
+import { ArchiveHead, CategoryAdd, CategoryHead, DueHead } from './Boomerangs'
 import {
   cmdAddCategory, cmdApplyCategory, cmdMoveCategory, cmdUpdateCategory, useAllCategories, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
   cmdOpenCategories,
@@ -73,7 +73,8 @@ export function Pad() {
   // An hour is open in Hours: `rows` is that hour's lines, drawn there by SubRows.
   // An hour of Hours, or one of Today's two sections there: the store's rows are that, and
   // Hours draws them.
-  const hourOpen = usePad((s) => s.slotId !== null || s.partId !== null)
+  // (Or Today, whole: it is Hours' screen since 2026-12-04.)
+  const hourOpen = usePad((s) => s.slotId !== null || s.dayId !== null)
   // A category's view: the first line of each pad's group, where the pad's name is drawn.
   const catView = usePad((s) => {
     const cat = categoryShown(s)
@@ -143,6 +144,9 @@ export function Pad() {
   shownMode.current = screen
   useEffect(() => usePad.subscribe((st, was) => {
     if (was.catId !== null && st.catId === null && shownMode.current === 'category') setMode('pad')
+    // Today is behind Hours' Today button: opened from anywhere else (a widget, a line found
+    // in Search), the mode follows it there.
+    if (todayShown(st) && !todayShown(was) && shownMode.current !== 'hours') setMode('hours')
   }), [])
   // The pad's list is on screen: in the Pad mode, and in Categories once a category is open.
   const padShown = screen === 'pad' || (screen === 'category' && catId !== null)
@@ -206,13 +210,6 @@ export function Pad() {
   // In Later: a heading before each day's group of lines out on a boomerang.
   const heads = useMemo(() => (hourOpen || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [hourOpen, catHeads, arch, displayed, rows])
   const firstHead = heads.keys().next().value
-  // In Today: a heading before the lines with an hour, which sit under the pad's own.
-  const isToday = usePad(todayShown)
-  const dayId = usePad((s) => s.dayId)
-  const scheduled = useMemo(() => (hourOpen || !isToday ? null : scheduleHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
-  // And one before the late lines, under the day's own (Unscheduled in Hours draws its own: SubRows).
-  const stale = useMemo(() => (hourOpen || !isToday ? null : staleHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
-  const upcoming = useMemo(() => (hourOpen || !isToday ? null : upcomingHead(displayed, rows, dayId)), [hourOpen, isToday, displayed, rows, dayId])
 
   // A jump to a line (a sub-pad, a search hit, Sort's pad icon): scroll it to the top. The pad
   // may have just been switched, so wait a beat for the rows to be laid out. `room` is space
@@ -706,7 +703,7 @@ export function Pad() {
         </View>
       </Modal>
       {!creating && pickers}
-      <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode('pad') }}>{pickers}</CreateSheet>
+      <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'hours' : 'pad') }}>{pickers}</CreateSheet>
       <Modal visible={sheet === 'categories'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
         {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
         <View style={{ flex: 1, backgroundColor: theme.paper, paddingTop: 12 }}>
@@ -724,7 +721,7 @@ export function Pad() {
           {sheet === 'settings' && <HoursSettingsApp />}
         </View>
       </Modal>
-      <SearchSheet visible={sheet === 'search'} assign={assign} only={archiveOnly} onClose={() => { setSheet(null); setAssign(null); setArchiveOnly(false) }} onOpen={() => { setDeleted(false); setMode('pad') }} onArchived={openArchived} theme={theme} />
+      <SearchSheet visible={sheet === 'search'} assign={assign} only={archiveOnly} onClose={() => { setSheet(null); setAssign(null); setArchiveOnly(false) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'hours' : 'pad') }} onArchived={openArchived} theme={theme} />
       <DoneSheet visible={sheet === 'done'} onClose={() => setSheet(null)} theme={theme} />
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}
@@ -733,11 +730,11 @@ export function Pad() {
         <View style={s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
               the toolbar and the floating buttons below act on them. */}
-          <HoursApp brand={<Brand theme={theme} />} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : <SubRows part={what.part} theme={theme} />)} />
+          <HoursApp brand={<Brand theme={theme} />} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : <SubRows today theme={theme} />)} />
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}
-      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode('pad')} brand={<Brand theme={theme} />} />}
+      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayShown() ? 'hours' : 'pad')} brand={<Brand theme={theme} />} />}
       {load === 'loading' ? (
         screen === 'pad' && <Text style={[s.hint, { color: theme.inkMute }]}>Opening your pad…</Text>
       ) : (
@@ -765,9 +762,6 @@ export function Pad() {
             {displayed.map(({ id, depth, preview }) => (
               <Fragment key={id}>
               {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} theme={theme} />}
-              {id === stale && <ScheduledHead theme={theme} title="Stale" />}
-              {id === scheduled && <ScheduledHead theme={theme} />}
-              {id === upcoming && <ScheduledHead theme={theme} title="Upcoming" />}
               {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} theme={theme} />}
               {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} theme={theme} />}
               {id === NEW_ROW ? (

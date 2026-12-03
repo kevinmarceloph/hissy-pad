@@ -6,9 +6,9 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, createClock, createMemoryStore, inheritPadCategory, isPadNode, isScheduled, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleBoomerangs, settleRepeats, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, inheritPadCategory, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleBoomerangs, settleRepeats, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeCategory, scopeNode, scopePad, scopeSlot, unscopeCategory, unscopeRow, unscopeSlot,
-  type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart,
+  type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -42,6 +42,7 @@ export interface PadState {
   slotId: string | null     // an hour shown as a pad of its own: `rows` is the lines put in it and what is under them (scopeSlot)
   dayId: string | null      // a day shown in place of the pad: Today, every line given to the day (scopeSlot with a day key, 'YYYY-MM-DD@6'), or one part of it
   partId: TodayPart | null  // the part of the day `dayId` shows, from Hours: its own lines, or its lines with an hour; null for the whole day (the Today tab) and for no day
+  folded: readonly DaySection[] // the sections of a day's view that are folded away (Stale, Hourly Schedule, Future Dates, Recurring); follows the account, through Hours' settings
   archivedShown: boolean    // whether a day's or an hour's view lists its archived lines (a toggle, kept per device)
   catId: string | null      // a category shown in place of the pad: `rows` is its lines from every pad, with what is over and under them (scopeCategory)
   archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
@@ -79,18 +80,15 @@ export function setSortMode(on: boolean) {
   const want = on ? (otherPad !== undefined ? otherPad : sortPadMeta) : otherPad
   sortMode = on
   otherPad = was
-  // Sort deals a pad's lines: the Today tab steps aside while it is on, and is back after.
-  if (on) dayBehind = todayTab
+  // Sort deals a pad's lines: a day on screen (Hours' Today) gives way to it.
   if (on && get().dayId !== null) {
     todayTab = false
     set({ dayId: null, partId: null, rows: view(get().all, was, null, null, undefined, null), editing: null, selection: [], anchorId: null, focusId: null })
   }
   if (want !== undefined && want !== was && !openPad(want)) openPad(was)
-  if (!on && dayBehind) openToday()
   // The Inbox's view differs in and out of Sort (what Today holds is left out of it outside).
-  else if (get().padId === null && get().dayId === null) set({ rows: view(get().all, null) })
+  if (get().padId === null && get().dayId === null) set({ rows: view(get().all, null) })
 }
-let dayBehind = false
 
 export const clock = createClock()
 export const ctx: OpCtx = { now: () => clock.tick(), newId: newUuid }
@@ -119,6 +117,7 @@ export const usePad = create<PadState>(() => ({
   slotId: null,
   dayId: null,
   partId: null,
+  folded: FOLDED_DEFAULT,
   archivedShown: true,
   catId: null,
   archive: false,
@@ -481,7 +480,6 @@ async function loadPadOnce() {
     const archivedShown = (await local.getMeta(ARCHIVED_KEY)) !== '0'
     todayTab = false
     set({ all: state, archivedShown, rows: padView(state, padId), padId, dayId: null, partId: null, load: 'ready' })
-    if (remembered === TODAY_TAB) openToday()
     settleFixed()
     adoptLegacyCounts()
   } catch (e) {
@@ -564,14 +562,95 @@ export function openPad(padId: PadId): boolean {
 // its own lines first and the ones with an hour under them (core/schedule.ts). It is a view
 // like an open hour, and the pad's own commands edit it: a line typed there is a line of
 // the Inbox given to the day. The pad that was open stays the one under it.
-export const TODAY_TAB = '@today' // what PAD_KEY remembers for it
+// It is Hours' Today screen since 2026-12-04 (a tab of the Pads side until then): that
+// screen asks for it and gives it back (closeToday), and the apps follow a call from anywhere
+// else (a search hit, a widget) to Hours. So it is not remembered: the app opens on a pad.
+// TODAY_TAB is what PAD_KEY held for it before; a device that still has it opens the Inbox.
+export const TODAY_TAB = '@today'
 export function openToday() {
   const { all, padId } = get()
+  if (todayTab && todayShown()) return
   log('pad:open', { padId: 'today' })
   todayTab = true
   const dayId = dayKeyNow()
   set({ dayId, partId: null, zoomId: null, slotId: null, catId: null, archive: false, rows: view(all, padId, null, null, null, dayId, false), editing: null, selection: [], anchorId: null, focusId: null })
-  void local.setMeta(sortMode ? SORT_PAD_KEY : PAD_KEY, TODAY_TAB).catch(() => {})
+}
+// Back to the pad that was under it.
+export function closeToday() {
+  const { all, padId, dayId, partId } = get()
+  todayTab = false
+  if (dayId === null || partId !== null) return
+  log('pad:close', { padId: 'today' })
+  set({ dayId: null, zoomId: null, slotId: null, rows: view(all, padId, null, null, undefined, null), editing: null, selection: [], anchorId: null, focusId: null })
+}
+
+// A day's view folds its sections away one by one (core/schedule.ts). The rows on screen in
+// order, without the ones a folded section hides: what the keys, the selection and the
+// drawing go by. Any other view has nothing folded.
+// A line under the hand (typed in, or selected) stays on screen with what is under it until
+// it is let go of, the way the Inbox keeps a line that was just given a day: `held` is those
+// lines' top-level ones. Folding a section by hand lets go first (letGoOfFolded).
+type Folds = Pick<PadState, 'rows' | 'zoomId' | 'slotId' | 'dayId' | 'folded' | 'editing' | 'selection'>
+function held(s: Folds): Set<string> {
+  const out = new Set<string>()
+  for (const id of s.editing ? [s.editing.id, ...s.selection] : s.selection) {
+    let r = s.rows[id]
+    for (let n = 0; r && r.parentId !== null && n < 1000; n++) r = s.rows[r.parentId]
+    if (r) out.add(r.id)
+  }
+  return out
+}
+export function unfoldedIds(s: Folds = get(), hold = true): string[] {
+  const flat = flatten(buildIndex(s.rows), true)
+  if (s.zoomId !== null || s.slotId !== null || s.dayId === null || s.folded.length === 0) return flat.map((r) => r.id)
+  return daySections(flat, s.rows, s.dayId, s.folded, hold ? held(s) : null).shown.map((r) => r.id)
+}
+// The headings of the day on screen, by the row each is drawn before (null: after the last
+// row); null when what is on screen is not a day as itself.
+export function dayHeads(s: Folds = get()): Map<string | null, SectionHead[]> | null {
+  if (s.zoomId !== null || s.slotId !== null || s.dayId === null) return null
+  return daySections(flatten(buildIndex(s.rows), true), s.rows, s.dayId, s.folded, held(s)).heads
+}
+// A section folded by hand takes its lines off the screen, the one under the hand too: it is let go of.
+function letGoOfFolded() {
+  const s = get()
+  if (s.dayId === null || s.folded.length === 0 || (s.editing === null && s.selection.length === 0)) return
+  const seen = new Set(unfoldedIds(s, false))
+  const live = (id: string | null) => (id !== null && seen.has(id) ? id : null)
+  if ((s.editing === null || seen.has(s.editing.id)) && s.selection.every((id) => seen.has(id))) return
+  set({ selection: s.selection.filter((id) => seen.has(id)), anchorId: live(s.anchorId), focusId: live(s.focusId), editing: s.editing && seen.has(s.editing.id) ? s.editing : null })
+}
+// Which sections are folded follows the account: the hours side keeps it as one of its
+// settings, hands the saved list in (adoptFolded: at open, and when a sync brings another
+// device's) and is told of a change made here (setFoldSaver).
+let saveFolded: ((folded: readonly DaySection[]) => void) | null = null
+export function setFoldSaver(fn: ((folded: readonly DaySection[]) => void) | null) {
+  saveFolded = fn
+}
+export function adoptFolded(folded: readonly DaySection[]) {
+  if (formatFolded(folded) === formatFolded(get().folded)) return
+  set({ folded: [...folded] })
+  letGoOfFolded()
+}
+// Fold a section of the day's view away, or open it (no `on`: the other way round).
+export function cmdFoldSection(section: DaySection, on: boolean = !get().folded.includes(section)) {
+  const was = get().folded
+  if (was.includes(section) === on) return
+  const folded = on ? [...was, section] : was.filter((x) => x !== section)
+  log('section:fold', { section, on })
+  set({ folded })
+  letGoOfFolded()
+  saveFolded?.(folded)
+}
+// A jump to a line of the day's view (a search hit) opens the section it is in.
+export function unfoldFor(id: string) {
+  const { rows, dayId } = get()
+  const day = parseDayKey(dayId)
+  if (!day) return
+  let r = rows[id]
+  for (let n = 0; r && r.parentId !== null && n < 1000; n++) r = rows[r.parentId]
+  const section = daySection(r, day)
+  if (section) cmdFoldSection(section, false)
 }
 
 // The day moved on (its start passed, or the setting changed): the day on screen follows.
@@ -702,8 +781,10 @@ export function dayOwnShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'p
 // on a boomerang; in Today, above the Scheduled section. "At the end of the pad" means
 // after this one, or a new line there would join a day or an hour.
 export function lastOwn(rows: Rows): NodeRow | undefined {
-  const day = shownSlot()
-  return childrenOf(buildIndex(rows), null).filter((r) => !r.due && !isScheduled(r, parseDayKey(day) ? day : null)).at(-1)
+  // (In a day, above every section, Stale too: a line added at the end is the day's, not a
+  // late one's neighbor.)
+  const day = parseDayKey(shownSlot())
+  return childrenOf(buildIndex(rows), null).filter((r) => !r.due && (day === null || daySection(r, day) === null)).at(-1)
 }
 
 // Multi-line paste or the Import dialog: lines land after `afterId` at its depth, or at the

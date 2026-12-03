@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, padList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useCategoryChoices } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { categoryName } from '@hissypad/core/hours'
@@ -33,7 +33,7 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
   const inArchive = usePad(archiveShown)
   const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
   // The day's key is in the list's count, so the list follows the day too.
-  const pads = useMemo(() => padList(all), [all, dayId])
+  const pads = useMemo(() => tabList(all), [all, dayId])
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<Sheet | null>(null)

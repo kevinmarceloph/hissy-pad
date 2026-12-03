@@ -3,22 +3,33 @@
 // is the heading drawn before the first row of each group; the first one also carries the
 // section's name. The same as the web's (apps/web/src/pad/Boomerangs.tsx).
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { dueLabel, FOREVER, type PadId } from '@hissypad/core'
-import { cmdAddAt, openPad, padName, usePad } from '@hissypad/state'
+import { dueLabel, FOREVER, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
+import { cmdAddAt, cmdFoldSection, openPad, padName, usePad } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { GUTTER, LINE, serif, type Theme } from '../theme'
 
-// Today's second section: the lines with an hour, kept in the order of their hours
-// (core/schedule.ts). Drawn before the first of them.
-export function ScheduledHead({ theme, title = 'Scheduled' }: { theme: Theme; title?: string }) {
+// A section of the day's view (core/schedule.ts: Stale, Hourly Schedule, Future Dates,
+// Recurring), drawn before the first of its lines. A tap folds it away or opens it; folded,
+// the heading stays, with how many lines it holds. The fold follows the account. The same
+// as the web's.
+export function SectionHead({ head, theme }: { head: Head; theme: Theme }) {
+  const title = SECTION_TITLE[head.section]
   return (
     <View style={[s.wrap, s.first, { borderTopColor: theme.rule }]}>
-      <View style={s.head}>
-        <LineIcon icon="hour" color={theme.inkSoft} ground={theme.paper} />
-        <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`}
+        accessibilityState={{ expanded: !head.folded }}
+        onPress={() => cmdFoldSection(head.section)}
+        hitSlop={{ top: 8, bottom: 8 }}
+        style={s.head}>
+        <Text style={[s.fold, { color: theme.inkSoft }]}>{head.folded ? '▸' : '▾'}</Text>
+        {head.section === 'recurring' ? <Text style={[s.title, { color: theme.inkSoft }]}>↻</Text> : <LineIcon icon="hour" color={theme.inkSoft} ground={theme.paper} />}
+        <Text style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
+        <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
+      </Pressable>
     </View>
   )
 }
@@ -96,6 +107,8 @@ const s = StyleSheet.create({
   addMark: { width: GUTTER, textAlign: 'center', fontFamily: serif, fontSize: 17, opacity: 0.6 },
   first: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth * 2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fold: { width: 16, textAlign: 'center', fontFamily: serif, fontSize: 13 },
+  count: { fontFamily: serif, fontSize: 14, fontVariant: ['tabular-nums'] },
   title: { fontFamily: serif, fontSize: 17, fontStyle: 'italic' },
   day: { fontFamily: serif, fontSize: 12, letterSpacing: 0.8, marginTop: 14, marginBottom: 2 },
 })

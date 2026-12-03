@@ -2,43 +2,44 @@
 // (`zoomTo`), so `rows` is what is under it and the pad's commands, toolbar and floating
 // buttons work on it. Sort's card and the new item's sheet both draw this under the line.
 // An open hour in Hours draws it too (`slot`): the store shows that hour (`openSlot`), so
-// `rows` is the lines put in it and what is under them.
+// `rows` is the lines put in it and what is under them. And Today, whole, inside Hours
+// (`today`): the store shows the day (`openToday`), and its sections fold away by their headings.
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, recurringHead, scopeSlot, slotShown, staleHead } from '@hissypad/core'
-import type { TodayPart } from '@hissypad/core'
-import { usePad, visibleIds } from '@hissypad/state'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown } from '@hissypad/core'
+import { dayHeads, todayShown, usePad, visibleIds } from '@hissypad/state'
 import type { Theme } from '../theme'
 import { Row } from './Row'
-import { RecurringHead, ScheduledHead } from './Boomerangs'
+import { SectionHead } from './Boomerangs'
 
 const noop = () => {}
 
 // `id` is the line whose sub items these are, or null when it is not made yet; `slot` is
 // the hour whose lines these are instead. (A new sub item is the caller's: the small button
 // on the card's own line.)
-export function SubRows({ id = null, slot = null, part = null, theme }: { id?: string | null; slot?: string | null; part?: TodayPart | null; theme: Theme }) {
+export function SubRows({ id = null, slot = null, today = false, theme }: { id?: string | null; slot?: string | null; today?: boolean; theme: Theme }) {
   const rows = usePad((st) => st.rows)
-  // `part`: one of Today's two sections, shown by the store for Hours (openPart).
-  const zoomed = usePad((st) => (part !== null ? st.partId === part && st.slotId === null && st.zoomId === null : slot !== null ? st.slotId === slot : id !== null && st.zoomId === id))
+  const zoomed = usePad((st) => (today ? todayShown(st) : slot !== null ? st.slotId === slot : id !== null && st.zoomId === id))
   const editing = usePad((st) => st.editing)
   const selection = usePad((st) => st.selection)
   const subs = zoomed ? rows : null
   // In an hour the lines are lifted out of their lists: their numbers are the ones they have at home.
   // (The table as the hour reads it: its archived lines alive, so they keep their numbers too.)
   const home = usePad((st) => (slot !== null && st.slotId === slot ? slotShown(st.all, slot).table : null))
+  // (A day's view leaves out the rows of its folded sections: visibleIds.)
+  const folded = usePad((st) => st.folded)
+  // (The line under the hand stays on screen in a folded section until it is let go of.)
+  const held = today && folded.length > 0 ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(subs ?? {})
     const depthOf = new Map(flatten(index, true).map((r) => [r.id, r.depth]))
     const ids = subs ? visibleIds({ ...usePad.getState(), rows: subs }) : []
     return { index, visible: ids.map((v) => ({ id: v, depth: depthOf.get(v) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
-  }, [subs, home])
-  // In Today's own part: a heading before its late lines, as the Today tab has.
-  const dayId = usePad((st) => st.dayId)
-  const stale = useMemo(() => (part === 'own' && subs ? staleHead(visible, subs, dayId) : null), [part, subs, visible, dayId])
-  // In its part with hours (Hours' Schedule): one before the recurring items' templates, which come last.
-  const recurring = useMemo(() => (part === 'scheduled' && subs ? recurringHead(visible, subs, dayId) : null), [part, subs, visible, dayId])
+  }, [subs, home, folded, held])
+  // In Today: its sections' headings, each before the row it goes over, or after the last
+  // row (a folded section with nothing shown under it).
+  const sections = useMemo(() => (today && subs ? dayHeads({ ...usePad.getState(), rows: subs }) : null), [today, subs, folded, held])
   // In an open hour: the current item (the first line not done) and what is under it, as a card.
   const table = usePad((st) => st.all)
   const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, scopeSlot(table, slot).archived) : null), [slot, subs, visible, table])
@@ -53,8 +54,7 @@ export function SubRows({ id = null, slot = null, part = null, theme }: { id?: s
     <View>
       {subs && visible.map(({ id: sub, depth }) => (
         <Fragment key={sub}>
-        {sub === stale && <ScheduledHead theme={theme} title="Stale" />}
-        {sub === recurring && <RecurringHead theme={theme} />}
+        {sections?.get(sub)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
         <Row
           row={subs[sub]!}
           depth={depth}
@@ -73,6 +73,7 @@ export function SubRows({ id = null, slot = null, part = null, theme }: { id?: s
         />
         </Fragment>
       ))}
+      {sections?.get(null)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
     </View>
   )
 }

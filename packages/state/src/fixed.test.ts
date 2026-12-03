@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createFakeRemote, createPad, insertAt, listPads, shape, testCtx, type NodeRow } from '@hissypad/core'
 import { resetStore, tableShape } from './testing'
-import { configureLocalStore, dayNow, loadPad, openPad, openToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
+import { configureLocalStore, dayNow, loadPad, openPad, openToday, closeToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
 import { cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, padList, placeList } from './pads'
 import { startSync, stopSync } from './sync'
 import { SAMPLE_OUTLINE } from './sample'
@@ -105,19 +105,24 @@ describe('fixed tabs', () => {
     expect(usePad.getState().rows).toEqual({})
   })
 
-  it('the Today tab is remembered: load reopens the view', async () => {
+  it('Today is not remembered (it is Hours\' screen since 2026-12-04): a device that had it as its tab opens the Inbox, and closeToday gives the pad back', async () => {
     const mem = resetStore()
     await mem.setMeta(PAD_KEY, TODAY_TAB)
     expect(TODAY_TAB).toBe('@today')
     await loadPad()
-    expect(todayShown()).toBe(true)
-    expect(usePad.getState().dayId).toBe(`${dayNow().day}@${dayNow().start}`)
+    expect(todayShown()).toBe(false)
+    expect(usePad.getState().dayId).toBeNull()
     expect(usePad.getState().padId).toBeNull()
-    // Opening it is what writes the key, and a pad takes it back.
+    // Opening it writes no key: the pad under it is the one remembered.
     const work = cmdNewPad('Work')
     expect(await mem.getMeta(PAD_KEY)).toBe(work)
     openToday()
-    expect(await mem.getMeta(PAD_KEY)).toBe(TODAY_TAB)
+    expect(todayShown()).toBe(true)
+    expect(usePad.getState().dayId).toBe(`${dayNow().day}@${dayNow().start}`)
+    expect(await mem.getMeta(PAD_KEY)).toBe(work)
+    closeToday()
+    expect(todayShown()).toBe(false)
+    expect(usePad.getState()).toMatchObject({ dayId: null, padId: work })
   })
 
   it('a device with a Today pad (from before 2026-11-29) gets its lines at the top of the Inbox, given to today, and Today is no pad and no name to take', async () => {

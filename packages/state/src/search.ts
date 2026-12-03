@@ -5,7 +5,7 @@
 // live lines). Plain selectors plus the one command that jumps to a hit; both platforms
 // draw from this, and nothing here knows about the DOM or React Native.
 import { buildIndex, childrenOf, compareSiblings, countLines, isLive, isPadNode, kindOf, listNumbers, setCollapsed, stateOf, type LineState, type NodeKind, type NodeRow, type PadId, type Rows } from '@hissypad/core'
-import { apply, applyAll, openArchive, openPad, openToday, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
+import { apply, applyAll, openArchive, openPad, openToday, unfoldFor, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
 import { select, stopEditing } from './selection'
 import { foldedAncestors, padOf } from './lists'
 import { MAIN_PAD_NAME } from './pads'
@@ -313,7 +313,10 @@ export function cmdOpenHit(id: string): boolean {
   // (A day on screen in place of the pad gives way too.)
   if (target !== after.padId || after.dayId !== null) openPad(target)
   // A line the Inbox leaves out (it has a day or an hour, or is under one that has) is in Today.
-  if (!(id in usePad.getState().rows)) openToday()
+  if (!(id in usePad.getState().rows)) {
+    openToday()
+    unfoldFor(id)
+  }
   select([id], id)
   revealRow(id)
   return true

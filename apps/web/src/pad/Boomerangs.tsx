@@ -2,18 +2,27 @@
 // lines and in groups by the day they come back (core/boomerang.ts keeps the groups). This
 // is the heading drawn before the first row of each group; the first one also carries the
 // section's name.
-import { dueLabel, FOREVER, type PadId } from '@hissypad/core'
-import { cmdAddAt, openPad, padName, usePad } from '@hissypad/state'
+import { dueLabel, FOREVER, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
+import { cmdAddAt, cmdFoldSection, openPad, padName, usePad } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from '../app/icons'
 
-// Today's second section: the lines with an hour, kept in the order of their hours
-// (core/schedule.ts). Drawn before the first of them.
-export function ScheduledHead({ title = 'Scheduled' }: { title?: string }) {
+// A section of the day's view (core/schedule.ts: Stale, Hourly Schedule, Future Dates,
+// Recurring), drawn before the first of its lines. A press folds it away or opens it; folded,
+// the heading stays, with how many lines it holds. The fold follows the account.
+export function SectionHead({ head }: { head: Head }) {
+  const title = SECTION_TITLE[head.section]
   return (
-    <div className="due-head is-first">
-      <h2><LineIcon icon="hour" /> {title}</h2>
+    <div className={head.folded ? 'due-head is-first section-head is-folded' : 'due-head is-first section-head'}>
+      <h2>
+        <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldSection(head.section)}>
+          <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
+          {head.section === 'recurring' ? <span aria-hidden="true">↻</span> : <LineIcon icon="hour" />}
+          <span className="section-name">{title}</span>
+          <span className="section-count" aria-hidden="true">{head.count}</span>
+        </button>
+      </h2>
     </div>
   )
 }

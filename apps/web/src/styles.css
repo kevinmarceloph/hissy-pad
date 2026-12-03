@@ -585,6 +585,10 @@ dialog.categories-dialog[open], dialog.hours-settings-dialog[open] { height: min
 .due-head { margin-left: var(--gutter); user-select: none; }
 .due-head.is-first { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--rule); }
 .due-head h2 { display: flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 1.05rem; font-weight: 400; font-style: italic; color: var(--ink-soft); }
+.section-head h2 button { display: flex; align-items: center; gap: 0.4rem; min-height: 28px; margin: 0; padding: 0 0.4rem 0 0; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; cursor: pointer; }
+.section-head h2 button:hover { color: var(--ink); }
+.section-head .section-fold { width: 1rem; font-style: normal; font-size: 0.8rem; text-align: center; }
+.section-head .section-count { font-style: normal; font-size: 0.85rem; font-variant-numeric: tabular-nums; color: var(--ink-mute); }
 .due-head h3 { margin: 0.9rem 0 0.15rem; font-size: 0.8rem; font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-mute); }
 
 /* The Archive screen: the pad's rows, not editable, each with the pad it was in at the

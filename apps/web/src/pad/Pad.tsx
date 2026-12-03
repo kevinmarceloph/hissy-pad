@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scheduleHead, staleHead, upcomingHead, recurringHead, scopeCategory, slotShown } from '@hissypad/core'
+import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scopeCategory, slotShown } from '@hissypad/core'
 import { archiveOnScreen, dayLabel, categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
-  todayShown, dayOwnShown, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
+  dayHeads, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
-import { ArchiveHead, CategoryAdd, CategoryHead, DueHead, RecurringHead, ScheduledHead } from './Boomerangs'
+import { ArchiveHead, CategoryAdd, CategoryHead, DueHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
 import { forceSync } from '@hissypad/state'
 import { MOD } from '../platform/os'
@@ -34,6 +34,11 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const arch = usePad(archiveOnScreen)
   const editing = usePad((s) => s.editing)
   const selection = usePad((s) => s.selection)
+  // A day in place of the pad (Hours' Today): its sections are folded away one by one.
+  const folded = usePad((s) => s.folded)
+  const dayShown = usePad((s) => (s.zoomId === null && s.slotId === null ? s.dayId : null))
+  // (The line under the hand stays on screen in a folded section until it is let go of.)
+  const held = dayShown !== null && folded.length > 0 ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
 
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(rows)
@@ -47,7 +52,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     }
     walk(null, 0)
     return { index, visible: ids.map((id) => ({ id, depth: depth.get(id) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
-  }, [rows, home])
+    // (A day's view leaves out the rows of its folded sections: visibleIds.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, home, folded, dayShown, held])
 
   const selectedSet = useMemo(() => new Set(selection), [selection])
   // Descendants of a selected line come along with it (move, cut, delete), so they get a
@@ -232,14 +239,14 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // The rule under the pinned lines, in a pad as itself (not in a card or an open hour).
   // And where each pad's group ends: under it, an area that adds a line to that pad, in the category.
   const catTails = useMemo(() => (catView ? categoryTails(displayed, catView) : null), [catView, displayed])
-  const pinEnd = useMemo(() => (embedded || catHeads || arch ? null : pinDivider(displayed, rows)), [embedded, catHeads, arch, displayed, rows])
+  // In a day's view (Today, in Hours): its headings, each before the row it goes over, or
+  // after the last row (a folded section with nothing shown under it). A press folds or opens.
+  const sections = useMemo(() => (dayShown === null ? null : dayHeads({ ...usePad.getState(), rows })), [dayShown, rows, folded, held])
+  const pinEnd = useMemo(() => ((embedded && !sections) || catHeads || arch ? null : pinDivider(displayed, rows)), [embedded, sections, catHeads, arch, displayed, rows])
 
   // In Later: a heading before each day's group of lines out on a boomerang.
-  const heads = useMemo(() => (embedded || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [embedded, catHeads, arch, displayed, rows])
+  const heads = useMemo(() => (embedded || sections || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [embedded, sections, catHeads, arch, displayed, rows])
   const firstHead = heads.keys().next().value
-  // In Today: a heading before the lines with an hour, which sit under the pad's own.
-  const isToday = usePad(todayShown)
-  const dayId = usePad((s) => s.dayId)
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
   const table = usePad((s) => s.all)
@@ -247,17 +254,6 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     () => (embedded && hourOpen !== null ? hourCard(displayed.filter((d) => d.id !== NEW_ROW), rows, scopeSlot(table, hourOpen).archived) : null),
     [embedded, hourOpen, displayed, rows, table],
   )
-  const scheduled = useMemo(() => (embedded || !isToday ? null : scheduleHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
-  // In Today and in Hours' Unscheduled: one before the late lines, under the day's own.
-  const ownShown = usePad(dayOwnShown)
-  const stale = useMemo(() => (!ownShown ? null : staleHead(displayed, rows, dayId)), [ownShown, displayed, rows, dayId])
-  // And one before the lines given to a later day, which come last.
-  const upcoming = useMemo(() => (embedded || !isToday ? null : upcomingHead(displayed, rows, dayId)), [embedded, isToday, displayed, rows, dayId])
-  // And in Hours' Schedule, under its lines with an hour: the recurring items' templates.
-  // (The Today tab has that heading from `heads`: a template is out for good.)
-  const partShown = usePad((s) => (s.zoomId === null && s.slotId === null ? s.partId : null))
-  const recurring = useMemo(() => (embedded && partShown === 'scheduled' ? recurringHead(displayed, rows, dayId) : null), [embedded, partShown, displayed, rows, dayId])
-
   const lone = visible.length === 1 && rows[visible[0]!.id]!.text === ''
 
   return (
@@ -266,10 +262,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         {displayed.map(({ id, depth, preview }) => (
           <Fragment key={id}>
           {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} />}
-          {id === stale && <ScheduledHead title="Stale" />}
-          {id === scheduled && <ScheduledHead />}
-          {id === upcoming && <ScheduledHead title="Upcoming" />}
-          {id === recurring && <RecurringHead />}
+          {sections?.get(id)?.map((h) => <SectionHead key={h.section} head={h} />)}
           {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} />}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {id === NEW_ROW ? (
@@ -295,6 +288,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {catTails?.has(id) && !drag && <CategoryAdd afterId={catTails.get(id)!} padId={catView!.homes.get(catTails.get(id)!)?.parentId ?? null} />}
           </Fragment>
         ))}
+        {sections?.get(null)?.map((h) => <SectionHead key={h.section} head={h} />)}
       </div>
       {drag && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y - 10 }} aria-hidden="true">

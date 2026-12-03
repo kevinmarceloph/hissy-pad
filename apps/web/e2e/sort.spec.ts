@@ -46,8 +46,16 @@ async function swipe(page: Page, dx: number, dy: number, touch: boolean, hold?: 
 
 const tabs = (page: Page) => page.locator('[role=tab] .name').allTextContents()
 
+// Today is no tab (2026-12-04): it is behind Hours' Today button.
 async function padLines(page: Page, name: string): Promise<string> {
-  await page.getByRole('tab', { name }).click()
+  if (name === 'Today') {
+    await page.getByRole('button', { name: 'Hours', exact: true }).click()
+    await page.getByRole('button', { name: /^Today: / }).click()
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
+  } else {
+    await page.getByRole('button', { name: 'Pad', exact: true }).click()
+    await page.getByRole('tab', { name }).click()
+  }
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('.row')]
       .map((r) => {
@@ -94,7 +102,7 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await page.getByRole('button', { name: 'Pad', exact: true }).click()
 
   // No pad was made: right gives a line to today and left sends it out on a boomerang.
-  expect(await tabs(page)).toEqual(['Today', 'Inbox'])
+  expect(await tabs(page)).toEqual(['Inbox'])
   // Today shows the two that went right and up, in the Inbox's order.
   expect(await padLines(page, 'Today')).toBe('plan the trip\n  book flights\n  renew passport\n~water the plants')
   await expect(page.locator('.row .slot')).toHaveText(['Today', 'Today'])

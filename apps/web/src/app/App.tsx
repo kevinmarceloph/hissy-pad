@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { cardIdFrom, cmdOpenArchiveHit, openArchive, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, usePad } from '@hissypad/state'
+import { todayShown, cardIdFrom, cmdOpenArchiveHit, openArchive, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -118,6 +118,9 @@ export function App() {
   shown.current = view
   useEffect(() => usePad.subscribe((s, was) => {
     if (was.catId !== null && s.catId === null && shown.current === 'category') setView('pad')
+    // Today is behind Hours' Today button: opened from anywhere else (a line found in
+    // Search), the mode follows it there.
+    if (todayShown(s) && !todayShown(was) && shown.current !== 'hours') setView('hours')
   }), [])
 
   useEffect(() => {
@@ -155,10 +158,10 @@ export function App() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView('pad')} /> : view === 'hours' ? <Hours /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView(todayShown() ? 'hours' : 'pad')} /> : view === 'hours' ? <Hours /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'hours' || (view === 'category' && catId !== null)) && creating === null && <SelectionBar />}
-      {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView('pad') }} />}
+      {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(todayShown() ? 'hours' : 'pad') }} />}
       {picking && (
         <SlotDialog
           value={picking.value}

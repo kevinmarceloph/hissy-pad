@@ -3,21 +3,22 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { openHours, type HoursStores } from '@hissypad/state/hours';
 
 import { CategoriesScreen } from './CategoriesScreen';
-import type { TodayPart } from '@hissypad/core';
+import { todayShown, usePad } from '@hissypad/state';
 import type { Slot } from '@hissypad/core/hours';
 
 import { Settings } from './HoursSettings';
 import { BrandContext } from './host';
-import { FocusScreen, PartScreen } from './FocusScreen';
+import { FocusScreen, TodayScreen } from './FocusScreen';
 import { LinesContext, type RenderLines } from './HostedLines';
 import { StoresProvider, useDay } from './provider';
 import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 
 // Flags are hidden since 2026-11-27 (Kevin: kept for a later version): FlagsScreen and the
 // flag store are still here, with no way in.
-// 'focus' is home (Kevin, 2026-11-27, round 4): one hour. 'own' and 'scheduled' are Today's
-// two sections. The list of a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin).
-type Screen = 'focus' | TodayPart;
+// 'focus' is home (Kevin, 2026-11-27, round 4): one hour. 'today' is Today, whole (since
+// 2026-12-04; 'own' and 'scheduled', its two parts, were screens of their own before). The
+// list of a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin).
+type Screen = 'focus' | 'today';
 
 type Props = {
   // The host's own Light / Dark choice; null or absent follows the device.
@@ -37,7 +38,16 @@ type Props = {
 // rows on first use.
 export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
   const { ready: stores, failed } = useHoursStores();
-  const [screen, setScreen] = useState<Screen>('focus');
+  // Today asked for from outside (a search hit in it, a widget): the store shows the day
+  // and this goes to its screen, at mount and while mounted.
+  const [screen, setScreen] = useState<Screen>(() => (todayShown() ? 'today' : 'focus'));
+  useEffect(
+    () =>
+      usePad.subscribe((s, was) => {
+        if (todayShown(s) && !todayShown(was)) setScreen('today');
+      }),
+    [],
+  );
   // The hour the focus screen is on; null follows the clock.
   const [at, setAt] = useState<Slot | null>(null);
 
@@ -57,9 +67,9 @@ export function HoursApp({ scheme = null, renderLines, brand = null }: Props) {
           chimes={stores.chimes}>
           <LinesContext.Provider value={renderLines ?? null}>
             {screen === 'focus' ? (
-              <FocusScreen at={at} onGo={setAt} onPart={setScreen} />
+              <FocusScreen at={at} onGo={setAt} onToday={() => setScreen('today')} />
             ) : (
-              <PartScreen part={screen} onBack={home} />
+              <TodayScreen onBack={home} />
             )}
           </LinesContext.Provider>
         </StoresProvider>

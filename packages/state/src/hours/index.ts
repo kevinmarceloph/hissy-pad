@@ -20,7 +20,8 @@ import { createFlagStore, type FlagsStore } from './flag-store';
 import { createSupabaseRemote } from './remote';
 import { adoptLineCategories } from './line-categories';
 import { cmdSlotAdd } from './slots';
-import { refreshDay, usePad } from '../store';
+import { formatFolded, parseFolded } from '@hissypad/core';
+import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
 export * from './category-store';
 export * from './chime-store';
@@ -78,6 +79,8 @@ export function getChimePlatform(): ChimePlatform | null {
 // kept on the device only, in meta under the same keys.
 const DAY_START_KEY = 'day.start';
 const CHIMES_KEY = 'chime.minutes';
+// Which sections of Today are folded away (core/schedule.ts): one list for every device.
+const FOLDED_KEY = 'today.folded';
 const USER_KEY = 'sync.user';
 
 export type HoursSyncStore = StoreApi<{ status: SyncStatus | null }>;
@@ -145,6 +148,8 @@ async function open(): Promise<HoursStores> {
     // The day on the screen depends on the day start, so it is read before anything draws.
     day.getState().adoptStart(cleanDayStart(store.getSetting(DAY_START_KEY)));
     chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)));
+    // (A section folded before these rows were open is on its way to them: it stands.)
+    adoptFolded(parseFolded(foldedAsked ?? store.getSetting(FOLDED_KEY)));
     // A reply typed into a chime's notification becomes a line in its hour (an hour has no
     // summary of its own since 2026-11-27), once the pad is there to take it.
     platform?.listenForReplies?.((slotDay, hour, note) => {
@@ -207,7 +212,24 @@ export function followSettings(stores: Pick<HoursStores, 'store' | 'day' | 'chim
   }
   const minutes = parseChimes(stores.store.getSetting(CHIMES_KEY));
   if (formatChimes(minutes) !== formatChimes(stores.chimes.getState().minutes)) stores.chimes.getState().adopt(minutes);
+  if (foldedAsked === null) adoptFolded(parseFolded(stores.store.getSetting(FOLDED_KEY)));
 }
+
+// A section of Today folded or opened on this device is saved for the account. The pad's
+// store holds the list (it draws by it); the row is written once the hours' rows are open.
+// `foldedAsked` is a change still on its way to the row: until it is written, what the row
+// holds is older than what the screen shows and must not be taken up over it.
+let foldedAsked: string | null = null;
+setFoldSaver((folded) => {
+  const value = formatFolded(folded);
+  foldedAsked = value;
+  void openHours()
+    .then((stores) => stores.store.putSetting(FOLDED_KEY, value, Date.now()))
+    .catch(() => {})
+    .finally(() => {
+      if (foldedAsked === value) foldedAsked = null;
+    });
+});
 
 // ---- sync ---------------------------------------------------------------------------------
 

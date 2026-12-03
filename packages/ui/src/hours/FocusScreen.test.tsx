@@ -1,11 +1,11 @@
 import { vi } from 'vitest';
 import { idOf, insertAt, remove, setDone, setSlot, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
-import { applyAll, dayNow, loadPad, resetStore, usePad } from '@hissypad/state';
+import { applyAll, cmdFoldSection, dayNow, loadPad, resetStore, todayShown, usePad, visibleIds } from '@hissypad/state';
 import { cmdSetSlot, createCategoryStore, createDayStore, createFlagStore } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen } from '../testing/rntl';
-import { FocusScreen, PartScreen } from './FocusScreen';
+import { FocusScreen, TodayScreen } from './FocusScreen';
 import { LinesContext } from './HostedLines';
 import { StoresProvider } from './provider';
 
@@ -15,9 +15,11 @@ const all = () => usePad.getState().all;
 const id = (text: string) => idOf(all(), text);
 
 // The host's editor, reduced to what matters here: it draws the store's rows.
+// (The rows a folded section of Today hides are left out, as the apps' editors leave them out.)
 function HostRows() {
   const rows = usePad((s) => s.rows);
-  return <p data-testid="host-rows">{Object.values(rows).map((r) => r.text).sort().join(' | ')}</p>;
+  usePad((s) => s.folded);
+  return <p data-testid="host-rows">{visibleIds().map((id) => rows[id]!.text).sort().join(' | ')}</p>;
 }
 
 async function stores() {
@@ -35,7 +37,7 @@ async function stores() {
 describe('the focus screen', () => {
   async function setup(at: { day: string; hour: number } | null = null) {
     const s = await stores();
-    const on = { onGo: vi.fn(), onPart: vi.fn() };
+    const on = { onGo: vi.fn(), onToday: vi.fn() };
     await render(
       <StoresProvider {...s}>
         <LinesContext.Provider value={() => <HostRows />}>
@@ -142,7 +144,7 @@ describe('the focus screen', () => {
     expect(on.onGo).toHaveBeenLastCalledWith(null);
   });
 
-  it('counts the day\'s lines waiting for an hour, and leads to them and to the schedule', async () => {
+  it('counts the day\'s lines waiting for an hour and the hours planned in one Today button, and leads to Today', async () => {
     const on = await setup();
     // Today is a view of the lines given to the day the store is in (not this screen's clock).
     const { day } = dayNow();
@@ -157,15 +159,14 @@ describe('the focus screen', () => {
     });
     // One open line given to the day with no hour: not the done one, not the one with an
     // hour, and not the Inbox's lines that were given to no day.
-    const waiting = screen.getByLabelText('Unscheduled: 1 line of Today with no hour');
-    expect(waiting).toHaveTextContent('Unscheduled1');
-    await fireEvent.press(waiting);
-    expect(on.onPart).toHaveBeenLastCalledWith('own');
-    // The schedule says how many open lines of the day have an hour.
-    const planned = screen.getByLabelText('Schedule: 1 line of Today with an hour');
-    expect(planned).toHaveTextContent('Schedule1');
-    await fireEvent.press(planned);
-    expect(on.onPart).toHaveBeenLastCalledWith('scheduled');
+    // One button for Today (2026-12-04), where Unscheduled and Schedule were: it says both
+    // counts. Of the hours left in the day, one (4pm) has a line to do.
+    const today = screen.getByLabelText(/^Today: 1 to schedule, 1 of \d+ hours? planned$/);
+    expect(today).toHaveTextContent(/^Today1 to schedule1\/\d+ hours planned$/);
+    expect(screen.queryByLabelText(/^Unscheduled/)).toBeNull();
+    expect(screen.queryByLabelText(/^Schedule/)).toBeNull();
+    await fireEvent.press(today);
+    expect(on.onToday).toHaveBeenCalled();
   });
 });
 
@@ -174,15 +175,15 @@ describe('the hour line of an hour still to come today', () => {
     const s = await stores();
     await render(
       <StoresProvider {...s}>
-        <FocusScreen at={{ day: '2026-11-19', hour: 17 }} clock={clock} onGo={() => {}} onPart={() => {}} />
+        <FocusScreen at={{ day: '2026-11-19', hour: 17 }} clock={clock} onGo={() => {}} onToday={() => {}} />
       </StoresProvider>,
     );
     expect(screen.getByLabelText('5pm, In 3 hours, Thu, Nov 19')).toBeTruthy();
   });
 });
 
-describe('Today\'s two sections inside Hours', () => {
-  async function setup(part: 'own' | 'scheduled') {
+describe('Today inside Hours', () => {
+  async function setup() {
     const s = await stores();
     // Two lines of the Inbox given to the day, one of them then put in an hour of it.
     const { day } = dayNow();
@@ -196,54 +197,57 @@ describe('Today\'s two sections inside Hours', () => {
     const view = await render(
       <StoresProvider {...s}>
         <LinesContext.Provider value={() => <HostRows />}>
-          <PartScreen part={part} onBack={onBack} />
+          <TodayScreen onBack={onBack} />
         </LinesContext.Provider>
       </StoresProvider>,
     );
     return { onBack, view, day };
   }
 
-  it('shows the day\'s lines with no hour as a pad, takes a tap for a new one, and goes back', async () => {
-    const { onBack, day } = await setup('own');
-    expect(usePad.getState().partId).toBe('own');
+  it('shows the whole day as a pad, its own lines and the ones with an hour, and goes back', async () => {
+    const { onBack } = await setup();
+    expect(todayShown()).toBe(true);
+    expect(usePad.getState().partId).toBeNull();
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
+    expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Today. Back to the hour'));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it('leaves out the lines of a folded section, and has them back when it is opened', async () => {
+    await setup();
+    await act(async () => cmdFoldSection('scheduled', true));
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
-    await fireEvent.press(screen.getByLabelText('Add a line to Today'));
+    await act(async () => cmdFoldSection('scheduled'));
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
+  });
+
+  it('has a floating button for a new line, away while a line is typed in', async () => {
+    const { day } = await setup();
+    await fireEvent.press(screen.getByLabelText('New line in Today'));
     // The new line is a line of the Inbox, given to the day with no hour.
     const made = usePad.getState().editing!.id;
     expect(all()[made]).toMatchObject({ parentId: null, slot: day });
     expect(Object.keys(usePad.getState().rows)).toContain(made);
-    await fireEvent.press(screen.getByLabelText('Unscheduled. Back to the hour'));
-    expect(onBack).toHaveBeenCalled();
-  });
-
-  it('has a floating button for a new line on Unscheduled, away while a line is typed in', async () => {
-    const { day } = await setup('own');
-    await fireEvent.press(screen.getByLabelText('New line in Today'));
-    const made = usePad.getState().editing!.id;
-    expect(all()[made]).toMatchObject({ parentId: null, slot: day });
     expect(screen.queryByLabelText('New line in Today')).toBeNull();
   });
 
-  it('shows or hides Unscheduled\'s archived lines with the same toggle as an hour\'s', async () => {
-    await setup('own');
+  it('shows or hides the day\'s archived lines with the same toggle as an hour\'s', async () => {
+    await setup();
     expect(screen.queryByLabelText(/archived/)).toBeNull();
     await act(async () => applyAll((rows, ctx) => remove(rows, ctx, [idOf(rows, 'draft the post')])));
-    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
     await fireEvent.press(screen.getByLabelText('Hide archived items'));
-    expect(screen.getByTestId('host-rows').textContent).toBe('');
+    expect(screen.getByTestId('host-rows').textContent).toBe('water the plants');
     await fireEvent.press(screen.getByLabelText('Show 1 archived item'));
-    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
   });
 
-  it('shows the day\'s lines with an hour as a pad, and gives the view back when it goes', async () => {
-    const { view } = await setup('scheduled');
-    expect(usePad.getState().partId).toBe('scheduled');
-    expect(screen.getByTestId('host-rows').textContent).toBe('water the plants');
-    expect(screen.getByRole('heading', { name: 'Schedule' })).toBeTruthy();
-    // No space to tap for a new line: one made here would take the hour of the last line.
-    expect(screen.queryByLabelText('Add a line to Today')).toBeNull();
-    expect(screen.queryByLabelText('New line in Today')).toBeNull();
+  it('gives the pad back when it goes', async () => {
+    const { view } = await setup();
+    expect(usePad.getState().dayId).not.toBeNull();
     await act(async () => view.unmount());
-    expect(usePad.getState().partId).toBeNull();
+    expect(todayShown()).toBe(false);
+    expect(usePad.getState()).toMatchObject({ dayId: null, partId: null });
   });
 });

@@ -49,6 +49,12 @@ export function padList(all: Rows): PadItem[] {
   return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
 }
 
+// The tabs of the Pads side: the Inbox and the user's pads. Today is not one of them since
+// 2026-12-04: it is behind Hours' Today button.
+export function tabList(all: Rows): PadItem[] {
+  return padList(all).filter((p) => p.fixed !== 'Today')
+}
+
 // A tab of the list above: its key, whether it is the one on screen, and opening it. Today
 // is no pad (its id is null like the Inbox's), so the apps go through these three.
 export function padKey(p: Pick<PadItem, 'id' | 'fixed'>): string {

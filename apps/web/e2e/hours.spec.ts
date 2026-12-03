@@ -82,10 +82,13 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await page.getByRole('button', { name: 'Pad', exact: true }).click()
   await page.getByRole('tab', { name: /^Inbox/ }).click()
   await expect(page.locator('.pad .row').filter({ hasText: 'Write the proposal' })).toHaveCount(0)
-  // Today is the view of the day: it shows them, under Scheduled, and nothing else.
-  await page.getByRole('tab', { name: /^Today/ }).click()
-  await expect(page.getByRole('tab', { name: /^Today/ })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByRole('heading', { name: 'Scheduled' })).toBeVisible()
+  // Today is the view of the day, behind Hours' Today button: it shows them, under Hourly
+  // Schedule, and nothing else.
+  await expect(page.getByRole('tab', { name: /^Today/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Hours', exact: true }).click()
+  await page.getByRole('button', { name: /^Today: / }).click()
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Hourly Schedule, / })).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('.pad .row')).toHaveCount(2)
   await expect(page.locator('.pad .row').first()).toContainText('Write the proposal')
   await expect(page.locator('.pad .row').nth(1)).toContainText('draft the intro')
@@ -153,21 +156,28 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and no 
   await expect(search).toBeHidden()
   await expect(rows.filter({ hasText: 'Call the bank' })).toHaveCount(1)
 
-  // The day's two sections, pinned under the hour, each with its count: the line is in the
-  // schedule, and a line added under Unscheduled is given to the day with no hour.
-  await page.getByRole('button', { name: /^Schedule: [1-9]\d* lines? / }).click()
+  // Today, pinned under the hour as one button with its two counts: the line is in its
+  // Hourly Schedule, which folds away and opens, and a line added there is given to the day
+  // with no hour.
+  await page.getByRole('button', { name: /^Today: \d+ to schedule, [1-9]\d* of \d+ hours? planned$/ }).click()
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   await expect(rows.filter({ hasText: 'Call the bank' })).toHaveCount(1)
-  await page.getByRole('button', { name: 'Schedule. Back to the hour' }).click()
-  await page.getByRole('button', { name: /^Unscheduled: \d+ lines? / }).click()
+  const schedule = page.getByRole('button', { name: /^Hourly Schedule, / })
+  await schedule.click()
+  await expect(schedule).toHaveAttribute('aria-expanded', 'false')
+  await expect(rows.filter({ hasText: 'Call the bank' })).toHaveCount(0)
+  await schedule.click()
+  await expect(rows.filter({ hasText: 'Call the bank' })).toHaveCount(1)
   const before = await rows.count()
-  await page.getByRole('button', { name: 'Add a line to Today' }).click()
+  await page.getByRole('button', { name: 'New line in Today' }).click()
   await page.keyboard.type('Water the plants')
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(rows).toHaveCount(before + 1)
   await expect(rows.filter({ hasText: 'Water the plants' })).toHaveCount(1)
   await expect(rows.filter({ hasText: 'Water the plants' }).locator('.slot')).toHaveText('Today')
-  await page.getByRole('button', { name: 'Unscheduled. Back to the hour' }).click()
-  await expect(page.getByRole('button', { name: /^Unscheduled: [1-9]\d* lines? / })).toBeVisible()
+  await page.getByRole('button', { name: 'Today. Back to the hour' }).click()
+  await expect(page.getByRole('button', { name: /^Today: [1-9]\d* to schedule, / })).toBeVisible()
 })
 
 // The hour picker in a real browser: hours that are apart with a tap on each, and on a

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
-import { closePart, closeSlot, cmdAppendAtEnd, openPart, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
+import { closeSlot, closeToday, cmdAppendAtEnd, openToday, todayShown, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
 import { cmdFindForSlot, useLineCategory } from '@hissypad/state/hours';
 
 import { CategoryBadge } from './CategoryBadge';
@@ -22,9 +22,9 @@ export function useHourCurrent(slot: string): boolean {
 
 // The app's own pad editor, handed to Hours by its host: these screens cannot import it
 // (the web's is DOM, the phone's its own rows). It draws the store's `rows`, which are the
-// open hour's lines while the store shows that hour (openSlot), or one of Today's two
-// sections while it shows that (openPart).
-export type RenderLines = (what: { day: string; hour: number; slot: string } | { part: TodayPart }) => ReactNode;
+// open hour's lines while the store shows that hour (openSlot), the whole of Today while it
+// shows that (openToday; `part` is null then), or one part of Today (openPart).
+export type RenderLines = (what: { day: string; hour: number; slot: string } | { part: TodayPart | null }) => ReactNode;
 export const LinesContext = createContext<RenderLines | null>(null);
 export const useHostedLines = () => useContext(LinesContext);
 
@@ -138,35 +138,29 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   );
 }
 
-// One of Today's two sections as a pad of its own, drawn by the host's editor the way an
-// hour is: the store is asked to show it, and gives the view back when this goes. Under
-// Today's own lines, empty space that takes a tap for a new one.
-export function PartLines({ part }: { part: TodayPart }) {
+// Today, whole, inside Hours (Kevin, 2026-12-04: the Today pad is behind Hours' Today
+// button): the day's own lines, then its sections, each under a heading that folds it away.
+// The host's editor draws it the way it draws an hour: the store is asked to show the day
+// (openToday), and gives the pad back when this goes. A card that zooms into a line has the
+// rows meanwhile; the day is back when it closes.
+export function TodayLines() {
   const theme = useTheme();
   const render = useHostedLines();
-  const shown = usePad((s) => (s.slotId === null && s.zoomId === null ? s.partId : null));
+  const shown = usePad((s) => todayShown(s));
   const busy = usePad((s) => s.slotId !== null || s.zoomId !== null);
-  const empty = usePad((s) => s.partId === part && Object.keys(s.rows).length === 0);
+  const empty = usePad((s) => todayShown(s) && Object.keys(s.rows).length === 0);
   useEffect(() => {
-    if (render && !busy && shown !== part) openPart(part);
-  }, [render, busy, shown, part]);
-  useEffect(
-    () => () => {
-      if (usePad.getState().partId === part) closePart();
-    },
-    [part],
-  );
-  const mine = render !== null && shown === part;
+    if (render && !busy && !shown) openToday();
+  }, [render, busy, shown]);
+  useEffect(() => () => closeToday(), []);
+  const mine = render !== null && shown;
   return (
     <View>
-      {mine && render({ part })}
-      {mine && part === 'own' && (
-        <Tap aria-label="Add a line to Today" onPress={cmdAppendAtEnd} style={empty ? styles.blank : styles.space} activeStyle={null}>
-          {empty ? <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing is waiting for an hour. Tap here to add a line.</Text> : null}
+      {mine && render({ part: null })}
+      {mine && empty && (
+        <Tap aria-label="Add a line to Today" onPress={cmdAppendAtEnd} style={styles.blank} activeStyle={null}>
+          <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing is given to today yet. Tap here to add a line.</Text>
         </Tap>
-      )}
-      {mine && part === 'scheduled' && empty && (
-        <Text style={[styles.small, styles.hint, styles.blank, { color: theme.inkQuiet }]}>Nothing in Today has an hour yet.</Text>
       )}
     </View>
   );
