@@ -52,7 +52,9 @@ describe('pads', () => {
     await goPad(user)
     expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
     expect(texts()).toBe('a\nb')
-  })
+    // The first test in the file to open Hours loads its chunk cold; a CI runner went past 5s
+    // here twice on 2026-12-03 even with testTimeout set in the config, so it says its own.
+  }, 20000)
 
   it('the + is after the last tab, in the row that scrolls, and the list of every pad ends with New pad', async () => {
     const user = userEvent.setup()
