@@ -72,6 +72,11 @@ export const MenuIcon = () => <Icon d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
 export const CalendarIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /></Icon>
 
 // A cog: Settings, in the top bar. Eight teeth around a hub.
+// A window with its left column ruled off: show or fold the Mac app's sidebar.
+export function SidebarIcon() {
+  return <Icon d="M7.5 4v12"><rect x="2.5" y="4" width="15" height="12" rx="2" /></Icon>
+}
+
 export function GearIcon() {
   return (
     <Icon d="M8.7 4.5L9.0 2.5L11.0 2.5L11.3 4.5L13.0 5.1L14.6 4.0L16.0 5.4L14.9 7.0L15.5 8.7L17.5 9.0L17.5 11.0L15.5 11.3L14.9 13.0L16.0 14.6L14.6 16.0L13.0 14.9L11.3 15.5L11.0 17.5L9.0 17.5L8.7 15.5L7.0 14.9L5.4 16.0L4.0 14.6L5.1 13.0L4.5 11.3L2.5 11.0L2.5 9.0L4.5 8.7L5.1 7.0L4.0 5.4L5.4 4.0L7.0 5.1Z">

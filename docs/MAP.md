@@ -132,7 +132,7 @@ The Mac app: `apps/web` in a WKWebView. Its README says how to build and check i
 | `Tests/HissyPadKitTests` | XCTest for the two above (`swift test`) |
 | `build.sh`, `Info.plist` | the app bundle: web build + shell + icon, ad hoc signed |
 
-On the web side: `apps/web/src/platform/os.ts` (`isMacApp`, `macAsk`, `authRedirect`), `platform/mac.ts` (the sign-in link, and `bindMacCapture`: quick capture's way into the page, with `CARD_EVENT` for the card), `app/TopBar.tsx` with `side` (the sidebar), `app/DeskHead.tsx` (the column's title), `PadTabs` with `side` and `CategoryList` (the lists in the sidebar), the `.is-desk` block at the end of `styles.css`, and `fileList` in `vite.config.ts` (`files.json`). Tests: `app/Side.test.tsx`.
+On the web side: `apps/web/src/platform/os.ts` (`isMacApp`, `macAsk`, `authRedirect`), `platform/mac.ts` (the sign-in link, and `bindMacCapture`: quick capture's way into the page, with `CARD_EVENT` for the card), `app/TopBar.tsx` with `side` (the sidebar), `app/DeskHead.tsx` (the column's title), `app/NowCard.tsx` (the current task's card over Hours: `slotCurrent` in core, `cmdDoneLine` in state), `app/deskSide.ts` (the sidebar's width and whether it is folded to a rail, kept per device; `SideGrip` in `TopBar.tsx` is the edge that drags), `PadTabs` with `side` and `CategoryList` (the lists in the sidebar), the `.is-desk` block at the end of `styles.css`, and `fileList` in `vite.config.ts` (`files.json`). Tests: `app/Side.test.tsx`.
 
 ## apps/web
 

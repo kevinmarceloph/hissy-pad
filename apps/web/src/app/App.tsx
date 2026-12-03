@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { todayShown, cardIdFrom, cmdOpenArchiveHit, openArchive, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -16,6 +16,7 @@ import {
   cmdAddCategory, cmdApplyCategory, cmdApplySlot, cmdOpenCategories, openHours, setCategoryPickerOpener, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory,
 } from '@hissypad/state/hours'
 import { showToast } from './toast'
+import { SIDE, useDeskSide } from './deskSide'
 import { MOD, isMacApp } from '../platform/os'
 import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
@@ -143,6 +144,9 @@ export function App() {
 
   // The Mac app: the top bar is a sidebar and everything else is the column at its right.
   const desk = isMacApp()
+  // Its sidebar is as wide as it was dragged to, or a rail of icons when it is folded.
+  const sideClosed = useDeskSide((d) => d.closed)
+  const sideWidth = useDeskSide((d) => d.width)
   // From the sidebar a pad or a category opens from any mode: Sort gives its pad back
   // first, then the opening, then the mode that shows it.
   const go = (next: 'pad' | 'category', open: () => void) => {
@@ -228,7 +232,7 @@ export function App() {
   )
 
   return (
-    <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')}>
+    <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')} style={desk ? ({ '--side': `${sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
       <PullToRefresh />
       <TopBar
         view={view}

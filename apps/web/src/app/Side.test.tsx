@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { shape } from '@hissypad/core'
-import { cmdNewPad, openPad, resetStore, usePad } from '@hissypad/state'
+import { idOf, setSlot, shape, slotKey } from '@hissypad/core'
+import { dayKey } from '@hissypad/core/hours'
+import { applyAll, cmdNewPad, openPad, resetStore, usePad } from '@hissypad/state'
 import { App } from './App'
 import { useToast } from './toast'
+import { SIDE, resetDeskSide, useDeskSide } from './deskSide'
 import { bindMacLinks } from '../platform/mac'
 import { authRedirect } from '../platform/os'
 
@@ -26,6 +28,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     Element.prototype.scrollIntoView = () => {}
     localStorage.clear()
     ;(window as Shell).hissypadMac = { version: 'test', notifications: false }
+    resetDeskSide()
   })
   afterEach(() => {
     delete (window as Shell).hissypadMac
@@ -106,6 +109,70 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     await user.dblClick(screen.getByRole('button', { name: 'Hours' }))
     expect(zooms()).toBe(2)
     delete (window as unknown as { webkit?: unknown }).webkit
+  })
+
+  it("has the current task's card over Hours: the hour's first line left to do, crossed out from there", async () => {
+    const user = userEvent.setup()
+    await mount('a\nb\nc')
+    const card = () => within(screen.getByRole('region', { name: 'Current task' }))
+    expect(card().getByText('Nothing for this hour')).toBeTruthy()
+    const now = new Date()
+    const slot = slotKey(dayKey(now), now.getHours())
+    const { all } = usePad.getState()
+    applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(all, 'b'), idOf(all, 'c')], slot))
+    expect(await card().findByText('b')).toBeTruthy()
+    expect(card().getByText('+1 more this hour')).toBeTruthy()
+    // It comes before Hours in the sidebar.
+    const hours = screen.getByRole('button', { name: 'Hours' })
+    expect(screen.getByRole('region', { name: 'Current task' }).compareDocumentPosition(hours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await user.click(card().getByRole('button', { name: 'Mark as done: b' }))
+    expect(usePad.getState().all[idOf(all, 'b')]!.done).toBe(true)
+    expect(card().getByText('c')).toBeTruthy()
+    expect(card().queryByText(/more this hour/)).toBeNull()
+    // The rest of the card opens Hours.
+    await user.click(card().getByRole('button', { name: /^Now/ }))
+    expect(location.hash).toBe('#hours')
+  })
+
+  it('folds the sidebar down to a rail of icons and back, and remembers it', async () => {
+    const user = userEvent.setup()
+    await mount('a')
+    const app = () => document.querySelector('main.app') as HTMLElement
+    expect(app().style.getPropertyValue('--side')).toBe(`${SIDE.base}px`)
+    await user.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+    expect(app().style.getPropertyValue('--side')).toBe(`${SIDE.rail}px`)
+    expect(screen.queryByRole('navigation', { name: 'Pads' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Current task' })).toBeNull()
+    // The modes and the tools are still a press away.
+    expect(screen.getByRole('button', { name: 'Pad' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Sort' }))
+    expect(location.hash).toBe('#sort')
+    expect(JSON.parse(localStorage.getItem('hissypad.side')!)).toMatchObject({ closed: true })
+    fireEvent.keyDown(window, { key: '\\', metaKey: true })
+    expect(screen.getByRole('button', { name: 'Hide the sidebar' })).toBeTruthy()
+    expect(useDeskSide.getState().closed).toBe(false)
+  })
+
+  it('makes the sidebar wider and narrower from its edge, within limits', async () => {
+    await mount('a')
+    const app = () => document.querySelector('main.app') as HTMLElement
+    const grip = screen.getByRole('separator', { name: 'Sidebar width' })
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 240 })
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 330 })
+    fireEvent.pointerUp(grip, { pointerId: 1 })
+    expect(app().style.getPropertyValue('--side')).toBe('330px')
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 400 })
+    expect(app().style.getPropertyValue('--side')).toBe('330px')
+    fireEvent.keyDown(grip, { key: 'ArrowRight' })
+    expect(grip.getAttribute('aria-valuenow')).toBe(String(330 + SIDE.step))
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 346 })
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 20 })
+    fireEvent.pointerUp(grip, { pointerId: 1 })
+    expect(app().style.getPropertyValue('--side')).toBe(`${SIDE.min}px`)
+    expect(JSON.parse(localStorage.getItem('hissypad.side')!)).toMatchObject({ width: SIDE.min })
+    fireEvent.doubleClick(grip)
+    expect(app().style.getPropertyValue('--side')).toBe(`${SIDE.base}px`)
   })
 
   it('signs in through its own link', () => {

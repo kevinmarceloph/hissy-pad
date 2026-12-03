@@ -678,6 +678,15 @@ export function slotProgress(all: Rows, slot: string): { top: NodeRow | undefine
   return { top: tops[0], more: Math.max(0, tops.length - 1), count: { done, open: tops.length - done } }
 }
 
+// The hour's current item, as the open hour draws its card (hourCard): the first of its own
+// lines that is not done, a divider or archived. `left` is how many such lines it has, the
+// current one among them. The Mac app's sidebar says it without opening the hour.
+export function slotCurrent(all: Rows, slot: string): { line: NodeRow | undefined; left: number } {
+  const { archived } = slotShown(all, slot)
+  const open = slotTops(all, slot).filter((r) => !r.divider && !r.done && r.deletedAt === null && !archived.has(r.id))
+  return { line: open[0], left: open.length }
+}
+
 // What "Fresh start" on an hour does (Kevin, 2026-11-27): every line put in the hour that
 // is not crossed out, archived ones left alone, with the slot it has once this hour is
 // taken off it. A line in a run of hours keeps the others. With `start` (the hour days start

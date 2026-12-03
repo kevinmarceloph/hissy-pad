@@ -60,6 +60,14 @@ export function cmdUndone(id: string) {
   applyAll((all, ctx) => setDone(all, ctx, [id], false), { label: 'cmdUndone' })
 }
 
+// Cross one line out from outside its pad (the current item's card in the Mac app's
+// sidebar), whichever pad it is in. One undo step.
+export function cmdDoneLine(id: string) {
+  const r = usePad.getState().all[id]
+  if (!r || r.deletedAt !== null || r.done) return
+  applyAll((all, ctx) => setDone(all, ctx, [id], true), { label: 'cmdDoneLine' })
+}
+
 // "Today", "Yesterday", then a date, for the day headings both panels draw. Local time.
 export function dayLabel(iso: string, now: number = Date.now()): string {
   const d = new Date(iso)

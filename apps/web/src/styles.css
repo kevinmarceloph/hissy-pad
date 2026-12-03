@@ -1228,11 +1228,41 @@ dialog.create::backdrop { background: var(--paper); }
   background: color-mix(in oklab, var(--ink) 3.5%, var(--paper));
   border-right: 1px solid var(--rule);
 }
-.side-top { display: flex; align-items: center; justify-content: space-between; padding-left: 0.5rem; }
+.side-top { display: flex; align-items: center; padding-left: 0.5rem; }
+.side-top h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-top .tools { margin-left: 0; gap: 0; }
-.side-top .tools .icon { width: 32px; }
+.side-top .tools .icon { width: 30px; }
 .side-top .more-menu { left: auto; right: 0; }
 .side-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -0.2rem; padding: 1px 0.2rem; scrollbar-width: thin; }
+/* The current task (NowCard.tsx), over Hours: a raised card with a ring that crosses it out. */
+.side-now { flex: none; display: flex; align-items: flex-start; gap: 0.5rem; margin: 0 0 0.6rem; padding: 0.55rem 0.6rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-raised); }
+.side-now-ring { flex: none; position: relative; width: 16px; height: 16px; margin-top: 1.3rem; border: 1.5px solid var(--ink-soft); border-radius: 50%; }
+.side-now-ring::before { content: ''; position: absolute; inset: -8px; }
+.side-now-ring.is-doing::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--ink-soft); }
+.side-now-ring:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.side-now-open { flex: 1; min-width: 0; display: grid; gap: 0.15rem; text-align: left; border-radius: 4px; }
+.side-now-open .when { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
+.side-now-open .what { font-size: 1rem; line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.side-now-open .what .cat-mark { margin-right: 0.35rem; }
+.side-now-open .rest { font-size: 0.8rem; color: var(--ink-mute); }
+.side-now-open:hover .what { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.side-now.is-empty { background: none; border-style: dashed; }
+.side-now.is-empty .what { font-size: 0.92rem; font-style: italic; color: var(--ink-mute); }
+/* The sidebar's right edge drags (SideGrip in TopBar.tsx): a strip over the border, with a
+   line of the accent while the pointer is on it. */
+.side-grip { position: absolute; z-index: 1; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; touch-action: none; }
+.side-grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--accent); opacity: 0; transition: opacity 120ms; }
+.side-grip:hover::after, .side-grip:focus-visible::after, .side-grip.is-dragging::after { opacity: 1; }
+.side-grip:focus-visible { outline: none; }
+/* Folded: a rail of icons, the fold button first, then the tools and the four modes. */
+.app.is-desk .top.side.is-closed { padding-left: 0; padding-right: 0; align-items: center; }
+.side-rail { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
+.side-rail .tools, .side-modes { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; color: var(--ink-soft); }
+.side-rail .icon, .side-top .side-fold { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 4px; color: var(--ink-soft); }
+.side-top .side-fold { flex: none; width: 30px; }
+.side-rail .icon:hover, .side-top .side-fold:hover { color: var(--ink); background: var(--paper-raised); }
+.side-modes { padding-top: 0.6rem; border-top: 1px solid var(--rule); }
+.side-modes .icon[aria-current='page'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--rule); }
 .side-nav h2 { margin: 1.1rem 0 0.25rem; padding: 0 0.5rem; font-size: 0.72rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
 .side-pads, .side-group { display: flex; flex-direction: column; gap: 1px; }
 .side-row { display: flex; gap: 2px; }

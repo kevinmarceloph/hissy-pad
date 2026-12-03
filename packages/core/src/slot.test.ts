@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPEAT_DAY, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotsOpen, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
+import { REPEAT_DAY, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotsOpen, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
 import type { NodeRow, Rows } from './types'
 import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
@@ -114,6 +114,20 @@ describe('lines crossed out during an hour', () => {
     const lines = slotDoneElsewhere(all)
     expect(lines['2026-11-24T14']!.map((r) => r.id)).toEqual(['a', 'b'])
     expect(lines['2026-11-24T15']!.map((r) => r.id)).toEqual(['e'])
+  })
+})
+
+describe("an hour's current item", () => {
+  const H = '2026-11-24T14'
+  it('is its first line left to do, and says how many are left', () => {
+    const all = table(row('a', H, true), { ...row('b', H), divider: true }, row('c', H), row('d', H), row('e', '2026-11-24T15'))
+    expect(slotCurrent(all, H)).toMatchObject({ line: { id: 'c' }, left: 2 })
+    expect(slotCurrent(all, '2026-11-24T15')).toMatchObject({ line: { id: 'e' }, left: 1 })
+  })
+  it('is never an archived line, and is nothing once all are done', () => {
+    const all = table({ ...row('a', H), deletedAt: '2026-11-24T01:00:00.000Z' }, row('b', H, true))
+    expect(slotCurrent(all, H)).toEqual({ line: undefined, left: 0 })
+    expect(slotCurrent(table(), H)).toEqual({ line: undefined, left: 0 })
   })
 })
 

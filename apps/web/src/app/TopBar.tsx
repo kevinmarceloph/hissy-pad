@@ -15,7 +15,9 @@ import { ImportDialog } from './Import'
 import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, macAsk } from '../platform/os'
-import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SortIcon } from './icons'
+import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon, SortIcon } from './icons'
+import { NowCard } from './NowCard'
+import { SIDE, setSideWidth, toggleSide, useDeskSide } from './deskSide'
 
 export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'deleted' | 'settings'
 
@@ -207,7 +209,44 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     return () => document.removeEventListener('dblclick', onDouble)
   }, [desk])
 
+  // The sidebar folds down to a rail of icons (⌘\, or its button) and its right edge drags.
+  const closed = useDeskSide((d) => d.closed)
+  const width = useDeskSide((d) => d.width)
+  useEffect(() => {
+    if (!desk) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key !== '\\') return
+      e.preventDefault()
+      toggleSide()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [desk])
+
   if (side) {
+    const fold = (
+      <button type="button" className="icon side-fold" aria-label={closed ? 'Show the sidebar' : 'Hide the sidebar'} aria-expanded={!closed} title={`${closed ? 'Show' : 'Hide'} the sidebar (${MOD}+\\)`} onClick={toggleSide}>
+        <SidebarIcon />
+      </button>
+    )
+    if (closed) {
+      return (
+        <header className="top side is-closed">
+          <div className="side-rail">
+            {fold}
+            {tools}
+            <nav className="side-modes" aria-label="Mode">
+              {MODES.map((m) => (
+                <button key={m.view} type="button" className="icon" aria-label={m.label} aria-current={mode === m.view ? 'page' : undefined} title={m.title} onClick={() => onView(m.view)}>
+                  <m.icon />
+                </button>
+              ))}
+            </nav>
+          </div>
+          {rest}
+        </header>
+      )
+    }
     const item = (m: (typeof MODES)[number]) => (
       <button key={m.view} type="button" className="side-item" aria-current={mode === m.view ? 'page' : undefined} title={m.title} onClick={() => onView(m.view)}>
         <span className="glyph"><m.icon /></span>
@@ -219,8 +258,10 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         <div className="side-top">
           <h1>HissyPad</h1>
           {tools}
+          {fold}
         </div>
         <div className="side-nav">
+          <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
           <h2>Pads</h2>
           <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />
@@ -230,6 +271,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
           {item(MODES[3]!)}
         </div>
         <footer className="foot side-foot"><Account /></footer>
+        <SideGrip width={width} />
         {rest}
       </header>
     )
@@ -251,5 +293,42 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       {mode === 'category' && <CategoryTabs />}
       {rest}
     </header>
+  )
+}
+
+// The sidebar's right edge: drag it to make the sidebar wider or narrower, the arrow keys do
+// the same, and a double click puts it back to the width it started with.
+function SideGrip({ width }: { width: number }) {
+  // Held in a ref too: a move can arrive before the press has drawn.
+  const held = useRef(false)
+  const [dragging, setDragging] = useState(false)
+  const hold = (on: boolean) => { held.current = on; setDragging(on) }
+  return (
+    <div
+      className={dragging ? 'side-grip is-dragging' : 'side-grip'}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Sidebar width"
+      aria-valuemin={SIDE.min}
+      aria-valuemax={SIDE.max}
+      aria-valuenow={width}
+      tabIndex={0}
+      title="Drag to resize. Double-click for the usual width."
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        hold(true)
+      }}
+      onPointerMove={(e) => { if (held.current) setSideWidth(e.clientX) }}
+      onPointerUp={() => hold(false)}
+      onPointerCancel={() => hold(false)}
+      onDoubleClick={() => setSideWidth(SIDE.base)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        setSideWidth(width + (e.key === 'ArrowLeft' ? -SIDE.step : SIDE.step))
+      }}
+    />
   )
 }
