@@ -14,17 +14,19 @@ import { CatMark } from '../pad/CatMark'
 // `assign` is an hour (a slot key) the search was opened for, from that hour in Hours: the
 // line picked is put in the hour instead of gone to, and the view stays where it is. Pads,
 // archived lines and the lines already in the hour are left out then.
-// `only`: the Archive's own search, archived lines and nothing else.
-export function SearchPanel({ dialog, onOpen, onArchived, assign = null, only = false, onDone }: { dialog: RefObject<HTMLDialogElement | null>; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; only?: boolean; onDone?: () => void }) {
+// `withArchived`: opened from the Archive, so it starts with the archived lines in (the toggle
+// still takes them out).
+export function SearchPanel({ dialog, onOpen, onArchived, assign = null, withArchived = false, onDone }: { dialog: RefObject<HTMLDialogElement | null>; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; withArchived?: boolean; onDone?: () => void }) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [archived, setArchived] = useState(false)
+  const [archived, setArchived] = useState(withArchived)
+  useEffect(() => setArchived(withArchived), [withArchived])
   const list = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
 
-  const found = useMemo(() => search(all, query, padId, undefined, only && assign === null ? 'only' : archived && assign === null), [all, query, padId, archived, assign, only])
+  const found = useMemo(() => search(all, query, padId, undefined, archived && assign === null), [all, query, padId, archived, assign])
   const result = useMemo(() => {
     if (assign === null) return found
     const groups = found.groups.map((g) => ({ ...g, hits: g.hits.filter((h) => !h.isPad && !h.archived && !inSlot(h.id, assign)) })).filter((g) => g.hits.length > 0)
@@ -32,7 +34,7 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, only = 
   }, [found, assign])
   const hits = useMemo(() => result.groups.flatMap((g) => g.hits), [result])
   const hour = assign === null ? null : parseSlot(assign)
-  const what = hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : only ? 'Search the Archive' : 'Search every pad'
+  const what = hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : 'Search every pad'
   const at = Math.min(active, hits.length - 1)
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, only = 
   let n = 0
 
   return (
-    <dialog ref={dialog} className="import search" aria-label={hour || only ? what : 'Search'} onClose={() => { setQuery(''); setActive(0); onDone?.() }}>
+    <dialog ref={dialog} className="import search" aria-label={hour ? what : 'Search'} onClose={() => { setQuery(''); setActive(0); onDone?.() }}>
       <form method="dialog" onSubmit={(e) => { e.preventDefault(); open(hits[at]) }}>
         <div className="bar">
         <input
@@ -80,7 +82,7 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, only = 
         />
         <button type="button" onClick={() => dialog.current?.close()}>Close</button>
         </div>
-        {!hour && !only && (
+        {!hour && (
         <button type="button" className="link toggle" aria-pressed={archived} onClick={() => { setArchived(!archived); setActive(0); field.current?.focus() }}>
           {archived ? 'Leave out archived lines' : 'Search archived lines too'}
         </button>
@@ -117,7 +119,7 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, only = 
           ))}
         </div>
         <p className="note" role="status">
-          {only && !hour ? (!typed ? 'Archived lines only. Enter opens the Archive on the line.' : hits.length === 0 ? 'Nothing found in the Archive.' : `${searchCount(result)}.`) : hour ? (!typed ? 'Lines from every pad. Enter puts the line in this hour, where it is in its pad.' : hits.length === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? `Lines from every pad, crossed-out ones${archived ? ' and archived ones' : ''} too. Enter goes to the line${archived ? ', or to an archived one in the Archive' : ''}.` : hits.length === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
+          {hour ? (!typed ? 'Lines from every pad. Enter puts the line in this hour, where it is in its pad.' : hits.length === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? `Lines from every pad, crossed-out ones${archived ? ' and archived ones' : ''} too. Enter goes to the line${archived ? ', or to an archived one in the Archive' : ''}.` : hits.length === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
         </p>
       </form>
     </dialog>

@@ -112,23 +112,26 @@ export function Pad() {
   const container = useRef<ComponentRef<typeof View>>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [logText, setLogText] = useState<string | null>(null)
-  // Pad, Hours, Categories or Sort: the switcher in the top bar. The pad stays mounted under the other
+  // Pad, Hours or Categories: the bottom nav. The pad stays mounted under the other
   // ones, so it is where it was left on the way back (Categories draws its lines with it).
   const [mode, setModeState] = useState<Mode>('hours')
+  // Sort: a screen of the open pad, over the Pad mode (Kevin, 2026-12-04: a mode with a pad of
+  // its own until then). The button is at the pad's top right; the nav still says Pad.
+  const [sorting, setSorting] = useState(false)
   // The menu's screen (the bottom nav's fifth cell): no mode, over whichever one is open.
   const [menuOpen, setMenuOpen] = useState(false)
-  // Going to a mode always leaves the menu.
-  const setMode = (next: Mode) => { setMenuOpen(false); setModeState(next) }
+  // Going to a mode always leaves the menu, and Sort.
+  const setMode = (next: Mode) => { setMenuOpen(false); setSorting(false); setModeState(next) }
   const [sheet, setSheet] = useState<'done' | 'search' | 'categories' | 'settings' | null>(null)
   // The hour Search was opened for (Hours' search button), or null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
   // Deleted: a screen that is no mode, over whichever mode is open (the Archive's screen
   // until 2026-12-01; the Archive is a view of the pad's list now, see `arch` below).
   const [deleted, setDeleted] = useState(false)
-  const screen = deleted ? 'deleted' : menuOpen ? 'menu' : mode
-  // Search opened from the Archive's own search button: archived lines only.
-  const [archiveOnly, setArchiveOnly] = useState(false)
-  // Sort keeps a pad of its own: the store swaps to it in Sort and back out of it.
+  const screen = deleted ? 'deleted' : menuOpen ? 'menu' : mode === 'pad' && sorting ? 'sort' : mode
+  // Search opened from the Archive starts with the archived lines in.
+  const [withArchived, setWithArchived] = useState(false)
+  // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
   useEffect(() => { if (load === 'ready') setSortMode(screen === 'sort') }, [screen, load])
   // Categories shows a category in place of the pad (the store's catId), drawn by the same
   // list: one is opened on the way in, after Sort has given the pad back, and closed on the way out.
@@ -514,10 +517,19 @@ export function Pad() {
     // From Deleted, a tap on any mode goes there, the one it was opened over included.
     setDeleted(false)
     setMenuOpen(false)
-    if (next === mode) return
+    // The Pad cell while Sort is up goes back to the pad.
+    if (next === mode && !sorting) return
     stopEditing()
     Keyboard.dismiss()
     setMode(next)
+  }
+
+  // The pad's selection is dropped on the way: Sort's toolbar is for its card's sub items.
+  function openSort() {
+    stopEditing()
+    clearSelection()
+    Keyboard.dismiss()
+    setSorting(true)
   }
 
   // The pad's selection is dropped on the way: its toolbar is not this screen's.
@@ -640,12 +652,12 @@ export function Pad() {
   return (
     <View style={[s.root, { backgroundColor: theme.paper, paddingBottom: kb > 0 ? kb : insets.bottom }]}>
       {/* The first row: the app's name, and at its right the mode's own control (the pads'
-          jump list and +, the category). Hours and Sort draw theirs themselves, with the same name. */}
+          tools, the category). Hours and Sort draw theirs themselves, with the same name. */}
       {(screen === 'pad' || screen === 'category' || screen === 'menu') && (
         <View style={s.top}>
           <Brand theme={theme} />
           <View style={{ flex: 1 }} />
-          {screen === 'pad' && <PadTools theme={theme} onSearch={() => { setAssign(null); setArchiveOnly(true); setSheet('search') }} />}
+          {screen === 'pad' && <PadTools theme={theme} onSearch={() => { setAssign(null); setWithArchived(archiveShown()); setSheet('search') }} onSort={openSort} />}
           {screen === 'category' && <CategoryChips theme={theme} />}
         </View>
       )}
@@ -663,7 +675,7 @@ export function Pad() {
           }}
         />
       )}
-      {/* The pad chips are the pad's only: Sort picks its pad in its own title. */}
+      {/* The pad chips are the pad's only: Sort deals the pad it was opened from. */}
       {screen === 'pad' && <PadChips theme={theme} />}
       {screen === 'category' && catId === null && load === 'ready' && <Text style={[s.hint, { color: theme.inkMute }]}>No categories yet. Make one from the menu's Categories, or from Category… on a line's toolbar.</Text>}
       {/* The pad's status line: the toast on the left, Archive x completed flush right. It keeps
@@ -722,7 +734,7 @@ export function Pad() {
           {sheet === 'settings' && <HoursSettingsApp />}
         </View>
       </Modal>
-      <SearchSheet visible={sheet === 'search'} assign={assign} only={archiveOnly} onClose={() => { setSheet(null); setAssign(null); setArchiveOnly(false) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'hours' : 'pad') }} onArchived={openArchived} theme={theme} />
+      <SearchSheet visible={sheet === 'search'} assign={assign} withArchived={withArchived} onClose={() => { setSheet(null); setAssign(null); setWithArchived(false) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'hours' : 'pad') }} onArchived={openArchived} theme={theme} />
       <DoneSheet visible={sheet === 'done'} onClose={() => setSheet(null)} theme={theme} />
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}
@@ -735,7 +747,7 @@ export function Pad() {
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}
-      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayShown() ? 'hours' : 'pad')} brand={<Brand theme={theme} />} />}
+      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayShown() ? 'hours' : 'pad')} onClose={() => setSorting(false)} brand={<Brand theme={theme} />} />}
       {load === 'loading' ? (
         screen === 'pad' && <Text style={[s.hint, { color: theme.inkMute }]}>Opening your pad…</Text>
       ) : (

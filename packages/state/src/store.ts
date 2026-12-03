@@ -62,32 +62,25 @@ export interface PadState {
 
 export const SEED_KEY = 'seed.rows'
 export const PAD_KEY = 'pad.current' // which pad this device had open
-export const SORT_PAD_KEY = 'sort.pad' // which pad Sort had open: its own, apart from the Pads tab's
 export const CAT_KEY = 'category.current' // which category the Categories mode had open
 
-// Sort keeps a pad of its own (Kevin, 2026-11-27): picking a pad to sort does not change the
-// pad the Pads tab shows, and back. The store shows one pad at a time, so switching in or out
-// of Sort swaps `padId` with the one the other side last had. `sortMode` says which side the
-// pad shown belongs to, and so which meta key openPad remembers it under.
+// Sort deals the pad that is open (Kevin, 2026-12-04: its button is beside the pads'; from
+// 2026-11-27 until then Sort kept a pad of its own, picked in its title). `sortMode` says
+// Sort is on screen: the Inbox is whole then (see padView), and nothing else stands where
+// the pad does.
 let sortMode = false
-let otherPad: PadId | undefined // the pad of the side not shown; undefined: none chosen yet
-let sortPadMeta: PadId | undefined // Sort's pad as loaded from meta, until Sort is first opened
 export const inSortMode = () => sortMode
 export function setSortMode(on: boolean) {
   if (on === sortMode || get().load !== 'ready') return
-  if (get().archive) set({ archive: false })
-  const was = get().padId
-  const want = on ? (otherPad !== undefined ? otherPad : sortPadMeta) : otherPad
   sortMode = on
-  otherPad = was
-  // Sort deals a pad's lines: a day on screen (Hours' Today) gives way to it.
-  if (on && get().dayId !== null) {
+  // Sort deals a pad's lines: the Archive, or a day on screen (Hours' Today), gives way to it.
+  if (on && (get().archive || get().dayId !== null)) {
     todayTab = false
-    set({ dayId: null, partId: null, rows: view(get().all, was, null, null, undefined, null), editing: null, selection: [], anchorId: null, focusId: null })
+    set({ archive: false, dayId: null, partId: null, rows: view(get().all, get().padId, null, null, undefined, null, false), editing: null, selection: [], anchorId: null, focusId: null })
   }
-  if (want !== undefined && want !== was && !openPad(want)) openPad(was)
   // The Inbox's view differs in and out of Sort (what Today holds is left out of it outside).
-  if (get().padId === null && get().dayId === null) set({ rows: view(get().all, null) })
+  const st = get()
+  if (st.padId === null && st.dayId === null && !st.archive && st.zoomId === null && st.slotId === null && st.catId === null) set({ rows: view(st.all, null) })
 }
 
 export const clock = createClock()
@@ -490,10 +483,7 @@ async function loadPadOnce() {
     // Reopen the pad this device had open, if it still exists; else the Inbox (the root).
     const remembered = await local.getMeta(PAD_KEY)
     const padId = remembered && isPadNode(state[remembered]) ? remembered : null
-    const sortPad = await local.getMeta(SORT_PAD_KEY)
-    sortPadMeta = sortPad === null || sortPad === undefined ? undefined : sortPad === '' ? null : sortPad
     sortMode = false
-    otherPad = undefined
     lastCat = (await local.getMeta(CAT_KEY)) || null
     const archivedShown = (await local.getMeta(ARCHIVED_KEY)) !== '0'
     todayTab = false
@@ -523,7 +513,7 @@ export function settleFixed() {
   log('pad:settle', { changed: changedRows(all, next).length })
   const shown = padId === null || isPadNode(next[padId]) ? padId : null
   set({ all: next, padId: shown, rows: view(next, shown) })
-  if (shown !== padId) void local.setMeta(sortMode ? SORT_PAD_KEY : PAD_KEY, '').catch(() => {})
+  if (shown !== padId) void local.setMeta(PAD_KEY, '').catch(() => {})
   persist(all, next)
   afterSettle?.()
 }
@@ -572,7 +562,7 @@ export function openPad(padId: PadId): boolean {
   log('pad:open', { padId: padId?.slice(0, 8) ?? 'main' })
   todayTab = false
   set({ padId, zoomId: null, slotId: null, dayId: null, partId: null, catId: null, archive: false, rows: padView(all, padId), editing: null, selection: [], anchorId: null, focusId: null })
-  void local.setMeta(sortMode ? SORT_PAD_KEY : PAD_KEY, padId ?? '').catch(() => {})
+  void local.setMeta(PAD_KEY, padId ?? '').catch(() => {})
   return true
 }
 
@@ -780,7 +770,7 @@ export function setAll(all: Rows, extra: Partial<PadState> = {}) {
   // The same for a zoomed line (an undo can take a new item away while its card is open).
   const zoomId = get().zoomId !== null && isLive(all[get().zoomId!]) ? get().zoomId : null
   set({ all, padId: nextPad, zoomId, rows: view(all, nextPad, zoomId), ...extra })
-  if (!stillThere) void local.setMeta(sortMode ? SORT_PAD_KEY : PAD_KEY, '').catch(() => {})
+  if (!stillThere) void local.setMeta(PAD_KEY, '').catch(() => {})
 }
 
 // Whether the pad on screen is Today as itself (not a line zoomed into, not an open hour):

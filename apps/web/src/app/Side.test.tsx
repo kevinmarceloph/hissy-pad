@@ -65,8 +65,11 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     await mount('a\nb')
     cmdNewPad('Work')
     openPad(null)
+    // Sort is beside the pad's name in the column's title; the sidebar still marks the pad.
     await user.click(screen.getByRole('button', { name: 'Sort' }))
-    expect(screen.getByRole('button', { name: 'Sort' }).getAttribute('aria-current')).toBe('page')
+    expect(location.hash).toBe('#sort')
+    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeTruthy()
+    expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
     await user.click(pads().getByRole('button', { name: /Work/ }))
     await screen.findByRole('tree')
     expect(location.hash).toBe('#pads')

@@ -1,11 +1,13 @@
-// The top bar's icons and the mode switcher (Hours, Pad, Sort). The icons are drawn with
+// The top bar's icons and the mode switcher (Hours, Pad, Categories). The icons are drawn with
 // plain Views: no icon font and no SVG module, so they ship in an update without a new
 // native build. Each sits in a Pressable that carries the name for VoiceOver.
 import { Pressable, StyleSheet, View, Text } from 'react-native'
 import { serif, type Theme } from '../theme'
 import { LineIcon } from './LineIcons'
 
-export type Mode = 'pad' | 'hours' | 'category' | 'sort'
+// Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button at the
+// pad's top right (PadTools in PadChips.tsx).
+export type Mode = 'pad' | 'hours' | 'category'
 
 const W = 1.5 // stroke
 
@@ -78,11 +80,10 @@ const MODES: { mode: Mode; label: string }[] = [
   { mode: 'hours', label: 'Hours: the day, one row per hour' },
   { mode: 'pad', label: 'Pad: the outline' },
   { mode: 'category', label: "Categories: one category's lines from every pad" },
-  { mode: 'sort', label: 'Sort: the open pad, one line at a time' },
 ]
 
-// The bottom nav (Kevin, 2026-11-27): the four modes and, last, the menu (New item, Search
-// and the rest), five cells across the foot of the screen in place of the top bar. The open
+// The bottom nav (Kevin, 2026-11-27): the three modes and, last, the menu (New item, Search
+// and the rest), four cells across the foot of the screen in place of the top bar. The open
 // mode is a raised cell with a line of the accent over it and full ink, so which one is open
 // does not rest on color alone. `mode` is null on a screen that is no mode (the Archive):
 // nothing is lit.
@@ -110,9 +111,8 @@ export function BottomNav({ mode, onMode, onMenu, menuOn = false, theme }: { mod
               onPress={() => onMode(m.mode)}
               style={[i.navCell, { backgroundColor: ground, borderTopColor: on ? theme.accent : 'transparent' }]}
             >
-              {/* Sort is a line on its way into a tray: the toolbar's Move to… icon. */}
               {/* Categories is the toolbar's Category… tag. */}
-              {m.mode === 'pad' ? <PadIcon color={color} /> : m.mode === 'hours' ? <HoursIcon color={color} /> : <LineIcon icon={m.mode === 'category' ? 'category' : 'move'} color={color} ground={ground} />}
+              {m.mode === 'pad' ? <PadIcon color={color} /> : m.mode === 'hours' ? <HoursIcon color={color} /> : <LineIcon icon="category" color={color} ground={ground} />}
             </Pressable>
           )
         })}
@@ -129,6 +129,6 @@ const i = StyleSheet.create({
   padRow: { flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 5.5 },
   brand: { fontFamily: serif, fontStyle: 'italic', fontSize: 19 },
   nav: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
-  navModes: { flex: 4, flexDirection: 'row' },
+  navModes: { flex: 3, flexDirection: 'row' },
   navCell: { flex: 1, height: 48, borderTopWidth: 2, alignItems: 'center', justifyContent: 'center' },
 })

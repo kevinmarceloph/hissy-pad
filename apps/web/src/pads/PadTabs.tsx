@@ -24,7 +24,8 @@ type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }
 // pad is only marked then), and `go` runs an opening from any mode and ends in the pad.
 export type SidePads = { active: boolean; go: (open: () => void) => void }
 
-export function PadTabs({ side }: { side?: SidePads } = {}) {
+// `onSort` opens Sort on the open pad: its button is at the right, before the Archive's.
+export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void } = {}) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const dayId = usePad((s) => s.dayId)
@@ -324,6 +325,13 @@ export function PadTabs({ side }: { side?: SidePads } = {}) {
         {/* After the last tab, scrolling with them (Kevin, 2026-12-01: not pinned). */}
         <button type="button" className="add" aria-label="New pad" title="New pad" onClick={() => setSheet({ mode: 'new' })}>+</button>
       </div>
+      {/* Sort, the open pad one line at a time (Kevin, 2026-12-04: a mode with a pad of its
+          own until then). The Archive has nothing to deal. */}
+      {onSort && (
+        <button type="button" className="archive-tab" aria-label="Sort" disabled={inArchive} title="Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={onSort}>
+          <SortIcon />
+        </button>
+      )}
       {/* The Archive, beside the list of pads at the right: every archived line, in place of
           the pad (Kevin, 2026-12-01). */}
       <button type="button" className="archive-tab" aria-label="Open the Archive" aria-pressed={inArchive} title="The Archive: every archived line, the newest first" onClick={() => openArchive()}>

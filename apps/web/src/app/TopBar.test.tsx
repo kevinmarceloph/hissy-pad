@@ -49,16 +49,34 @@ describe('top bar', () => {
     expect(document.documentElement.dataset.theme).toBe('')
   })
 
-  it('the switcher goes between Pad, Hours and Sort, and marks the open one', async () => {
+  it('the switcher goes between Pad and Hours and marks the open one; Sort is a screen of the pad, behind the button beside the tabs', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
     expect(button('Pad')).toHaveAttribute('aria-pressed', 'true')
+    // Sort, the Archive, then the list of pads, at the right of the tabs.
+    const tools = [...document.querySelectorAll('.pads > button')].map((b) => b.getAttribute('aria-label'))
+    expect(tools).toEqual(['Sort', 'Open the Archive', 'Jump to a pad'])
     await user.click(button('Sort'))
-    expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
+    expect(location.hash).toBe('#sort')
+    // Still the Pad mode: Sort deals the pad it was opened from.
+    expect(button('Pad')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('textbox', { name: 'Line text' })).toHaveTextContent('a')
-    // No pad tabs in Sort: its title picks the pad.
+    // No pad tabs in Sort and no pad to pick: its title says the pad.
     expect(screen.queryByRole('tab', { name: /Inbox/ })).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'Pad to sort' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Pad to sort' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
+    // Close, and the Pad mode's own button, go back to the pad.
+    await user.click(button('Close'))
+    expect(screen.getByRole('tree')).toBeInTheDocument()
+    expect(location.hash).toBe('#pads')
+    await user.click(button('Sort'))
+    await user.click(button('Pad'))
+    expect(screen.getByRole('tree')).toBeInTheDocument()
+    // The Archive has nothing to deal.
+    await user.click(button('Open the Archive'))
+    expect(button('Sort')).toBeDisabled()
+    await user.click(screen.getByRole('tab', { name: /Inbox/ }))
+    expect(button('Sort')).toBeEnabled()
     await user.click(button('Hours'))
     expect(button('Hours')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByRole('tab', { name: /Inbox/ })).toBeNull()
@@ -80,9 +98,10 @@ describe('top bar', () => {
     resetStore('a\nb')
     render(<App />)
     await screen.findByRole('textbox', { name: 'Line text' })
-    expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
+    // Sort is a screen of the pad: the switcher says Pad.
+    expect(button('Pad')).toHaveAttribute('aria-pressed', 'true')
     const modes = screen.getAllByRole('button', { name: /^(Hours|Pad|Sort)$/ }).map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Pad', 'Sort'])
+    expect(modes).toEqual(['Hours', 'Pad'])
     await user.click(button('Hours'))
     expect(location.hash).toBe('#hours')
     await user.click(button('Pad'))
@@ -105,10 +124,10 @@ describe('top bar', () => {
     await user.click(within(screen.getByRole('dialog', { name: 'Import' })).getByRole('button', { name: 'Cancel' }))
     await user.click(button('Settings'))
     expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
-    expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
     await user.click(button('Settings'))
     await user.click(settings().getByRole('button', { name: 'Back' }))
-    expect(button('Sort')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
   })
 
   it('Done, Deleted, Categories and Fresh start are on the Settings screen, behind the gear; Fresh start still counts as the pad', async () => {

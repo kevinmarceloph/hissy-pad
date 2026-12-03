@@ -123,7 +123,8 @@ const firstLineOf = (text: string) => text.split('\n').find((l) => l.trim() !== 
 // other pads in tab order. Lines under a folded line are found too. With `archived`, the
 // archived lines that match follow in one group, newest archive first; their path starts
 // with the pad they left.
-// With 'only', the archived lines alone (the Archive's own search). A deleted line is never found.
+// With 'only', the archived lines alone (the Archive's own search until 2026-12-04; no screen
+// asks for it now). A deleted line is never found.
 export function search(all: Rows, query: string, current: PadId = null, limit = SEARCH_LIMIT, archived: boolean | 'only' = false): SearchResult {
   const terms = searchTerms(query)
   if (terms.length === 0) return { groups: [], total: 0 }
@@ -302,7 +303,8 @@ export function cmdOpenHit(id: string): boolean {
   stopEditing()
   // A card that is zoomed into (Sort's) gives way to the pad the line is in.
   if (usePad.getState().zoomId !== null) zoomTo(null)
-  // A jump to a line lands in the Pads tab, so Sort's own pad is put away first.
+  // A jump to a line leaves Sort: outside it the Inbox leaves out what Today holds, which is
+  // what sends the jump to Today below.
   setSortMode(false)
   if (isPadNode(row)) return openPad(id)
   if (foldedAncestors(all, id).length > 0) {

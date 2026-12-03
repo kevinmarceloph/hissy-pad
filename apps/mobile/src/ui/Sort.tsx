@@ -1,4 +1,5 @@
-// Sort on the phone: the pad's top-level lines one card at a time, under the top bar. Swipe the
+// Sort on the phone: the open pad's top-level lines one card at a time, opened from the
+// button at the pad's top right (Close, or the nav's Pad cell, goes back to the pad). Swipe the
 // card left for Later (or the pad picked at the bottom: picking one sends the card there
 // too), right for Today, up for Today and crossed out, down to cycle it to the bottom of the
 // pad to come round again; the buttons do the same. Skip leaves a card; Archive deletes it. The card's text is a live field, and its sub items are the pad's own rows: the store zooms
@@ -14,7 +15,7 @@ import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, 
 import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo,
   type SortSide, type SortDir, type SortSession,
 } from '@hissypad/state'
@@ -95,12 +96,12 @@ export function CardLine({ category, onCategory, onSub, theme, children }: { cat
   )
 }
 
-// Drawn under the app's top bar, with no pad chips: the title picks which pad is sorted, and
-// the mode switcher is the way out.
+// Drawn in place of the pad, with no pad chips: the title says which pad is sorted (the one
+// it was opened from), and Close (`onClose`) is the way out.
 // `paused`: something else has the store's zoom (the new item's sheet is up), so the card
 // draws no sub items and leaves the zoom alone until it is back.
 // `brand`: the app's name, for the left of the first row.
-export function SortView({ theme, onOpen, paused = false, brand = null }: { theme: Theme; onOpen?: () => void; paused?: boolean; brand?: ReactNode }) {
+export function SortView({ theme, onOpen, onClose, paused = false, brand = null }: { theme: Theme; onOpen?: () => void; onClose?: () => void; paused?: boolean; brand?: ReactNode }) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const zoomId = usePad((s) => s.zoomId)
@@ -113,14 +114,6 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
   const rows = useMemo(() => scopePad(all, padId), [all, padId])
   const choice = useSort()
 
-  // The pad to sort, from the title, each with its open top-level lines (the cards it would
-  // deal). The view is keyed by the pad, so a new one starts over.
-  function pickPad() {
-    menu('Sort which pad?', undefined, [
-      ...padList(all).filter((p) => p.fixed !== 'Today' && p.id !== padId).map((p) => ({ text: `${p.name} (${p.count})`, onPress: () => openPad(p.id) })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ])
-  }
   const [session, setSession] = useState(() => sortSessionStart())
   const pan = useRef(new Animated.ValueXY()).current
   const busy = useRef(false)
@@ -245,15 +238,15 @@ export function SortView({ theme, onOpen, paused = false, brand = null }: { them
       <Pressable style={[s.root, { backgroundColor: theme.paper }]} onPress={Keyboard.dismiss} accessible={false}>
         <View style={s.head}>
           {brand}
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            {/* No pad chips in Sort: tapping the pad's name in the title picks the pad to sort. */}
-            <Pressable onPress={pickPad} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Pad to sort: ${padName(all, padId)}, change`} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-              <Text style={[s.title, { color: theme.ink }]} numberOfLines={1}>
-                Sort <Text style={{ textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: theme.inkMute }}>{padName(all, padId)}</Text>
-                <Text style={{ color: theme.inkMute }}> ▾</Text>
-              </Text>
+          {/* No pad chips in Sort, and no pad to pick: it deals the pad it was opened from. */}
+          <Text accessibilityRole="header" style={[s.title, s.titleRight, { color: theme.ink }]} numberOfLines={1}>
+            Sort <Text style={{ fontStyle: 'italic' }}>{padName(all, padId)}</Text>
+          </Text>
+          {onClose && (
+            <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close Sort" accessibilityHint="Back to the pad" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
+              <Text style={[s.back, { color: theme.inkSoft }]}>Close</Text>
             </Pressable>
-          </View>
+          )}
         </View>
 
         <View style={s.stage}>
@@ -382,6 +375,9 @@ const s = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 16, paddingBottom: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 4, marginBottom: 12 },
   title: { fontFamily: serif, fontSize: 19 },
+  titleRight: { flex: 1, textAlign: 'right' },
+  backBtn: { minHeight: 44, justifyContent: 'center', paddingLeft: 4 },
+  back: { fontFamily: serif, fontSize: 16, textDecorationLine: 'underline' },
   lede: { fontFamily: serif, fontSize: 15, marginTop: 2 }, // the summary under "All sorted."
   stage: { flex: 1 },
   card: {

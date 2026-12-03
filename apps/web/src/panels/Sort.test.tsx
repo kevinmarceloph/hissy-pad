@@ -62,28 +62,31 @@ describe('sort', () => {
     expect(scrolled).toContain(b.id)
   })
 
-  it('the title picks the pad to sort, with no pad tabs on screen', async () => {
+  it('deals the pad it was opened from: the title says which, with no pad tabs and no pad to pick', async () => {
     const user = userEvent.setup()
     resetStore('A\n  A1\n  A2\nB')
     render(<App />)
     await screen.findByRole('tree')
+    let work = ''
     act(() => {
-      cmdNewPad('Work')
+      work = cmdNewPad('Work')
       openPad(null)
     })
     await user.click(button('Sort'))
     expect(screen.queryByRole('tablist')).toBeNull()
-    const pick = () => screen.getByRole('combobox', { name: 'Pad to sort' }) as HTMLSelectElement
-    // Each pad says how many top-level lines it holds, sub items left out. Today is a view,
-    // not a pad: there is nothing of its own to sort, so it is not in the list.
-    expect([...pick().options].map((o) => o.text)).toEqual(['Inbox (2)', 'Work (0)'])
-    expect(pick()).toHaveDisplayValue('Inbox (2)')
+    expect(screen.queryByRole('combobox', { name: 'Pad to sort' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
     expect(cardText()).toBe('A')
-    await user.selectOptions(pick(), 'Work (0)')
-    expect(pick()).toHaveDisplayValue('Work (0)')
+    // Close goes back to the pad, which is the one that was sorted.
+    await user.click(button('Close'))
+    expect(usePad.getState().padId).toBeNull()
+    await user.click(screen.getByRole('tab', { name: /Work/ }))
+    await user.click(button('Sort'))
+    expect(screen.getByRole('heading', { name: 'Sort Work' })).toBeInTheDocument()
     expect(screen.getByText('Nothing to sort in this pad.')).toBeInTheDocument()
-    await user.selectOptions(pick(), 'Inbox (2)')
-    expect(cardText()).toBe('A')
+    await user.keyboard('{Escape}')
+    expect(usePad.getState().padId).toBe(work)
+    expect(screen.getByRole('tab', { name: /Work/ })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('arrow keys and buttons send cards left, right and up; Back takes one back; the end shows a tally', async () => {

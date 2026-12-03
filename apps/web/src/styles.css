@@ -922,12 +922,12 @@ dialog.import input[type='email'], dialog.import input[type='text'] {
 /* The Archive, beside the list of pads: the same quiet button, lit (and outlined, so it does
    not rest on color) while the Archive is what is shown. */
 .pads .archive-tab { flex: none; margin-left: auto; min-width: 32px; min-height: 32px; border-radius: 4px; color: var(--ink-mute); display: inline-flex; align-items: center; justify-content: center; align-self: center; }
-.pads .archive-tab + .jump { margin-left: 0; }
-.pads .archive-tab:hover { color: var(--ink); background: var(--paper-raised); }
+.pads .archive-tab + .jump, .pads .archive-tab + .archive-tab { margin-left: 0; }
+.pads .archive-tab:disabled { opacity: 0.4; cursor: default; }
+/* Sort's button comes first, with the same look: Sort, the Archive, then the list of pads. */
+.pads .archive-tab:hover:not(:disabled) { color: var(--ink); background: var(--paper-raised); }
 .pads .archive-tab[aria-pressed='true'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 0 -2px 0 var(--accent); }
-/* The Archive's own search, at the pad's top right, and the pad a line there was in. */
-.clear-row .archive-search { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 1.4rem; border-radius: 4px; color: var(--ink-mute); }
-.clear-row .archive-search:hover { color: var(--ink); background: var(--paper-raised); }
+/* The pad a line in the Archive was in. */
 .row .slot.source { border-style: dashed; }
 .jump-menu { max-height: min(70vh, 30rem); overflow-y: auto; }
 .jump-menu button.is-sub { padding-left: 1.6rem; }
@@ -1069,14 +1069,9 @@ dialog.import .actions .danger:hover:not(:disabled) { background: var(--accent-f
    items are live fields. The stamps are the one place the accent shows, under the hand. */
 .sort-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem 2rem; margin-bottom: 1rem; }
 .sort-head h2 { margin: 0 0 0.25rem; font-weight: 400; font-size: 1.2rem; }
-.sort-pad {
-  font: inherit; color: var(--ink); background: transparent; cursor: pointer;
-  border: 0; border-bottom: 1px dashed var(--ink-mute); border-radius: 0; padding: 0 1.1rem 0 0;
-  appearance: none; -webkit-appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%), linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
-  background-position: right 0.45rem center, right 0.15rem center; background-size: 0.3rem 0.3rem; background-repeat: no-repeat;
-}
-.sort-pad:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The pad Sort deals, in its title: said, not picked (Sort is opened from the pad). */
+.sort-pad { font-style: italic; }
+.sort-back { flex: none; }
 .sort-head p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; }
 .sort :where(.sort-actions, .sort-minor) button { min-height: 40px; padding: 0 0.9rem; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-raised); }
 .sort :where(.sort-actions, .sort-minor) button:disabled { opacity: 0.45; cursor: default; }
@@ -1294,7 +1289,10 @@ dialog.create::backdrop { background: var(--paper); }
 .desk-main { min-width: 0; width: 100%; max-width: var(--col); margin: 0 auto; padding: 2.4rem 1.5rem 6rem; }
 .app.is-desk.is-hours { height: 100dvh; display: grid; }
 .app.is-desk.is-hours .desk-main { height: 100dvh; display: flex; flex-direction: column; padding: 1.9rem 1.5rem 0; }
-.desk-head { position: sticky; top: 0; z-index: 3; margin: -2.4rem 0 0; padding: 2.4rem 0 1.5rem; background: var(--paper); }
+.desk-head { position: sticky; top: 0; z-index: 3; margin: -2.4rem 0 0; padding: 2.4rem 0 1.5rem; background: var(--paper); display: flex; align-items: center; gap: 0.5rem; }
+/* Sort, right after the pad's name: the top right is where Archive N completed is. */
+.desk-head .desk-sort { flex: none; width: 28px; height: 28px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-mute); }
+.desk-head .desk-sort:hover { color: var(--ink); background: var(--paper-raised); }
 .desk-head h2 { margin: 0; display: flex; align-items: center; font-size: 1.15rem; font-weight: 400; font-style: italic; letter-spacing: 0.01em; color: var(--ink-soft); }
 .app.is-desk .top.side .clear-row { position: fixed; z-index: 5; top: 2.45rem; bottom: auto; right: var(--edge); margin: 0; }
 .app.is-desk .top.side .toast {

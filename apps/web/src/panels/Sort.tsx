@@ -1,4 +1,5 @@
-// Sort: the pad's top-level lines one card at a time. Swipe (or arrow keys, or the buttons)
+// Sort: the open pad's top-level lines one card at a time (opened from the button beside the
+// pads'; Close, Escape or the Pad mode's button goes back to the pad). Swipe (or arrow keys, or the buttons)
 // left for Later, right for Today (or the pad picked behind the cog beside each button:
 // picking one sends the card there too), up for that right-hand pad crossed out, down to cycle it: to the bottom of the pad, to
 // come round again. Skip leaves a card; Archive deletes it. The card is live: its
@@ -9,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { scopePad } from '@hissypad/core'
 import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
-import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
+import { cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
 import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
@@ -19,7 +20,7 @@ import { Pad } from '../pad/Pad'
 import { caretFromPoint, Styled } from '../pad/Row'
 import { BarMenu, SelectionBar } from '../pad/SelectionBar'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, openPad, padList, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type PlaceItem, type SortDir, type SortSide,
 } from '@hissypad/state'
 
@@ -158,7 +159,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   // The pad being sorted. The store's own `rows` is what is under the card while it is zoomed into.
   const rows = useMemo(() => scopePad(all, padId), [all, padId])
   const choice = useSort()
-  const pads = useMemo(() => padList(all).filter((p) => p.fixed !== 'Today'), [all])
   const [session, setSession] = useState(() => sortSessionStart())
   const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null)
   const [ghost, setGhost] = useState<Ghost | null>(null)
@@ -308,22 +308,11 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     <section className="sort" aria-labelledby="sort-title">
       <header className="sort-head">
         <div>
-          {/* No pad tabs in Sort: the pad to sort is picked here, in the title. */}
-          <h2 id="sort-title">
-            Sort{' '}
-            <select
-              className="sort-pad"
-              value={padId ?? ''}
-              onChange={(e) => { openPad(e.target.value === '' ? null : e.target.value); e.target.blur() }}
-              aria-label="Pad to sort"
-            >
-              {/* Each pad with its open top-level lines: the cards Sort would deal. */}
-              {pads.map((p) => <option key={p.id ?? ''} value={p.id ?? ''}>{categoryPrefix(p.category)}{p.name} ({p.count})</option>)}
-              {!pads.some((p) => p.id === padId) && <option value={padId ?? ''}>{padName(all, padId)}</option>}
-            </select>
-          </h2>
+          {/* Sort deals the pad it was opened from (Kevin, 2026-12-04): no pad is picked here. */}
+          <h2 id="sort-title">Sort <span className="sort-pad">{padName(all, padId)}</span></h2>
           <p>{id ? `${progress.left} to go. Swipe the card, or use the arrow keys.` : 'One line at a time: later, today, already done, or round again.'}</p>
         </div>
+        <button type="button" className="link sort-back" onClick={onClose} title="Close Sort and go back to the pad (Esc)">Close</button>
       </header>
 
       <div className="sort-stage">

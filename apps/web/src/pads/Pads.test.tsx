@@ -305,7 +305,7 @@ describe('a category view', () => {
     Element.prototype.scrollIntoView = () => {}
   })
 
-  it('is a mode between Pad and Sort: the category\'s lines by pad, with no icons; a pad\'s heading goes back to the Pad', async () => {
+  it('is a mode after Pad: the category\'s lines by pad, with no icons; a pad\'s heading goes back to the Pad', async () => {
     const user = userEvent.setup()
     await mount('a\n  a1\n  a2\nb')
     const work = { id: 'c-work', label: 'Work', icon: '💻', color: 'cobalt' as const, position: 0, archived: false, updatedAt: 1 }
@@ -314,7 +314,7 @@ describe('a category view', () => {
       applyAll((all, ctx) => setCategory(all, ctx, [idOf(all, 'a1')], work.id))
     })
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Pad', 'Categories', 'Sort'])
+    expect(modes).toEqual(['Hours', 'Pad', 'Categories'])
     await user.click(screen.getByRole('button', { name: 'Pad' }))
     expect(rowByText('💻a1')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Categories' }))
@@ -326,8 +326,8 @@ describe('a category view', () => {
     expect(document.querySelector('.cat-head')!.textContent).toBe('Inbox')
     expect(document.querySelector('.row .category')).toBeNull()
     expect(rowByText('a1')).toHaveClass('cat-cobalt')
-    // Sort and back: the category is closed on the way out and opened again on the way in.
-    await user.click(screen.getByRole('button', { name: 'Sort' }))
+    // Hours and back: the category is closed on the way out and opened again on the way in.
+    await user.click(screen.getByRole('button', { name: 'Hours' }))
     expect(usePad.getState().catId).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Categories' }))
     expect(texts()).toBe('a\n  a1')

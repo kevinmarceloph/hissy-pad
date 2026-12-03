@@ -103,7 +103,7 @@ export function App() {
     if (captured.current) window.close()
   }
 
-  // Sort keeps a pad of its own: the store swaps to it in Sort and back out of it.
+  // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
   useEffect(() => { if (load === 'ready') setSortMode(view === 'sort') }, [view, load])
   // Categories shows a category in place of the pad (the store's catId): one is opened on
   // the way in, after Sort has given the pad back, and closed on the way out.
@@ -147,8 +147,8 @@ export function App() {
   // Its sidebar is as wide as it was dragged to, or a rail of icons when it is folded.
   const sideClosed = useDeskSide((d) => d.closed)
   const sideWidth = useDeskSide((d) => d.width)
-  // From the sidebar a pad or a category opens from any mode: Sort gives its pad back
-  // first, then the opening, then the mode that shows it.
+  // From the sidebar a pad or a category opens from any mode: Sort is left first, then the
+  // opening, then the mode that shows it.
   const go = (next: 'pad' | 'category', open: () => void) => {
     setSortMode(false)
     open()
@@ -245,7 +245,7 @@ export function App() {
         }}
         {...(desk ? { side: { go } } : {})}
       />
-      {desk ? <div className="desk-main">{(view === 'pad' || view === 'category') && creating === null && <DeskHead view={view} />}{body}</div> : body}
+      {desk ? <div className="desk-main">{(view === 'pad' || view === 'category') && creating === null && <DeskHead view={view} onSort={() => setView('sort')} />}{body}</div> : body}
       {!desk && view !== 'hours' && <footer className="foot"><Account /></footer>}
     </main>
   )

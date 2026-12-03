@@ -17,22 +17,24 @@ import { serif, type Theme, SHEET_TOP } from '../theme'
 // `assign` is an hour (a slot key) the search was opened for, from that hour in Hours: the
 // line picked is put in the hour instead of gone to. Pads, archived lines and the lines
 // already in the hour are left out then.
-// `only`: the Archive's own search, archived lines and nothing else.
-export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = null, only = false, theme }: { visible: boolean; onClose: () => void; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; only?: boolean; theme: Theme }) {
+// `withArchived`: opened from the Archive, so it starts with the archived lines in (the toggle
+// still takes them out).
+export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = null, withArchived = false, theme }: { visible: boolean; onClose: () => void; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; withArchived?: boolean; theme: Theme }) {
   const insets = useSafeAreaInsets()
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const [query, setQuery] = useState('')
-  const [archived, setArchived] = useState(false)
+  const [archived, setArchived] = useState(withArchived)
+  useEffect(() => setArchived(withArchived), [withArchived])
   const hour = assign === null ? null : parseSlot(assign)
-  const what = hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : only ? 'Search the Archive' : 'Search every pad'
+  const what = hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : 'Search every pad'
   const result = useMemo(() => {
     if (!visible) return { groups: [], total: 0 }
-    const found = search(all, query, padId, undefined, only && assign === null ? 'only' : archived && assign === null)
+    const found = search(all, query, padId, undefined, archived && assign === null)
     if (assign === null) return found
     const groups = found.groups.map((g) => ({ ...g, hits: g.hits.filter((h) => !h.isPad && !h.archived && !inSlot(h.id, assign)) })).filter((g) => g.hits.length > 0)
     return { groups, total: groups.reduce((n, g) => n + g.hits.length, 0) }
-  }, [visible, all, query, padId, archived, assign, only])
+  }, [visible, all, query, padId, archived, assign])
 
   useEffect(() => {
     if (!visible) setQuery('')
@@ -69,7 +71,7 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
             <Text style={[s.close, { color: theme.inkSoft }]}>Close</Text>
           </Pressable>
         </View>
-        {!hour && !only && <Pressable
+        {!hour && <Pressable
           onPress={() => setArchived(!archived)}
           style={s.toggle}
           hitSlop={{ top: 8, bottom: 8 }}

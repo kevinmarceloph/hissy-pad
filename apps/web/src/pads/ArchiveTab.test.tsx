@@ -68,12 +68,18 @@ describe('the Archive tab', () => {
     expect(drawn()).toEqual(['TripInbox', 'Flights'])
   })
 
-  it('Move to takes a line out of the Archive, and its own search finds archived lines only', async () => {
+  it('Move to takes a line out of the Archive, and Search opened there starts with the archived lines in', async () => {
     const user = userEvent.setup()
     await mount()
+    // From a pad, Search leaves the archived lines out until asked.
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByRole('button', { name: 'Search archived lines too', hidden: true })).toHaveAttribute('aria-pressed', 'false')
+    await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'Open the Archive' }))
-    await user.click(screen.getByRole('button', { name: 'Search the Archive' }))
-    await user.type(screen.getByRole('combobox', { name: 'Search the Archive', hidden: true }), 'e')
+    expect(screen.queryByRole('button', { name: 'Search the Archive' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByRole('button', { name: 'Leave out archived lines', hidden: true })).toHaveAttribute('aria-pressed', 'true')
+    await user.type(screen.getByRole('combobox', { name: 'Search every pad', hidden: true }), 'Hotel')
     expect(screen.getAllByRole('option', { hidden: true }).map((o) => o.querySelector('.txt')!.textContent)).toEqual(['Hotel'])
     await user.keyboard('{Enter}')
     expect(usePad.getState().selection).toEqual([id('Hotel')])

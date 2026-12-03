@@ -15,17 +15,18 @@ import { ImportDialog } from './Import'
 import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, macAsk } from '../platform/os'
-import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon, SortIcon } from './icons'
+import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon } from './icons'
 import { NowCard } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, useDeskSide } from './deskSide'
 
 export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'deleted' | 'settings'
 
-const MODES: { view: 'pad' | 'hours' | 'category' | 'sort'; label: string; title: string; icon: () => ReactNode }[] = [
+// Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
+// the pads' (PadTabs; the column's title in the Mac app, DeskHead).
+const MODES: { view: 'pad' | 'hours' | 'category'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'pad', label: 'Pad', title: 'Pad: the outline', icon: PadIcon },
   { view: 'category', label: 'Categories', title: "Categories: one category's lines from every pad, by pad, with the lines over and under them", icon: CategoryIcon },
-  { view: 'sort', label: 'Sort', title: 'Sort: one line of the open pad at a time. Left for later, right for today, up for done, down to archive', icon: SortIcon },
 ]
 
 // The Mac app's sidebar: `go` opens a pad or a category from whatever mode is on screen and
@@ -51,9 +52,16 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // The hour Search was opened for, from that hour's search button in Hours: the line
   // picked is put in it. Null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
-  // Search opened from the Archive's own search button: archived lines only.
-  const [archiveOnly, setArchiveOnly] = useState(false)
-  // The Archive in place of the pad: its search button, and its older archives.
+  // Search opened while the Archive is on screen starts with the archived lines in (Kevin,
+  // 2026-12-04: the Archive had a search of its own, archived lines only, until then).
+  const [withArchived, setWithArchived] = useState(false)
+  const openSearch = () => {
+    setWithArchived(view === 'pad' && archiveShown())
+    searchDialog.current?.showModal()
+  }
+  const search = useRef(openSearch)
+  search.current = openSearch
+  // The Archive in place of the pad: its older archives.
   const inArchive = usePad(archiveShown)
   const archiveOlder = usePad((s) => archiveOnScreen(s)?.older === true)
   useEffect(() => {
@@ -82,7 +90,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       if (document.querySelector('dialog[open]')) return
       const what = (e as CustomEvent<string>).detail
       if (what === 'new') create.current()
-      else if (what === 'search') searchDialog.current?.showModal()
+      else if (what === 'search') search.current()
       // Settings' rows (panels/Settings.tsx): the dialogs are here.
       else if (what === 'done') doneDialog.current?.showModal()
       else if (what === 'categories') setCategories(true)
@@ -110,7 +118,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
       if (document.querySelector('dialog[open]')) return
       e.preventDefault()
-      searchDialog.current?.showModal()
+      search.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -121,9 +129,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   const inDay = usePad((s) => s.dayId !== null && s.slotId === null && s.zoomId === null)
   const archived = usePad(archivedInView)
   const archivedShown = usePad((s) => s.archivedShown)
-  // Fresh start is a way of looking at the pad, so the switcher still says Pad. Deleted
-  // is no mode: nothing in the switcher is lit there.
-  const mode = view === 'fresh' ? 'pad' : view
+  // Fresh start is a way of looking at the pad, and Sort a screen of it, so the switcher
+  // still says Pad. Deleted is no mode: nothing in the switcher is lit there.
+  const mode = view === 'fresh' || view === 'sort' ? 'pad' : view
 
   function deleteDone() {
     const n = cmdDeleteDone()
@@ -135,7 +143,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         <button type="button" className="icon" aria-label="New item" title="A new item: its words, its pad, its hour and its sub items" onClick={onCreate}>
           <PlusIcon />
         </button>
-        <button type="button" className="icon" aria-label="Search" title={`Find a line in any pad (${MOD}+K)`} onClick={() => searchDialog.current?.showModal()}>
+        <button type="button" className="icon" aria-label="Search" title={inArchive && view === 'pad' ? `Find a line in any pad or in the Archive (${MOD}+K)` : `Find a line in any pad (${MOD}+K)`} onClick={openSearch}>
           <SearchIcon />
         </button>
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
@@ -155,14 +163,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
             {archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}
           </button>
         )}
-        {/* In the Archive: its older archives, and its own search (archived lines only). */}
+        {/* In the Archive: its older archives. */}
         {view === 'pad' && inArchive && archiveOlder && (
           <button type="button" className="clear-done" onClick={() => setArchiveOlder(true)} title="The Archive opens on its last 30 days">Show older lines</button>
-        )}
-        {view === 'pad' && inArchive && (
-          <button type="button" className="icon archive-search" aria-label="Search the Archive" title="Find an archived line" onClick={() => { setArchiveOnly(true); searchDialog.current?.showModal() }}>
-            <SearchIcon />
-          </button>
         )}
         {view === 'pad' && !inArchive && doneCount > 0 && (
           <button type="button" className="clear-done" onClick={deleteDone} title="Archive every crossed-out line in this pad (undo brings them back)">
@@ -177,7 +180,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'hours' : 'pad')} onArchived={onArchived} assign={assign} only={archiveOnly} onDone={() => { setAssign(null); setArchiveOnly(false) }} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'hours' : 'pad')} onArchived={onArchived} assign={assign} withArchived={withArchived} onDone={() => { setAssign(null); setWithArchived(false) }} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
           <h2 id="log-title">Debug log</h2>
@@ -267,8 +270,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
           <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />
           <h2>Categories</h2>
           <CategoryList active={mode === 'category'} go={(open) => side.go('category', open)} />
-          <h2>One at a time</h2>
-          {item(MODES[3]!)}
         </div>
         <footer className="foot side-foot"><Account /></footer>
         <SideGrip width={width} />
@@ -288,8 +289,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         ))}
       </div>
       {tools}
-      {/* The pad tabs are the pad's only: Sort picks its pad in its own title. */}
-      {mode === 'pad' && <PadTabs />}
+      {/* Sort has no tabs: it deals the pad it was opened from. */}
+      {mode === 'pad' && view !== 'sort' && <PadTabs onSort={() => onView('sort')} />}
       {mode === 'category' && <CategoryTabs />}
       {rest}
     </header>

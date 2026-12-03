@@ -137,11 +137,12 @@ export function PadChips({ theme }: { theme: Theme }) {
 
 const newPad = () => ask('New pad', 'A name for it', '', (n) => cmdNewPad(n))
 
-// The Pad mode's button at the right of the top row: jump to any pad or sub-pad (for when
-// the chips run past the edge), with a new pad as its last choice.
-// Beside it, the Archive (Kevin, 2026-12-01): every archived line in place of the pad. While
-// it is open, its own search sits at its left (`onSearch`: archived lines only).
-export function PadTools({ theme, onSearch }: { theme: Theme; onSearch?: () => void }) {
+// The Pad mode's buttons at the right of the top row (Kevin, 2026-12-04), in this order:
+// Search (every pad; opened from the Archive it starts with the archived lines in), Sort
+// (the open pad, one line at a time: a mode of its own until then), the Archive (every
+// archived line in place of the pad), and the jump to any pad or sub-pad (for when the chips
+// run past the edge), with a new pad as its last choice.
+export function PadTools({ theme, onSearch, onSort }: { theme: Theme; onSearch: () => void; onSort: () => void }) {
   const all = usePad((st) => st.all)
   const inArchive = usePad(archiveShown)
   const jump = () =>
@@ -155,11 +156,13 @@ export function PadTools({ theme, onSearch }: { theme: Theme; onSearch?: () => v
     ])
   return (
     <View style={s.tools}>
-      {inArchive && onSearch && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Search the Archive" onPress={onSearch} style={s.tool}>
-          <SearchIcon color={theme.inkSoft} />
-        </Pressable>
-      )}
+      <Pressable accessibilityRole="button" accessibilityLabel="Search" accessibilityHint={inArchive ? 'Every pad, and the Archive' : 'Every pad'} onPress={onSearch} style={s.tool}>
+        <SearchIcon color={theme.inkSoft} />
+      </Pressable>
+      {/* The Archive has nothing to deal: Sort waits for a pad. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Sort this pad" accessibilityHint="One line at a time" accessibilityState={{ disabled: inArchive }} disabled={inArchive} onPress={onSort} style={[s.tool, inArchive && { opacity: 0.4 }]}>
+        <LineIcon icon="move" color={theme.inkSoft} ground={theme.paper} />
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Open the Archive" accessibilityState={{ selected: inArchive }} onPress={() => openArchive()} style={[s.tool, s.archiveTool, { borderBottomColor: inArchive ? theme.accent : 'transparent' }]}>
         <LineIcon icon="archive" color={inArchive ? theme.ink : theme.inkSoft} ground={theme.paper} />
       </Pressable>
