@@ -8,7 +8,7 @@ import { resetHours } from './hours'
 import { cmdApplySlot, cmdPickSlot, cmdSetSlot, setSlotPickerOpener, slotPickerLines, targetSlot } from './hours/slots'
 import { cmdMakeRepeat, cmdOpenTemplate, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatMark, repeatOf, repeatWords } from './repeat'
 import { select } from './selection'
-import { dayNow, loadPad, openPad, openToday, usePad } from './store'
+import { dayNow, loadPad, openPad, openToday, setDayClock, usePad } from './store'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
@@ -73,25 +73,52 @@ describe('recurring items', () => {
     expect(repeatOf(t)?.role).toBe('template')
   })
 
-  it('makes the next instance when its day starts, outside undo, once', async () => {
+  it('makes the next instance as soon as the last is done, given to its day, in the same undo step', () => {
+    setDayClock(() => ({ day: '2026-12-01', start: 0 }))
+    try {
+      const a = id('A')
+      const t = cmdMakeRepeat(a, weekly, NOW)
+      select([a], a)
+      cmdToggleDone()
+      const next = Object.values(all()).filter((r) => r.origin === t && r.id !== a && r.deletedAt === null && r.parentId === null)
+      expect(next).toHaveLength(1)
+      expect(next[0]).toMatchObject({ slot: '2026-12-08', fresh: false, done: false })
+      // Out of the Inbox (it is scheduled), listed under Today's Upcoming.
+      expect(shape(usePad.getState().rows)).toBe('~A\n  a1\nB')
+      openToday()
+      expect(Object.keys(usePad.getState().rows)).toContain(next[0]!.id)
+      openPad(null)
+      undo()
+      expect(all()[next[0]!.id]!.deletedAt).not.toBeNull()
+      expect(all()[a]!.done).toBe(false)
+      // Done again by hand: the row the undo left deleted is made again.
+      select([a], a)
+      cmdToggleDone()
+      expect(all()[next[0]!.id]).toMatchObject({ deletedAt: null, trashed: false, slot: '2026-12-08', done: false })
+    } finally {
+      setDayClock(null)
+    }
+  })
+
+  it('the delivery makes the next one ahead once the last is done, and takes it as its day\'s, outside undo', async () => {
     const a = id('A')
     const t = cmdMakeRepeat(a, weekly, NOW)
     select([a], a)
     cmdToggleDone()
-    const depth = usePad.getState().past.length
     await deliverBoomerangs(new Date(2026, 11, 7, 23))
-    expect(tableShape()).toBe(`~A\n  a1\nB\n>${FOREVER} A`)
+    const depth = usePad.getState().past.length
+    const made = () => Object.values(all()).filter((r) => r.origin === t && r.id !== a && r.deletedAt === null)
+    expect(made()).toHaveLength(1)
+    expect(made()[0]).toMatchObject({ parentId: null, slot: '2026-12-08', done: false })
+    const shapeBefore = tableShape()
     await deliverBoomerangs(new Date(2026, 11, 8, 0, 1))
-    // The new one is at the top of the Inbox, given to its day with no hour (the rule has none).
-    expect(tableShape()).toBe(`*A\n  a1\n~A\n  a1\nB\n>${FOREVER} A`)
-    const made = Object.values(all()).filter((r) => r.origin === t && r.id !== a && r.deletedAt === null)
-    expect(made).toHaveLength(1)
-    expect(made[0]).toMatchObject({ parentId: null, slot: '2026-12-08', fresh: true, done: false })
+    expect(made()).toHaveLength(1)
+    expect(tableShape()).toBe(shapeBefore)
     expect(Object.values(all()).some((r) => r.pad)).toBe(false)
     expect(usePad.getState().past.length).toBe(depth)
     expect(parseRepeat(all()[t]!.repeat)!.next).toBe('2026-12-15')
     await deliverBoomerangs(new Date(2026, 11, 8, 9))
-    expect(tableShape()).toBe(`*A\n  a1\n~A\n  a1\nB\n>${FOREVER} A`)
+    expect(tableShape()).toBe(shapeBefore)
   })
 
   it('a template moved out of the root, or called back, is an ordinary line again', () => {

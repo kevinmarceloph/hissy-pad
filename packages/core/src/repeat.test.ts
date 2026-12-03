@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addUnits, comingRepeats, deliverRepeats, derivedId, makeRepeat, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
-  setRepeat, setRepeatSlot, settleRepeats, shiftSlot, stopRepeat, unlinkRepeat, type RepeatChoice,
+  setRepeat, setRepeatSlot, settleRepeats, shiftSlot, spawnUpcoming, stopRepeat, unlinkRepeat, type RepeatChoice,
 } from './repeat'
 import { boomerang, comeBack, FOREVER, settleBoomerangs } from './boomerang'
 import { insertAt, moveNodes, remove, setDone, setSlot } from './ops'
@@ -220,6 +220,42 @@ describe('deliverRepeats: every', () => {
   })
 })
 
+describe('spawnUpcoming: the next one, as soon as the last is done', () => {
+  it('makes the next instance, given to its day, so the day\'s view lists it under Upcoming', () => {
+    const { rows: base, ctx, id, t } = made('A\n  a1', weekly)
+    expect(spawnUpcoming(base, ctx, TODAY, 0)).toBe(base)
+    const rows = done(base, ctx, id, '2026-12-01T03:00:00.000Z')
+    const out = spawnUpcoming(rows, ctx, TODAY, 0)
+    const next = derivedId(t, '2026-12-08')
+    expect(out[next]).toMatchObject({ origin: t, parentId: null, slot: '2026-12-08', done: false, fresh: false })
+    expect(shape(scopePad(out, null))).toBe('A\n  a1\n~A\n  a1')
+    const parts = scopeSlot(out, dayKey(TODAY, 0, 'upcoming')).rows
+    expect(parts[next]).toBeDefined()
+    // Once there, it is the open one: nothing more is made.
+    expect(spawnUpcoming(out, ctx, TODAY, 0)).toBe(out)
+  })
+
+  it('the delivery takes the one made ahead as its day\'s instance, whatever the rule keeps', () => {
+    for (const keep of ['reuse', 'replace', 'add'] as const) {
+      const { rows: base, ctx, id, t } = made('A', { ...weekly, keep })
+      const ahead = spawnUpcoming(done(base, ctx, id, '2026-12-01T03:00:00.000Z'), ctx, TODAY, 0)
+      const next = derivedId(t, '2026-12-08')
+      const out = deliverRepeats(ahead, ctx, '2026-12-08', 0)
+      expect(out[next]).toMatchObject({ deletedAt: null, done: false, slot: '2026-12-08' })
+      expect(Object.values(out).filter((r) => r.origin === t && r.deletedAt === null && !r.done)).toHaveLength(1)
+      expect(rule(out, t).next).toBe('2026-12-15')
+    }
+  })
+
+  it('makes nothing for a day already due, nor for a template that was stopped', () => {
+    const { rows: base, ctx, id, t } = made('A', weekly)
+    const rows = done(base, ctx, id, '2026-12-01T03:00:00.000Z')
+    expect(spawnUpcoming(rows, ctx, '2026-12-08', 0)).toBe(rows)
+    const stopped = stopRepeat(rows, ctx, t)
+    expect(spawnUpcoming(stopped, ctx, TODAY, 0)).toBe(stopped)
+  })
+})
+
 describe('deliverRepeats: after', () => {
   const after: RepeatChoice = { mode: 'after', n: 3, unit: 'd', keep: 'reuse' }
 
@@ -233,7 +269,10 @@ describe('deliverRepeats: after', () => {
     const { rows: base, ctx, id, t } = made('A', after)
     const rows = done(base, ctx, id, new Date(2026, 11, 4, 15).toISOString())
     expect(nextRepeatDay(rows, 0)).toBe('2026-12-07')
-    expect(deliverRepeats(rows, ctx, '2026-12-06', 0)).toBe(rows)
+    // Before its day it is made ahead, given to the 7th (spawnUpcoming), and stays the one.
+    const ahead = deliverRepeats(rows, ctx, '2026-12-06', 0)
+    expect(ahead[derivedId(t, '2026-12-07')]).toMatchObject({ origin: t, slot: '2026-12-07', fresh: false })
+    expect(deliverRepeats(ahead, ctx, '2026-12-07', 0)).toBe(ahead)
     const out = deliverRepeats(rows, ctx, '2026-12-07', 0)
     expect(shape(scopePad(out, null))).toBe('*A\n~A')
     expect(out[derivedId(t, '2026-12-07')]).toMatchObject({ origin: t, slot: '2026-12-07' })

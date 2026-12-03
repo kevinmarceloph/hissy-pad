@@ -499,7 +499,9 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
     }
     for (const day of rule.keep === 'add' ? days.slice(-CATCH_UP) : days.slice(-1)) {
       const at = stampFor(day, start)
-      const open = instancesOf(out, t.id).filter((r) => r.deletedAt === null && !r.done)
+      // The one made ahead for this day (spawnUpcoming) is the day's instance, not one left open.
+      const own = derivedId(t.id, day)
+      const open = instancesOf(out, t.id).filter((r) => r.deletedAt === null && !r.done && r.id !== own)
       if (rule.keep === 'reuse' && open.length) {
         const today_ = todayPad(out)
         for (const r of open) {
@@ -522,6 +524,32 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
     const at = stampFor(days.at(-1)!, start)
     out = writeRule(out, { ...ctx, now: () => (at > t.updatedAt ? at : ctx.now()) }, t.id, { ...rule, next })
   }
+  return spawnUpcoming(out, ctx, today, start)
+}
+
+// The next instance, made as soon as none is open (Kevin, 2026-12-04: "when the current
+// instance is done, generate the next one so I see it in Upcoming"): for each template whose
+// instances are all done or archived, the one for its next day, given to that day, so the
+// day's view lists it under Upcoming. Only a day still ahead: one due today or before is the
+// delivery's. Named by derivedId like the delivery's, so the delivery takes it as that day's
+// instance and no device makes it twice; stamped now, since its day has not started.
+// `templateIds` limits it to those templates (commit hands the ones whose instance changed,
+// and with them `revive`, since the user just crossed one out: see spawn).
+export function spawnUpcoming(all: Rows, ctx: OpCtx, today: string, start: number, templateIds?: Iterable<string>, revive = false): Rows {
+  let out = all
+  const ids = templateIds ? [...new Set(templateIds)] : Object.keys(all)
+  for (const id of ids) {
+    const t = out[id]
+    if (!isTemplate(t)) continue
+    const rule = parseRepeat(t!.repeat)!
+    const day = rule.mode === 'every' ? rule.next : afterDay(out, t!, rule, start)
+    if (!day || day <= today) continue
+    if (instancesOf(out, t!.id).some((r) => r.deletedAt === null && !r.done)) continue
+    const made = spawn(out, t!, rule, day, start, ctx.now(), revive)
+    // No dot: it has not come back from anywhere.
+    const top = derivedId(t!.id, day)
+    out = made !== out && made[top] ? { ...made, [top]: { ...made[top]!, fresh: false } } : made
+  }
   return out
 }
 
@@ -537,15 +565,18 @@ function todayPad(all: Rows): string | null {
 
 // One instance of a template for a day. A row of that name already in the table (another
 // device made it, or it was made and then cut loose) is not made again.
-function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number): Rows {
+// `revive`: a deleted row of that name is made again (an undo leaves one behind: the
+// instance made ahead when the last was done, undone with it, and the last done again).
+function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number, stamp?: string, revive = false): Rows {
   const id = derivedId(t.id, day)
-  if (all[id]) return all
-  const at = stampFor(day, start)
+  const gone = (r: NodeRow | undefined) => revive && !!r?.trashed
+  if (all[id] && !gone(all[id])) return all
+  const at = stamp ?? stampFor(day, start)
   const pad = todayPad(all)
   const placed = insertAt(all, { now: () => at, newId: () => id }, { parentId: pad, afterId: lastPinned(all, pad) }, t.text)
   const top = placed.rows[id]!
   const next: Record<string, NodeRow> = { ...placed.rows }
-  for (const c of copyTree(placed.rows, t.id, top, (src) => derivedId(src, day), at, (slot) => slotOnDay(slot, day, start))) if (c.id === id || !all[c.id]) next[c.id] = c
+  for (const c of copyTree(placed.rows, t.id, top, (src) => derivedId(src, day), at, (slot) => slotOnDay(slot, day, start))) if (c.id === id || !all[c.id] || gone(all[c.id])) next[c.id] = c
   next[id] = { ...next[id]!, origin: t.id, fresh: true, slot: repeatSlot(rule, day) ?? day }
   return next
 }

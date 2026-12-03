@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, createClock, createMemoryStore, inheritPadCategory, isPadNode, isScheduled, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleBoomerangs, settleRepeats, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, createClock, createMemoryStore, inheritPadCategory, isPadNode, isScheduled, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleBoomerangs, settleRepeats, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeCategory, scopeNode, scopePad, scopeSlot, unscopeCategory, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart,
 } from '@hissypad/core'
@@ -392,6 +392,13 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
   // (A line whose hour changed is looked at too: under a template its hours are kept with no day.)
   const houred = changedRows(all, nextAll).filter((r) => r.slot !== (all[r.id]?.slot ?? null)).map((r) => r.id)
   if (moved.length || dued.length || houred.length) nextAll = settleBoomerangs(settleRepeats(nextAll, ctx, [...moved, ...dued, ...houred]), ctx, all, [...moved, ...dued])
+  // A recurring item's instance crossed out (or archived): the next one is made now, given
+  // to its day, so Today lists it under Upcoming; one undo takes both back (repeat.ts).
+  const ended = changedRows(all, nextAll).filter((r) => r.origin && (r.done !== (all[r.id]?.done ?? false) || r.deletedAt !== (all[r.id]?.deletedAt ?? null))).map((r) => r.origin!)
+  if (ended.length) {
+    const { day, start } = dayClock()
+    nextAll = spawnUpcoming(nextAll, ctx, day, start, ended, true)
+  }
   // A line that came back from a boomerang keeps its dot until it is touched: any edit to
   // the row takes the dot off, in the same step.
   for (const r of changedRows(all, nextAll)) {
