@@ -3,7 +3,8 @@ import { render, screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { shape } from '@hissypad/core'
 import { App } from '../app/App'
-import { deliverBoomerangs, resetStore, stopBoomerangTimer, tableShape, usePad } from '@hissypad/state'
+import { dayDate, shiftDay } from '@hissypad/core/hours'
+import { dayNow, deliverBoomerangs, resetStore, stopBoomerangTimer, tableShape, usePad } from '@hissypad/state'
 
 async function mount(outline: string) {
   resetStore(outline)
@@ -11,6 +12,12 @@ async function mount(outline: string) {
   const utils = render(<App />)
   await screen.findByRole('tree')
   return utils
+}
+
+// With nothing out yet the picker has no one-tap days: tomorrow is picked on its calendar.
+async function untilTomorrow(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: dayDate(shiftDay(dayNow().day, 1)) }, { timeout: 8000 }))
+  await user.click(screen.getByRole('button', { name: 'Out until Tomorrow' }))
 }
 
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
@@ -27,7 +34,7 @@ describe('Boomerang', () => {
     await mount('A\nB')
     await user.click(within(rowByText('A')).getByRole('button', { name: /Select line/ }))
     await user.click(screen.getByRole('button', { name: /^Later/ }))
-    await user.click(await screen.findByRole('button', { name: /^Tomorrow/ }, { timeout: 8000 }))
+    await untilTomorrow(user)
     expect(tableShape()).toMatch(/^B\n>\d{4}-\d\d-\d\d A$/)
     expect(screen.getByRole('status').textContent).toMatch(/1 line is out until tomorrow/)
 
@@ -51,7 +58,7 @@ describe('Boomerang', () => {
     await mount('A\nB')
     await user.click(within(rowByText('B')).getByRole('button', { name: /Select line/ }))
     await user.click(screen.getByRole('button', { name: /^Later/ }))
-    await user.click(await screen.findByRole('button', { name: /^Tomorrow/ }, { timeout: 8000 }))
+    await untilTomorrow(user)
     await act(async () => void (await deliverBoomerangs(new Date(Date.now() + 3 * 86400_000))))
     expect(tableShape()).toBe('*B\nA')
     await user.click(within(rowByText('B')).getByRole('button', { name: /Came back from Later/ }))

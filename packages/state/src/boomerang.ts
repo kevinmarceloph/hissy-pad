@@ -127,18 +127,14 @@ export function cmdApplyBoomerang(due: string | null, today: string): string {
   return `${n} ${n === 1 ? 'line is' : 'lines are'} out until ${label === 'Tomorrow' ? 'tomorrow' : label}.`
 }
 
-// The quick choices the picker leads with, counted from the day this moment belongs to.
-export function boomerangChoices(today: string): { label: string; due: string }[] {
-  const [y = 1970, m = 1, d = 1] = today.split('-').map(Number)
-  const weekday = new Date(y, m - 1, d).getDay()
-  // The Monday after today; a Sunday's is tomorrow, so it gives the one a week on.
-  const toMonday = ((8 - weekday) % 7 || 7) + (weekday === 0 ? 7 : 0)
-  return [
-    { label: 'Tomorrow', due: shiftDay(today, 1) },
-    { label: 'In 3 days', due: shiftDay(today, 3) },
-    { label: 'Next Monday', due: shiftDay(today, toMonday) },
-    { label: 'In a month', due: shiftDay(today, 30) },
-  ]
+// The picker's one-tap days (Kevin, 2026-12-04; four fixed distances before): the days lines
+// are out until now, earliest first, each with how many lines come back then, so a line can
+// join a day that is already there. Recurring templates (FOREVER) and a day not yet ahead
+// (one the delivery has still to make) are left out.
+export function boomerangChoices(today: string, all: Rows = usePad.getState().all): { due: string; count: number }[] {
+  return boomerangGroups(all)
+    .filter((g) => g.due !== FOREVER && g.due > today)
+    .map((g) => ({ due: g.due, count: g.lines.length }))
 }
 
 // ---- how far the last line was sent --------------------------------------------------------------

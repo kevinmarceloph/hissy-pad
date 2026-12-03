@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { pickLater } from './later'
 
 // Fresh IndexedDB per test (each Playwright context is a clean profile). Lines are typed
 // through the real editor, then dragged by their bullets with real pointer coordinates.
@@ -187,17 +188,17 @@ test('a line drags by its category icon too, and a tap on the icon still selects
 // within its day, and a line dropped outside its day goes back to the edge of it.
 test('lines out on a boomerang drag within their day in the Inbox', async ({ page }, info) => {
   await typeOutline(page, ['one', 'two', 'three', 'four'])
-  const send = async (text: string, choice: RegExp) => {
+  const send = async (text: string, days: number) => {
     await bullet(page, text).click()
     await page.getByRole('button', { name: /^Later/ }).click()
-    await page.getByRole('button', { name: choice }).click()
+    await pickLater(page, days)
     // The line stays on screen, under its day, and is let go of.
     await expect(page.getByRole('status')).toContainText('1 line is out until')
   }
-  await send('one', /^Tomorrow/)
-  await send('two', /^Tomorrow/)
-  await send('three', /^Tomorrow/)
-  await send('four', /^In 3 days/)
+  await send('one', 1)
+  await send('two', 1)
+  await send('three', 1)
+  await send('four', 3)
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   const lines = async () => (await outline(page)).split('\n').filter((l) => l !== '').join('\n')
   expect(await lines()).toBe('one\ntwo\nthree\nfour')

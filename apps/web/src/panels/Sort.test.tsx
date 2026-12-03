@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { shape } from '@hissypad/core'
+import { idOf, shape } from '@hissypad/core'
 import { App } from '../app/App'
-import { cmdNewPad, dayNow, openPad, resetStore, slotWords, tableShape, usePad } from '@hissypad/state'
+import { cmdBoomerang, cmdNewPad, dayNow, openPad, resetStore, slotWords, tableShape, usePad } from '@hissypad/state'
 import { cmdSetSlot, setSlotPickerOpener } from '@hissypad/state/hours'
 import { slotKey, todayKey } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
@@ -195,16 +195,18 @@ describe('sort', () => {
   // The pickers are in the chunk the app loads on first use, so the first wait is a long one.
   it("the left side's setting is a link that opens Later's picker: its answer is how far a card goes out", { timeout: 15000 }, async () => {
     const user = userEvent.setup()
-    await mount('A\nB')
+    await mount('A\nB\nC')
+    // A line already out in 3 days is one of the picker's one-tap days.
+    act(() => void cmdBoomerang(shiftDay(today(), 3), [idOf(usePad.getState().all, 'C')]))
     await user.click(button('Sort'))
     expect(screen.queryByLabelText('Pad for a left swipe')).toBeNull()
     await user.click(button(/^Left swipe: Later, Tomorrow/))
     expect(await screen.findByRole('heading', { name: 'Until when does a left swipe send a card out?' }, { timeout: 8000 })).toBeInTheDocument()
-    await user.click(button(/^In 3 days/))
+    await user.click(button(/, 1 line out$/))
     expect(screen.queryByRole('button', { name: /^Left swipe: Later, Tomorrow/ })).toBeNull()
     expect(cardText()).toBe('A') // setting it sends nothing
     await user.keyboard('{ArrowLeft}')
-    expect(whole()).toBe(`B\n>${shiftDay(today(), 3)} A`)
+    expect(whole()).toBe(`B\n>${shiftDay(today(), 3)} C\n>${shiftDay(today(), 3)} A`)
   })
 
   it("the right side's setting is a link that opens the hour picker: a card goes in the hours picked", { timeout: 15000 }, async () => {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pickLater } from './later'
 
 const SHOTS = process.env.BOOMERANG_SHOTS // a directory: save screenshots of each step
 
@@ -34,10 +35,9 @@ test('a line goes out on a boomerang from the floating button, and the Inbox lis
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/1-buttons-${info.project.name}.png` })
 
   await page.getByRole('button', { name: /^Later/ }).click()
-  const tomorrow = page.getByRole('button', { name: /^Tomorrow/ })
-  await expect(tomorrow).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Later month' })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/2-picker-${info.project.name}.png` })
-  await tomorrow.click()
+  await pickLater(page, 1)
   await expect(page.getByRole('status')).toContainText('1 line is out until tomorrow')
   await expect(page.locator('.row .text').first()).not.toHaveText('Welcome to HissyPad')
 
@@ -65,7 +65,7 @@ test('Sort\'s card sends its line out on a boomerang and deals the next one', as
   await expect(text).toHaveText('Welcome to HissyPad')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/4-sort-card-${info.project.name}.png` })
   await page.locator('.card-fab').getByRole('button', { name: /^Later/ }).click()
-  await page.getByRole('button', { name: /^In 3 days/ }).click()
+  await pickLater(page, 3)
   await expect(page.getByRole('status')).toContainText('1 line is out until')
   await expect(text).toHaveText('Today')
   await page.goto('/#pads')
@@ -80,7 +80,7 @@ test('the new item\'s card sends the item out from the start, and can call it ba
   const card = page.locator('dialog.create')
   await card.locator('.sort-text').fill('renew the passport')
   await card.getByRole('button', { name: /^Later/ }).click()
-  await page.getByRole('button', { name: /^Tomorrow/ }).click()
+  await pickLater(page, 1)
   await expect(card.locator('.sort-top .slot')).toHaveText('Out until Tomorrow')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/5-create-card-${info.project.name}.png` })
   await card.getByRole('button', { name: 'Add', exact: true }).click()
@@ -184,11 +184,11 @@ test('Back now is offered for a selection out until different days', async ({ pa
   const a = await first()
   await rows.first().getByRole('button', { name: 'Select line' }).click()
   await page.getByRole('button', { name: /^Later/ }).click()
-  await page.getByRole('button', { name: /^Tomorrow/ }).click()
+  await pickLater(page, 1)
   const b = await first()
   await rows.first().getByRole('button', { name: 'Select line' }).click()
   await page.getByRole('button', { name: /^Later/ }).click()
-  await page.getByRole('button', { name: /^In 3 days/ }).click()
+  await pickLater(page, 3)
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
 
   const row = (t: string) => rows.filter({ has: page.locator('.text', { hasText: t }) })

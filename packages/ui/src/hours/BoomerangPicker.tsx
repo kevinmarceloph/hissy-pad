@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { dueLabel } from '@hissypad/core';
 import { dayDate, dayOf, shiftDay } from '@hissypad/core/hours';
-import { boomerangChoices } from '@hissypad/state';
+import { boomerangChoices, usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, type HoursStores } from '@hissypad/state/hours';
 
 import { DayPicker } from './DayPicker';
@@ -27,8 +27,8 @@ type Props = {
   clock?: () => Date;
 };
 
-// Sends lines of the pad out until a later day (a day, no hour): a few days one tap away,
-// and a calendar for any other. Tomorrow is the earliest. A day here is a day as Hours has
+// Sends lines of the pad out until a later day (a day, no hour): the days lines are already
+// out until one tap away, each with how many, and a calendar for any other. Tomorrow is the earliest. A day here is a day as Hours has
 // it: it starts at the day start, which is when the lines come back to the Inbox. The pad's
 // floating Boomerang button opens it on web and on the phone.
 export function BoomerangPicker({ scheme = null, ...props }: Props) {
@@ -58,6 +58,8 @@ function Picker({ value, back = value !== null, count = 1, onPick, onCancel, tit
   const today = dayOf(clock(), start);
   const first = shiftDay(today, 1);
   const [chosen, setChosen] = useState<string | null>(null);
+  const all = usePad((s) => s.all);
+  const choices = boomerangChoices(today, all);
   const day = chosen ?? (value && value >= first ? value : first);
   const hour = start === 0 ? 'midnight' : `${start % 12 === 0 ? 12 : start % 12}${start < 12 ? 'am' : 'pm'}`;
 
@@ -72,19 +74,28 @@ function Picker({ value, back = value !== null, count = 1, onPick, onCancel, tit
           : ''}
         It leaves the pads and comes back to the top of the Inbox when that day starts, at {hour}.
       </Text>
-      <View role="group" aria-label="Soon" style={styles.quick}>
-        {boomerangChoices(today).map((c) => (
-          <Tap
-            key={c.label}
-            aria-label={`${c.label}, ${dayDate(c.due)}`}
-            onPress={() => onPick(c.due, today)}
-            style={[styles.choice, { borderColor: theme.line }]}
-            activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
-            <Text style={[styles.body, { color: theme.ink }]}>{c.label}</Text>
-            <Text style={[styles.small, { color: theme.inkSoft }]}>{dayDate(c.due)}</Text>
-          </Tap>
-        ))}
-      </View>
+      {choices.length > 0 && (
+        <View role="group" aria-label="Days lines are out until" style={styles.quick}>
+          {choices.map((c) => {
+            const lines = `${c.count} ${c.count === 1 ? 'line' : 'lines'}`;
+            const label = dueLabel(c.due, today);
+            const current = c.due === value;
+            return (
+              <Tap
+                key={c.due}
+                aria-label={`${label}${label === dayDate(c.due) ? '' : `, ${dayDate(c.due)}`}, ${lines} out${current ? ', where this is now' : ''}`}
+                onPress={() => onPick(c.due, today)}
+                style={[styles.choice, { borderColor: current ? theme.ink : theme.line }]}
+                activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
+                <Text style={[styles.body, { color: theme.ink }]}>{label}</Text>
+                <Text style={[styles.small, { color: theme.inkSoft }]}>
+                  {label === dayDate(c.due) ? lines : `${dayDate(c.due)} · ${lines}`}
+                </Text>
+              </Tap>
+            );
+          })}
+        </View>
+      )}
       <View style={[styles.calendar, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
         <DayPicker day={day} today={today} from={first} onPick={setChosen} />
       </View>

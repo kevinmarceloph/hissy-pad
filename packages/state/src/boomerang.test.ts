@@ -80,11 +80,13 @@ describe('boomerang commands', () => {
     expect(tableShape()).toBe('C\nA\n  a1\nB')
   })
 
-  it('offers days counted from today', () => {
-    // 2026-11-25 is a Wednesday.
-    expect(boomerangChoices('2026-11-25').map((c) => c.due)).toEqual(['2026-11-26', '2026-11-28', '2026-11-30', '2026-12-25'])
-    // A Sunday's next Monday is not tomorrow.
-    expect(boomerangChoices('2026-11-29')[2]!.due).toBe('2026-12-07')
+  it('offers the days lines are out until, each with how many, leaving out templates and days not ahead', () => {
+    expect(boomerangChoices('2026-11-25')).toEqual([])
+    cmdBoomerang('2026-12-01', [id('A'), id('C')])
+    cmdBoomerang('2026-11-26', [id('B')])
+    expect(boomerangChoices('2026-11-25')).toEqual([{ due: '2026-11-26', count: 1 }, { due: '2026-12-01', count: 2 }])
+    // The day that has come is the delivery's, not a choice.
+    expect(boomerangChoices('2026-11-26')).toEqual([{ due: '2026-12-01', count: 2 }])
   })
 })
 

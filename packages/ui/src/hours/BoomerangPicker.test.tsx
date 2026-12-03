@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { idOf } from '@hissypad/core';
+import { cmdBoomerang, loadPad, resetStore, usePad } from '@hissypad/state';
 
 import { fireEvent, render, screen } from '../testing/rntl';
 import { BoomerangPicker } from './BoomerangPicker';
@@ -6,14 +8,28 @@ import { BoomerangPicker } from './BoomerangPicker';
 // Wednesday, at noon.
 const clock = () => new Date(2026, 10, 25, 12);
 
+const id = (text: string) => idOf(usePad.getState().all, text);
+
+beforeEach(async () => {
+  resetStore('A\nB\nC\nD');
+  await loadPad();
+});
+
 describe('the boomerang picker', () => {
-  it('offers a few days one tap away, counted from today', async () => {
+  it('offers the days lines are out until, each with how many, and none when nothing is out', async () => {
     const onPick = vi.fn();
+    const first = await render(<BoomerangPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);
+    expect(screen.queryByRole('group', { name: 'Days lines are out until' })).toBeNull();
+    first.unmount();
+    cmdBoomerang('2026-11-26', [id('A')]);
+    cmdBoomerang('2026-11-30', [id('B'), id('C')]);
     await render(<BoomerangPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);
     expect(screen.getByText('Until when is this line out?')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: /^Tomorrow/ }));
+    expect(screen.getByText('Thu, Nov 26 · 1 line')).toBeTruthy();
+    expect(screen.getByText('2 lines')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^Tomorrow, Thu, Nov 26, 1 line out$/ }));
     expect(onPick).toHaveBeenLastCalledWith('2026-11-26', '2026-11-25');
-    await fireEvent.press(screen.getByRole('button', { name: /^Next Monday/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Mon, Nov 30, 2 lines out$/ }));
     expect(onPick).toHaveBeenLastCalledWith('2026-11-30', '2026-11-25');
   });
 
