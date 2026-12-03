@@ -1259,6 +1259,11 @@ dialog.create::backdrop { background: var(--paper); }
 .side-modes { padding-top: 0.6rem; border-top: 1px solid var(--rule); }
 .side-modes .icon[aria-current='page'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--rule); }
 .side-nav h2 { margin: 1.1rem 0 0.25rem; padding: 0 0.5rem; font-size: 0.72rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
+/* Pads and Categories fold away under their heading (deskSide.ts keeps which, per device). */
+.side-nav h2.side-head { padding: 0 0.25rem; }
+.side-head button { display: flex; align-items: center; gap: 0.3rem; width: 100%; min-height: 24px; margin: 0; padding: 0 0.25rem; border: 0; border-radius: 4px; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; text-align: left; cursor: pointer; }
+.side-head button:hover { color: var(--ink); }
+.side-head-fold { width: 0.8rem; font-size: 0.7rem; text-align: center; letter-spacing: 0; }
 .side-pads, .side-group { display: flex; flex-direction: column; gap: 1px; }
 .side-row { display: flex; gap: 2px; }
 .side-item {

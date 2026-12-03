@@ -17,7 +17,7 @@ import { applyTheme, useTheme } from './theme'
 import { MOD, macAsk } from '../platform/os'
 import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon } from './icons'
 import { NowCard } from './NowCard'
-import { SIDE, setSideWidth, toggleSide, useDeskSide } from './deskSide'
+import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
 export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'deleted' | 'settings'
 
@@ -215,6 +215,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // The sidebar folds down to a rail of icons (⌘\, or its button) and its right edge drags.
   const closed = useDeskSide((d) => d.closed)
   const width = useDeskSide((d) => d.width)
+  const folded = useDeskSide((d) => d.folded)
   useEffect(() => {
     if (!desk) return
     const onKey = (e: KeyboardEvent) => {
@@ -266,10 +267,10 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         <div className="side-nav">
           <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
-          <h2>Pads</h2>
-          <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />
-          <h2>Categories</h2>
-          <CategoryList active={mode === 'category'} go={(open) => side.go('category', open)} />
+          <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
+          {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
+          <SideHead list="categories" title="Categories" folded={folded.includes('categories')} />
+          {!folded.includes('categories') && <CategoryList active={mode === 'category'} go={(open) => side.go('category', open)} />}
         </div>
         <footer className="foot side-foot"><Account /></footer>
         <SideGrip width={width} />
@@ -294,6 +295,19 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       {mode === 'category' && <CategoryTabs />}
       {rest}
     </header>
+  )
+}
+
+// A heading of the sidebar's lists: a press folds the list away under it or opens it again.
+// Kept per device, like the sidebar's width.
+function SideHead({ list, title, folded }: { list: SideList; title: string; folded: boolean }) {
+  return (
+    <h2 className={folded ? 'side-head is-folded' : 'side-head'}>
+      <button type="button" aria-expanded={!folded} title={folded ? `Show ${title}` : `Hide ${title}`} onClick={() => toggleSideList(list)}>
+        <span className="side-head-fold" aria-hidden="true">{folded ? '▸' : '▾'}</span>
+        {title}
+      </button>
+    </h2>
   )
 }
 
