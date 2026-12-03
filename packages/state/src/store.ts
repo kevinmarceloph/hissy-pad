@@ -178,6 +178,16 @@ function archiveView(all: Rows): ArchiveView {
   shownArchive = scopeArchive(all, since, new Set(editing ? [...selection, editing.id] : selection))
   return shownArchive
 }
+// The hour's or the day's view an op's rows are written back through. With the archived
+// lines hidden, the ones at its top level are no neighbors of a new line: one made over the
+// first line on screen was put after a hidden archived line and took its hour (Kevin,
+// 2026-12-04: the + in Today copied a schedule).
+function slotViewFor(all: Rows, key: string): ReturnType<typeof scopeSlot> {
+  const v = scopeSlot(all, key)
+  if (get().archivedShown || v.archived.size === 0) return v
+  const homes = new Map([...v.homes].filter(([id]) => !v.archived.has(id)))
+  return homes.size === v.homes.size ? v : { ...v, homes }
+}
 // The Archive's view as it is on screen: its day headings, the pad each line was in, and
 // whether older archives are left out. Null when the Archive is not what is shown.
 export function archiveOnScreen(s: Pick<PadState, 'archive' | 'zoomId' | 'slotId' | 'dayId' | 'rows'> = get()): ArchiveView | null {
@@ -319,7 +329,7 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
   // An hour's lines go back to the pads they came from; a pad's or a zoom's to their one root.
   // A category's go back to their pads too, and a new one takes the category.
   const changed = key !== null
-    ? unscopeSlot(all, key, scopeSlot(all, key), changedRows(rows, next), padId)
+    ? unscopeSlot(all, key, slotViewFor(all, key), changedRows(rows, next), padId)
     : archive && !zoomed
       // The Archive's lines stay where they are, archived; a removed one is deleted.
       ? unscopeArchive(all, shownArchive && shownArchive.rows === rows ? shownArchive : archiveView(all), changedRows(rows, next))

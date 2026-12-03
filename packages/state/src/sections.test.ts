@@ -2,10 +2,10 @@
 // rows out of what the keys and the drawing go by, lets go of a line a fold hides, and
 // hands a change to whoever saves it for the account (the hours side).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { idOf, setSlot, slotKey } from '@hissypad/core'
+import { idOf, remove, setSlot, slotKey } from '@hissypad/core'
 
 import { resetStore } from './testing'
-import { adoptFolded, applyAll, cmdFoldSection, closeToday, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
+import { adoptFolded, applyAll, cmdFoldSection, closeToday, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setArchivedShown, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
 import { cmdAppendAtEnd, cmdMove } from './commands'
 import { cmdSetSlot } from './hours'
 import { clearSelection, edit, select, stopEditing, visibleIds } from './selection'
@@ -124,6 +124,21 @@ describe('folding a section of Today', () => {
     const made = usePad.getState().editing!.id
     expect(all()[made]).toMatchObject({ slot: day, parentId: null })
     expect(visibleIds().indexOf(made)).toBe(0)
+  })
+
+  it('a line added over an hourly line is the day\'s, though archived lines with an hour are hidden above it', () => {
+    const { day } = dayNow()
+    // A, B and E had 9am and are archived; C at 3pm is the first line on screen.
+    applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B'), idOf(rows, 'E')], slotKey(day, 9)))
+    applyAll((rows, ctx) => remove(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B'), idOf(rows, 'E')]))
+    setArchivedShown(false)
+    openToday()
+    expect(seen()).toBe('C C1 D')
+    cmdAppendAtEnd()
+    const made = usePad.getState().editing!.id
+    expect(all()[made]).toMatchObject({ slot: day, parentId: null, deletedAt: null })
+    expect(visibleIds().indexOf(made)).toBe(0)
+    setArchivedShown(true)
   })
 
   it('the arrows that move a selection skip a folded section', () => {
