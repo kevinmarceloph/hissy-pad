@@ -12,6 +12,9 @@ import { LINE, ROW, SchemeContext, serif, SIZE, SMALL, useTheme } from './theme'
 type Props = {
   // The day the lines are out until now, or null: lines of a pad have none.
   value: string | null;
+  // Whether any of the lines is out, so Back now is offered: they can be out until different
+  // days, with no one value. Defaults to having a value.
+  back?: boolean;
   // How many lines are being sent, for the heading.
   count?: number;
   // A day was picked, or "Back now" (null) for lines already out. `today` is the day it was
@@ -48,7 +51,7 @@ function useHours(): HoursStores | null {
   return stores;
 }
 
-function Picker({ value, count = 1, onPick, onCancel, title, clock = () => new Date() }: Omit<Props, 'scheme'>) {
+function Picker({ value, back = value !== null, count = 1, onPick, onCancel, title, clock = () => new Date() }: Omit<Props, 'scheme'>) {
   const theme = useTheme();
   const stores = useHours();
   const start = stores?.day.getState().start ?? 0;
@@ -86,7 +89,7 @@ function Picker({ value, count = 1, onPick, onCancel, title, clock = () => new D
         <DayPicker day={day} today={today} from={first} onPick={setChosen} />
       </View>
       <View style={styles.actions}>
-        {value !== null && (
+        {back && (
           <Tap onPress={() => onPick(null, today)} style={[styles.action, { borderColor: theme.line }]} activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
             <Text style={[styles.body, { color: theme.ink }]}>Back now</Text>
           </Tap>

@@ -175,3 +175,32 @@ test('a card shows its line\'s category in front of the text', async ({ page }, 
   await expect(card.getByRole('button', { name: 'Category: Errands, change' })).toHaveText('🛒')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/9-create-category-${info.project.name}.png` })
 })
+
+// Lines out until different days, picked together: the picker still offers Back now.
+test('Back now is offered for a selection out until different days', async ({ page }, info) => {
+  await page.goto('/#pads')
+  const rows = page.locator('.row')
+  const first = async () => (await rows.locator('.text').first().textContent())!
+  const a = await first()
+  await rows.first().getByRole('button', { name: 'Select line' }).click()
+  await page.getByRole('button', { name: /^Later/ }).click()
+  await page.getByRole('button', { name: /^Tomorrow/ }).click()
+  const b = await first()
+  await rows.first().getByRole('button', { name: 'Select line' }).click()
+  await page.getByRole('button', { name: /^Later/ }).click()
+  await page.getByRole('button', { name: /^In 3 days/ }).click()
+  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
+
+  const row = (t: string) => rows.filter({ has: page.locator('.text', { hasText: t }) })
+  await row(a).getByRole('button', { name: 'Select line' }).click()
+  await row(b).getByRole('button', { name: 'Select line' }).click()
+  await expect(row(a)).toHaveAttribute('aria-selected', 'true')
+  await expect(row(b)).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: /^Later/ }).click()
+  const back = page.getByRole('button', { name: 'Back now' })
+  await expect(back).toBeVisible()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/10-back-now-many-${info.project.name}.png` })
+  await back.click()
+  await expect(page.getByRole('status')).toContainText('Back in the Inbox.')
+  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
+})

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { todayShown, cardIdFrom, cmdOpenArchiveHit, openArchive, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, usePad } from '@hissypad/state'
+import { todayShown, cardIdFrom, cmdOpenArchiveHit, openArchive, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -60,11 +60,11 @@ export function App() {
     openArchive()
   }, [load])
   // The hour picker the toolbar's "Hour…" opens: the slot the lines share and how many they are.
-  const [picking, setPicking] = useState<{ value: string | null; count: number; title?: string } | null>(null)
+  const [picking, setPicking] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)
   // The same for "Category…".
   const [categorizing, setCategorizing] = useState<{ value: string | null; hasAny: boolean; count: number } | null>(null)
   // And for the floating Boomerang button: the day the lines are out until, if they are.
-  const [sending, setSending] = useState<{ value: string | null; count: number; title?: string } | null>(null)
+  const [sending, setSending] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)
   // The new item's card (the + in the top bar). The pad is taken off the page under it: the
   // card draws the pad's own rows and toolbar for the sub items, and two pads would both
   // answer the keys.
@@ -132,7 +132,7 @@ export function App() {
     const idle = import.meta.env.MODE === 'test' ? null : setTimeout(preloadHours, 1200)
     setSlotPickerOpener((ids, setting) => setPicking(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.right } : { value: targetSlot(ids), count: ids.length }))
     setCategoryPickerOpener((ids) => setCategorizing({ value: targetCategory(ids), hasAny: targetsHaveCategory(ids), count: ids.length }))
-    setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), count: ids.length }))
+    setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), back: targetsOut(ids), count: ids.length }))
     return () => {
       if (idle) clearTimeout(idle)
       setSlotPickerOpener(null)
@@ -186,6 +186,7 @@ export function App() {
       {sending && (
         <BoomerangDialog
           value={sending.value}
+          back={sending.back ?? false}
           count={sending.count}
           {...(sending.title ? { title: sending.title } : {})}
           onClose={() => {

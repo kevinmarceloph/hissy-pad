@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, archiveOnScreen, archiveShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, archiveOnScreen, archiveShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -155,7 +155,7 @@ export function Pad() {
   // The same for "Category…".
   const [categorizing, setCategorizing] = useState<{ value: string | null; hasAny: boolean; count: number } | null>(null)
   // And for the floating Boomerang button: the day the lines are out until, if they are.
-  const [sending, setSending] = useState<{ value: string | null; count: number; title?: string } | null>(null)
+  const [sending, setSending] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)
   const categoryChoices = useCategoryChoices()
   const allCategories = useAllCategories()
   useEffect(() => {
@@ -165,7 +165,7 @@ export function Pad() {
     // An hour's search button in Hours: Search, opened to put the line found in that hour.
     setSlotFinder((slot) => { setAssign(slot); setSheet('search') })
     setCategoryPickerOpener((ids) => setCategorizing({ value: targetCategory(ids), hasAny: targetsHaveCategory(ids), count: ids.length }))
-    setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), count: ids.length }))
+    setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), back: targetsOut(ids), count: ids.length }))
     return () => {
       setSlotPickerOpener(null)
       setSlotFinder(null)
@@ -589,6 +589,7 @@ export function Pad() {
           {sending && (
             <BoomerangPicker
               value={sending.value}
+              back={sending.back ?? false}
               count={sending.count}
               {...(sending.title ? { title: sending.title } : {})}
               onCancel={() => setSending(null)}

@@ -69,7 +69,7 @@ export function Hours() {
 }
 
 // The hour picker the pad's toolbar opens ("Hour…"), in a dialog.
-export function SlotDialog({ value, count, title, onPick, onClose, onOpenTemplate }: { value: string | null; count: number; title?: string; onPick: (slot: string | null) => void; onClose: () => void; onOpenTemplate: () => void }) {
+export function SlotDialog({ value, count, title, onPick, onClose, onOpenTemplate }: { value: string | null; back?: boolean; count: number; title?: string; onPick: (slot: string | null) => void; onClose: () => void; onOpenTemplate: () => void }) {
   const scheme = useScheme()
   return (
     <dialog
@@ -88,7 +88,7 @@ export function SlotDialog({ value, count, title, onPick, onClose, onOpenTemplat
 }
 
 // The day picker the pad's floating Boomerang button opens, in a dialog.
-export function BoomerangDialog({ value, count, title, onPick, onClose }: { value: string | null; count: number; title?: string; onPick: (due: string | null, today: string) => void; onClose: () => void }) {
+export function BoomerangDialog({ value, back, count, title, onPick, onClose }: { value: string | null; back?: boolean; count: number; title?: string; onPick: (due: string | null, today: string) => void; onClose: () => void }) {
   const scheme = useScheme()
   return (
     <dialog
@@ -100,7 +100,7 @@ export function BoomerangDialog({ value, count, title, onPick, onClose }: { valu
       onClose={onClose}
     >
       <Suspense fallback={<p className="hint" aria-busy="true">Opening…</p>}>
-        <BoomerangPicker value={value} count={count} {...(title ? { title } : {})} scheme={scheme} onPick={onPick} onCancel={onClose} />
+        <BoomerangPicker value={value} {...(back !== undefined ? { back } : {})} count={count} {...(title ? { title } : {})} scheme={scheme} onPick={onPick} onCancel={onClose} />
       </Suspense>
     </dialog>
   )

@@ -94,6 +94,13 @@ export function targetDue(ids: readonly string[] = targets()): string | null {
   return day === FOREVER ? null : day
 }
 
+// Whether any of the targets is out on a boomerang: the picker offers Back now then, even when
+// they are out until different days (a recurring item's template is out for good, not out).
+export function targetsOut(ids: readonly string[] = targets()): boolean {
+  const { all } = usePad.getState()
+  return ids.some((id) => isBoomeranged(all[id]) && all[id]!.due !== FOREVER)
+}
+
 // The day a line is out until, in words, counted from the day this moment belongs to: the
 // chip on a card (Sort's, the new item's).
 export function dueWords(due: string, now: Date = new Date()): string {
@@ -110,7 +117,8 @@ export function cmdApplyBoomerang(due: string | null, today: string): string {
   }
   const ids = picked.length ? picked : targets()
   picked = []
-  if (due === null) return cmdComeBack(ids) ? 'Back in the Inbox.' : ''
+  // Back now calls back the lines that are out; a template picked with them keeps its rule.
+  if (due === null) return cmdComeBack(ids.filter((id) => usePad.getState().all[id]?.due !== FOREVER)) ? 'Back in the Inbox.' : ''
   rememberDistance(today, due)
   const n = cmdBoomerang(due, ids)
   void armDelivery()

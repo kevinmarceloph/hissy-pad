@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { dayStartAt, idOf, shape } from '@hissypad/core'
 import {
   boomerangChoices, boomerangList, cmdApplyBoomerang, cmdBoomerang, cmdClearFresh, cmdComeBack, cmdPickBoomerang, deliverBoomerangs,
-  setBoomerangPickerOpener, stopBoomerangTimer, targetDue,
+  setBoomerangPickerOpener, stopBoomerangTimer, targetDue, targetsOut,
 } from './boomerang'
 import { cmdAppendAtEnd, cmdEnter, cmdIndent, cmdMoveToBottom, cmdMoveToTop, cmdSetText, cmdToggleDone } from './commands'
 import { undo } from './history'
@@ -59,6 +59,19 @@ describe('boomerang commands', () => {
     cmdPickBoomerang([id('C')])
     expect(cmdApplyBoomerang(null, '2026-11-25')).toBe('Back in the Inbox.')
     expect(tableShape()).toBe('C\nA\n  a1\nB')
+  })
+
+  it('offers Back now for lines out until different days, and with a line that is not out', () => {
+    setBoomerangPickerOpener(() => {})
+    cmdBoomerang('2026-12-01', [id('B')])
+    cmdBoomerang('2026-12-05', [id('C')])
+    expect(targetDue([id('B'), id('C')])).toBeNull()
+    expect(targetsOut([id('B'), id('C')])).toBe(true)
+    expect(targetsOut([id('A'), id('C')])).toBe(true)
+    expect(targetsOut([id('A')])).toBe(false)
+    cmdPickBoomerang([id('B'), id('C')])
+    expect(cmdApplyBoomerang(null, '2026-11-25')).toBe('Back in the Inbox.')
+    expect(boomerangList()).toEqual([])
   })
 
   it('comes back by hand', () => {
