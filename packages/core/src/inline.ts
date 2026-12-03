@@ -27,6 +27,22 @@ type Mark = 'bold' | 'italic' | 'underline' | 'strike' | 'highlight' | 'code'
 // A URL ends before any trailing mark characters, so **see https://x.com** still closes.
 export const URL_RE = /https?:\/\/[^\s<>"')\]]*[^\s<>"')\]*_~=`]/g
 
+// What a link is drawn as when its line is not being edited: its host, without a leading
+// "www." (docs.google.com, example.com). The text keeps the whole URL; only the drawing
+// is short. Read by hand, not with URL: core has no DOM, and React Native's URL has not
+// always known its hostname. A URL with no host is shown whole.
+const HOST_RE = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#]*@)?(\[[^\]/?#]*\]|[^:/?#]+)/i
+export function linkHost(url: string): string {
+  const host = HOST_RE.exec(url)?.[1]?.toLowerCase()
+  return host ? host.replace(/^www\./, '') : url
+}
+
+// A line as plain text, its links cut to their hosts: for the places that show a line
+// without drawing it (an hour's title, a widget), where a pill cannot be drawn.
+export function shortLinks(text: string): string {
+  return text.replace(URL_RE, linkHost)
+}
+
 const WORD = /[\p{L}\p{N}]/u
 const SPACE = /\s/
 const PUNCT = /[!-/:-@[-`{-~]/

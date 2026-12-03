@@ -8,7 +8,7 @@ import {
 import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissypad/state'
 import { apply, cmdAddChildOf } from '@hissypad/state'
 import { LineIcon } from '../app/icons'
-import { daySlot, scopeSlot, slotChip, slotPast, inlineSpans, toggleCollapsed, URL_RE } from '@hissypad/core'
+import { daySlot, scopeSlot, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
@@ -50,8 +50,13 @@ function Linkified({ text }: { text: string }) {
         typeof p === 'string' ? (
           <span key={i}>{p}</span>
         ) : (
-          <a key={i} href={p.url} target="_blank" rel="noreferrer noopener" onMouseDown={(e) => e.stopPropagation()}>
-            {p.url}
+          // A link is drawn as a pill: a chain and the host (core's linkHost). The text keeps
+          // the whole URL, which is the pill's tooltip and what caretFromPoint counts.
+          <a key={i} className="link-pill" href={p.url} title={p.url} data-src={p.url} target="_blank" rel="noreferrer noopener" onMouseDown={(e) => e.stopPropagation()}>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M8.6 11.4a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-1 1M11.4 8.6a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l1-1" />
+            </svg>
+            {linkHost(p.url)}
           </a>
         ),
       )}
@@ -92,7 +97,13 @@ export function caretFromPoint(el: HTMLElement, x: number, y: number): number | 
   const range = document.createRange()
   range.setStart(el, 0)
   range.setEnd(node, offset)
-  return range.toString().length
+  // A link pill draws the host but stands for the whole URL (data-src): count the URL, so a
+  // click after a pill lands where it should in the text (one inside a pill lands after it).
+  let more = 0
+  range.cloneContents().querySelectorAll('[data-src]').forEach((pill) => {
+    more += (pill.getAttribute('data-src') ?? '').length - (pill.textContent ?? '').length
+  })
+  return range.toString().length + more
 }
 
 export function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, card = null, onBulletPointerDown, onBulletClickCapture }: Props) {

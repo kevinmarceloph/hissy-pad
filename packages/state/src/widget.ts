@@ -6,7 +6,7 @@
 // JSON values through shared storage (apps/mobile/src/widget.ts writes and reads them,
 // targets/widget/*.swift is the other end).
 import {
-  buildIndex, childrenOf, countLines, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, slotHours, slotKey,
+  buildIndex, childrenOf, countLines, shortLinks, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, slotHours, slotKey,
   slotTops, stateOf, todayKey, dayKey, dayPlace, scopeSlot, setSlot,
   type LineState, type NodeRow, type PadId, type Rows, type TreeIndex,
 } from '@hissypad/core'
@@ -104,7 +104,8 @@ export function widgetSnapshot(
 ): WidgetSnapshot {
   const index = buildIndex(all)
   const item = (r: NodeRow, depth = 0): WidgetItem => {
-    const line = r.text.split('\n')[0]!.trim()
+    // Its links cut to their hosts, as the apps draw them (core's shortLinks).
+    const line = shortLinks(r.text.split('\n')[0]!.trim())
     // The widgets know three states: a cancelled line is drawn done there.
     const s = stateOf(r)
     const state = s === 'cancelled' ? 'done' : s

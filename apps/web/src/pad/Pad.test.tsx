@@ -437,8 +437,10 @@ describe('Done panel', () => {
       'mark b|**bold**', 'mark i|_it_', 'mark s|~~gone~~', 'mark u|__under__',
     ])
     expect(rowByText('2 * 3 * 4 and snake_case_name').querySelector('.mark')).toBeNull()
-    const link = rowByText('**see https://x.com/a_b**').querySelector('.mark.b a')!
+    // A link is a pill of its host; the href and the tooltip keep the whole URL.
+    const link = rowByText('**see x.com**').querySelector('.mark.b a.link-pill')!
     expect(link.getAttribute('href')).toBe('https://x.com/a_b')
+    expect(link.getAttribute('title')).toBe('https://x.com/a_b')
     const ta = await startEditing('a **bold** and _it_ ~~gone~~ __under__')
     expect(ta.value).toBe('a **bold** and _it_ ~~gone~~ __under__')
   })

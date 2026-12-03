@@ -381,6 +381,20 @@ body.is-dragging-rows .row .bullet { cursor: grabbing; }
   text-decoration-thickness: 1px;
 }
 .row.is-done .text a { color: inherit; }
+/* A link, while its line is not being edited: a pill with a chain and the host (Row.tsx's
+   Linkified, core's linkHost). Neutral on purpose: the shape and the chain say "link",
+   so the page keeps its one accent and nothing rests on color. */
+a.link-pill {
+  display: inline-flex; align-items: center; gap: 0.22em;
+  padding: 0 0.5em; margin: 0 0.05em;
+  border: 1px solid var(--rule); border-radius: 999px;
+  font-size: 0.82em; line-height: 1.45; vertical-align: 0.08em;
+  color: var(--ink-soft); text-decoration: none; white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+a.link-pill svg { width: 1em; height: 1em; flex: none; color: var(--ink-mute); }
+a.link-pill:hover { border-color: var(--ink-mute); color: var(--ink); }
+.row.is-done .text a.link-pill { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--accent); }
 /* Cancelled, a way of being done (More, Cancelled): a slashed ring in place of the cross,
    and the strike in gray, not the accent. The mark carries it, not the color. */
 .row.is-cancelled .text { text-decoration-color: var(--ink-mute); }

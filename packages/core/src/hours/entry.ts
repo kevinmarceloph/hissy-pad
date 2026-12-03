@@ -1,5 +1,6 @@
 import type { DayKey } from './day';
 import { cleanFlagIds } from './flags';
+import { shortLinks } from '../inline';
 
 // The three states a line of the pad has: open (a dot), doing (a dot in a ring), done (a
 // cross). An hour has none of its own since 2026-11-27 (Kevin): it is in the state of the
@@ -89,12 +90,12 @@ export function hourShown(
   coming?: Pick<TopLine, 'text' | 'category'>,
 ): HourShown {
   if (top) {
-    return { title: firstLine(top.text), more, category: top.category, state: top.done ? 'done' : top.doing ? 'doing' : 'open', from: 'line' };
+    return { title: shortLinks(firstLine(top.text)), more, category: top.category, state: top.done ? 'done' : top.doing ? 'doing' : 'open', from: 'line' };
   }
   if (old && (old.note.trim() !== '' || old.category !== null)) {
     return { title: firstLine(old.note), more: 0, category: old.category, state: old.state, from: 'old' };
   }
-  if (coming) return { title: `↻ ${firstLine(coming.text)}`, more: 0, category: coming.category, state: 'open', from: 'repeat' };
+  if (coming) return { title: `↻ ${shortLinks(firstLine(coming.text))}`, more: 0, category: coming.category, state: 'open', from: 'repeat' };
   return { title: '', more: 0, category: null, state: 'open', from: null };
 }
 

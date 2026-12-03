@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inlineSpans, smallCapsRuns, URL_RE } from './inline'
+import { inlineSpans, linkHost, shortLinks, smallCapsRuns, URL_RE } from './inline'
 
 // "b:**x**" style shorthand: each styled span as flags:text, plain spans as the text.
 const show = (text: string) =>
@@ -102,5 +102,31 @@ describe('smallCapsRuns', () => {
       { text: 'P', small: false }, { text: 'ART', small: true }, { text: ' O', small: false }, { text: 'NE', small: true }, { text: ': 2026', small: false },
     ])
     expect(smallCapsRuns('')).toEqual([])
+  })
+})
+
+describe('linkHost', () => {
+  it('is the host, without a leading www.', () => {
+    expect(linkHost('https://www.example.com/a?b=c#d')).toBe('example.com')
+    expect(linkHost('https://docs.google.com/document/d/1')).toBe('docs.google.com')
+    expect(linkHost('http://localhost:5180/x')).toBe('localhost')
+  })
+  it('keeps a www inside the host', () => {
+    expect(linkHost('https://wwwfoo.com')).toBe('wwwfoo.com')
+    expect(linkHost('https://a.www.b.com')).toBe('a.www.b.com')
+  })
+  it('leaves out a user, a port and the case', () => {
+    expect(linkHost('https://me:pw@Sub.Example.COM:8443/p')).toBe('sub.example.com')
+    expect(linkHost('https://x.com?q=1')).toBe('x.com')
+  })
+  it('shows a URL it cannot parse whole', () => {
+    expect(linkHost('https://')).toBe('https://')
+  })
+})
+
+describe('shortLinks', () => {
+  it('cuts every link in a text to its host', () => {
+    expect(shortLinks('Read https://www.example.com/a?b and https://docs.google.com/d/1 too')).toBe('Read example.com and docs.google.com too')
+    expect(shortLinks('no links here')).toBe('no links here')
   })
 })

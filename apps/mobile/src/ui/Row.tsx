@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native'
+import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
-import { inlineSpans, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
+import { inlineSpans, linkHost, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -312,46 +312,66 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
 
 // An archive box drawn with Views: a lid, a body, a slot for the label.
 // A line's words as they read: **bold**, *italic*, __underline__, ~~strikethrough~~,
-// ==highlight==, `code`, symbols left in, links in the accent and underlined (not inside
-// code); children for a Text. A tap on a link opens it, a tap anywhere else on the line
-// still reaches the line's Pressable. A nested Text replaces the decoration it inherits,
-// so a done line's strike is repeated. Sort's card draws its text with it too.
+// ==highlight==, `code`, symbols left in; children for a Text. A link (not inside code) is
+// a pill of a chain and its host (core's linkHost), as on the web: a tap on it opens the
+// link, a tap anywhere else on the line still reaches the line's Pressable. A nested Text
+// replaces the decoration it inherits, so a done line's strike is repeated. Sort's card
+// and the Deleted screen draw their text with it too.
 export function marked(text: string, theme: Theme, done = false) {
   return inlineSpans(text).flatMap((sp, i) => {
     const strike = sp.strike || done
-    const deco = (underline: boolean) => (underline ? (strike ? 'underline line-through' : 'underline') : strike ? 'line-through' : undefined)
-    const look = [
+    const line: TextStyle['textDecorationLine'] = sp.underline ? (strike ? 'underline line-through' : 'underline') : strike ? 'line-through' : undefined
+    const plain = !sp.bold && !sp.italic && !line && !sp.highlight && !sp.code
+    const style = [
       sp.bold && s.bold,
       sp.italic && s.italic,
+      line && { textDecorationLine: line },
       sp.code && [s.code, { backgroundColor: theme.codeBg }],
       sp.highlight && { backgroundColor: theme.markHl },
     ]
-    const piece = (t: string, key: string) => {
-      const line = deco(sp.underline)
-      if (!sp.bold && !sp.italic && !line && !sp.highlight && !sp.code) return t
-      return <Text key={key} style={[...look, line && { textDecorationLine: line }]}>{t}</Text>
-    }
+    const piece = (t: string, key: string) => (plain ? t : <Text key={key} style={style}>{t}</Text>)
     if (sp.code) return [piece(sp.text, `${i}`)]
     const out: (string | React.JSX.Element)[] = []
     let last = 0
     for (const m of sp.text.matchAll(URL_RE)) {
       if (m.index > last) out.push(piece(sp.text.slice(last, m.index), `${i}.${last}`))
-      const url = m[0]
-      out.push(
-        <Text
-          key={`${i}.${m.index}`}
-          accessibilityRole="link"
-          onPress={() => void Linking.openURL(url).catch(() => {})}
-          style={[...look, { color: done ? theme.inkMute : theme.accent, textDecorationLine: deco(true) }]}
-        >
-          {url}
-        </Text>,
-      )
-      last = m.index + url.length
+      out.push(<LinkPill key={`${i}.${m.index}`} url={m[0]} theme={theme} done={done} />)
+      last = m.index + m[0].length
     }
     if (last < sp.text.length) out.push(piece(sp.text.slice(last), `${i}.${last}`))
     return out
   })
+}
+
+// A link inside a line's Text: an inline view, so it can have a rounded outline (a nested
+// Text's background cannot be rounded on iOS). Neutral, like the web's: the chain and the
+// shape say "link", not a color.
+function LinkPill({ url, theme, done }: { url: string; theme: Theme; done: boolean }) {
+  const host = linkHost(url)
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={`Link: ${host}`}
+      accessibilityHint={url}
+      hitSlop={{ top: 4, bottom: 4 }}
+      onPress={() => void Linking.openURL(url).catch(() => {})}
+      style={({ pressed }) => [s.pill, { borderColor: pressed ? theme.inkMute : theme.rule }]}
+    >
+      <LinkGlyph color={theme.inkMute} />
+      <Text style={[s.pillText, { color: done ? theme.inkMute : theme.inkSoft }, done && { textDecorationLine: 'line-through', textDecorationColor: theme.accent }]}>{host}</Text>
+    </Pressable>
+  )
+}
+
+// Two links of a chain, drawn with Views like the toolbar's icons (no SVG module).
+function LinkGlyph({ color }: { color: string }) {
+  const link = { position: 'absolute', width: 7, height: 4.2, borderRadius: 2.1, borderWidth: 1.3, borderColor: color, transform: [{ rotate: '-45deg' }] } as const
+  return (
+    <View style={{ width: 11, height: 11 }}>
+      <View style={[link, { left: 0.3, top: 5.1 }]} />
+      <View style={[link, { left: 3.7, top: 1.7 }]} />
+    </View>
+  )
 }
 
 function ArchivedMark({ color }: { color: string }) {
@@ -419,6 +439,8 @@ const s = StyleSheet.create({
   // The system's sans-serif (no fontFamily), in small caps cut by hand (Kevin, 2026-12-01).
   dividerText: { flexShrink: 1, fontSize: SIZE, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 1 },
   smallCap: { fontSize: Math.round(SIZE * 0.8) },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 1, borderWidth: 1, borderRadius: 999, transform: [{ translateY: 3 }] },
+  pillText: { fontFamily: serif, fontSize: SIZE - 4, lineHeight: SIZE + 1 },
   slot: { fontSize: SIZE - 5, fontWeight: '400', fontStyle: 'normal', textDecorationLine: 'none' },
   chip: { fontSize: SIZE - 5, fontWeight: '400', textDecorationLine: 'none', fontVariant: ['tabular-nums'] },
 })

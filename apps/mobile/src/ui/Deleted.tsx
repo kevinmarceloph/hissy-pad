@@ -6,7 +6,7 @@
 // the command are the state package's archive.ts, the same as the web's screen.
 import { memo, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { inlineSpans } from '@hissypad/core'
+import { marked } from './Row'
 import { slotWords } from '@hissypad/state'
 import {
   DELETED_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
@@ -57,16 +57,7 @@ const Line = memo(function Line({ line, selected, covered, found, theme, onTap }
       </View>
       {category && <View style={[s.category, row.done && { opacity: 0.55 }]}><CategoryBadge category={category} wordWhenBare /></View>}
       <Text style={[s.text, { color: row.done || row.divider ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: theme.accent }]}>
-        {row.text.trim() === '' ? ' ' : inlineSpans(row.text).map((sp, i) => {
-          const strike = sp.strike || row.done
-          const deco = sp.underline ? (strike ? 'underline line-through' : 'underline') : sp.strike ? 'line-through' : undefined
-          if (!sp.bold && !sp.italic && !deco && !sp.highlight && !sp.code) return sp.text
-          return (
-            <Text key={i} style={[sp.bold && s.bold, sp.italic && s.italic, deco && { textDecorationLine: deco }, sp.code && [s.code, { backgroundColor: theme.codeBg }], sp.highlight && { backgroundColor: theme.markHl }]}>
-              {sp.text}
-            </Text>
-          )
-        })}
+        {row.text.trim() === '' ? ' ' : marked(row.text, theme, row.done)}
         {row.slot && <Text style={[s.slot, { color: theme.inkSoft }]}>{' '}{slotWords(row.slot)}</Text>}
       </Text>
       {chip && (
