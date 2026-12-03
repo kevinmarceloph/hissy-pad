@@ -42,9 +42,9 @@ export function padList(all: Rows): PadItem[] {
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
   // hour yet.
   const { day, start } = dayNow()
-  // The Inbox's count leaves out what Today holds, as its view does.
+  // The Inbox's count leaves out what Today holds, as its view does, and its pinned lines.
   const key = dayKey(day, start)
-  const inbox = () => ({ ...item(null, 'Inbox', 'Inbox'), count: padLines(index, null, true).filter((r) => !slotHolds(r, key)).length })
+  const inbox = () => ({ ...item(null, 'Inbox', 'Inbox'), count: padLines(index, null, true).filter((r) => !r.pinned && !slotHolds(r, key)).length })
   const fixed = FIXED_PADS.map((name) => (name === 'Inbox' ? inbox() : { ...item(null, name, name), count: unscheduledCount(all, key), subs: [] }))
   return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
 }

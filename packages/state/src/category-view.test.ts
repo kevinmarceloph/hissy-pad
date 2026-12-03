@@ -42,6 +42,9 @@ describe('a category as a view of the store', () => {
     expect(categoryShown()).toBe(W)
     expect(todayShown()).toBe(false)
     expect(categoryCounts(all()).get(W)).toBe(4)
+    // A pinned line is not counted.
+    const u = idOf(all(), 'U')
+    expect(categoryCounts({ ...all(), [u]: { ...all()[u]!, pinned: true } }).get(W)).toBe(3)
   })
 
   it('ends when a pad is opened or it is closed, and stands behind a zoom', () => {

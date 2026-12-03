@@ -260,6 +260,10 @@ describe('the Today tab in the list of pads', () => {
     // Work counts its lines as before, given to a day or not. The Inbox leaves out the ones
     // the day holds (A), as its view does; B stays, with B1 under it.
     expect(padList(all()).map((p) => p.count)).toEqual([3, 2, 2])
+    // A pinned line is kept, not waiting: the Inbox and a pad leave it out of their counts.
+    applyAll((rows) => ({ ...rows, [id('C')]: { ...rows[id('C')]!, pinned: true }, [ids[1]!]: { ...rows[ids[1]!]!, pinned: true } }))
+    expect(padList(all()).map((p) => p.count)).toEqual([3, 1, 1])
+    applyAll((rows) => ({ ...rows, [id('C')]: { ...rows[id('C')]!, pinned: false }, [ids[1]!]: { ...rows[ids[1]!]!, pinned: false } }))
     // A header given to the day is no sub-pad of Today.
     select([id('B')], id('B'))
     openPad(null)

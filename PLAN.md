@@ -913,3 +913,7 @@ Kevin, a few hours after Today went behind Hours: "Move Today to a top-level tab
 - **What opens Today from elsewhere** (a line found in Search, a card's or Sort's way back) lands in the Today mode: both apps follow `todayShown()` there.
 - The web's tests have 15s each (`vitest.config.ts`): the first one that opens Hours loads its chunk, and a CI runner took more than 5s for it once.
 - Checked: the suite, the e2e tests, the browser at 390 wide (the button, `#today` loaded straight, Pad and back), the iPhone simulator at 402pt (the button, the bottom nav both ways). Not checked: the Mac app's sidebar by hand (its test passes), the Oppo.
+
+## Counts leave pins out, 2026-12-04
+
+Kevin: "Inbox and pad/category counters: Don't count pinned items". A pinned line is kept, not waiting, so the number on a pad's tab (`padCounts`), the Inbox's (`padList`) and a category's in the dropdown (`categoryCounts`) leave it out, as Today's already did (`unscheduledCount`). Only the pinned line itself: what is under it was never counted on a tab, and in a category its sub items still count.

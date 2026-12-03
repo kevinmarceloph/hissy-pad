@@ -111,6 +111,15 @@ describe('counts', () => {
     expect(padLines(buildIndex(rows), null).map((r) => r.text)).toEqual(['A', 'B', 'C']) // crossed out still listed here
     expect(countLines(Object.values(rows))).toBe(Object.values(rows).length - 2)
   })
+
+  it('a pinned line is not counted, in the Inbox or in a pad', () => {
+    const t = table()
+    const before = [...padCounts(t.rows)]
+    const b = idOf(t.rows, 'B')
+    const w = buildIndex(t.rows).children.get(t.w)![0]!.id
+    const rows = { ...t.rows, [b]: { ...t.rows[b]!, pinned: true }, [w]: { ...t.rows[w]!, pinned: true } }
+    expect([...padCounts(rows)]).toEqual(before.map(([id, n]) => [id, n - 1]))
+  })
 })
 
 describe('sub-pads', () => {

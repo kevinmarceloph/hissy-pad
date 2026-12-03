@@ -126,13 +126,13 @@ export function categoryTails(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], vi
 }
 
 // How many lines each category has, for the list that offers the views: the category's
-// own lines only, blank ones and pads' rows left out. The lines with none are counted
-// under NO_CATEGORY.
+// own lines only, blank ones, pinned ones and pads' rows left out. The lines with none are
+// counted under NO_CATEGORY.
 export function categoryCounts(all: Rows): Map<string, number> {
   const out = new Map<string, number>()
   for (const id in all) {
     const r = all[id]!
-    if (!isLive(r) || (r.pad && r.parentId === null) || r.text.trim() === '') continue
+    if (!isLive(r) || (r.pad && r.parentId === null) || r.text.trim() === '' || r.pinned) continue
     const key = r.category ?? NO_CATEGORY
     out.set(key, (out.get(key) ?? 0) + 1)
   }

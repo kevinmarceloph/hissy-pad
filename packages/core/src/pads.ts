@@ -83,14 +83,16 @@ export function padLines(index: TreeIndex, padId: PadId, open = false): NodeRow[
   return childrenOf(index, padId).filter((r) => !r.pad && !r.due && !r.divider && !(open && r.done) && (!isBlank(r) || childrenOf(index, r.id).length > 0))
 }
 
-// The number each pad shows: its open top-level lines. Main is under the key null.
+// The number each pad shows: its open top-level lines, pinned ones left out (Kevin,
+// 2026-12-04: a pin is kept, not waiting). Main is under the key null.
 // Today's is its unscheduled lines only (unscheduledCount in schedule.ts, the number Hours
 // shows too): a line with an hour has its place already and a pin is kept, not waiting, so
 // the number is what is still waiting for an hour (Kevin, 2026-11-29).
 export function padCounts(all: Rows): Map<PadId, number> {
   const index = buildIndex(all)
-  const out = new Map<PadId, number>([[null, padLines(index, null, true).length]])
-  for (const p of listPads(all)) out.set(p.id, padLines(index, p.id, true).length)
+  const count = (id: PadId) => padLines(index, id, true).filter((r) => !r.pinned).length
+  const out = new Map<PadId, number>([[null, count(null)]])
+  for (const p of listPads(all)) out.set(p.id, count(p.id))
   return out
 }
 
