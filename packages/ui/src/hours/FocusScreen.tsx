@@ -320,10 +320,10 @@ export function TodayScreen() {
   // The same new-line button as the hour's, away while the host's toolbar has the bottom
   // of the screen.
   const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
-  // The day's archived lines shown or hidden, at the top right (Kevin, 2026-12-03). One
-  // setting for the hours and for Today.
+  // The day's archived lines shown or hidden, at the top right (Kevin, 2026-12-03). Today's
+  // own setting, apart from the hours' (Kevin, 2026-12-04).
   const archived = usePad((s) => (todayShown(s) ? archivedInView(s) : 0));
-  const archivedShown = usePad((s) => s.archivedShown);
+  const archivedShown = usePad((s) => s.dayArchivedShown);
   // "Archive N completed", as the pad has it (Kevin, 2026-12-04): every crossed-out line of
   // the day, the ones in a folded section too. Undo brings them back.
   const done = usePad((s) => (todayShown(s) ? doneInView(s) : 0));
@@ -333,7 +333,7 @@ export function TodayScreen() {
   const notes = (
     <>
           {archived > 0 && (
-            <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown, 'day')} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
               <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
             </Tap>
           )}

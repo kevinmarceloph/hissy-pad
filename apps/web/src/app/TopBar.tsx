@@ -129,7 +129,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // Today's archived lines, and whether they are listed.
   const inDay = usePad((s) => s.dayId !== null && s.slotId === null && s.zoomId === null)
   const archived = usePad(archivedInView)
-  const archivedShown = usePad((s) => s.archivedShown)
+  const archivedShown = usePad((s) => s.dayArchivedShown)
   // Fresh start is a way of looking at the pad, and Sort a screen of it, so the switcher
   // still says Pad. Deleted is no mode: nothing in the switcher is lit there.
   const mode = view === 'fresh' || view === 'sort' ? 'pad' : view
@@ -160,7 +160,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <span className="clear-row">
         {/* In Today: show or hide the day's archived lines. */}
         {view === 'pad' && inDay && archived > 0 && (
-          <button type="button" className="clear-done" aria-pressed={archivedShown} onClick={() => setArchivedShown(!archivedShown)} title={archivedShown ? 'Leave the archived lines of the day out' : 'List the archived lines of the day too'}>
+          <button type="button" className="clear-done" aria-pressed={archivedShown} onClick={() => setArchivedShown(!archivedShown, 'day')} title={archivedShown ? 'Leave the archived lines of the day out' : 'List the archived lines of the day too'}>
             {archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}
           </button>
         )}

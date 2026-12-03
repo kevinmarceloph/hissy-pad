@@ -297,7 +297,7 @@ describe('Today\'s two parts as views of the store', () => {
   })
 })
 
-// One toggle for an hour's and a day's archived lines (Kevin, 2026-11-30).
+// A toggle for a day's archived lines, apart from the hours' (Kevin, 2026-12-04; one for both before).
 describe('showing and hiding the archived lines of a day', () => {
   it('leaves them out of the view when hidden, still counts them, and brings them back', async () => {
     const { resetStore } = await import('./testing')
@@ -321,5 +321,38 @@ describe('showing and hiding the archived lines of a day', () => {
     expect(all()[b]!.deletedAt).not.toBeNull()
     setArchivedShown(true)
     expect(shape(usePad.getState().rows)).toBe('A\nB\n  B1')
+  })
+
+  it('is Today\'s own: an hour keeps its archived lines when the day hides its, and the other way', async () => {
+    const { resetStore } = await import('./testing')
+    const { loadPad, openToday, closeToday, openSlot, closeSlot, setArchivedShown, usePad, dayNow, applyAll } = await import('./store')
+    const { remove, setSlot, slotKey, idOf, shape } = await import('@hissypad/core')
+    resetStore('A\nB\nC\nD')
+    await loadPad()
+    const { day } = dayNow()
+    const hour = slotKey(day, 15)
+    const all = () => usePad.getState().all
+    applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B')], hour))
+    applyAll((rows, ctx) => remove(rows, ctx, [idOf(all(), 'B')]))
+    const seen = () => shape(usePad.getState().rows)
+    openToday()
+    expect(seen()).toBe('A\nB')
+    setArchivedShown(false)
+    expect(seen()).toBe('A')
+    expect(usePad.getState()).toMatchObject({ dayArchivedShown: false, archivedShown: true })
+    closeToday()
+    openSlot(hour)
+    expect(seen()).toBe('A\nB')
+    setArchivedShown(false)
+    expect(seen()).toBe('A')
+    closeSlot()
+    // Said by name, whatever is on screen.
+    setArchivedShown(true, 'day')
+    openSlot(hour)
+    expect(seen()).toBe('A')
+    closeSlot()
+    openToday()
+    expect(seen()).toBe('A\nB')
+    setArchivedShown(true, 'hour')
   })
 })

@@ -76,7 +76,7 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   // What the row counts as ✕N, in the order it was crossed out (Kevin, 2026-11-25).
   const finished = useMemo(() => slotDoneElsewhere(all)[slot] ?? [], [all, slot]);
   const [listed, setListed] = useState(false);
-  // The hour's archived lines, shown or not (one toggle for the hours and for Today).
+  // The hour's archived lines, shown or not (the hours' own toggle; Today has another).
   const archived = useMemo(() => scopeSlot(all, slot).archived.size, [all, slot]);
   const archivedShown = usePad((s) => s.archivedShown);
 
@@ -113,7 +113,7 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
         )}
         {/* The hour's archived lines: listed with their mark, or left out. */}
         {archived > 0 && (
-          <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paperRaised }}>
+          <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown, 'hour')} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paperRaised }}>
             <Text style={[styles.small, styles.underline, { color: theme.inkSoft }]}>{archivedShown ? 'Hide archived' : `Show ${archived} archived`}</Text>
           </Tap>
         )}

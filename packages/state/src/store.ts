@@ -43,7 +43,8 @@ export interface PadState {
   dayId: string | null      // a day shown in place of the pad: Today, every line given to the day (scopeSlot with a day key, 'YYYY-MM-DD@6'), or one part of it
   partId: TodayPart | null  // the part of the day `dayId` shows, from Hours: its own lines, or its lines with an hour; null for the whole day (the Today tab) and for no day
   folded: readonly DaySection[] // the sections of a day's view that are folded away (Stale, Hourly Schedule, Future Dates, Recurring); follows the account, through Hours' settings
-  archivedShown: boolean    // whether a day's or an hour's view lists its archived lines (a toggle, kept per device)
+  archivedShown: boolean    // whether an hour's view lists its archived lines (a toggle, kept per device)
+  dayArchivedShown: boolean // the same for Today, a toggle of its own (Kevin, 2026-12-04)
   catId: string | null      // a category shown in place of the pad: `rows` is its lines from every pad, with what is over and under them (scopeCategory)
   archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
   archiveOlder: boolean     // whether the Archive shows the archives from before its first 30 days too
@@ -112,6 +113,7 @@ export const usePad = create<PadState>(() => ({
   partId: null,
   folded: FOLDED_DEFAULT,
   archivedShown: true,
+  dayArchivedShown: true,
   catId: null,
   archive: false,
   archiveOlder: false,
@@ -177,7 +179,7 @@ function archiveView(all: Rows): ArchiveView {
 // 2026-12-04: the + in Today copied a schedule).
 function slotViewFor(all: Rows, key: string): ReturnType<typeof scopeSlot> {
   const v = scopeSlot(all, key)
-  if (get().archivedShown || v.archived.size === 0) return v
+  if (archivedOn(key) || v.archived.size === 0) return v
   const homes = new Map([...v.homes].filter(([id]) => !v.archived.has(id)))
   return homes.size === v.homes.size ? v : { ...v, homes }
 }
@@ -195,7 +197,7 @@ export function archiveShown(s: Pick<PadState, 'archive' | 'zoomId' | 'slotId' |
 // their mark), or without them when the toggle hides them (Kevin, 2026-11-30).
 function slotRows(all: Rows, key: string): Rows {
   const v = scopeSlot(all, key)
-  if (get().archivedShown || v.archived.size === 0) return v.rows
+  if (archivedOn(key) || v.archived.size === 0) return v.rows
   const out: Record<string, NodeRow> = {}
   const hidden = (r: NodeRow): boolean => {
     let cur: NodeRow | undefined = r
@@ -209,16 +211,25 @@ function slotRows(all: Rows, key: string): Rows {
   return out
 }
 
-// Show or hide the archived lines of a day's or an hour's view. Kept per device.
+// Show or hide the archived lines of an hour's view, or of Today's: two toggles since
+// 2026-12-04 (Kevin; one for both before), each kept per device. `where` says which; left
+// out, it is the one for what is on screen.
 export const ARCHIVED_KEY = 'view.archived'
-export function setArchivedShown(on: boolean) {
-  if (on === get().archivedShown) return
-  set({ archivedShown: on })
+export const DAY_ARCHIVED_KEY = 'view.archived.day'
+// Whether the view of this key (an hour's, or a day's) lists its archived lines.
+function archivedOn(key: string): boolean {
+  return parseDayKey(key) ? get().dayArchivedShown : get().archivedShown
+}
+export function setArchivedShown(on: boolean, where?: 'hour' | 'day') {
+  const key = shownSlot()
+  const day = where ? where === 'day' : key !== null && parseDayKey(key) !== null
+  if (on === (day ? get().dayArchivedShown : get().archivedShown)) return
+  set(day ? { dayArchivedShown: on } : { archivedShown: on })
   const { all, padId, selection, anchorId, focusId, editing } = get()
   const rows = view(all, padId)
   const live = (id: string | null) => (id !== null && id in rows ? id : null)
   set({ rows, selection: selection.filter((id) => id in rows), anchorId: live(anchorId), focusId: live(focusId), editing: editing && editing.id in rows ? editing : null })
-  void local.setMeta(ARCHIVED_KEY, on ? '1' : '0').catch(() => {})
+  void local.setMeta(day ? DAY_ARCHIVED_KEY : ARCHIVED_KEY, on ? '1' : '0').catch(() => {})
 }
 // How many archived lines the hour or day on screen has, shown or not: what the toggle says.
 export function archivedInView(s: Pick<PadState, 'all' | 'slotId' | 'zoomId' | 'dayId'> = get()): number {
@@ -486,8 +497,11 @@ async function loadPadOnce() {
     sortMode = false
     lastCat = (await local.getMeta(CAT_KEY)) || null
     const archivedShown = (await local.getMeta(ARCHIVED_KEY)) !== '0'
+    // (A device that never set Today's own starts from the one it had for both.)
+    const dayStored = await local.getMeta(DAY_ARCHIVED_KEY)
+    const dayArchivedShown = dayStored === '1' || dayStored === '0' ? dayStored === '1' : archivedShown
     todayTab = false
-    set({ all: state, archivedShown, rows: padView(state, padId), padId, dayId: null, partId: null, load: 'ready' })
+    set({ all: state, archivedShown, dayArchivedShown, rows: padView(state, padId), padId, dayId: null, partId: null, load: 'ready' })
     settleFixed()
     adoptLegacyCounts()
   } catch (e) {

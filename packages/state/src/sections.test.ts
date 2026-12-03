@@ -131,14 +131,14 @@ describe('folding a section of Today', () => {
     // A, B and E had 9am and are archived; C at 3pm is the first line on screen.
     applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B'), idOf(rows, 'E')], slotKey(day, 9)))
     applyAll((rows, ctx) => remove(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B'), idOf(rows, 'E')]))
-    setArchivedShown(false)
+    setArchivedShown(false, 'day')
     openToday()
     expect(seen()).toBe('C C1 D')
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
     expect(all()[made]).toMatchObject({ slot: day, parentId: null, deletedAt: null })
     expect(visibleIds().indexOf(made)).toBe(0)
-    setArchivedShown(true)
+    setArchivedShown(true, 'day')
   })
 
   it('the arrows that move a selection skip a folded section', () => {

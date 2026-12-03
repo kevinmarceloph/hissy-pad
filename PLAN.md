@@ -917,3 +917,11 @@ Kevin, a few hours after Today went behind Hours: "Move Today to a top-level tab
 ## Counts leave pins out, 2026-12-04
 
 Kevin: "Inbox and pad/category counters: Don't count pinned items". A pinned line is kept, not waiting, so the number on a pad's tab (`padCounts`), the Inbox's (`padList`) and a category's in the dropdown (`categoryCounts`) leave it out, as Today's already did (`unscheduledCount`). Only the pinned line itself: what is under it was never counted on a tab, and in a category its sub items still count.
+
+## Two archived toggles, 2026-12-04
+
+Kevin: "Separate the Show/hide archived items state between Hours and Today." One toggle did both since 2026-11-30.
+
+- The store has `archivedShown` for an hour's view and `dayArchivedShown` for Today's. `setArchivedShown(on, where)` takes `'hour'` or `'day'` (left out, it is the one for what is on screen), and the view of a key reads its own (`archivedOn`).
+- Both are kept per device: `view.archived` for the hours, as before, and `view.archived.day` for Today. A device that never set Today's starts from what it had for both.
+- Checked: the suite (a test hides the day's and finds the hour's still listed, and the other way), the browser (Today's toggle writes its own key, leaves the hours', and is kept over a reload). Not checked: the phone by hand; the screens are shared.

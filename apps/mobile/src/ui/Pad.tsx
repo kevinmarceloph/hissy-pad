@@ -560,7 +560,7 @@ export function Pad() {
   // Today's archived lines, and whether they are listed.
   const inDay = usePad((st) => st.dayId !== null && st.slotId === null && st.zoomId === null)
   const archived = usePad(archivedInView)
-  const archivedShown = usePad((st) => st.archivedShown)
+  const archivedShown = usePad((st) => st.dayArchivedShown)
   const lone = visible.length === 1 && rows[visible[0]!.id]!.text === ''
 
   // The hour and category pickers. They are drawn here, or inside the new item's sheet
@@ -685,7 +685,7 @@ export function Pad() {
           <Text style={[s.statusToast, { color: theme.inkSoft }]} numberOfLines={1} accessibilityLiveRegion="polite">{toast ?? ''}</Text>
           {/* In Today: show or hide the day's archived lines. */}
           {inDay && archived > 0 && screen === 'pad' && (
-            <Pressable onPress={() => setArchivedShown(!archivedShown)} style={s.clear} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityState={{ selected: archivedShown }} accessibilityLabel={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}>
+            <Pressable onPress={() => setArchivedShown(!archivedShown, 'day')} style={s.clear} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityState={{ selected: archivedShown }} accessibilityLabel={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}>
               <Text style={[s.clearText, { color: theme.inkMute }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
             </Pressable>
           )}
