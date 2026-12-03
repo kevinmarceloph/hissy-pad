@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native'
+import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
-import { inlineSpans, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
+import { inlineSpans, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -312,27 +312,45 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
 
 // An archive box drawn with Views: a lid, a body, a slot for the label.
 // A line's words as they read: **bold**, *italic*, __underline__, ~~strikethrough~~,
-// ==highlight==, `code`, symbols left in; children for a Text. A nested Text replaces the
-// decoration it inherits, so a done line's strike is repeated. Sort's card draws its text with it too.
+// ==highlight==, `code`, symbols left in, links in the accent and underlined (not inside
+// code); children for a Text. A tap on a link opens it, a tap anywhere else on the line
+// still reaches the line's Pressable. A nested Text replaces the decoration it inherits,
+// so a done line's strike is repeated. Sort's card draws its text with it too.
 export function marked(text: string, theme: Theme, done = false) {
-  return inlineSpans(text).map((sp, i) => {
+  return inlineSpans(text).flatMap((sp, i) => {
     const strike = sp.strike || done
-    const line = sp.underline ? (strike ? 'underline line-through' : 'underline') : sp.strike ? 'line-through' : undefined
-    if (!sp.bold && !sp.italic && !line && !sp.highlight && !sp.code) return sp.text
-    return (
-      <Text
-        key={i}
-        style={[
-          sp.bold && s.bold,
-          sp.italic && s.italic,
-          line && { textDecorationLine: line },
-          sp.code && [s.code, { backgroundColor: theme.codeBg }],
-          sp.highlight && { backgroundColor: theme.markHl },
-        ]}
-      >
-        {sp.text}
-      </Text>
-    )
+    const deco = (underline: boolean) => (underline ? (strike ? 'underline line-through' : 'underline') : strike ? 'line-through' : undefined)
+    const look = [
+      sp.bold && s.bold,
+      sp.italic && s.italic,
+      sp.code && [s.code, { backgroundColor: theme.codeBg }],
+      sp.highlight && { backgroundColor: theme.markHl },
+    ]
+    const piece = (t: string, key: string) => {
+      const line = deco(sp.underline)
+      if (!sp.bold && !sp.italic && !line && !sp.highlight && !sp.code) return t
+      return <Text key={key} style={[...look, line && { textDecorationLine: line }]}>{t}</Text>
+    }
+    if (sp.code) return [piece(sp.text, `${i}`)]
+    const out: (string | React.JSX.Element)[] = []
+    let last = 0
+    for (const m of sp.text.matchAll(URL_RE)) {
+      if (m.index > last) out.push(piece(sp.text.slice(last, m.index), `${i}.${last}`))
+      const url = m[0]
+      out.push(
+        <Text
+          key={`${i}.${m.index}`}
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(url).catch(() => {})}
+          style={[...look, { color: done ? theme.inkMute : theme.accent, textDecorationLine: deco(true) }]}
+        >
+          {url}
+        </Text>,
+      )
+      last = m.index + url.length
+    }
+    if (last < sp.text.length) out.push(piece(sp.text.slice(last), `${i}.${last}`))
+    return out
   })
 }
 
