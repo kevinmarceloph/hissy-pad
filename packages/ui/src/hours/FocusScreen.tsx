@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { dayKey as dayViewKey, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, unscheduledCount } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
-import { archivedInView, cmdAppendAtEnd, dayNow, setArchivedShown, todayShown, usePad } from '@hissypad/state';
+import { archivedInView, cmdAppendAtEnd, cmdDeleteDone, dayNow, doneInView, setArchivedShown, todayShown, usePad } from '@hissypad/state';
 import { cmdFindForSlot } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
@@ -325,6 +325,9 @@ export function TodayScreen({ onBack }: TodayProps) {
   // setting for the hours and for Today.
   const archived = usePad((s) => (todayShown(s) ? archivedInView(s) : 0));
   const archivedShown = usePad((s) => s.archivedShown);
+  // "Archive N completed", as the pad has it (Kevin, 2026-12-04): every crossed-out line of
+  // the day, the ones in a folded section too. Undo brings them back.
+  const done = usePad((s) => (todayShown(s) ? doneInView(s) : 0));
   // No app name here, on the phone either (Kevin, 2026-12-01): the way back is at the top left.
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
@@ -343,11 +346,18 @@ export function TodayScreen({ onBack }: TodayProps) {
             </Text>
           </View>
         </Tap>
-        {archived > 0 && (
-          <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.archivedToggle} activeStyle={{ backgroundColor: theme.paperRaised }}>
-            <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
-          </Tap>
-        )}
+        <View style={styles.notes}>
+          {archived > 0 && (
+            <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
+            </Tap>
+          )}
+          {done > 0 && (
+            <Tap aria-label={`Archive ${done} completed`} onPress={() => { cmdDeleteDone(); }} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>Archive {done} completed</Text>
+            </Tap>
+          )}
+        </View>
         </View>
         <View style={styles.main}>
           <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
@@ -378,8 +388,10 @@ function Plus({ color, size }: { color: string; size: number }) {
 
 const styles = StyleSheet.create({
   // The pad's own note style at the top right ("Hide archived items", "Archive N completed").
-  archivedToggle: { marginLeft: 'auto', minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4, marginRight: -10 },
   archivedText: { fontFamily: serif, fontSize: 13 },
+  // Today's two notes: side by side, one under the other when the row is too narrow.
+  notes: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', marginRight: -10 },
+  note: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
   // The hour line: the hour large, the day beside it.

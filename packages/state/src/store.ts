@@ -222,6 +222,14 @@ export function archivedInView(s: Pick<PadState, 'all' | 'slotId' | 'zoomId' | '
   const key = shownSlot(s)
   return key === null ? 0 : scopeSlot(s.all, key).archived.size
 }
+// How many crossed-out lines the hour or day on screen has left to archive: what "Archive N
+// completed" says there. Its archived lines are rows of the view too, and are left out.
+export function doneInView(s: Pick<PadState, 'all' | 'rows' | 'slotId' | 'zoomId' | 'dayId'> = get()): number {
+  const key = shownSlot(s)
+  if (key === null) return 0
+  const gone = scopeSlot(s.all, key).archived
+  return Object.values(s.rows).filter((r) => r.deletedAt === null && r.done && !gone.has(r.id)).length
+}
 
 // The day Hours is in, and the hour its days start at: handed in by the hours side, which
 // has the setting. Until then a day is the calendar's.

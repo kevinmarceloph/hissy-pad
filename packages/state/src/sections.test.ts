@@ -111,6 +111,21 @@ describe('folding a section of Today', () => {
     expect(lastOwn(usePad.getState().rows)?.id).toBe(made)
   })
 
+  it('the first line added to a Today that has only late and hourly lines is given to the day, with no hour', () => {
+    const { day } = dayNow()
+    const before = new Date(`${day}T12:00:00`)
+    before.setDate(before.getDate() - 1)
+    const yesterday = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-${String(before.getDate()).padStart(2, '0')}`
+    applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'A')], `${yesterday}T09`))
+    applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'B')], yesterday))
+    openToday()
+    expect(seen()).toBe('A B C C1 D')
+    cmdAppendAtEnd()
+    const made = usePad.getState().editing!.id
+    expect(all()[made]).toMatchObject({ slot: day, parentId: null })
+    expect(visibleIds().indexOf(made)).toBe(0)
+  })
+
   it('the arrows that move a selection skip a folded section', () => {
     openToday()
     cmdFoldSection('scheduled', true)

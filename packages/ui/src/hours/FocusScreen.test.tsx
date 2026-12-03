@@ -243,6 +243,18 @@ describe('Today inside Hours', () => {
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
   });
 
+  it('archives the day\'s completed lines from a note at the top, as the pad does', async () => {
+    await setup();
+    expect(screen.queryByLabelText(/completed/)).toBeNull();
+    await act(async () => applyAll((rows, ctx) => setDone(rows, ctx, [idOf(rows, 'water the plants')], true)));
+    const plants = idOf(all(), 'water the plants');
+    await fireEvent.press(screen.getByLabelText('Archive 1 completed'));
+    expect(all()[plants]!.deletedAt).not.toBeNull();
+    expect(all()[plants]!.trashed).toBeFalsy();
+    expect(all()[idOf(all(), 'draft the post')]!.deletedAt).toBeNull();
+    expect(screen.queryByLabelText(/completed/)).toBeNull();
+  });
+
   it('gives the pad back when it goes', async () => {
     const { view } = await setup();
     expect(usePad.getState().dayId).not.toBeNull();
