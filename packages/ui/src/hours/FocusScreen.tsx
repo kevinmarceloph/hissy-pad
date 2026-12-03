@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { dayKey as dayViewKey, overdueHours, scheduledCount, slotKey, slotProgress, slotsOpen, unscheduledCount, type TodayPart } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
-import { cmdAppendAtEnd, dayNow, usePad } from '@hissypad/state';
+import { archivedInView, cmdAppendAtEnd, dayNow, setArchivedShown, usePad } from '@hissypad/state';
 import { cmdFindForSlot } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
@@ -308,6 +308,10 @@ export function PartScreen({ part, onBack }: PartProps) {
   // The same new-line button as the hour's, on Unscheduled only, away while the host's
   // toolbar has the bottom of the screen.
   const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
+  // Unscheduled's archived lines shown or hidden, at the top right like the pad's own toggle
+  // in Today (Kevin, 2026-12-03). One setting for the hours and for Today.
+  const archived = usePad((s) => (part === 'own' && s.partId === part ? archivedInView(s) : 0));
+  const archivedShown = usePad((s) => s.archivedShown);
   // No app name here, on the phone either (Kevin, 2026-12-01): the way back is at the top left.
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
@@ -326,6 +330,11 @@ export function PartScreen({ part, onBack }: PartProps) {
             </Text>
           </View>
         </Tap>
+        {archived > 0 && (
+          <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown)} hitSlop={6} style={styles.archivedToggle} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
+          </Tap>
+        )}
         </View>
         <View style={styles.main}>
           <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
@@ -355,6 +364,9 @@ function Plus({ color, size }: { color: string; size: number }) {
 }
 
 const styles = StyleSheet.create({
+  // The pad's own note style at the top right ("Hide archived items", "Archive N completed").
+  archivedToggle: { marginLeft: 'auto', minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4, marginRight: -10 },
+  archivedText: { fontFamily: serif, fontSize: 13 },
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
   // The hour line: the hour large, the day beside it.
