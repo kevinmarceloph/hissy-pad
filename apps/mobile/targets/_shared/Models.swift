@@ -122,4 +122,8 @@ struct QueuedAction: Codable {
   var pad: String? // for "add": a pad id, or inboxKey
   var text: String? // for "add": the new line
   var state: String? // for "state": "open", "doing" or "done"
+  // For an "add" from a watch that syncs by itself: the row as the watch sends it to the
+  // server (its updated_at in ms, its rank), so the app makes that same row and not a newer one.
+  var at: Double?
+  var rank: String?
 }

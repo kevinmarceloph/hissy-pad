@@ -111,10 +111,14 @@ enum Shared {
   }
 
   // A new line typed on the watch, for the pad it was typed in, with the id the watch
-  // gave it. The app adds it for real when it next opens.
-  static func add(id: String, pad: String, text: String) {
-    let action = QueuedAction(id: id, dir: "add", pad: pad, text: text)
-    if var snap = snapshot() {
+  // gave it. The app adds it for real when it next opens. A watch that syncs by itself
+  // sends its lines here as well (`at`, `rank`: the row it made), in case its own send is
+  // cut off; the app skips one it already has, and so does the snapshot.
+  static func add(id: String, pad: String, text: String, at: Double? = nil, rank: String? = nil) {
+    var action = QueuedAction(id: id, dir: "add", pad: pad, text: text)
+    action.at = at
+    action.rank = rank
+    if var snap = snapshot(), snap.state(of: id) == nil {
       snap.add(action, max: maxItems)
       save(snap)
     }

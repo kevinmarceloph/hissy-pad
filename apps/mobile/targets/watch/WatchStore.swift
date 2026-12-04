@@ -4,7 +4,11 @@
 //                  time the phone app is open and signed in), the watch keeps every row
 //                  and syncs with the server on its own (PadSync), on Wi-Fi or cellular,
 //                  with the phone nowhere near. A line typed or crossed out with no
-//                  network at all is held here and sent when there is one.
+//                  network at all is held here and sent when there is one. A new line
+//                  is handed to the phone as well, as it was made (same id, same stamp),
+//                  so it also arrives by way of the phone app if the watch is put to
+//                  sleep before its own send is through (2026-12-04: lines sat here for
+//                  hours). The server and the app take whichever comes first.
 //   the snapshot   Until then (the phone app is not signed in, so there is no server to
 //                  talk to), the last snapshot the iPhone sent, as before: a Done goes
 //                  back to the phone, at once if it is in reach and otherwise as a
@@ -28,6 +32,9 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   private let sync: PadSync
   private var savedSession: Session?
   private var reported: String? // the account the phone was last told about ("" for none)
+  // The file was there at launch and could not be read (the watch had not been unlocked
+  // since it started). Nothing is written over it until it has been read: see thaw().
+  private var locked = false
   private var timer: Timer?
 
   // The snapshot source.
@@ -48,7 +55,13 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   override private init() {
     let session = Keychain.read()
     savedSession = session
-    sync = PadSync(copy: Disk.read(), session: session)
+    var kept: PadCopy?
+    switch Disk.read() {
+    case .copy(let copy): kept = copy
+    case .unreadable: locked = true
+    case .none: break
+    }
+    sync = PadSync(copy: kept, session: session)
     pending = Set(store.stringArray(forKey: pendingKey) ?? [])
     super.init()
     if let json = store.string(forKey: snapshotKey) { snapshot = Snapshot.decode(json) }
@@ -90,7 +103,10 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   // A new line at the top of a pad. False for blank text.
   func add(_ text: String, to padId: String) -> Bool {
     if sync.copy != nil {
-      guard sync.add(text, pad: padId == mainPadId ? nil : padId) else { return false }
+      guard let patch = sync.add(text, pad: padId == mainPadId ? nil : padId) else { return false }
+      // By way of the phone too, as the row the watch sends: the system delivers this even
+      // while the watch app sleeps, and the app makes the same row if it has none of that id.
+      send(["id": patch.id, "dir": "add", "pad": padId, "text": patch.text, "at": Double(patch.at), "rank": patch.rank])
       kick()
       return true
     }
@@ -139,14 +155,46 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
 
   // MARK: its own copy
 
-  // Sync now, without waiting for it.
+  // Sync now, without waiting for it. With something to send, the system is asked to keep
+  // the app running until it is sent (the wrist usually drops right after a line is typed,
+  // and a request cut off there used to wait for the next background refresh), and a round
+  // that stopped on the network is tried twice more.
   func kick() {
-    Task { await sync.sync() }
+    guard (sync.copy?.unsent ?? 0) > 0 else {
+      Task { await sync.sync() }
+      return
+    }
+    let over = DispatchSemaphore(value: 0)
+    ProcessInfo.processInfo.performExpiringActivity(withReason: "Sending lines") { expired in
+      // Called once to hold the app awake, and again with `expired` if time runs out.
+      if expired { over.signal() } else { _ = over.wait(timeout: .now() + 25) }
+    }
+    Task {
+      for wait: UInt64 in [0, 2, 5] {
+        if wait > 0 { try? await Task.sleep(nanoseconds: wait * 1_000_000_000) }
+        await sync.sync()
+        if sync.problem == nil { break } // through; what is still held was refused
+      }
+      over.signal()
+    }
+  }
+
+  // The file (and the session) that could not be read at launch, read now: what the file
+  // held to send is kept. Until then nothing is written over it.
+  private func thaw() {
+    guard locked else { return }
+    let found = Disk.read()
+    if case .unreadable = found { return }
+    locked = false
+    var old: PadCopy?
+    if case .copy(let copy) = found { old = copy }
+    sync.restore(copy: old, session: sync.session == nil ? Keychain.read() : nil)
   }
 
   // The app came to the front: sync, keep syncing while it stays there, and ask the phone
   // for a snapshot in case that is still the source.
   func wake() {
+    thaw()
     kick()
     askPhone()
     timer?.invalidate()
@@ -167,12 +215,19 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
 
   // The system gave that time.
   func background() async {
+    thaw()
     await sync.sync()
     rest()
   }
 
   // Something in the sync changed: keep it, draw it, and tell the phone who is signed in.
   private func absorb() {
+    thaw()
+    if locked {
+      redraw()
+      report()
+      return
+    }
     if let copy = sync.copy { Disk.write(copy) } else { Disk.remove() }
     if sync.session != savedSession {
       savedSession = sync.session
@@ -189,6 +244,8 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
       let synced = copy.syncedAt.map { "Synced \(Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet"
       if sync.session == nil {
         footer = "Open HissyPad on your iPhone to sign in again"
+      } else if copy.unsent > 0, let why = copy.refused {
+        footer = "\(copy.unsent) not accepted (\(why)). \(synced)"
       } else if copy.unsent > 0 {
         footer = "\(copy.unsent) to send. \(synced)"
       } else if sync.problem != nil {
@@ -303,9 +360,38 @@ private enum Disk {
     return dir.appendingPathComponent("pad.json")
   }
 
-  static func read() -> PadCopy? {
-    guard let file, let data = try? Data(contentsOf: file) else { return nil }
-    return try? JSONDecoder().decode(PadCopy.self, from: data)
+  enum Found {
+    case none          // no file: a new watch, or signed out
+    case copy(PadCopy)
+    case unreadable    // there, and locked: the watch has not been unlocked since it started
+  }
+
+  // Only what a copy has to send, for a file whose rows cannot be read any more.
+  private struct Unsent: Decodable {
+    let user: String
+    let pending: [DonePatch]?
+    let added: [AddPatch]?
+    let edited: [EditPatch]?
+  }
+
+  static func read() -> Found {
+    guard let file, FileManager.default.fileExists(atPath: file.path) else { return .none }
+    guard let data = try? Data(contentsOf: file) else { return .unreadable }
+    if let copy = try? JSONDecoder().decode(PadCopy.self, from: data) { return .copy(copy) }
+    // Rows this build cannot read: keep what was waiting to be sent and fetch the rest again.
+    if let kept = try? JSONDecoder().decode(Unsent.self, from: data) {
+      var old = PadCopy(user: kept.user)
+      old.pending = kept.pending ?? []
+      old.added = kept.added
+      old.edited = kept.edited
+      var fresh = PadCopy(user: kept.user)
+      fresh.takeUnsent(from: old)
+      return .copy(fresh)
+    }
+    // Nothing in it can be read. Set it aside instead of writing over it.
+    try? FileManager.default.removeItem(at: file.appendingPathExtension("bad"))
+    try? FileManager.default.moveItem(at: file, to: file.appendingPathExtension("bad"))
+    return .none
   }
 
   static func write(_ copy: PadCopy) {

@@ -86,7 +86,9 @@ export type WidgetAction =
   | { dir: 'left' | 'right' | 'up'; id: string } // send the line `id`
   | { dir: 'done'; id: string } // cross the line out where it is (the watch)
   | { dir: 'state'; id: string; state: LineState } // a bullet tapped on a widget: open, doing or done
-  | { dir: 'add'; id: string; pad: string; text: string } // a new line, with the id it was given
+  // A new line, with the id it was given. `at` and `rank` come from a watch that syncs by
+  // itself: the row it sends to the server (its updated_at in ms, its rank).
+  | { dir: 'add'; id: string; pad: string; text: string; at?: number; rank?: string }
 
 // The key that means "the Inbox", from before the Inbox was the root level: the same as
 // WIDGET_MAIN now. Siri and older widgets still send it.
@@ -211,7 +213,8 @@ export function cmdWidgetActions(actions: readonly WidgetAction[]): number {
       // only if it is a real, unused uuid.
       const id = UUID.test(a.id) && !all[a.id] ? a.id : undefined
       if (typeof a.text !== 'string' || (UUID.test(a.id) && all[a.id])) continue
-      if (cmdAddToPad(typeof a.pad === 'string' ? a.pad : WIDGET_INBOX, a.text, id)) n++
+      const made = id && typeof a.at === 'number' && Number.isFinite(a.at) && typeof a.rank === 'string' && a.rank ? { at: a.at, rank: a.rank } : undefined
+      if (cmdAddToPad(typeof a.pad === 'string' ? a.pad : WIDGET_INBOX, a.text, id, made)) n++
       continue
     }
     if (a.dir === 'done') {
@@ -247,7 +250,12 @@ export function cmdWidgetActions(actions: readonly WidgetAction[]): number {
 // home-screen Add button, Siri. `key` is a snapshot pad id; WIDGET_MAIN, WIDGET_INBOX and a
 // pad that is gone all mean the Inbox (the root). `id` fixes the new row's id. Returns the
 // new line's id, or '' for blank text.
-export function cmdAddToPad(key: string, text: string, id?: string): string {
+// `made` is for a line the watch also sends to the server itself: the row is written as the
+// watch made it, with its rank and its stamp, not as a newer one. So the two are the same
+// write, whichever reaches the server first, and anything done to the line since (which
+// this device may not have pulled yet) is the newer write and wins. Not for a pad that is
+// gone, where the line lands somewhere the watch did not put it.
+export function cmdAddToPad(key: string, text: string, id?: string, made?: { at: number; rank: string }): string {
   const clean = text.trim()
   if (!clean) return ''
   let newId = ''
@@ -259,6 +267,9 @@ export function cmdAddToPad(key: string, text: string, id?: string): string {
     const padId = wanted !== null && isPadNode(all[wanted]) ? wanted : null
     const res = insertAt(all, id ? { ...ctx, newId: () => id } : ctx, { parentId: padId, afterId: null }, clean)
     newId = res.newId
+    if (made && slot === null && padId === wanted) {
+      return { ...res.rows, [newId]: { ...res.rows[newId]!, rank: made.rank, updatedAt: new Date(made.at).toISOString() } }
+    }
     return slot !== null ? setSlot(res.rows, ctx, [newId], slot) : res.rows
   }, { label: 'widget:add' })
   return newId

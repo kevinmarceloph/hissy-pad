@@ -14,6 +14,8 @@
 //                    the latest one whenever it can, and keeps it)
 //   watch -> phone   {id, dir: "done"} or {id, dir: "add", pad, text}, sent at once when
 //                    the phone is in reach, else queued by the system until it is
+// A watch that syncs by itself sends its new lines this way too, with {at, rank}: the row
+// as it sends it to the server, in case that send is cut off when the watch app sleeps.
 // What arrives this way goes into the same queue as a widget button (Shared.done,
 // Shared.add), so the app applies it the next time it is in front.
 //
@@ -117,7 +119,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     if dir == "add" {
       guard let pad = message["pad"] as? String, let text = message["text"] as? String else { return }
       log.notice("a new line from the watch: \(id, privacy: .public)")
-      Shared.add(id: id, pad: pad, text: text)
+      Shared.add(id: id, pad: pad, text: text, at: message["at"] as? Double, rank: message["rank"] as? String)
     } else if dir == "done" {
       log.notice("done from the watch: \(id, privacy: .public)")
       Shared.done(line: id)

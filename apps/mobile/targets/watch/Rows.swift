@@ -2,7 +2,8 @@
 // the apps, in Swift, because the watch cannot run the shared packages:
 //   Outline.pads   packages/core/src/tree.ts (buildIndex) + packages/state/src/widget.ts
 //                  (widgetSnapshot): which lines are open, in which pad, in what order
-//   PadCopy.merge  packages/core/src/sync/engine.ts (pullNew): the newer updated_at wins
+//   PadCopy.merge  packages/core/src/sync/engine.ts (pullNew): the newer updated_at wins,
+//                  and the server's row over one of the same updated_at
 //   PadCopy.tick   packages/core/src/clock.ts
 //   PadCopy.add    packages/state/src/widget.ts (cmdAddToPad): a new line at the top of a pad
 //   Rank.before    packages/core/src/rank.ts (between(null, b))
@@ -45,15 +46,17 @@ enum Stamp {
   static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 }
 
-// A row as PostgREST sends it. Only the columns the watch reads.
+// A row as PostgREST sends it. Only the columns the watch reads. `out_until` is the day a
+// line is out until (Later, or forever for a recurring item's template; `due` in the apps).
 struct WireRow: Decodable {
-  static let columns = "id,parent_id,rank,text,done,pad,updated_at,deleted_at,synced_at"
+  static let columns = "id,parent_id,rank,text,done,pad,out_until,updated_at,deleted_at,synced_at"
   let id: String
   let parent_id: String?
   let rank: String
   let text: String
   let done: Bool
   let pad: Bool?
+  let out_until: String?
   let updated_at: String
   let deleted_at: String?
   let synced_at: String
@@ -69,15 +72,16 @@ struct Row: Codable, Equatable {
   var pad: Bool
   var deleted: Bool
   var updated: Int64
+  var out: String? // out of the pads until this day; optional, so a file from before reads
 
-  init(id: String, parent: String? = nil, rank: String, text: String, done: Bool = false, pad: Bool = false, deleted: Bool = false, updated: Int64) {
+  init(id: String, parent: String? = nil, rank: String, text: String, done: Bool = false, pad: Bool = false, deleted: Bool = false, updated: Int64, out: String? = nil) {
     self.id = id; self.parent = parent; self.rank = rank; self.text = text
-    self.done = done; self.pad = pad; self.deleted = deleted; self.updated = updated
+    self.done = done; self.pad = pad; self.deleted = deleted; self.updated = updated; self.out = out
   }
 
   init?(_ w: WireRow) {
     guard let updated = Stamp.ms(w.updated_at) else { return nil }
-    self.init(id: w.id, parent: w.parent_id, rank: w.rank, text: w.text, done: w.done, pad: w.pad == true, deleted: w.deleted_at != nil, updated: updated)
+    self.init(id: w.id, parent: w.parent_id, rank: w.rank, text: w.text, done: w.done, pad: w.pad == true, deleted: w.deleted_at != nil, updated: updated, out: w.out_until)
   }
 }
 
@@ -147,6 +151,12 @@ struct PadCopy: Codable {
   var cursor: String?    // the newest synced_at fetched, as the server wrote it
   var clock: Int64 = 0   // the latest timestamp made or seen here
   var syncedAt: Double?  // when a sync last went all the way through
+  var epoch: Int?        // which columns the rows here were fetched with (PadCopy.columnsEpoch)
+  var refused: String?   // why the server said no to a change that is still held here
+
+  // Raised when WireRow learns a column: every row is fetched once more, so the rows kept
+  // from before get it (PULL_EPOCH in core's sync engine, for the watch).
+  static let columnsEpoch = 1
 
   init(user: String) { self.user = user }
 
@@ -199,11 +209,8 @@ struct PadCopy: Codable {
     row.text = clean
     row.updated = at
     rows[id] = row
-    // A line typed here and not sent yet goes with its new text instead.
-    if let i = added?.firstIndex(where: { $0.id == id }), let a = added?[i] {
-      added?[i] = AddPatch(id: a.id, parent: a.parent, rank: a.rank, text: clean, at: a.at)
-      return true
-    }
+    // A line typed here and not sent yet is still sent as it was made, and this after it:
+    // the phone may have been handed that line too (WatchStore.add), with the same stamp.
     edited = (edited ?? []).filter { $0.id != id } + [EditPatch(id: id, text: clean, at: at)]
     return true
   }
@@ -211,16 +218,27 @@ struct PadCopy: Codable {
   // How many changes made here the server has not been told about.
   var unsent: Int { pending.count + (added?.count ?? 0) + (edited?.count ?? 0) }
 
-  // Take in rows fetched from the server, oldest synced_at first. A row wins when it is
-  // newer than the copy here. A line crossed out here and not sent yet stays crossed out
-  // if that is the newer change, which is also what the server will decide.
-  mutating func merge(_ page: [WireRow]) {
-    for wire in page {
-      guard let row = Row(wire) else { continue }
-      clock = max(clock, row.updated)
-      if let mine = rows[row.id], mine.updated >= row.updated { continue }
-      rows[row.id] = row
+  // The changes made here and not sent yet that another copy holds: taken over, so they
+  // are not lost when this copy replaces that one (a file that could not be read at launch
+  // and can now). A line typed there is put back among the rows.
+  mutating func takeUnsent(from old: PadCopy) {
+    guard old.user == user else { return }
+    for patch in old.added ?? [] where !(added ?? []).contains(where: { $0.id == patch.id }) {
+      if rows[patch.id] == nil { rows[patch.id] = Row(id: patch.id, parent: patch.parent, rank: patch.rank, text: patch.text, updated: patch.at) }
+      added = (added ?? []) + [patch]
     }
+    for patch in old.edited ?? [] where !(edited ?? []).contains(where: { $0.id == patch.id }) {
+      edited = (edited ?? []) + [patch]
+    }
+    for patch in old.pending where !pending.contains(where: { $0.id == patch.id }) {
+      pending.append(patch)
+    }
+    clock = max(clock, old.clock)
+    reapply()
+  }
+
+  // Changes held here show on the rows again, where they are the newer write.
+  private mutating func reapply() {
     for patch in pending {
       guard var row = rows[patch.id], patch.at > row.updated else { continue }
       row.done = true
@@ -233,6 +251,20 @@ struct PadCopy: Codable {
       row.updated = patch.at
       rows[patch.id] = row
     }
+  }
+
+  // Take in rows fetched from the server, oldest synced_at first. A row wins when it is
+  // newer than the copy here, or as new: the server's row has the columns a row kept from
+  // before lacks. A line crossed out here and not sent yet stays crossed out
+  // if that is the newer change, which is also what the server will decide.
+  mutating func merge(_ page: [WireRow]) {
+    for wire in page {
+      guard let row = Row(wire) else { continue }
+      clock = max(clock, row.updated)
+      if let mine = rows[row.id], mine.updated > row.updated { continue }
+      rows[row.id] = row
+    }
+    reapply()
     if let last = page.last { cursor = last.synced_at }
   }
 
@@ -245,13 +277,15 @@ struct PadCopy: Codable {
 }
 
 enum Outline {
-  // The fixed tabs, first in this order (FIXED_PADS in core's pads.ts). Inbox is the root
-  // level; Today and Later are the first pad rows of those names, case ignored.
-  static let fixed = ["Today", "Inbox", "Later"]
+  // Today and Later were pads until 2026-11-29. Their rows are kept alive and out of sight
+  // (isLegacyPad in core's pads.ts), and the apps move whatever is put under one to the
+  // Inbox, so the watch lists neither: a line added there would leave it at the next sync.
+  static let legacy = ["today", "later"]
 
-  // Every pad with its open top-level lines, top first, in the app's tab order: Today, the
-  // Inbox (the root level), Later, then each other row at the root with `pad` set. Open means
-  // not crossed out and not a blank spacer.
+  // Every pad with its open top-level lines, top first, in the app's tab order: the Inbox
+  // (the root level), then each other row at the root with `pad` set. Open means not
+  // crossed out, not a blank spacer and not out until a later day (Later, and a recurring
+  // item's template: `out`, as padLines in core skips `due`).
   static func pads(_ rows: [String: Row]) -> [WidgetPad] {
     let live = rows.values.filter { !$0.deleted }
     let ids = Set(live.map(\.id))
@@ -290,7 +324,7 @@ enum Outline {
       (children[id] ?? []).reduce(0) { $0 + (trimmed($1.text).isEmpty ? 0 : 1) + under($1.id) }
     }
     func pad(_ id: String?, _ name: String) -> WidgetPad {
-      let open = (children[id] ?? []).filter { !$0.pad && !$0.done && (!trimmed($0.text).isEmpty || children[$0.id] != nil) }
+      let open = (children[id] ?? []).filter { !$0.pad && !$0.done && $0.out == nil && (!trimmed($0.text).isEmpty || children[$0.id] != nil) }
       let items = open.map { r -> WidgetItem in
         let line = trimmed(String(r.text.split(separator: "\n", omittingEmptySubsequences: false).first ?? ""))
         return WidgetItem(id: r.id, text: line.count > 140 ? line.prefix(139) + "…" : line, subs: under(r.id))
@@ -298,21 +332,10 @@ enum Outline {
       return WidgetPad(id: id ?? mainPadId, name: name, count: items.count, items: items)
     }
     let root = children[nil] ?? []
-    var taken = Set<String>()
-    var fixedPads: [WidgetPad] = []
-    for name in fixed {
-      if name == "Inbox" {
-        fixedPads.append(pad(nil, name))
-        continue
-      }
-      guard let p = root.first(where: { $0.pad && trimmed($0.text).lowercased() == name.lowercased() }) else { continue }
-      taken.insert(p.id)
-      fixedPads.append(pad(p.id, name))
-    }
-    let others = root.filter { $0.pad && !taken.contains($0.id) }.map { p -> WidgetPad in
+    let others = root.filter { $0.pad && !legacy.contains(trimmed($0.text).lowercased()) }.map { p -> WidgetPad in
       let name = trimmed(p.text)
       return pad(p.id, name.isEmpty ? "Untitled pad" : name)
     }
-    return fixedPads + others
+    return [pad(nil, "Inbox")] + others
   }
 }

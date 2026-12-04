@@ -163,6 +163,23 @@ describe('the widget', () => {
     expect(listPads(all()).map((p) => p.text)).toEqual(['Work'])
   })
 
+  it('a line the watch also sends itself is made as the watch made it: its id, its rank, its stamp', () => {
+    const given = '3c1f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b'
+    const at = Date.parse('2026-12-04T03:00:00.123Z')
+    expect(cmdWidgetActions([{ dir: 'add', id: given, pad: WIDGET_MAIN, text: 'paper bags', at, rank: 'Yzz' }])).toBe(1)
+    // The same write as the watch's own, so the server keeps whichever came first and a
+    // newer edit made elsewhere still wins over this one.
+    expect(all()[given]).toMatchObject({ text: 'paper bags', parentId: null, rank: 'Yzz', updatedAt: '2026-12-04T03:00:00.123Z' })
+    expect(whole().startsWith('paper bags\nA\n')).toBe(true)
+    // Delivered again after the line is here (the watch's send got through and was pulled): nothing.
+    expect(cmdWidgetActions([{ dir: 'add', id: given, pad: WIDGET_MAIN, text: 'paper bags', at, rank: 'Yzz' }])).toBe(0)
+    // For a pad that is gone the line goes to the Inbox as a new write, not with the watch's rank.
+    const other = '4d1f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b'
+    expect(cmdWidgetActions([{ dir: 'add', id: other, pad: 'gone', text: 'elsewhere', at, rank: 'a5' }])).toBe(1)
+    expect(all()[other]!.rank).not.toBe('a5')
+    expect(all()[other]!.updatedAt).not.toBe('2026-12-04T03:00:00.123Z')
+  })
+
   it('a line added through Siri keeps the id it was given, so a later press on it finds it', () => {
     const given = '0b6f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b'
     expect(cmdWidgetActions([

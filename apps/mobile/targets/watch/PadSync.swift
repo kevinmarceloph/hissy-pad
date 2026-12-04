@@ -41,16 +41,34 @@ final class PadSync {
     changed()
   }
 
+  // The copy and the session the watch held, read after all (they could not be at launch).
+  // The session is taken if there is none; of the copy, what it had to send is taken over,
+  // or the whole of it when there is none here yet.
+  func restore(copy old: PadCopy?, session saved: Session?) {
+    if session == nil, let saved { session = saved }
+    if let old {
+      if copy == nil {
+        copy = session == nil || session?.user == old.user ? old : session.map { PadCopy(user: $0.user) }
+      } else {
+        copy?.takeUnsent(from: old)
+      }
+    } else if copy == nil, let session {
+      copy = PadCopy(user: session.user)
+    }
+    changed()
+  }
+
   func done(_ id: String) -> Bool {
     guard copy?.done(id) == true else { return false }
     changed()
     return true
   }
 
-  func add(_ text: String, pad: String?) -> Bool {
-    guard copy?.add(text, pad: pad) != nil else { return false }
+  // Returns the line as it will be sent, for the phone to be handed too.
+  func add(_ text: String, pad: String?) -> AddPatch? {
+    guard let id = copy?.add(text, pad: pad) else { return nil }
     changed()
-    return true
+    return copy?.added?.first { $0.id == id }
   }
 
   func edit(_ id: String, text: String) -> Bool {
@@ -117,13 +135,17 @@ final class PadSync {
       if s.expires - Date().timeIntervalSince1970 < 60 { s = try await refresh(s) }
       let remote = Remote(url: s.url, key: s.key)
       let mine = { self.copy?.user == s.user && self.session?.user == s.user }
+      var refused: String?
 
       // New lines first: a line typed and then crossed out here needs to exist before its Done.
       for patch in copy?.added ?? [] {
         do {
           try await remote.add(patch, access: s.access)
-        } catch Remote.Failure.refused {
-          // The server will never take this one: let it go instead of blocking the rest.
+        } catch Remote.Failure.refused(let why) {
+          // The server said no. The change stays here, counted as not sent and tried
+          // again next round, and the rest go on: nothing made here is let go of.
+          refused = why
+          continue
         }
         guard mine() else { return }
         copy?.added?.removeAll { $0 == patch }
@@ -133,8 +155,11 @@ final class PadSync {
       for patch in copy?.edited ?? [] {
         do {
           try await remote.edit(patch, access: s.access)
-        } catch Remote.Failure.refused {
-          // The server will never take this one: let it go instead of blocking the rest.
+        } catch Remote.Failure.refused(let why) {
+          // The server said no. The change stays here, counted as not sent and tried
+          // again next round, and the rest go on: nothing made here is let go of.
+          refused = why
+          continue
         }
         guard mine() else { return }
         copy?.edited?.removeAll { $0 == patch }
@@ -144,14 +169,22 @@ final class PadSync {
       for patch in copy?.pending ?? [] {
         do {
           try await remote.done(patch, access: s.access)
-        } catch Remote.Failure.refused {
-          // The server will never take this one: let it go instead of blocking the rest.
+        } catch Remote.Failure.refused(let why) {
+          // The server said no. The change stays here, counted as not sent and tried
+          // again next round, and the rest go on: nothing made here is let go of.
+          refused = why
+          continue
         }
         guard mine() else { return }
         copy?.pending.removeAll { $0 == patch }
         changed()
       }
 
+      // Rows kept from before the watch read a column are fetched again, all of them.
+      if copy?.epoch != PadCopy.columnsEpoch {
+        copy?.cursor = nil
+        copy?.epoch = PadCopy.columnsEpoch
+      }
       var since = copy?.since()
       while true {
         let rows = try await remote.pull(since: since, limit: page, access: s.access)
@@ -161,6 +194,7 @@ final class PadSync {
         since = last.synced_at
       }
       copy?.syncedAt = Date().timeIntervalSince1970
+      copy?.refused = refused
       problem = nil
       changed()
     } catch Remote.Failure.unauthorized where retry {
