@@ -3,7 +3,7 @@
 // initial state. Call loadPad() (or mount the app) afterwards. Today is a view, not a pad:
 // a fresh table has no pad rows.
 import { boomerangGroups, createMemoryStore, listPads, pad, scopePad, shape, type Rows } from '@hissypad/core'
-import { configureLocalStore, usePad } from './store'
+import { configureLocalStore, usePad, dropHolds } from './store'
 import { useSort } from './sort'
 
 // The whole table as one outline, for tests: the Inbox's lines, then each pad in root order
@@ -26,6 +26,7 @@ export function tableShape(all: Rows = usePad.getState().all): string {
 export function resetStore(outline?: string) {
   const mem = createMemoryStore(Object.values(outline ? pad(outline) : {}))
   configureLocalStore(mem)
+  dropHolds()
   usePad.setState({
     all: {}, rows: {}, padId: null, zoomId: null, slotId: null, dayId: null, partId: null, folded: [], archivedShown: true, dayArchivedShown: true, archive: false, archiveOlder: false, load: 'loading', storageError: null, editing: null,
     selection: [], anchorId: null, focusId: null, past: [], future: [], session: null, sync: null,

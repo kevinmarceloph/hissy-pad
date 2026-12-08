@@ -3,10 +3,10 @@
 // toolbar's "Category…" runs, and the category list the pad reads to draw the icons.
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
-import { classifyByEmoji, iconMap, lookKey, padLooks, setCategory, type PadLook, type Rows } from '@hissypad/core';
+import { classifyByEmoji, iconMap, lookKey, moveByEmoji, padLooks, setCategory, type PadLook, type Rows } from '@hissypad/core';
 import { activeCategories, lookCategory, type Category } from '@hissypad/core/hours';
 
-import { applyAll, applyQuiet, getLocalStore, setClassifier, usePad, archiveShown } from '../store';
+import { applyAll, applyQuiet, dayNow, getLocalStore, setClassifier, usePad, archiveShown } from '../store';
 import { targets } from '../selection';
 import { setCopyPrefix } from '../commands';
 
@@ -50,10 +50,13 @@ export function useLook(id: string | null | undefined): Category | undefined {
   return useLineCategory(useLookKey(id));
 }
 
-// ---- an emoji in front of a line is its category -------------------------------------------
+// ---- an emoji in front of a line is its pad -----------------------------------------------
+// A pad's or a sub-pad's icon typed in front of a line moves the line there, with a reminder
+// for now (core's moveByEmoji; the store holds the line on screen until it is let go of).
+// An icon that is only an old category's still gives the line that category, until part 4.
 
 let icons = new Map<string, string>();
-setClassifier((all, ctx, ids) => classifyByEmoji(all, ctx, ids, icons));
+setClassifier((all, ctx, ids) => classifyByEmoji(moveByEmoji(all, ctx, ids, dayNow().day), ctx, ids, icons));
 
 // And the other way: a copied line carries its category's emoji in front of its text, so
 // pasting it back puts it in that category again. A category with no icon adds nothing,

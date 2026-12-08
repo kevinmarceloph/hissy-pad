@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, boomerang, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon } from '@hissypad/core/hours'
-import { apply, applyAll, archiveShown, laterShown, getLocalStore, dayNow, openLater, openPad, openToday, revealRow, shownSlot, usePad } from './store'
+import { apply, applyAll, archiveShown, laterShown, getLocalStore, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -134,6 +134,7 @@ export function countOf(ids: Iterable<string>, rows: Rows = usePad.getState().ro
 
 // A pad shown with nothing in it gets one blank line to type into (the same rule as
 // deleting the last line). Returns that line's id, or null when the pad has lines.
+setOnEmptied(() => void ensureLine())
 export function ensureLine(): string | null {
   // An open hour may be empty: a line made for it would land in Today, in the hour.
   // (Nor is the Archive given one: nothing is made there from nothing.)
@@ -304,7 +305,10 @@ export function cmdMoveTo(place: Place, remind = false): number {
   const index = buildIndex(rows)
   const ids = topmost(index, targets()).filter((id) => place.subId === null || (id !== place.subId && rows[id]?.parentId !== place.subId))
   if (ids.length === 0) return 0
-  stopEditing()
+  // In a pad as itself the move waits for the focus to leave: the lines stay under the hand,
+  // drawn where they were with a chip that says where they went (the store's `holds`).
+  const waits = shownSlot() === null && !archived && !laterShown() && usePad.getState().zoomId === null
+  if (!waits) stopEditing()
   const n = countOf(ids.flatMap((id) => [id, ...descendantIds(index, id)]), rows)
   // Out of an hour or a day, the lines stop being scheduled: they and what is under them
   // lose their day and hour, so they are in the place and nowhere else (Kevin, 2026-12-09).
@@ -314,8 +318,11 @@ export function cmdMoveTo(place: Place, remind = false): number {
     const moved = archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)
     const out = unslot.length ? setSlot(moved, ctx, unslot, null, true) : moved
     return remind ? boomerang(out, ctx, ids, dayNow().day, dayNow().day) : out
-  }, { label: 'cmdMoveTo' })
-  usePad.setState({ selection: [], anchorId: null, focusId: null })
+  }, { label: 'cmdMoveTo', hold: waits })
+  if (!waits) usePad.setState({ selection: [], anchorId: null, focusId: null })
+  // The menu took the focus: the caret goes back in the line that was being typed in.
+  const typing = usePad.getState().editing
+  if (waits && typing) usePad.setState({ editing: { ...typing, caret: 'end', rev: typing.rev + 1 } })
   ensureLine()
   log('pad:move', { n, to: placeKey(place).slice(0, 8) })
   return n

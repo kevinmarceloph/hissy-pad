@@ -124,8 +124,12 @@ describe('pads', () => {
     await user.click(within(rowByText('b')).getByRole('button', { name: /Select line/ }))
     await user.click(screen.getByRole('button', { name: 'Move to…' }))
     await user.click(screen.getByRole('menuitem', { name: 'Work' }))
+    // The move waits for the focus to leave: the line is still here, selected, and says where it went.
+    expect(texts()).toBe('a\nb\n  b1\nc')
+    expect(document.querySelector('.row.is-selected > .slot.going')).toHaveTextContent('Moved to Work')
+    expect(screen.getAllByRole('status').map((el) => el.textContent).join(' ')).toMatch(/Moved 2 lines to “Work”/)
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(texts()).toBe('a\nc')
-    expect(screen.getByRole('status')).toHaveTextContent(/Moved 2 lines to “Work”/)
     await user.click(tab('Work'))
     expect(texts()).toBe('b\n  b1\n')
   })
@@ -260,6 +264,7 @@ describe('pads', () => {
     await user.click(screen.getByRole('button', { name: 'Move to…' }))
     expect(within(screen.getByRole('menu', { name: 'Move to pad' })).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Today', 'Inbox → trip'])
     await user.click(screen.getByRole('menuitem', { name: 'Inbox → trip' }))
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(texts()).toBe('keep\n#trip\n  later\n  flights')
     // From another pad, the chevron beside Inbox lists its sub-pads and opens the Inbox at it.
     await user.click(screen.getByRole('button', { name: 'New pad' }))

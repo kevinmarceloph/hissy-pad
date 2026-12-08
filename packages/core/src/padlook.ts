@@ -8,7 +8,9 @@
 // still says its old category (`category`, an id of Hours' list): `lookKey` hands back
 // either, and the app looks both up in one list (state/hours/line-categories.ts).
 import type { NodeRow, OpCtx, Rows } from './types'
-import { isPadNode, isSubPad } from './pads'
+import { isPadNode, isSubPad, moveToPlace, placeOf } from './pads'
+import { boomerang } from './boomerang'
+import { isLive } from './tree'
 
 export interface PadLook {
   id: string            // the pad's or the sub-pad's row
@@ -83,4 +85,35 @@ export function setHidden(all: Rows, ctx: OpCtx, padId: string, hidden: boolean)
   const r = all[padId]
   if (!isPadNode(r) || r.hidden === hidden) return all
   return { ...all, [padId]: { ...r, hidden, updatedAt: ctx.now() } }
+}
+
+// A pad's emoji typed in front of a line moves the line to that pad (Kevin, 2026-12-09; it
+// gave the line a category before): "🛒 oat milk" becomes "oat milk" at the top of the pad
+// or sub-pad whose icon is 🛒, with a reminder for now, so it is in Later too. The emoji has
+// to be followed by a space, so one still being typed is left alone. A line that already
+// lives there only loses the emoji. Pads, sub-pads, dividers and templates are left alone.
+// `today` is Hours' day. Returns `all` itself when nothing changes.
+const VS16 = /\uFE0F/g
+export function moveByEmoji(all: Rows, ctx: OpCtx, ids: Iterable<string>, today: string): Rows {
+  const looks = padLooks(all)
+  if (looks.length === 0) return all
+  let icons: Map<string, string> | null = null
+  let out = all
+  for (const id of ids) {
+    const r = out[id]
+    if (!isLive(r) || r.divider || r.repeat || canHaveLook(out, r)) continue
+    const m = /^(\S+)\s+/u.exec(r.text)
+    if (!m) continue
+    if (!icons) {
+      icons = new Map()
+      for (const l of looks) if (l.icon && !icons.has(l.icon.replace(VS16, ''))) icons.set(l.icon.replace(VS16, ''), l.id)
+    }
+    const to = icons.get(m[1]!.replace(VS16, ''))
+    const place = to ? placeOf(out, to) : null
+    if (!to || !place) continue
+    out = { ...out, [id]: { ...r, text: r.text.slice(m[0].length), updatedAt: ctx.now() } }
+    if (lookRow(out, id)?.id === to) continue
+    out = boomerang(moveToPlace(out, ctx, [id], place), ctx, [id], today, today)
+  }
+  return out
 }

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { archiveOnScreen, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -154,8 +154,9 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
       else cmdIndent()
     } else if (e.key === 'Escape') {
       e.preventDefault()
-      ta.blur()
+      // Selected before the blur, so a line held here by a move (the store's holds) is never let go of in between.
       select([row.id], row.id)
+      ta.blur()
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.altKey || (mod(e) && e.shiftKey))) {
       e.preventDefault()
       cmdMove(e.key === 'ArrowUp' ? 'up' : 'down')
@@ -211,6 +212,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
   // come the line's words underlined, for as long as the reminder is on. In Later itself the
   // headings say the day, so a top-level line there says its pad in the flag's place.
   const inLater = usePad((s) => laterShown(s))
+  const going = usePad((s) => heldTo(s, row.id))
   const today = dayNow().day
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
@@ -324,6 +326,10 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
             </button>
           )}
         </div>
+      )}
+      {going !== null && (
+        // A move that waits for the focus to leave (the store's holds): where the line went.
+        <span className="slot going" title={`Moved to ${going}. It leaves this list when you leave the line.`}><span aria-hidden="true">→ </span><span className="sr-only">Moved to </span>{going}</span>
       )}
       {(card === 'first' || card === 'only') && !archived && (
         // An hour's current item, as a card: the toolbar's "add a sub item", small, at its right.

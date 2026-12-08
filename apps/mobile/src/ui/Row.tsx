@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
-import { apply, cmdAddChildOf, dayNow, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
+import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
 import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
@@ -61,6 +61,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const today = dayNow().day
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
+  const going = usePad((st) => heldTo(st, row.id))
   const laterPad = usePad((st) => (laterShown(st) && row.parentId === null ? padName(st.all, padOf(st.all, row.id)) : null))
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
@@ -301,6 +302,10 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
           </Text>
         </Pressable>
       )}
+      {going !== null && (
+        // A move that waits for the focus to leave (the store's holds): where the line went.
+        <Text accessibilityLabel={`Moved to ${going}`} numberOfLines={1} style={[s.going, { color: theme.ink, borderColor: theme.inkMute }]}>→ {going}</Text>
+      )}
       {big && !archived && (
         // An hour's current item, as a card: the toolbar's "add a sub item", small, at its right.
         <Pressable accessibilityRole="button" accessibilityLabel="Add a sub item to this card" hitSlop={8} onPress={() => cmdAddChildOf(row.id)} style={({ pressed }) => [s.cardSub, { opacity: pressed ? 0.5 : 1 }]}>
@@ -447,6 +452,7 @@ const s = StyleSheet.create({
   input: { transform: [{ translateY: -INPUT_SHIFT }] },
   inputLine: { lineHeight: LINE },
   category: { marginTop: (LINE - 22) / 2, marginRight: 6 },
+  going: { flexShrink: 0, maxWidth: 150, marginLeft: 6, marginTop: (LINE - 20) / 2, paddingHorizontal: 6, lineHeight: 18, fontSize: 12, fontWeight: '600', borderWidth: 1, borderStyle: 'dashed', borderRadius: 4, overflow: 'hidden' },
   divider: { flexDirection: 'row', alignItems: 'center' },
   dividerRule: { flexGrow: 1, flexShrink: 1, flexBasis: 16, minWidth: 16, height: StyleSheet.hairlineWidth * 2 },
   // The system's sans-serif (no fontFamily), in small caps cut by hand (Kevin, 2026-12-01).

@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, inheritPadCategory, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, inheritPadCategory, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
 } from '@hissypad/core'
@@ -141,10 +141,21 @@ usePad.subscribe((s, prev) => {
     set({ rows: archiveView(s.all).rows })
     return
   }
-  if (s.load !== 'ready' || s.padId !== null || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.archive || s.later) return
-  const rows = padView(s.all, null)
-  if (Object.keys(rows).length !== Object.keys(s.rows).length) set({ rows })
+  if (s.load !== 'ready' || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.archive || s.later) return
+  // Any pad keeps a line a move took out of it (or to another part of it) until it is let go of: `holds`.
+  if (s.padId !== null && holds.size === 0) return
+  const had = holds.size
+  const rows = padView(s.all, s.padId)
+  if (Object.keys(rows).length !== Object.keys(s.rows).length || holds.size !== had) {
+    set({ rows })
+    if (Object.keys(rows).length === 0) onEmptied?.()
+  }
 })
+// A pad the last held line just left is empty: the pads side gives it its blank first line.
+let onEmptied: (() => void) | null = null
+export function setOnEmptied(fn: (() => void) | null) {
+  onEmptied = fn
+}
 
 // What `rows` holds: the pad shown, or, while zoomed, the lines under the zoomed one, or,
 // while an hour is open, that hour's lines. One of the three at a time: a zoom and an open
@@ -296,6 +307,9 @@ export function shownSlot(s: Pick<PadState, 'slotId' | 'zoomId' | 'dayId'> = get
 // a day or an hour is seen in Today, not here. A line being typed in or selected stays
 // until it is let go of (the watcher under the store's making takes it out then).
 function padView(all: Rows, padId: PadId): Rows {
+  return withHolds(all, padId, plainPadView(all, padId))
+}
+function plainPadView(all: Rows, padId: PadId): Rows {
   const rows = scopePad(all, padId, 'shown')
   if (padId !== null) return rows
   const { editing, selection } = get()
@@ -303,6 +317,53 @@ function padView(all: Rows, padId: PadId): Rows {
   const here = hideAway(rows, dayClock().day, keep)
   // (Not while Sort deals the Inbox: a card given an hour is still the card on screen.)
   return sortMode ? here : hideScheduled(here, dayKeyNow(), keep)
+}
+
+// A move waits for the focus to leave (Kevin, 2026-12-09, as in Things): a line that Move
+// to… or a pad's emoji sent somewhere else while it was typed in or selected is written
+// there at once, and is still drawn where it was, with a chip that says where it went
+// (heldTo), until it is let go of. `holds` is those lines: the place each is drawn at, in
+// the view's terms, and the parent the move gave it (`to`: once the table says otherwise,
+// an undo or another device, the hold is over). They are of one pad, `holdsPad`.
+let holds = new Map<string, { parentId: string | null; rank: string; to: string | null }>()
+let holdsPad: PadId = null
+function withHolds(all: Rows, padId: PadId, rows: Rows): Rows {
+  if (holds.size === 0) return rows
+  if (padId !== holdsPad || sortMode) {
+    holds = new Map()
+    return rows
+  }
+  const { editing, selection } = get()
+  const focus = new Set(editing ? [...selection, editing.id] : selection)
+  let out: Record<string, NodeRow> | null = null
+  let index: ReturnType<typeof buildIndex> | null = null
+  for (const [id, at] of [...holds]) {
+    const r = all[id]
+    if (!focus.has(id) || !isLive(r) || r.parentId !== at.to || (at.parentId !== null && !(at.parentId in rows))) {
+      holds.delete(id)
+      continue
+    }
+    out ??= { ...rows }
+    out[id] = { ...r, parentId: at.parentId, rank: at.rank }
+    // What is under it went with it: drawn under it still.
+    if (!(id in rows)) for (const d of descendantIds((index ??= buildIndex(all)), id)) out[d] = all[d]!
+  }
+  return out ?? rows
+}
+// Where a held line went, for its chip: the pad's name (and the sub-pad's), then "Later"
+// when it has a reminder. null for a line that is not held.
+export function heldTo(s: Pick<PadState, 'all' | 'rows'>, id: string): string | null {
+  const at = holds.get(id)
+  const r = s.all[id]
+  if (!at || !r || !(id in s.rows) || r.parentId !== at.to) return null
+  const parent = r.parentId === null ? null : s.all[r.parentId]
+  const place = !parent ? 'Inbox' : parent.pad && parent.parentId === null ? parent.text || 'Untitled pad' : `${(parent.parentId && s.all[parent.parentId]?.text) || 'Inbox'} → ${parent.text}`
+  return r.due && !r.repeat ? `${place} · Later` : place
+}
+export const isHeld = (id: string) => holds.has(id)
+// For tests, and for anything that replaces the table: nothing is held.
+export function dropHolds() {
+  holds = new Map()
 }
 
 // Write whatever differs between two versions of the table to local storage as dirty.
@@ -353,7 +414,8 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
     : later && !zoomed
       // Later's lines stay in their pads; a move among them changes Later's own order.
       ? unscopeLater(all, shownLater && shownLater.rows === rows ? shownLater : laterView(all), changedRows(rows, next), dayClock().day, ctx.now)
-      : changedRows(rows, next).map((r) => unscopeRow(r, root))
+      // (A held line stays where its move put it, whatever the op did to its place here.)
+      : changedRows(rows, next).map((r) => (!zoomed && holds.has(r.id) && all[r.id] ? { ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank } : unscopeRow(r, root)))
   for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
   // (Or the Archive's: a move there is not kept.)
   // An hour's view can leave nothing to write (a move among its lines: it keeps no order).
@@ -366,7 +428,9 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
 
 // The same for an op that spans pads (move to another pad, a new pad, a fresh start): it
 // sees and returns the whole table.
-export function applyAll(fn: (all: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string } = {}): Rows {
+// `hold`: the op is a move, and the lines it takes out of their place on screen while they
+// are typed in or selected are drawn there until they are let go of (see `holds`).
+export function applyAll(fn: (all: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string; hold?: boolean } = {}): Rows {
   const { all } = get()
   const next = fn(all, ctx)
   const label = opts.label ?? 'op'
@@ -376,7 +440,7 @@ export function applyAll(fn: (all: Rows, ctx: OpCtx) => Rows, opts: { label?: st
   }
   const nextAll: Record<string, NodeRow> = { ...next }
   for (const id in all) if (!(id in next)) nextAll[id] = tombstone(all[id]!)
-  commit(all, nextAll, label, opts.coalesce)
+  commit(all, nextAll, label, opts.coalesce, opts.hold)
   return get().all
 }
 
@@ -406,7 +470,7 @@ export function setClassifier(fn: Classifier | null, key = 'emoji') {
   else classifiers.delete(key)
 }
 
-function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
+function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold = false) {
   const { past, padId } = get()
   // Pins stay first in their pad, and only a pad's top-level line stays pinned (pins.ts):
   // a drag or a paste that breaks that is put right in the same step, so one undo takes it back.
@@ -419,7 +483,12 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
   if (classifiers.size) {
     const typed = changedRows(all, nextAll).filter((r) => r.text !== all[r.id]?.text).map((r) => r.id)
     // Twice, so either one can come first: "3pm 💻 call" and "💻 3pm call" both read.
-    if (typed.length) for (let pass = 0; pass < 2; pass++) for (const fn of classifiers.values()) nextAll = fn(nextAll, ctx, typed)
+    if (typed.length) {
+      const before = nextAll
+      for (let pass = 0; pass < 2; pass++) for (const fn of classifiers.values()) nextAll = fn(nextAll, ctx, typed)
+      // A pad's emoji moves the line to that pad: it waits for the focus to leave, as a move does.
+      if (typed.some((id) => nextAll[id]?.parentId !== before[id]?.parentId)) hold = true
+    }
   }
   const dued = changedRows(all, nextAll).filter((r) => r.due || all[r.id]?.due).map((r) => r.id)
   // A recurring item's template is out for good at the top level of its pad, or it is no template (repeat.ts).
@@ -458,6 +527,7 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
     }
   }
   const newPast = merge ? [...past.slice(0, -1), entry] : [...past.slice(-UNDO_LIMIT + 1), entry]
+  if (hold) holdMoved(all, nextAll)
   const shown = view(nextAll, padId)
   // A line an edit took out of the view (given a day in the Inbox, say) is let go of.
   const { selection, anchorId, focusId } = get()
@@ -469,6 +539,22 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
     undoDepth: newPast.length,
   })
   persist(all, nextAll)
+}
+
+// The lines under the hand that a move just gave another parent, in a pad shown as itself:
+// each is held at the place it is drawn at now.
+function holdMoved(all: Rows, nextAll: Rows) {
+  const s = get()
+  if (s.load !== 'ready' || s.zoomId !== null || s.slotId !== null || s.dayId !== null || s.archive || s.later || sortMode) return
+  if (holdsPad !== s.padId) holds = new Map()
+  holdsPad = s.padId
+  for (const id of s.editing ? [...s.selection, s.editing.id] : s.selection) {
+    const at = s.rows[id]
+    const now = nextAll[id]
+    if (!at || !now || now.deletedAt !== null || (now.pad && now.parentId === null) || all[id]?.parentId === now.parentId) continue
+    const was = holds.get(id)
+    holds.set(id, { parentId: was?.parentId ?? at.parentId, rank: was?.rank ?? at.rank, to: now.parentId })
+  }
 }
 
 // Idempotent: StrictMode runs effects twice in dev, and two early callers must never both

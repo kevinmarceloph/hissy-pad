@@ -77,3 +77,34 @@ describe('setting a look', () => {
     expect(setHidden(all, ctx, 'top', true)).toBe(all)
   })
 })
+
+describe('a pad\'s emoji in front of a line', () => {
+  it('moves the line to that pad or sub-pad, with a reminder for now, and takes the emoji off', async () => {
+    const { moveByEmoji, createPad, insertAt, setKind, isBack, childrenOf, buildIndex } = await import('./index')
+    let n = 0
+    const ctx = { now: () => `2026-12-09T00:00:00.${String(++n).padStart(3, '0')}Z`, newId: () => `id${++n}` }
+    const made = createPad({}, ctx, 'Cook')
+    let all = setLook(made.rows, ctx, made.padId, { icon: '🍳', color: 'cobalt' })
+    const cook = made.padId
+    let res = insertAt(all, ctx, { parentId: cook, afterId: null }, 'Sweets')
+    all = setLook(setKind(res.rows, ctx, [res.newId], 'header'), ctx, res.newId, { icon: '🍰' })
+    const sweets = res.newId
+    res = insertAt(all, ctx, { parentId: null, afterId: null }, '🍳 adobo')
+    const a = res.newId
+    res = insertAt(res.rows, ctx, { parentId: null, afterId: a }, '🍰 leche flan')
+    const b = res.newId
+    res = insertAt(res.rows, ctx, { parentId: null, afterId: b }, '🍳still typing')
+    const c = res.newId
+    res = insertAt(res.rows, ctx, { parentId: cook, afterId: null }, '🍳 sinigang')
+    const d = res.newId
+    const out = moveByEmoji(res.rows, ctx, [a, b, c, d], '2026-12-09')
+    expect(out[a]).toMatchObject({ text: 'adobo', parentId: cook, due: '2026-12-09' })
+    expect(isBack(out[a]!, '2026-12-09')).toBe(true)
+    expect(childrenOf(buildIndex(out), cook)[0]!.id).toBe(a)
+    expect(out[b]).toMatchObject({ text: 'leche flan', parentId: sweets, due: '2026-12-09' })
+    // No space yet: left alone. Already there: only the emoji goes.
+    expect(out[c]).toBe(res.rows[c])
+    expect(out[d]).toMatchObject({ text: 'sinigang', parentId: cook, due: null })
+    expect(moveByEmoji(out, ctx, [a, b, c, d], '2026-12-09')).toBe(out)
+  })
+})

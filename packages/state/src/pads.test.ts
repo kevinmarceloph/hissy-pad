@@ -1,12 +1,13 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shape, idOf, listPads, setSlot } from '@hissypad/core'
-import { applyAll, dayNow, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
+import { shape, idOf, listPads, setDone, setSlot } from '@hissypad/core'
+import { apply, applyAll, dayNow, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
 import { redo, undo } from './history'
-import { select } from './selection'
+import { clearSelection, edit, select, stopEditing } from './selection'
+import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetPadCount, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -82,6 +83,33 @@ describe('pads in the store', () => {
     expect(usePad.getState().padId).toBeNull() // setAll via undo keeps us on main
   })
 
+  it('a pad\'s emoji typed in front of a line moves it there with a reminder for now, once the line is let go of', () => {
+    const cook = cmdNewPad('Cook')
+    cmdSetLook(cook, { icon: '🍳' })
+    openPad(null)
+    const b = idOf(usePad.getState().rows, 'B')
+    edit(b)
+    cmdSetText(b, '🍳 B')
+    const st = usePad.getState()
+    expect(st.all[b]).toMatchObject({ text: 'B', parentId: cook, due: dayNow().day })
+    // Still under the caret, with what is under it, and a chip that says where it went.
+    const due = `>${dayNow().day} `
+    expect(shown()).toBe(`A\n${due}B\n  B1\nC`)
+    expect(heldTo(st, b)).toBe('Cook · Later')
+    // More typing is an edit to the line in Cook.
+    cmdSetText(b, 'Bee')
+    expect(usePad.getState().all[b]).toMatchObject({ text: 'Bee', parentId: cook })
+    expect(shown()).toBe(`A\n${due}Bee\n  B1\nC`)
+    stopEditing()
+    expect(shown()).toBe('A\nC')
+    openPad(cook)
+    expect(shown()).toBe(`${due}Bee\n  B1\n`)
+    // One undo per step: the typing, then the move with its emoji.
+    undo()
+    undo()
+    expect(usePad.getState().all[b]).toMatchObject({ text: 'B', parentId: null, due: null })
+  })
+
   it('move to pad takes the selection with subtrees to the top of the other pad', () => {
     const w = cmdNewPad('Work')
     importOutline('w1', 'top')
@@ -89,8 +117,20 @@ describe('pads in the store', () => {
     const b = idOf(usePad.getState().rows, 'B')
     select([b], b)
     expect(cmdMoveToPad(w)).toBe(2)
+    // The move waits for the focus to leave: the row is in Work already, and still drawn
+    // here, selected, with a chip that says where it went.
+    expect(usePad.getState().all[b]!.parentId).toBe(w)
+    expect(shown()).toBe('A\nB\n  B1\nC')
+    expect(usePad.getState().selection).toEqual([b])
+    expect(heldTo(usePad.getState(), b)).toBe('Work')
+    expect(heldTo(usePad.getState(), idOf(usePad.getState().rows, 'A'))).toBeNull()
+    // An edit to it meanwhile stays an edit to the line in Work.
+    apply((rows, ctx) => setDone(rows, ctx, [b], true))
+    expect(usePad.getState().all[b]).toMatchObject({ parentId: w, done: true })
+    apply((rows, ctx) => setDone(rows, ctx, [b], false))
+    clearSelection()
     expect(main()).toBe('A\nC')
-    expect(usePad.getState().selection).toEqual([])
+    expect(heldTo(usePad.getState(), b)).toBeNull()
     openPad(w)
     expect(shown()).toBe('B\n  B1\nw1\n')
     // Back to main, at the top.
@@ -106,6 +146,7 @@ describe('pads in the store', () => {
     const vis = Object.keys(usePad.getState().rows)
     select(vis, vis[0]!, vis.at(-1)!)
     expect(cmdMoveToPad(w)).toBe(3)
+    clearSelection()
     expect(Object.values(usePad.getState().rows).map((r) => r.text)).toEqual([''])
   })
 
@@ -201,6 +242,8 @@ describe('pads in the store', () => {
     // From Work, send w1 to Main → B: it lands at the top of B's lines.
     select([id('w1')], id('w1'))
     expect(cmdMoveTo({ padId: null, subId: id('B') })).toBe(1)
+    expect(heldTo(usePad.getState(), id('w1'))).toBe('Inbox → B')
+    clearSelection()
     expect(shown()).toBe('#w2\n')
     // A sub-pad of the pad shown is a target too; the pad itself is not.
     openPad(null)
@@ -208,6 +251,10 @@ describe('pads in the store', () => {
     select([id('A'), id('C')], id('A'))
     expect(cmdMoveTo({ padId: null, subId: null })).toBe(0)
     expect(cmdMoveTo({ padId: null, subId: id('B') })).toBe(2)
+    // Held where they were until they are let go of, in the same pad too; an undo ends the hold.
+    expect(main()).toBe('A\n#B\n  w1\n  B1\nC')
+    expect(heldTo(usePad.getState(), id('A'))).toBe('Inbox → B')
+    clearSelection()
     expect(main()).toBe('#B\n  A\n  C\n  w1\n  B1')
     undo()
     expect(main()).toBe('A\n#B\n  w1\n  B1\nC')

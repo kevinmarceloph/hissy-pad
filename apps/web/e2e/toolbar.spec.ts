@@ -42,6 +42,17 @@ test('the Move to… menu opens above the toolbar, fully on screen, and moves th
   await page.getByRole('menuitem', { name: 'Work' }).click()
   await expect(items).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('to “Work”')
+  // The move waits for the focus to leave: the line is still here, with a chip that says
+  // where it went, at the right of its row and inside it.
+  const chip = page.locator('.row > .slot.going')
+  await expect(chip).toHaveText('→ Moved to Work')
+  const held = (await page.locator('.row.is-selected').first().boundingBox())!
+  const at = (await chip.boundingBox())!
+  expect(at.x + at.width).toBeLessThanOrEqual(held.x + held.width + 1)
+  expect(at.y).toBeGreaterThanOrEqual(held.y)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move-held-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(chip).toHaveCount(0)
   await page.getByRole('tab', { name: 'Work' }).click()
   await expect(page.locator('.row .text').first()).toHaveText('Welcome to HissyPad')
 })

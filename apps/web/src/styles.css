@@ -935,6 +935,9 @@ dialog.import input[type='email'], dialog.import input[type='text'] {
 .pads .archive-tab[aria-pressed='true'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 0 -2px 0 var(--accent); }
 /* The pad a line in the Archive was in. */
 .row .slot.source { border-style: dashed; }
+/* A move that waits for the focus to leave: where the line went, at the row's right. */
+.row > .slot.going { position: absolute; top: 0.15rem; right: 0; margin: 0; border-style: dashed; color: var(--ink); background: var(--paper); font-weight: 600; white-space: nowrap; }
+.row.is-selected > .slot.going { background: var(--paper-raised); }
 .jump-menu { max-height: min(70vh, 30rem); overflow-y: auto; }
 .jump-menu button.is-sub { padding-left: 1.6rem; }
 .jump-menu button[aria-current='page'] { color: var(--accent); font-weight: 600; }
