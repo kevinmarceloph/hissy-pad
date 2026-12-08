@@ -40,9 +40,30 @@ final class Files: NSObject, WKURLSchemeHandler {
   func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
+// The page fills the window, title bar and all, and a web view never moves its window. So
+// a press where the page says a title bar would be (DragRegions) moves the window here, as
+// a title bar's would: dragged to a screen's edge it tiles, and a double click fills it.
+final class PageView: WKWebView {
+  var regions = DragRegions()
+
+  override func mouseDown(with event: NSEvent) {
+    let at = convert(event.locationInWindow, from: nil)
+    let y = isFlipped ? at.y : bounds.height - at.y
+    guard let window, regions.moves(x: at.x, y: y, zoom: pageZoom) else { return super.mouseDown(with: event) }
+    if event.clickCount == 2 { return titleDoubleClick(window) }
+    window.performDrag(with: event)
+  }
+}
+
+// What System Settings says a double click on a title bar does: fill, minimize, nothing.
+func titleDoubleClick(_ window: NSWindow) {
+  let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
+  if action == "Minimize" { window.performMiniaturize(nil) } else if action != "None" { window.zoom(nil) }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
   private var window: NSWindow!
-  private var web: WKWebView!
+  private var web: PageView!
   private let files = Files()
   private var showing: WebBundle?
   private var waiting: WebBundle?
@@ -106,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     config.userContentController.addUserScript(WKUserScript(source: hello, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "hissypad")
 
-    web = WKWebView(frame: .zero, configuration: config)
+    web = PageView(frame: .zero, configuration: config)
     web.navigationDelegate = self
     web.uiDelegate = self
     web.allowsBackForwardNavigationGestures = false
@@ -115,8 +136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let zoom = UserDefaults.standard.double(forKey: "zoom")
     if zoom > 0 { web.pageZoom = zoom }
 
-    // The page draws under the title bar: the strip stays the window's handle, so the page
-    // keeps its top 28pt free of anything to press (`.is-mac` in styles.css).
+    // The page draws under the title bar and says where its empty title places are, which
+    // move the window (PageView); it keeps its top 28pt free of anything to press.
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = "HissyPad"
     window.titleVisibility = .hidden
@@ -215,10 +236,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       window.backgroundColor = dark ? paperDark : paper
       replyHandler(nil, nil)
     case "titleDoubleClick":
-      // A double click where a title bar would be (the top of the sidebar, the column's
-      // title) does what System Settings says one on a title bar does: fill, minimize, nothing.
-      let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
-      if action == "Minimize" { window.performMiniaturize(nil) } else if action != "None" { window.zoom(nil) }
+      // A double click where a title bar would be, from a page that says no drag regions.
+      titleDoubleClick(window)
+      replyHandler(nil, nil)
+    case "dragRegions":
+      web.regions = DragRegions(message: body)
       replyHandler(nil, nil)
     case "notifyState":
       notifyState(replyHandler)

@@ -14,7 +14,8 @@ import { CaptureDialog } from './Capture'
 import { ImportDialog } from './Import'
 import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
-import { MOD, macAsk } from '../platform/os'
+import { MOD, isMacApp, macAsk } from '../platform/os'
+import { bindDragRegions } from '../platform/dragRegions'
 import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
@@ -212,6 +213,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     document.addEventListener('dblclick', onDouble)
     return () => document.removeEventListener('dblclick', onDouble)
   }, [desk])
+
+  // The empty places where a title bar would be move the window (platform/dragRegions.ts).
+  useEffect(() => (desk && isMacApp() ? bindDragRegions() : undefined), [desk])
 
   // The sidebar folds down to a rail of icons (⌘\, or its button) and its right edge drags.
   const closed = useDeskSide((d) => d.closed)
