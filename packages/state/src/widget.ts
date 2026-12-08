@@ -6,6 +6,7 @@
 // JSON values through shared storage (apps/mobile/src/widget.ts writes and reads them,
 // targets/widget/*.swift is the other end).
 import {
+  lookKey,
   buildIndex, childrenOf, countLines, shortLinks, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, slotHours, slotKey,
   slotTops, stateOf, todayKey, dayKey, dayPlace, scopeSlot, setSlot,
   type LineState, type NodeRow, type PadId, type Rows, type TreeIndex,
@@ -192,7 +193,8 @@ function widgetHours(all: Rows, index: TreeIndex, item: (r: NodeRow, depth?: num
       for (const child of childrenOf(index, r.id)) if (!isBlank(child) || childrenOf(index, child.id).length > 0) take(child, depth + 1)
     }
     for (const top of tops) take(top, 0)
-    const category = tops[0]!.category ? extras.category?.(tops[0]!.category) : undefined
+    const topKey = lookKey(all, tops[0]!.id)
+    const category = topKey ? extras.category?.(topKey) : undefined
     out[key] = category ? { items, category } : { items }
   }
   return out

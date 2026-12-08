@@ -4,7 +4,7 @@
 // those are gone to on the Archive screen, which each app opens itself (cmdOpenHit is for
 // live lines). Plain selectors plus the one command that jumps to a hit; both platforms
 // draw from this, and nothing here knows about the DOM or React Native.
-import { buildIndex, childrenOf, compareSiblings, countLines, isLive, isPadNode, kindOf, listNumbers, setCollapsed, stateOf, type LineState, type NodeKind, type NodeRow, type PadId, type Rows } from '@hissypad/core'
+import { lookKey, buildIndex, childrenOf, compareSiblings, countLines, isLive, isPadNode, kindOf, listNumbers, setCollapsed, stateOf, type LineState, type NodeKind, type NodeRow, type PadId, type Rows } from '@hissypad/core'
 import { apply, applyAll, openArchive, openPad, openToday, unfoldFor, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
 import { select, stopEditing } from './selection'
 import { foldedAncestors, padOf } from './lists'
@@ -143,7 +143,7 @@ export function search(all: Rows, query: string, current: PadId = null, limit = 
   }
   const walk = (parentId: string, padId: PadId, path: string[]) => {
     for (const r of childrenOf(index, parentId)) {
-      if (matches(r.text)) add({ id: r.id, padId, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: r.category, children: countLines(childrenOf(index, r.id)), path, parts: searchParts(r.text, terms) })
+      if (matches(r.text)) add({ id: r.id, padId, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: lookKey(all, r.id), children: countLines(childrenOf(index, r.id)), path, parts: searchParts(r.text, terms) })
       if (childrenOf(index, r.id).length > 0) walk(r.id, padId, [...path, firstLineOf(r.text) || '(blank line)'])
     }
   }
@@ -152,10 +152,10 @@ export function search(all: Rows, query: string, current: PadId = null, limit = 
     const isPad: boolean = isPadNode(r)
     if (isPad) {
       order.push(r.id)
-      if (matches(r.text)) add({ id: r.id, padId: r.id, isPad: true, archived: false, done: false, doing: false, kind: 'plain', number: null, category: r.category, children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
+      if (matches(r.text)) add({ id: r.id, padId: r.id, isPad: true, archived: false, done: false, doing: false, kind: 'plain', number: null, category: lookKey(all, r.id), children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
       walk(r.id, r.id, [])
     } else {
-      if (matches(r.text)) add({ id: r.id, padId: null, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: r.category, children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
+      if (matches(r.text)) add({ id: r.id, padId: null, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: lookKey(all, r.id), children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
       if (childrenOf(index, r.id).length > 0) walk(r.id, null, [firstLineOf(r.text) || '(blank line)'])
     }
   }
@@ -208,7 +208,7 @@ function archivedHits(all: Rows, terms: readonly string[]): SearchHit[] {
       }
       path.unshift(firstLineOf(p.text) || '(blank line)')
     }
-    return { id: r.id, padId: null, isPad, archived: true, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: r.category, children: under.get(r.id) ?? 0, path: isPad ? [] : [pad, ...path], parts: searchParts(r.text, terms) }
+    return { id: r.id, padId: null, isPad, archived: true, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: lookKey(all, r.id), children: under.get(r.id) ?? 0, path: isPad ? [] : [pad, ...path], parts: searchParts(r.text, terms) }
   })
 }
 
@@ -265,7 +265,7 @@ export function lineHit(all: Rows, id: string): SearchHit | null {
     path.unshift(firstLineOf(p.text) || '(blank line)')
   }
   return {
-    id, padId: null, isPad: false, archived: dead, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: r.category, children,
+    id, padId: null, isPad: false, archived: dead, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: lookKey(all, r.id), children,
     path: [pad, ...path], parts: [{ text: firstLineOf(r.text), hit: false }],
   }
 }

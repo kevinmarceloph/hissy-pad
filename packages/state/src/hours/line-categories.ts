@@ -3,8 +3,8 @@
 // toolbar's "Category…" runs, and the category list the pad reads to draw the icons.
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
-import { classifyByEmoji, iconMap, NO_CATEGORY, setCategory } from '@hissypad/core';
-import { activeCategories, categoryName, type Category } from '@hissypad/core/hours';
+import { classifyByEmoji, iconMap, lookKey, NO_CATEGORY, padLooks, setCategory, type PadLook, type Rows } from '@hissypad/core';
+import { activeCategories, categoryName, lookCategory, type Category } from '@hissypad/core/hours';
 
 import { applyAll, applyQuiet, getLocalStore, lastCategory, openCategory, setClassifier, usePad, archiveShown } from '../store';
 import { holdEditing, targets } from '../selection';
@@ -17,9 +17,37 @@ import { setCopyPrefix } from '../commands';
 export const lineCategories = createStore(() => ({ list: [] as Category[], byId: {} as Record<string, Category> }));
 
 export function adoptLineCategories(list: Category[]) {
-  lineCategories.setState({ list, byId: Object.fromEntries(list.map((c) => [c.id, c])) });
+  lineCategories.setState({ list, byId: together(list, looks) });
   icons = iconMap(list);
   classifyExistingOnce();
+}
+
+// A pad is a category since 2026-12-09: a pad or a sub-pad with a look of its own (an icon,
+// a color) is in `byId` under its row's id, beside Hours' old list, so whatever draws a
+// category by id draws either. `list` stays the old list: what the old picker offers.
+let looks: PadLook[] = [];
+const together = (list: Category[], pads: PadLook[]) => ({ ...Object.fromEntries(list.map((c) => [c.id, c])), ...Object.fromEntries(pads.map((l) => [l.id, lookCategory(l)])) });
+const sameLooks = (a: PadLook[], b: PadLook[]) => a.length === b.length && a.every((l, i) => l.id === b[i]!.id && l.label === b[i]!.label && l.icon === b[i]!.icon && l.color === b[i]!.color);
+function adoptLooks(all: Rows) {
+  const next = padLooks(all);
+  if (sameLooks(next, looks)) return;
+  looks = next;
+  lineCategories.setState((s) => ({ byId: together(s.list, looks) }));
+}
+adoptLooks(usePad.getState().all);
+usePad.subscribe((s, before) => {
+  if (s.all !== before.all) adoptLooks(s.all);
+});
+
+// What a line's category is looked up by (core's lookKey): the pad or sub-pad that gives it
+// its look, or its own old category while it finds none.
+export function useLookKey(id: string | null | undefined): string | null {
+  return usePad((s) => (id ? lookKey(s.all, id) : null));
+}
+
+// A line's category as it is drawn: its pad's look, by the line's own id.
+export function useLook(id: string | null | undefined): Category | undefined {
+  return useLineCategory(useLookKey(id));
 }
 
 // ---- an emoji in front of a line is its category -------------------------------------------

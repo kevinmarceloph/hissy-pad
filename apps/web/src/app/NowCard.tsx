@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { shortLinks, slotCurrent, slotKey, stateOf } from '@hissypad/core'
+import { lookKey, shortLinks, slotCurrent, slotKey, stateOf } from '@hissypad/core'
 import { dayKey, firstLine, hourLabel } from '@hissypad/core/hours'
 import { cmdDoneLine, usePad } from '@hissypad/state'
 import { CatMark } from '../pad/CatMark'
@@ -42,7 +42,7 @@ export function NowCard({ onOpen }: { onOpen: () => void }) {
       )}
       <button type="button" className="side-now-open" title="Open this hour in Hours" onClick={onOpen}>
         <span className="when">Now · {hourLabel(hour)}{doing ? ' · doing' : ''}</span>
-        <span className="what">{line && <CatMark id={line.category} />}{line ? words || 'A line with no words' : 'Nothing for this hour'}</span>
+        <span className="what">{line && <CatMark id={lookKey(usePad.getState().all, line.id)} />}{line ? words || 'A line with no words' : 'Nothing for this hour'}</span>
         {left > 1 && <span className="rest">+{left - 1} more this hour</span>}
       </button>
     </section>

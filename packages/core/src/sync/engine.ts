@@ -87,7 +87,9 @@ export const CURSOR_KEY = 'sync.cursor'
 // build from before reads neither, so it holds lines that are out as lines that are not.
 // 11: 2026-12-01. The `cancelled` column (a line done as dropped), the same as 3-9.
 // 12: 2026-12-01. The `trashed` column (a line deleted, not archived), the same again.
-export const PULL_EPOCH = '12'
+// 13: 2026-12-09. The `icon`, `color` and `hidden` columns (a pad carries its own look and
+// can be left out of the list of pads), the same again.
+export const PULL_EPOCH = '13'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {

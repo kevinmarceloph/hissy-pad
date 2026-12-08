@@ -1,5 +1,5 @@
-import { comingRepeats, slotKey, slotProgress, type NodeRow, type Rows, type SlotCount } from '@hissypad/core';
-import { findCategory, type Category } from '@hissypad/core/hours';
+import { comingRepeats, lookKey, padLooks, slotKey, slotProgress, type NodeRow, type Rows, type SlotCount } from '@hissypad/core';
+import { findCategory, lookCategory, type Category } from '@hissypad/core/hours';
 import type { DayKey } from '@hissypad/core/hours';
 import { hourShown, shiftDay, type Entry, type HourShown } from '@hissypad/core/hours';
 
@@ -45,10 +45,13 @@ export function drawHours(
     if (!map) coming.set(on, (map = comingRepeats(all, on, start)));
     return map.get(slotKey(day, hour));
   };
+  const looks = new Map(padLooks(all).map((l) => [l.id, lookCategory(l)]));
   return slots.map(({ day, hour }) => {
     const { top, more, count } = slotProgress(all, slotKey(day, hour));
-    const says = hourShown(top, more, byHour[hour], top ? undefined : comingAt(day, hour));
-    const category = findCategory(categories, says.category);
+    const lead = top ? undefined : comingAt(day, hour);
+    // A line's category is its pad's look (lookKey), not a column of its own.
+    const says = hourShown(top && { ...top, category: lookKey(all, top.id) }, more, byHour[hour], lead && { text: lead.text, category: lookKey(all, lead.id) });
+    const category = findCategory(categories, says.category) ?? looks.get(says.category ?? '');
     const cell: HourCell = {
       state: says.state,
       color: category ? palette[category.color] : null,

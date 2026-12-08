@@ -1,7 +1,8 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { cleanIcon } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, categoryShown, dayNow, openPad, openToday, revealRow, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
@@ -36,8 +37,8 @@ export function subName(text: string): string {
 export function padList(all: Rows): PadItem[] {
   const counts = padCounts(all)
   const index = buildIndex(all)
-  const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true).length, category: r.category }))
-  const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id === null ? null : (all[id]?.category ?? null) })
+  const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true).length, category: hasLook(r) ? r.id : r.category }))
+  const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id === null ? null : hasLook(all[id]) ? id : (all[id]?.category ?? null) })
   // Today is a view, not a pad: its id is null like the Inbox's, and `fixed` tells them
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
   // hour yet.
@@ -180,8 +181,20 @@ export function cmdSetPadCount(padId: string, shown: boolean) {
 export function usePadCategoryOf(id: string): string | null {
   return usePad((s) => {
     const pad = padOf(s.all, id)
-    return pad ? (s.all[pad]?.category ?? null) : null
+    return pad ? lookKey(s.all, pad) : null
   })
+}
+
+// A pad's or a sub-pad's own icon and color (the pad is the category, Kevin, 2026-12-09):
+// what its lines are drawn with wherever pads mix. '' or null takes one away.
+export function cmdSetLook(id: string, look: { icon?: string | null; color?: string | null }) {
+  applyAll((all, ctx) => setLook(all, ctx, id, look.icon == null ? look : { ...look, icon: cleanIcon(look.icon) }), { label: 'cmdSetLook' })
+}
+
+// Leave a pad out of the list of pads, or list it again.
+export function cmdSetPadHidden(padId: string, hidden: boolean) {
+  if (isFixedPad(usePad.getState().all, padId)) return
+  applyAll((all, ctx) => setHidden(all, ctx, padId, hidden), { label: 'cmdSetPadHidden' })
 }
 
 // A pad's category (one of Hours' ids, or null for none): every line moved into the pad

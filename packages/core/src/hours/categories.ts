@@ -61,6 +61,13 @@ export type Category = {
 
 export type CategoryPatch = Partial<Pick<Category, 'label' | 'icon' | 'color' | 'position' | 'archived'>>;
 
+// A pad's or a sub-pad's own look (core's padlook.ts) as a category, for everything that
+// draws one: the pad is the category since 2026-12-09, and its row's id stands where a
+// category's id did. A pad with an icon and no color is drawn in stone, as an unknown key is.
+export function lookCategory(l: { id: string; label: string; icon: string; color: string | null }): Category {
+  return { id: l.id, label: l.label, icon: l.icon, color: isColorKey(l.color) ? l.color : 'stone', position: 0, archived: false, updatedAt: 0 };
+}
+
 // The longest name a category, a flag or a flag's option can have.
 export const LABEL_MAX = 48;
 

@@ -7,10 +7,10 @@ import { useEffect, useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
 import { categoryCounts, NO_CATEGORY, type FixedPad } from '@hissypad/core'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetLook, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, cmdOpenCategories, lineCategories, useCategoryChoices, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
-import { activeCategories, categoryName } from '@hissypad/core/hours'
+import { activeCategories, categoryName, COLORS } from '@hissypad/core/hours'
 import { serif, type Theme } from '../theme'
 import { HoursIcon, PlusIcon, SearchIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
@@ -39,6 +39,26 @@ export function PadChips({ theme }: { theme: Theme }) {
   const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
   const pads = useMemo(() => tabList(all), [all, dayId])
 
+  // A pad's or a sub-pad's look: the icon is typed (one emoji, or a short code), the color is
+  // picked by name. Each can be taken away.
+  function look(id: string, name: string) {
+    const r = usePad.getState().all[id]
+    const colorName = COLORS.find((c) => c.key === r?.color)?.label
+    menu(`Icon and color of “${name}”`, 'Its lines are drawn with them in an hour or a day.', [
+      { text: r?.icon ? `Icon: ${r.icon}  Change…` : 'Icon…', onPress: () => ask('Icon', 'One emoji, or up to three letters.', r?.icon ?? '', (t) => cmdSetLook(id, { icon: t })) },
+      ...(r?.icon ? [{ text: 'No icon', onPress: () => cmdSetLook(id, { icon: null }) }] : []),
+      {
+        text: colorName ? `Color: ${colorName}  Change…` : 'Color…',
+        onPress: () => menu(`Color of “${name}”`, undefined, [
+          { text: r?.color ? 'No color' : 'No color ✓', onPress: () => cmdSetLook(id, { color: null }) },
+          ...COLORS.map((c) => ({ text: `${c.label}${r?.color === c.key ? ' ✓' : ''}`, onPress: () => cmdSetLook(id, { color: c.key }) })),
+          { text: 'Cancel', style: 'cancel' as const },
+        ]),
+      },
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
+  }
+
   function manage(id: string, name: string) {
     const lines = padTopLines(all, id)
     const i = pads.findIndex((p) => p.id === id)
@@ -47,9 +67,18 @@ export function PadChips({ theme }: { theme: Theme }) {
       ...(i > first ? [{ text: '← Move left', onPress: () => void cmdMovePad(id, -1) }] : []),
       ...(i >= 0 && i < pads.length - 1 ? [{ text: 'Move right →', onPress: () => void cmdMovePad(id, 1) }] : []),
       { text: 'Rename…', onPress: () => ask('Rename pad', undefined, name, (n) => cmdRenamePad(id, n)) },
-      // A category every line moved into this pad takes.
+      // The pad's own icon and color (the pad is the category, 2026-12-09), and its sub-pads'.
+      { text: 'Icon and color…', onPress: () => look(id, name) },
+      ...(pads[i]?.subs.length ? [{
+        text: 'A sub-pad’s icon and color…',
+        onPress: () => menu(`Sub-pads of “${name}”`, undefined, [
+          ...pads[i]!.subs.map((sp) => ({ text: categoryPrefix(sp.category) + sp.name, onPress: () => look(sp.id, sp.name) })),
+          { text: 'Cancel', style: 'cancel' as const },
+        ]),
+      }] : []),
+      // The old way: a category every line moved into this pad takes.
       {
-        text: 'Category…',
+        text: 'Old category…',
         onPress: () =>
           menu(`Category for “${name}”`, 'Every line moved into this pad takes it.', [
             { text: all[id]?.category ? 'None' : 'None ✓', onPress: () => cmdSetPadCategory(id, null) },
