@@ -255,7 +255,7 @@ Line categories (2026-11-24): `NodeRow.category` holds a category id from `hour_
 
 ## Going public (planned 2026-11-25)
 
-Nothing here is built yet. This is the list of what a stranger needs before HissyPad is offered to anyone but Kevin, and the order to do it in.
+This is the list of what a stranger needs before HissyPad is offered to anyone but Kevin, and the order to do it in. Part 1's items 4, 5, 6, 7 and 9 were built on 2026-12-08 ("What was built for part 1" below); the rest is not built yet.
 
 Decided (Kevin, 2026-11-25):
 
@@ -285,6 +285,16 @@ Open (Kevin's call):
 7. Limits: Turnstile on sign-in, a per-user row cap in a trigger with a pgTAP test.
 8. Prove Hours sync on the hosted project with a second real account (listed as unproven under "Hours").
 9. `LICENSE`, and a README pass for an outside reader.
+
+#### What was built for part 1 (2026-12-08)
+
+- **Export** (item 5): Settings > Export… on the web and the Mac, the menu's Export… on the phone. Two files from the device's own copy, so they work with no account and no network: every pad as an indented outline (`exportText` in `core/export.ts`: the Inbox first, its Later lines with their day and its recurring items after it), and one JSON file with every row of `all` (archived and deleted lines too) and Hours' four tables (`HoursStore.snapshot()`), with `app`, `version` and `exportedAt`. The web downloads them; the Mac app asks the shell for a save panel (`save` in `main.swift`; a shell from before says so); the phone hands them to the share sheet as text.
+- **Delete my account** (item 4): not an edge function but `delete_my_account()` in SQL, security definer, called by the signed-in user (`supabase.rpc`). It deletes the auth user, and every table with a `user_id` cascades from `auth.users`, so all of it goes in one statement, `node_history` included (its triggers are on update only). The pgTAP test counts the account's rows across every public table with a `user_id`, so a table added later that does not cascade fails it. The client (`cmdDeleteAccount` in `state/account.ts`) then signs out (the phone's sign-out drops the watch's and the share sheet's tokens) and empties the device's store (`wipe` on the IndexedDB and SQLite stores, through `configureWipe`), then reloads. Web and Mac: Settings > Delete account…, behind a typed "delete"; phone: the menu, under the account. Other devices keep their copy until signed out.
+- **Privacy and terms** (item 6): `apps/web/public/privacy.html` and `terms.html`, static, drafted from what the code stores. Linked from Settings' foot, the sign-in dialog, the sign-in page and the phone's menu. Every blank Kevin has to fill is a `<mark>`: the live date, the Supabase region, the operator's name, the contact address, backups, the refund rule (waits on Paddle) and the governing law.
+- **Limits** (item 7): `enforce_row_cap`, a statement-level trigger over the rows an insert added: 100,000 rows in `nodes` per account (archived and deleted ones count, being stored) and 50,000 in `hour_entries`. Past it the insert fails with 54000 and the sync line shows the message; edits still work. Turnstile on the email sign-in: the web's dialog draws it when the build has `VITE_TURNSTILE_SITE_KEY` and passes `captchaToken`; the phone (Kevin's pick) and the Mac app open the site's sign-in page, `signin.html`, which draws it and sends the link back to `hissypad://auth`. The phone does so always; the Mac only when the build has a key. Google sign-in has no captcha (Supabase checks none there). To turn it on: a Turnstile widget for the site's hostname, its site key as `VITE_TURNSTILE_SITE_KEY` on Render, then its secret in Supabase under Authentication > Attack Protection. In that order: with captcha on and no key in the build, the web's email sign-in fails.
+- **LICENSE** (item 9): AGPL-3.0, and a README opening for an outside reader.
+- **Mail** (item 2) could not be checked from the session that built the rest (no Supabase access token): see Authentication > Emails > SMTP Settings on the hosted project.
+- Not checked: Turnstile passing (the sandbox could not reach Cloudflare; the failure path was seen), the delete against the hosted project, the Mac's save panel (no Mac), the phone's share sheet and sign-in page (no phone). The pgTAP tests ran on a local Postgres 16 with a stand-in for Supabase's auth schema, all files passing.
 
 ### 2. Paid sync
 

@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, configureLocalStore, initLog, initPrefs, setClipboard, setClipboardReader, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setSyncTriggers } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
@@ -41,6 +41,7 @@ setSyncTriggers((kick) => {
 })
 const idb = createIdbStore()
 configureLocalStore(idb)
+configureWipe(idb.wipe)
 configureHoursBackend(idb.hours)
 configureChimes(webChimes)
 bindAuth(supabase)

@@ -1,14 +1,18 @@
 import { useState } from 'react'
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
 import { usePad, requestSync, syncLine } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { signOutOthers } from '../widget'
 import { clearShareToken } from '../capture'
 import { serif, type Theme, SHEET_TOP } from '../theme'
+import { openPrivacy, openTerms, SITE } from './Data'
 
 WebBrowser.maybeCompleteAuthSession()
 export const AUTH_REDIRECT = 'hissypad://auth'
+// The email sign-in is the site's page, in the browser sheet (Kevin, 2026-12-08): it draws
+// Turnstile, which the app cannot, and the emailed link comes back through AUTH_REDIRECT.
+const SIGNIN_PAGE = `${SITE}/signin.html?to=${encodeURIComponent(AUTH_REDIRECT)}`
 
 
 // Session from the return link, in either shape Supabase sends:
@@ -62,14 +66,13 @@ export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnl
   const session = usePad((s) => s.session)
   const sync = usePad((s) => s.sync)
   const [open, setOpen] = useState(false)
-  const [email, setEmail] = useState('')
   const [note, setNote] = useState<string | null>(null)
 
   if (!supabase) return <Text style={[s.foot, s.pad, { color: theme.inkMute }]}>Saved on this phone only.</Text>
 
-  async function sendLink() {
-    const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: AUTH_REDIRECT } })
-    setNote(error ? error.message : `Link sent to ${email}. Open it on this phone.`)
+  async function emailLink() {
+    setNote('Type your email on the page that opens. The link it sends opens HissyPad on this phone.')
+    await WebBrowser.openBrowserAsync(SIGNIN_PAGE)
   }
 
   async function google() {
@@ -106,22 +109,14 @@ export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnl
           <View style={[s.sheet, { backgroundColor: theme.paper }]}>
             <Text style={[s.h2, { color: theme.ink }]}>Sign in</Text>
             <Text style={[s.p, { color: theme.inkSoft }]}>Your lines stay on this phone either way. Signing in copies them to your account and keeps every device the same.</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              placeholderTextColor={theme.inkMute}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              style={[s.input, { color: theme.ink, borderColor: theme.rule, backgroundColor: theme.paperRaised }]}
-              accessibilityLabel="Email for a magic link"
-            />
             {note && <Text style={[s.p, { color: theme.inkSoft }]}>{note}</Text>}
+            <Text style={[s.p, { color: theme.inkMute, fontSize: 13 }]}>
+              By signing in you agree to the <Text onPress={openTerms} style={{ textDecorationLine: 'underline' }}>terms</Text> and the <Text onPress={openPrivacy} style={{ textDecorationLine: 'underline' }}>privacy page</Text>.
+            </Text>
             <View style={s.actions}>
               <Pressable onPress={() => setOpen(false)} style={[s.btn, { borderColor: theme.rule }]}><Text style={[s.btnText, { color: theme.ink }]}>Cancel</Text></Pressable>
               <Pressable onPress={google} style={[s.btn, { borderColor: theme.rule }]}><Text style={[s.btnText, { color: theme.ink }]}>Continue with Google</Text></Pressable>
-              <Pressable onPress={sendLink} disabled={!email} style={[s.btn, { backgroundColor: theme.ink, borderColor: theme.ink, opacity: email ? 1 : 0.5 }]}><Text style={[s.btnText, { color: theme.paper }]}>Send link</Text></Pressable>
+              <Pressable onPress={emailLink} style={[s.btn, { backgroundColor: theme.ink, borderColor: theme.ink }]}><Text style={[s.btnText, { color: theme.paper }]}>Email me a link</Text></Pressable>
             </View>
           </View>
         </Modal>
@@ -147,7 +142,6 @@ const s = StyleSheet.create({
   sheet: { flex: 1, padding: 20, gap: 12 },
   h2: { fontFamily: serif, fontSize: 22 },
   p: { fontFamily: serif, fontSize: 15, lineHeight: 22 },
-  input: { fontFamily: serif, fontSize: 17, borderWidth: 1, borderRadius: 4, padding: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   btn: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, minHeight: 40, justifyContent: 'center' },
   btnText: { fontFamily: serif, fontSize: 16 },

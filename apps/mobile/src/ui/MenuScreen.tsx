@@ -5,7 +5,10 @@
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { serif, type Theme } from '../theme'
+import { usePad } from '@hissypad/state'
+import { supabase } from '../supabase'
 import { Account } from './Account'
+import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
 import { SearchIcon } from './TopIcons'
 
 export interface MenuActions {
@@ -17,6 +20,7 @@ export interface MenuActions {
 }
 
 export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActions }) {
+  const session = usePad((st) => st.session)
   const tile = (label: string, hint: string, icon: ReactNode, onPress: () => void) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={({ pressed }) => [s.tile, { backgroundColor: theme.paperRaised, borderColor: pressed ? theme.accent : theme.rule }]}>
       {icon}
@@ -53,10 +57,21 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {row('Deleted', 'Lines you deleted: restore one from here', actions.onDeleted, !actions.onLog)}
         {actions.onLog && row('Debug log', 'Every op, selection and sync step', actions.onLog, true)}
       </>)}
+      {group('Take out', <>
+        {row('Export…', 'Every pad as plain text, or everything as JSON', exportMenu, true)}
+      </>)}
       <View style={s.group}>
         <Text accessibilityRole="header" style={[s.heading, { color: theme.inkMute }]}>ACCOUNT</Text>
         <Account theme={theme} />
+        {supabase && session && (
+          <View style={[s.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
+            {row('Delete account…', 'Removes your account and everything in it from the server', () => deleteAccountMenu(session.user.email ?? null), true)}
+          </View>
+        )}
       </View>
+      <Text style={[s.says, s.foot, { color: theme.inkMute }]}>
+        <Text onPress={openPrivacy} accessibilityRole="link">Privacy</Text> · <Text onPress={openTerms} accessibilityRole="link">Terms</Text>
+      </Text>
     </ScrollView>
   )
 }
@@ -74,5 +89,6 @@ const s = StyleSheet.create({
   rowText: { flex: 1 },
   label: { fontFamily: serif, fontSize: 17 },
   says: { fontFamily: serif, fontSize: 13, lineHeight: 17 },
+  foot: { textAlign: 'center' },
   chevron: { width: 8, height: 8, borderRightWidth: 1.5, borderTopWidth: 1.5, transform: [{ rotate: '45deg' }] },
 })

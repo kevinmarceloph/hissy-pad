@@ -57,13 +57,14 @@ export default defineConfig({
       },
       // The capture page is its own file, never the app: with a query string on it the
       // service worker would not find it among its files and would answer with index.html.
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], navigateFallbackDenylist: [/^\/capture\.html/] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], navigateFallbackDenylist: [/^\/capture\.html/, /^\/(privacy|terms|signin)\.html/] },
     }),
     fileList(),
   ],
   // The Hours screens (packages/ui) are React Native: on the web that is react-native-web.
   resolve: { alias: { 'react-native': 'react-native-web' }, dedupe: ['react', 'react-dom', 'react-native-web', 'zustand'] },
-  // Two pages: the app, and the capture page a bookmarklet or a share opens.
-  build: { rollupOptions: { input: { main: 'index.html', capture: 'capture.html' } } },
+  // Three pages: the app, the capture page a bookmarklet or a share opens, and the sign-in
+  // page the phone and the Mac app open (signin.html, with Turnstile).
+  build: { rollupOptions: { input: { main: 'index.html', capture: 'capture.html', signin: 'signin.html' } } },
   server: { port: 5180 },
 })

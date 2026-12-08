@@ -106,6 +106,7 @@ export { slotWithout, daySlot, nightKey, nightSlot, dayKey, parseDayKey, dayPlac
 export { lastPinned } from './ops'
 export { hourPrefix, slotByPrefix } from './hourprefix'
 export { parseBookmarks, isBookmarksFile, type Bookmarks } from './bookmarks'
+export { exportText, exportJson, exportName, EXPORT_VERSION, type ExportFile, type HoursExport } from './export'
 export { parseOutline, insertOutline, toOutline, toOutlineHtml, dividerText, type OutlineLine, type OutlineFormat } from './paste'
 export { testCtx, pad, shape, idOf } from './testing'
 export { type LocalStore, createMemoryStore, changedRows } from './sync/store'

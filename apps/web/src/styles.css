@@ -1341,6 +1341,22 @@ body.capture-page { display: grid; place-items: center; min-height: 100vh; min-h
 #capture p { margin: 0 0 0.9rem; color: var(--ink-soft); font-size: 0.92rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 #capture button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
 
+/* The sign-in page (signin.html): the email sign-in with Turnstile, for the phone and the Mac app. */
+.signin-page main { width: min(24rem, calc(100vw - 32px)); padding: 1.5rem 0; }
+.signin-page h1 { margin: 0 0 0.4rem; font-weight: 400; font-size: 1.3rem; }
+.signin-page p { color: var(--ink-soft); font-size: 0.95rem; }
+.signin-page .field { display: grid; gap: 0.3rem; margin: 0.9rem 0; }
+.signin-page .field span { color: var(--ink-soft); font-size: 0.9rem; }
+.signin-page .field input { min-height: 40px; padding: 0 0.6rem; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-raised); color: inherit; font: inherit; }
+.signin-page #challenge:not(:empty) { margin: 0.5rem 0 0.9rem; min-height: 65px; }
+.signin-page button.primary { width: 100%; min-height: 40px; border-radius: 4px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); font: inherit; cursor: pointer; }
+.signin-page button.primary:disabled { opacity: 0.45; cursor: default; }
+.signin-page .signin-foot { margin-top: 1.5rem; text-align: center; font-size: 0.85rem; }
+.signin-page .signin-foot a { color: var(--ink-mute); }
+.signin-dialog .challenge:not(:empty) { margin: 0.25rem 0 0.75rem; min-height: 65px; }
+.signin-dialog .signin-legal { font-size: 0.85rem; color: var(--ink-mute); }
+.signin-dialog .signin-legal a { color: inherit; }
+
 /* The Capture dialog: the bookmarklet, drawn as the button it becomes on a bookmarks bar. */
 dialog.import a.bookmarklet {
   display: inline-block; margin: 0.1rem 0 0.9rem; padding: 0.35rem 0.8rem; border: 1px solid var(--rule); border-radius: 999px;
@@ -1353,6 +1369,8 @@ dialog.import a.bookmarklet {
 .settings .archive-top { margin-left: 0; }
 .settings-group { margin: 1.25rem 0 0; }
 .settings-group h3 { margin: 0 0 0.4rem 0.25rem; font-size: 0.75rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
+.settings-foot { margin: 1.5rem 0 0.5rem; text-align: center; font-size: 0.8rem; color: var(--ink-mute); }
+.settings-foot a { color: inherit; }
 .settings-card { border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-raised); overflow: hidden; }
 .settings-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 56px; padding: 0.5rem 0.9rem; text-align: left; cursor: pointer; }
 .settings-row + .settings-row { border-top: 1px solid var(--rule); }
