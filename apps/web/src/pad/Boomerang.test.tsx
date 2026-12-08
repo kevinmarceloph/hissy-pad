@@ -53,7 +53,7 @@ describe('Boomerang', () => {
     expect(screen.queryByRole('heading', { name: 'Tomorrow' })).toBeNull()
   })
 
-  it('a line that came back has a dot, which a press takes off', async () => {
+  it('a line that came back has its words underlined, which clicking in takes off', async () => {
     const user = userEvent.setup()
     await mount('A\nB')
     await user.click(within(rowByText('B')).getByRole('button', { name: /Select line/ }))
@@ -61,7 +61,12 @@ describe('Boomerang', () => {
     await untilTomorrow(user)
     await act(async () => void (await deliverBoomerangs(new Date(Date.now() + 3 * 86400_000))))
     expect(tableShape()).toBe('*B\nA')
-    await user.click(within(rowByText('B')).getByRole('button', { name: /Came back from Later/ }))
+    // No dot beside the bullet: the words carry the mark (Kevin, 2026-12-08).
+    expect(within(rowByText('B')).queryByRole('button', { name: /Came back/ })).toBeNull()
+    const words = rowByText('B').querySelector('.text .fresh')!
+    expect(words.textContent).toBe('B')
+    await user.click(words)
     expect(tableShape()).toBe('B\nA')
+    expect(rowByText('B').querySelector('.fresh')).toBeNull()
   })
 })

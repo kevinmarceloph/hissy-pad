@@ -215,17 +215,6 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
           <CategoryBadge category={category} wordWhenBare />
         </Pressable>
       )}
-      {row.fresh && (
-        // Back from a boomerang and not touched since (as Things marks what turned up in
-        // Today). A tap on the dot, or any edit to the line, takes it off.
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Came back from Later or an hour. Tap to clear the mark."
-          hitSlop={8}
-          onPress={() => cmdClearFresh(row.id)}
-          style={[s.fresh, { backgroundColor: theme.accent, borderColor: theme.accentSoft }]}
-        />
-      )}
       {isEditing ? (
         <TextInput
           autoFocus
@@ -263,9 +252,23 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
           {row.text.trim() !== '' && <View style={[s.dividerRule, { backgroundColor: theme.rule }]} />}
         </Pressable>
       ) : (
-        <Pressable style={s.textWrap} onPress={() => edit(row.id, 'end')}>
+        <Pressable
+          style={s.textWrap}
+          onPress={() => {
+            if (row.fresh) cmdClearFresh(row.id)
+            edit(row.id, 'end')
+          }}
+          accessibilityHint={row.fresh ? 'Came back from Later. Tap to edit, which clears the mark.' : undefined}
+        >
           <Text style={[s.text, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }]}>
-            {row.text === '' ? ' ' : marked(row.text, theme, row.done)}
+            {row.text === '' ? ' ' : row.fresh ? (
+              // Back from a boomerang and not touched since (as Things marks what turned up in
+              // Today): its words underlined in the accent, so the bullets' column stays the
+              // tree's alone (Kevin, 2026-12-08; a dot before the text until then). A tap in
+              // to edit, or any edit to the line, takes it off. Android draws the line in the
+              // text's color: it takes no textDecorationColor.
+              <Text style={{ textDecorationLine: row.done ? 'underline line-through' : 'underline', textDecorationColor: theme.accent }}>{marked(row.text, theme, row.done)}</Text>
+            ) : marked(row.text, theme, row.done)}
             {row.slot && row.slot !== inSlot && (
               // The hour this line is in (Hours), in words, small, after the text.
               <Text style={[s.slot, { color: theme.inkSoft }, !row.done && slotPast(row.slot, new Date(), dayNow().start) && { color: theme.accent, fontWeight: '700' }]}>{'\u2002'}{slotWords(row.slot)}</Text>
@@ -433,7 +436,6 @@ const s = StyleSheet.create({
   input: { transform: [{ translateY: -INPUT_SHIFT }] },
   inputLine: { lineHeight: LINE },
   category: { marginTop: (LINE - 22) / 2, marginRight: 6 },
-  fresh: { width: 13, height: 13, borderRadius: 6.5, borderWidth: 2.5, marginTop: (LINE - 13) / 2, marginRight: 7 },
   divider: { flexDirection: 'row', alignItems: 'center' },
   dividerRule: { flexGrow: 1, flexShrink: 1, flexBasis: 16, minWidth: 16, height: StyleSheet.hairlineWidth * 2 },
   // The system's sans-serif (no fontFamily), in small caps cut by hand (Kevin, 2026-12-01).
