@@ -167,6 +167,30 @@ describe('deliverRepeats: every', () => {
     expect(rule(out, t).next).toBe('2026-12-04')
   })
 
+  it('reuse: an instance reopened after the next was made ahead stays where it is, and the day has one', () => {
+    const daily: RepeatChoice = { mode: 'every', n: 1, unit: 'd', keep: 'reuse' }
+    const { rows: base, ctx, id, t } = made('A', daily, { slot: `${TODAY}T20` })
+    // The 1st's is crossed out, so the 2nd's is made ahead; then the 1st's is reopened.
+    const first = deliverRepeats(base, ctx, TODAY, 0)
+    const ahead = spawnUpcoming(done(first, ctx, id, '2026-12-01T12:00:00.000Z'), ctx, TODAY, 0)
+    const own = derivedId(t, '2026-12-02')
+    expect(ahead[own]!.slot).toBe('2026-12-02T20')
+    const reopened = setDone(ahead, ctx, [id], false)
+    const out = deliverRepeats(reopened, ctx, '2026-12-02', 0)
+    expect(out[id]!.slot).toBe('2026-12-01T20')
+    const at8 = (rows: Rows, day: string) => Object.values(rows).filter((r) => r.origin === t && r.slot === `${day}T20`).map((r) => r.id)
+    expect(at8(out, '2026-12-02')).toEqual([own])
+    expect(rule(out, t).next).toBe('2026-12-03')
+    // Both still open on the 3rd: one of them is used again (the latest), not both.
+    const next = deliverRepeats(out, ctx, '2026-12-03', 0)
+    expect(at8(next, '2026-12-03')).toEqual([own])
+    expect(next[id]!.slot).toBe('2026-12-01T20')
+    expect(next[derivedId(t, '2026-12-03')]).toBeUndefined()
+    // With that one done, the one left open from the 1st is the 4th's.
+    const last = deliverRepeats(done(next, ctx, own, '2026-12-03T12:00:00.000Z'), ctx, '2026-12-04', 0)
+    expect(at8(last, '2026-12-04')).toEqual([id])
+  })
+
   it('reuse and replace make up for missed days once', () => {
     const { rows, ctx, id, t } = made('A', { mode: 'every', n: 1, unit: 'd', keep: 'reuse' })
     const out = deliverRepeats(rows, ctx, '2026-12-20', 0)

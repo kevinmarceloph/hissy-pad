@@ -52,10 +52,13 @@ export function CardLine({ category, onCategory, onSub, children }: { category: 
   )
 }
 
-// The card's own round buttons, floating at the bottom right like the pad toolbar's: hour,
-// category, boomerang, move. Away while a sub item is edited or selected: the toolbar's
-// floating buttons sit there then. The pad icon stays at the top of the card.
-export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, onMove }: {
+// The card's own round buttons: hour, category, boomerang, move. On the new item's card they
+// float at the bottom right like the pad toolbar's, and are away while a sub item is edited
+// or selected: the toolbar's floating buttons sit there then. With `inline` (Sort; Kevin,
+// 2026-12-08) they are a row in the page where they are put, Sort's title's right end, over
+// the card and never on it, so they stay whatever is edited and Move to… opens under its
+// button. The pad icon stays at the top of the card.
+export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, onMove, inline = false }: {
   slot: string | null | undefined
   due: string | null | undefined
   onHour: () => void
@@ -63,16 +66,17 @@ export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, on
   onBoomerang: () => void
   places: PlaceItem[]
   onMove: (place: PlaceItem) => void
+  inline?: boolean
 }) {
   const busy = usePad((s) => s.editing !== null || s.selection.length > 0)
-  if (busy) return null
+  if (busy && !inline) return null
   return (
-    <div className="fab card-fab">
+    <div className={inline ? 'fab card-fab is-inline' : 'fab card-fab'}>
       <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotWords(slot)}, change` : 'Put in an hour'}><HoursIcon /></button>
       <button type="button" className="round" onClick={onCategory} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
       <button type="button" className="round" onClick={onBoomerang} title="Later: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Later: send out until a later day'}><LineIcon icon="boomerang" /></button>
       {places.length > 0 && (
-        <BarMenu className="fab-menu" buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
+        <BarMenu className="fab-menu" below={inline} buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
           <LineIcon icon="move" />
         </BarMenu>
       )}
@@ -308,11 +312,26 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     <section className="sort" aria-labelledby="sort-title">
       <header className="sort-head">
         <div>
-          {/* Sort deals the pad it was opened from (Kevin, 2026-12-04): no pad is picked here. */}
-          <h2 id="sort-title">Sort <span className="sort-pad">{padName(all, padId)}</span></h2>
+          {/* Sort deals the pad it was opened from (Kevin, 2026-12-04): no pad is picked here.
+              Close is after the title: the right end is the card's round buttons'. */}
+          <div className="sort-title">
+            <h2 id="sort-title">Sort <span className="sort-pad">{padName(all, padId)}</span></h2>
+            <button type="button" className="link sort-back" onClick={onClose} title="Close Sort and go back to the pad (Esc)">Close</button>
+          </div>
           <p>{id ? `${progress.left} to go. Swipe the card, or use the arrow keys.` : 'One line at a time: later, today, already done, or round again.'}</p>
         </div>
-        <button type="button" className="link sort-back" onClick={onClose} title="Close Sort and go back to the pad (Esc)">Close</button>
+        {!paused && id && row && (
+          <CardFab
+            inline
+            slot={row.slot}
+            due={row.due}
+            onHour={() => cmdPickSlot([id])}
+            onCategory={() => cmdPickCategory([id])}
+            onBoomerang={() => cmdPickBoomerang([id])}
+            places={placeList(all).filter((p) => p.subId !== null || p.padId !== padId)}
+            onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
+          />
+        )}
       </header>
 
       <div className="sort-stage">
@@ -393,17 +412,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
       </div>
     </section>
     {/* The pad's toolbar, for the sub item being typed or the ones selected. */}
-    {!paused && id && row && (
-      <CardFab
-        slot={row.slot}
-        due={row.due}
-        onHour={() => cmdPickSlot([id])}
-        onCategory={() => cmdPickCategory([id])}
-        onBoomerang={() => cmdPickBoomerang([id])}
-        places={placeList(all).filter((p) => p.subId !== null || p.padId !== padId)}
-        onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
-      />
-    )}
     {!paused && <SelectionBar />}
     </>
   )

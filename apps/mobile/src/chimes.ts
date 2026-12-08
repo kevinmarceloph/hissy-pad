@@ -5,9 +5,9 @@
 //
 // A build from before expo-notifications was added has no native module for it: there the
 // chimes are simply not offered (see shake.ts for why the native side is asked first).
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
-import { chimeSlot, chimeTitle, cleanChimes, type ChimeOutcome, type DayKey } from '@hissypad/core/hours'
+import { chimeSlot, chimeTitle, cleanChimes, staleChimes, type ChimeOutcome, type DayKey } from '@hissypad/core/hours'
 import type { ChimePlatform } from '@hissypad/state/hours'
 
 type Notifications = typeof import('expo-notifications')
@@ -15,6 +15,8 @@ type Notifications = typeof import('expo-notifications')
 // Category identifiers may not contain ':' or '-'.
 const CATEGORY = 'hissypad_hour'
 const LOG_ACTION = 'log'
+// One thread for every chime, so the phone stacks whatever it still shows of them.
+const THREAD = 'hissypad_chimes'
 
 let loaded: Notifications | null | undefined
 function notifications(): Notifications | null {
@@ -27,11 +29,26 @@ function notifications(): Notifications | null {
     N.setNotificationHandler({
       handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
     })
+    // Only the latest chime stays on the phone (Kevin, 2026-12-09: they piled up). The
+    // operating system rings them by itself, so the older ones are taken away whenever the
+    // app gets to run: when one rings while it is alive, and when it comes to the front.
+    N.addNotificationReceivedListener(() => void keepLatest(N))
+    AppState.addEventListener('change', (state) => { if (state === 'active') void keepLatest(N) })
+    void keepLatest(N)
     loaded = N
   } catch {
     loaded = null
   }
   return loaded
+}
+
+async function keepLatest(N: Notifications): Promise<void> {
+  try {
+    const shown = (await N.getPresentedNotificationsAsync()).filter((n) => n.request.content.categoryIdentifier === CATEGORY)
+    for (const id of staleChimes(shown.map((n) => ({ id: n.request.identifier, date: n.date })))) await N.dismissNotificationAsync(id)
+  } catch {
+    // Nothing to tidy, or the platform would not say: the chimes still ring.
+  }
 }
 
 async function cancelAll(N: Notifications): Promise<void> {
@@ -85,6 +102,7 @@ async function scheduleNow(N: Notifications, chosen: number[]): Promise<void> {
       title: chimeTitle(minute),
       body: 'Hold to reply and log it.',
       categoryIdentifier: CATEGORY,
+      threadIdentifier: THREAD,
       // A reply needs to know which chime it answers: see chimeSlot.
       data: { minute },
     };

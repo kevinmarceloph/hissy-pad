@@ -97,9 +97,10 @@ test('the new item\'s card sends the item out from the start, and can call it ba
   await expect(page.locator('.row .text').first()).toHaveText('renew the passport')
 })
 
-// The cards float the pad's buttons at the bottom right in the same order; the pad icon stays
-// at the card's top right.
-test('a card floats hour, category, boomerang and move, and keeps the pad icon at its top right', async ({ page }, info) => {
+// The cards have the pad's round buttons in the same order: floating at the bottom right over
+// the new item's card, and in Sort a row at the title's right end, over the card and clear of
+// it. The pad icon stays at the card's top right.
+test('a card has hour, category, boomerang and move, and keeps the pad icon at its top right', async ({ page }, info) => {
   // A pad to move to (Today is a view, not a place), then Sort on the Inbox.
   await page.goto('/#pads')
   await page.getByRole('button', { name: 'New pad' }).click()
@@ -113,7 +114,14 @@ test('a card floats hour, category, boomerang and move, and keeps the pad icon a
   expect(await names(page.locator('.sort-card .sort-top button'))).toEqual(['See it in the pad'])
   expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Later: send out until a later day', 'Move to…'])
 
-  // Move to… opens over its button, on screen, and the card moves on.
+  // In Sort they are over the card, not on it, and end at the card's column's right edge or the page's.
+  const fab = (await page.locator('.card-fab').boundingBox())!
+  const sortCard = (await page.locator('.sort-card').boundingBox())!
+  expect(fab.y + fab.height).toBeLessThanOrEqual(sortCard.y)
+  expect(fab.x + fab.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(await page.locator('.card-fab').evaluate((el) => getComputedStyle(el).position)).toBe('static')
+
+  // Move to… opens by its button, on screen, and the card moves on.
   await page.locator('.card-fab').getByRole('button', { name: 'Move to…' }).click()
   const item = page.getByRole('menuitem', { name: 'Work' })
   const box = (await item.boundingBox())!

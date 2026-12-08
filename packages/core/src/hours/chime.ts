@@ -86,6 +86,15 @@ export function chimeSlot(fired: Date, _minute: number): { day: DayKey; hour: nu
   return { day: dayKey(fired), hour: fired.getHours() };
 }
 
+// The chimes to take off the screen so that only the latest is left (Kevin, 2026-12-09:
+// they piled up). `shown` is every chime the phone is still showing, in any order; `date`
+// is in whatever unit the platform gives, the same for all.
+export function staleChimes(shown: readonly { id: string; date: number }[]): string[] {
+  if (shown.length < 2) return [];
+  const latest = shown.reduce((a, b) => (b.date > a.date ? b : a));
+  return shown.filter((n) => n !== latest).map((n) => n.id);
+}
+
 type ChimerDeps = {
   now(): Date;
   setTimer(run: () => void, ms: number): unknown;

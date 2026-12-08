@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   chimePart,
   chimeSlot,
+  staleChimes,
   chimesSpoken,
   chimeTitle,
   cleanChimes,
@@ -142,5 +143,13 @@ describe('the chimer', () => {
     // It is armed again for the next one.
     asleep.runUntil(at(15, 31));
     expect(asleep.fired).toEqual(['15:30']);
+  });
+});
+
+describe('staleChimes', () => {
+  it('names every chime shown but the latest', () => {
+    expect(staleChimes([])).toEqual([]);
+    expect(staleChimes([{ id: 'a', date: 5 }])).toEqual([]);
+    expect(staleChimes([{ id: 'a', date: 5 }, { id: 'c', date: 9 }, { id: 'b', date: 7 }])).toEqual(['a', 'b']);
   });
 });
