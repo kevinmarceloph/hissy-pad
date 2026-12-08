@@ -918,6 +918,8 @@ Kevin, a few hours after Today went behind Hours: "Move Today to a top-level tab
 
 Kevin: "Inbox and pad/category counters: Don't count pinned items". A pinned line is kept, not waiting, so the number on a pad's tab (`padCounts`), the Inbox's (`padList`) and a category's in the dropdown (`categoryCounts`) leave it out, as Today's already did (`unscheduledCount`). Only the pinned line itself: what is under it was never counted on a tab, and in a category its sub items still count.
 
+2026-12-08 (Kevin: "put the floating buttons above the card (no overlap, push the card down), to the top right, and not floating anymore"): on the web and the Mac app, Sort's round buttons (hour, category, Later, Move to…) are a row at the right end of its title, over the card, with no shadow (`CardFab` with `inline`); they stay while a sub item is edited, and Move to… opens under its button. Close is a link right after the title. The new item's card still floats them. The phone's Sort has no round buttons (its card has the same four as icons in its top row), so it is as it was. Checked with Playwright at desktop and phone width (`e2e/boomerang.spec.ts` holds the row over the card).
+
 ## Two archived toggles, 2026-12-04
 
 Kevin: "Separate the Show/hide archived items state between Hours and Today." One toggle did both since 2026-11-30.
