@@ -1,0 +1,285 @@
+// What the Telegram bot's tools answer with: lookups over one account's rows, as plain
+// functions with nothing of Deno's in them and no import, so Vitest can run them
+// (apps/web/src/telegram.test.ts). index.ts loads the rows and hands them over.
+//
+// The rows are as the server keeps them (snake_case, see packages/core/src/sync/wire.ts).
+// Everything here only reads. What a tool gives back is small on purpose: a line is its
+// words, its state and where it is, never the whole row.
+
+export interface Line {
+  id: string
+  parent_id: string | null
+  rank: string
+  text: string
+  done: boolean
+  done_at?: string | null
+  doing?: boolean
+  cancelled?: boolean
+  header?: boolean
+  divider?: boolean
+  pad?: boolean
+  slot?: string | null
+  category?: string | null
+  pinned?: boolean
+  out_until?: string | null
+  repeat_rule?: string | null
+  trashed?: boolean
+  deleted_at: string | null
+}
+
+export interface Category { id: string; label: string }
+
+export const FOREVER = '9999-12-31' // a recurring item's template: out and never back
+const REPEAT_DAY = '9999-01-01'     // the day a template's sub items keep their hours on
+const LEGACY_PADS = ['today', 'later'] // pad rows of before, kept alive and out of sight
+const MAX_HITS = 40
+const MAX_TEXT = 300
+
+export interface Table {
+  byId: Map<string, Line>
+  kids: Map<string | null, Line[]>
+  categories: Map<string, string>
+}
+
+// Deleted lines are gone for the bot. Archived ones (deleted_at set, not trashed) stay,
+// marked. A row whose parent is not here is a root line, as the apps read it.
+export function table(rows: readonly Line[], categories: readonly Category[] = []): Table {
+  const byId = new Map<string, Line>()
+  for (const r of rows) if (!r.trashed) byId.set(r.id, r)
+  const kids = new Map<string | null, Line[]>()
+  for (const r of byId.values()) {
+    const p = r.parent_id !== null && byId.has(r.parent_id) ? r.parent_id : null
+    const list = kids.get(p)
+    if (list) list.push(r)
+    else kids.set(p, [r])
+  }
+  // Ranks are compared as plain strings (compareRank in packages/core/src/rank.ts).
+  for (const list of kids.values()) list.sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
+  return { byId, kids, categories: new Map(categories.map((c) => [c.id, c.label])) }
+}
+
+const parentOf = (t: Table, r: Line) => (r.parent_id !== null ? t.byId.get(r.parent_id) : undefined)
+const isLegacy = (r: Line) => r.pad === true && LEGACY_PADS.includes(r.text.trim().toLowerCase())
+const archived = (r: Line) => r.deleted_at !== null
+const blank = (r: Line) => r.text.trim() === ''
+const clip = (s: string) => (s.length > MAX_TEXT ? s.slice(0, MAX_TEXT) + '…' : s)
+
+export type State = 'open' | 'doing' | 'done' | 'cancelled'
+export function stateOf(r: Line): State {
+  if (r.done) return r.cancelled ? 'cancelled' : 'done'
+  return r.doing ? 'doing' : 'open'
+}
+
+// The pad a line is in and the lines over it, nearest last.
+export function placeOf(t: Table, r: Line): { pad: string; under: string[] } {
+  const under: string[] = []
+  let pad = 'Inbox'
+  const seen = new Set<string>([r.id])
+  for (let p = parentOf(t, r); p && !seen.has(p.id); p = parentOf(t, p)) {
+    seen.add(p.id)
+    if (p.pad && parentOf(t, p) === undefined) pad = isLegacy(p) ? 'Inbox' : p.text
+    else under.unshift(clip(p.text))
+  }
+  return { pad, under }
+}
+
+// "2026-12-08", "2026-12-08 14:00-16:00", or hours alone for a template's sub item. A
+// slot is 'YYYY-MM-DD' or 'YYYY-MM-DDTHH' with '+N' for a run, runs apart by commas.
+export function slotWords(slot: string | null | undefined): string | null {
+  if (!slot) return null
+  const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`
+  const parts: string[] = []
+  for (const run of slot.split(',')) {
+    const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{1,2})(?:\+(\d+))?)?$/.exec(run.trim())
+    if (!m) continue
+    const day = m[1] === REPEAT_DAY ? '' : m[1]!
+    if (m[2] === undefined) parts.push(day)
+    else {
+      const from = Number(m[2])
+      parts.push(`${day} ${hh(from)}-${hh(from + 1 + Number(m[3] ?? 0))}`.trim())
+    }
+  }
+  return parts.filter(Boolean).join(', ') || null
+}
+
+export interface Shown {
+  id: string
+  text: string
+  state: State
+  pad: string
+  under?: string[]
+  kind?: 'pad' | 'header' | 'divider'
+  scheduled?: string
+  later_until?: string
+  recurring?: true
+  category?: string
+  pinned?: true
+  archived?: true
+  done_at?: string
+  sub_items?: number
+}
+
+export function show(t: Table, r: Line): Shown {
+  const { pad, under } = placeOf(t, r)
+  const out: Shown = { id: r.id, text: clip(r.text), state: stateOf(r), pad }
+  if (under.length) out.under = under
+  if (r.pad) out.kind = 'pad'
+  else if (r.header) out.kind = 'header'
+  else if (r.divider) out.kind = 'divider'
+  const when = slotWords(r.slot)
+  if (when) out.scheduled = when
+  if (r.out_until === FOREVER) out.recurring = true
+  else if (r.out_until) out.later_until = r.out_until
+  const cat = r.category ? t.categories.get(r.category) : undefined
+  if (cat) out.category = cat
+  if (r.pinned) out.pinned = true
+  if (archived(r)) out.archived = true
+  if (r.done && r.done_at) out.done_at = r.done_at
+  const n = (t.kids.get(r.id) ?? []).filter((k) => !archived(k) && !blank(k)).length
+  if (n) out.sub_items = n
+  return out
+}
+
+// A line the bot may list: it has words, and is not one of the rows kept out of sight.
+const listed = (r: Line) => !blank(r) && !isLegacy(r)
+
+export interface Found { lines: Shown[]; more: number }
+const cut = (t: Table, rows: Line[], limit = MAX_HITS): Found =>
+  ({ lines: rows.slice(0, limit).map((r) => show(t, r)), more: Math.max(0, rows.length - limit) })
+
+const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+export const wordsOf = (q: string) => fold(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+
+export interface SearchInput {
+  query?: string | undefined
+  state?: 'open' | 'done' | 'any' | undefined // open is open or doing; done is done or cancelled
+  pad?: string | undefined
+  category?: string | undefined
+  include_archived?: boolean | undefined
+}
+
+const samePad = (name: string, want: string) => fold(name).trim() === fold(want).trim()
+
+// Every word of the query has to be in the line (or, for a line with few words of its
+// own, in the lines over it). The best are first: the whole phrase, then open lines.
+export function search(t: Table, input: SearchInput): Found {
+  const words = wordsOf(input.query ?? '')
+  const phrase = fold(input.query ?? '').trim()
+  const state = input.state ?? 'any'
+  const hits: { r: Line; score: number }[] = []
+  for (const r of t.byId.values()) {
+    if (!listed(r) || r.pad) continue
+    if (archived(r) && !input.include_archived) continue
+    if (state === 'open' && r.done) continue
+    if (state === 'done' && !r.done) continue
+    const place = placeOf(t, r)
+    if (input.pad && !samePad(place.pad, input.pad)) continue
+    const cat = r.category ? t.categories.get(r.category) ?? '' : ''
+    if (input.category && !samePad(cat, input.category)) continue
+    const own = fold(r.text)
+    const around = fold([...place.under, place.pad, cat].join(' '))
+    if (!words.every((w) => own.includes(w) || around.includes(w))) continue
+    if (words.length && !words.some((w) => own.includes(w))) continue
+    let score = 0
+    if (phrase && own.includes(phrase)) score += 4
+    score += words.filter((w) => own.includes(w)).length
+    if (!r.done) score += 1
+    if (archived(r)) score -= 2
+    hits.push({ r, score })
+  }
+  hits.sort((a, b) => b.score - a.score || (a.r.rank < b.r.rank ? -1 : 1))
+  return cut(t, hits.map((h) => h.r))
+}
+
+// One line with what is under it, two levels down.
+export function getLine(t: Table, id: string): { line: Shown; sub_items: unknown[] } | { error: string } {
+  const r = t.byId.get(id)
+  if (!r) return { error: 'No line has that id' }
+  const under = (p: Line, depth: number): unknown[] =>
+    (t.kids.get(p.id) ?? []).filter((k) => listed(k) && !archived(k)).slice(0, MAX_HITS).map((k) => {
+      const s = show(t, k)
+      const { pad: _pad, under: _under, ...rest } = s
+      return depth > 0 && s.sub_items ? { ...rest, sub: under(k, depth - 1) } : rest
+    })
+  return { line: show(t, r), sub_items: under(r, 1) }
+}
+
+export interface PadInfo { name: string; open: number; done: number }
+
+// The Inbox, then the user's pads in their order. Counts are top-level lines.
+export function listPads(t: Table): PadInfo[] {
+  const roots = t.kids.get(null) ?? []
+  const count = (rows: Line[]): Omit<PadInfo, 'name'> => {
+    const live = rows.filter((r) => listed(r) && !archived(r) && !r.pad && !r.divider && !r.out_until)
+    return { open: live.filter((r) => !r.done).length, done: live.filter((r) => r.done).length }
+  }
+  const out: PadInfo[] = [{ name: 'Inbox', ...count(roots) }]
+  for (const p of roots) {
+    if (p.pad && !archived(p) && listed(p)) out.push({ name: p.text, ...count(t.kids.get(p.id) ?? []) })
+  }
+  return out
+}
+
+// A pad's top-level lines in its order: the Inbox's with no name given. Lines that are
+// out until a later day and recurring templates are the Inbox's too, and say so.
+export function listLines(t: Table, input: { pad?: string | undefined; state?: 'open' | 'done' | 'any' | undefined }): Found | { error: string } {
+  const roots = t.kids.get(null) ?? []
+  let rows: Line[]
+  if (!input.pad || samePad('Inbox', input.pad)) rows = roots.filter((r) => !r.pad)
+  else {
+    const pad = roots.find((r) => r.pad && !archived(r) && listed(r) && samePad(r.text, input.pad!))
+    if (!pad) return { error: `No pad is named "${input.pad}". The pads: ${listPads(t).map((p) => p.name).join(', ')}` }
+    rows = t.kids.get(pad.id) ?? []
+  }
+  const state = input.state ?? 'open'
+  rows = rows.filter((r) => listed(r) && !archived(r) && (state === 'any' || (state === 'open') === !r.done))
+  return cut(t, rows)
+}
+
+// A calendar day in the account's time zone, from a moment.
+export function dayOf(iso: string, tz: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+}
+
+export interface DayFound { day: string; scheduled: Shown[]; coming_back: Shown[]; done_that_day: Shown[] }
+
+// What a day holds: the lines given to it (with or without an hour), the lines that come
+// back from Later on it, and the lines crossed out during it.
+export function onDay(t: Table, day: string, tz: string): DayFound | { error: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: 'day has to be YYYY-MM-DD' }
+  const scheduled: Line[] = []
+  const back: Line[] = []
+  const done: Line[] = []
+  for (const r of t.byId.values()) {
+    if (!listed(r) || r.pad || archived(r)) continue
+    if (r.slot && r.slot.split(',').some((run) => run.trim().startsWith(day))) scheduled.push(r)
+    if (r.out_until === day) back.push(r)
+    if (r.done && r.done_at && dayOf(r.done_at, tz) === day) done.push(r)
+  }
+  scheduled.sort((a, b) => (slotWords(a.slot) ?? '').localeCompare(slotWords(b.slot) ?? ''))
+  const shown = (rows: Line[]) => rows.slice(0, MAX_HITS).map((r) => show(t, r))
+  return { day, scheduled: shown(scheduled), coming_back: shown(back), done_that_day: shown(done) }
+}
+
+// One tool call, by name. What comes back is what the model reads.
+export function runTool(t: Table, name: string, input: unknown, tz: string): unknown {
+  const i = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
+  const str = (k: string) => (typeof i[k] === 'string' && (i[k] as string).trim() ? (i[k] as string) : undefined)
+  const state = (['open', 'done', 'any'] as const).find((s) => s === i.state)
+  switch (name) {
+    case 'search_lines':
+      return search(t, { query: str('query'), state, pad: str('pad'), category: str('category'), include_archived: i.include_archived === true })
+    case 'get_line':
+      return getLine(t, str('id') ?? '')
+    case 'list_pads':
+      return { pads: listPads(t), categories: [...t.categories.values()] }
+    case 'list_lines':
+      return listLines(t, { pad: str('pad'), state })
+    case 'lines_on_day':
+      return onDay(t, str('day') ?? '', tz)
+    default:
+      return { error: `No tool is named ${name}` }
+  }
+}

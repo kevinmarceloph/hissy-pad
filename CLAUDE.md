@@ -22,7 +22,7 @@ packages/ui      screens written once in React Native and drawn by both apps (th
 apps/web         Vite SPA on :5180: src/app (shell), src/pad (editor, drag), src/pads (tabs, fresh start), src/panels (trash, done, sort), src/platform (IndexedDB, clipboard); Playwright e2e
 apps/mobile      Expo SDK 58 shell: expo-sqlite store, screens in src/ui, the same toolbar registry, EAS build/update profiles
 apps/mac         the Mac app: a Swift shell (AppKit + WKWebView) around apps/web, built by apps/mac/build.sh
-supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside), local stack on ports 54421-54429
+supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines), local stack on ports 54421-54429
 ```
 
 Platform logic goes in `packages/state` or `packages/core`, never in an app. If web and mobile would both need it, it belongs in a package. A toolbar button is an entry in `LINE_ACTIONS` (`packages/state/src/actions.ts`), not markup in either app. Both toolbars draw `lineActions(can)`; an action that belongs only in an open hour in Hours (or only outside one) says so with `offered` and `can.hour`.
@@ -150,6 +150,18 @@ Since 2026-11-29 a line can be put in the Inbox from outside the apps: `POST /fu
 - The Mac's quick capture (`apps/mac/Sources/HissyPad/QuickCapture.swift`, Control-Option-Space) hands its line to the page: `window.hissypadCapture` in `apps/web/src/platform/mac.ts`. The shell runs the live site's build, so that function has to stay as the shell calls it: `(text, card)`, answering one of `cmdCapture`'s outcomes.
 - Import (Settings > Import…, `packages/core/src/bookmarks.ts`, `packages/state/src/import.ts`) is not capture: a browser's bookmarks go to a pad of their own, never the Inbox, in one op. Web and Mac only.
 - It ships with `supabase functions deploy capture` (with `--workdir` set to the checkout at the repo root), and its tokens' migration with `supabase db push`.
+
+## The Telegram bot
+
+Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claude (`supabase/functions/telegram`, Managed Agents, Claude Haiku 5.5). Built, waiting for its keys. Details and what is pending in `PLAN.md` under "The Telegram bot"; the rules that bite:
+
+- It only reads. A tool that writes is a decision for Kevin, not a change to slip in; capture from the chat is to go through the capture endpoint.
+- The function reads with the service role, so every query in it names the user. A chat linked to nobody is the demo account (`TELEGRAM_DEMO_USER`), never anyone else's.
+- The tools (`lines.ts`) hand the agent a line's words and where it is, never the row, never a deleted line, and an archived one only when asked. A new column that should show in an answer goes in the function's `select`, in `Line` and in `show`.
+- `lines.ts`, `demo.ts`, `shape.ts` and `agent.ts` have no Deno API and no import, so `apps/web/src/telegram.test.ts` can run them; `index.ts` has no test of its own and is checked on the local stack with a stand-in for Telegram (`TELEGRAM_API` points the function at one).
+- The agent lives on Anthropic's side. A change to `agent.ts` does nothing until `node scripts/telegram.mjs agent` is run with `TELEGRAM_AGENT_ID` set; never make a new agent for a change.
+- The demo pad's rows (`demo.ts`) are written as whole rows, like capture's `line`: a new column on `nodes` goes there too. Its tests hold it to core's ranks, slots and repeat rule.
+- It ships with `supabase functions deploy telegram` and its migration with `supabase db push`.
 
 ## Commands
 

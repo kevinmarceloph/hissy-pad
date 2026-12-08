@@ -148,6 +148,23 @@ Settings > Import… on the web and the Mac takes a browser's exported bookmarks
 
 The phone apps are in the share sheet too: share a link or text from any app and pick HissyPad. On an iPhone it is sent without leaving the app you are in (a share extension, `apps/mobile/targets/share`); on Android the share opens HissyPad. Signed out or offline, the line is added on the phone and syncs like any other. Both need a build, not an update.
 
+## Telegram bot
+
+A bot that answers questions about a pad's lines ("what is on today?", "find the line about the dentist") with Claude (`supabase/functions/telegram`; the design is in PLAN.md under "The Telegram bot"). It only reads. A chat that is linked to no account asks about a made-up demo pad.
+
+Setting it up, once (each script step prints the `supabase secrets set` line for what it made):
+
+```bash
+supabase db push
+supabase functions deploy telegram
+supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... ANTHROPIC_API_KEY=...
+ANTHROPIC_API_KEY=... node scripts/telegram.mjs agent
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/telegram.mjs demo
+TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... SUPABASE_URL=... node scripts/telegram.mjs webhook
+```
+
+The bot token is BotFather's; the webhook secret is any long random string of letters and digits. After a change to `agent.ts` (the model, the prompt, a tool), run `agent` again with `TELEGRAM_AGENT_ID` and `TELEGRAM_ENVIRONMENT_ID` set, so it updates the agent it made.
+
 ## Debugging
 
 Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top bar's menu with every op (label, before/after of each touched row, undo depth), undo and redo, selection and editing changes, drag begin/target/drop, and sync status. `window.hissypad.log()` returns the same text. Undo is per op: it restores only the rows that op touched, stamped fresh so the undo syncs, and never reverts rows that arrived from another device in between.

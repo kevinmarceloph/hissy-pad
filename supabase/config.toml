@@ -423,3 +423,8 @@ verify_jwt = false
 # checks either itself.
 [functions.capture]
 verify_jwt = false
+
+# The Telegram bot (functions/telegram) is called by Telegram, with a secret of its own
+# in a header, which the function checks.
+[functions.telegram]
+verify_jwt = false
