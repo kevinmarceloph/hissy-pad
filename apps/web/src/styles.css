@@ -324,7 +324,7 @@ body.is-dragging-rows .row .bullet { cursor: grabbing; }
 .row.is-divider div.text::before, .row.is-divider div.text::after { content: ''; flex: 1 1 1rem; min-width: 1rem; height: 1px; background: var(--rule); }
 .row.is-divider .divider-label { flex: 0 1 auto; padding: 0 0.6rem; min-width: 0; }
 .row.is-divider .placeholder { display: none; }
-.row.is-divider .slot, .row.is-divider .fresh { display: none; }
+.row.is-divider .slot { display: none; }
 /* While its words are typed, the rule runs behind an empty one so the line still reads as a divider. */
 .row.is-divider.is-empty textarea.text { background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat; }
 /* Numbered: the position in the run replaces the dot, right-aligned to the text. */
@@ -574,18 +574,10 @@ dialog.categories-dialog[open], dialog.hours-settings-dialog[open] { height: min
 
 .hint { color: var(--ink-mute); font-style: italic; margin: 0.75rem 0 0 var(--gutter); font-size: 0.95rem; }
 
-/* Back from a boomerang, not touched since: a dot before the text. A shape of its own (the
-   bullet is smaller and in the gutter), so it does not rest on the accent alone. */
-.row .fresh {
-  display: inline-block; vertical-align: middle;
-  width: 0.55rem; height: 0.55rem; min-height: 0; padding: 0;
-  margin: -0.15em 0.45rem 0 0;
-  border: 0; border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-  cursor: pointer;
-}
-.row .fresh:hover { box-shadow: 0 0 0 4px var(--accent-soft); }
+/* Back from a boomerang, not touched since: the words underlined in the accent, thicker and
+   lower than a typed __underline__ (.mark.u), so the bullets stay the tree's alone. A line
+   of its own under the words, so it does not rest on the accent alone. */
+.row .fresh { text-decoration: underline 2px var(--accent); text-underline-offset: 0.28em; text-decoration-skip-ink: none; }
 
 /* Later's section under its own lines: what is out on a boomerang, by the day it is back. */
 .due-head { margin-left: var(--gutter); user-select: none; }

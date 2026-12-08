@@ -191,6 +191,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
   function onTextMouseDown(e: MouseEvent<HTMLDivElement>) {
     if (e.button !== 0) return
     e.preventDefault()
+    if (row.fresh) cmdClearFresh(row.id)
     edit(row.id, caretFromPoint(e.currentTarget, e.clientX, e.clientY))
   }
 
@@ -260,22 +261,15 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
         />
       ) : (
         <div className="text" onMouseDown={onTextMouseDown}>
-          {row.fresh && (
-            // Back from a boomerang and not touched since (as Things marks what turned up in
-            // Today). Pressing the dot, or any edit to the line, takes it off.
-            <button
-              type="button"
-              className="fresh"
-              tabIndex={-1}
-              aria-label="Came back from Later or an hour. Press to clear the mark."
-              title="Came back from Later or an hour. Press to clear the mark."
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => cmdClearFresh(row.id)}
-            />
-          )}
           {row.text === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : row.divider ? (
             // A section divider: its words centered between the two halves of the rule (styles.css).
             <span className="divider-label"><Styled text={row.text} /></span>
+          ) : row.fresh ? (
+            // Back from a boomerang and not touched since (as Things marks what turned up in
+            // Today): its words underlined in the accent, so the bullets' column stays the
+            // tree's alone (Kevin, 2026-12-08; a dot before the text until then). Clicking in
+            // to edit, or any edit to the line, takes it off.
+            <span className="fresh" title="Came back from Later. Click in to clear the mark."><Styled text={row.text} /></span>
           ) : <Styled text={row.text} />}
           {row.slot && (() => {
             // An hour that is over while the line is not done: red, and bold so it does not rest on color alone.
