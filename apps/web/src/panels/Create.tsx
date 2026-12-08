@@ -11,7 +11,7 @@ import { useLinkFields } from './useLinkFields'
 import {
   cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeKey, placeList, usePad,
 } from '@hissypad/state'
-import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLook } from '@hissypad/state/hours'
+import { categoryPrefix, cmdPickSlot, useLook } from '@hissypad/state/hours'
 import { PadIcon } from '../app/icons'
 import { cmdPickBoomerang, dueWords } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
@@ -128,7 +128,7 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
           {due && <span className="slot" title="A reminder: it is in Later until this day">Later: {dueWords(due)}</span>}
           <button type="button" className="sort-hour" onClick={seeInPad} disabled={!row || !can} title="Add it and see it in its pad" aria-label="See it in the pad"><PadIcon /></button>
         </div>
-        <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])} onSub={() => { ensure(); cmdAppendAtEnd() }}>
+        <CardLine category={category} onSub={() => { ensure(); cmdAppendAtEnd() }}>
           <AutoText
             className="sort-text"
             value={link ? link.name : text}
@@ -164,7 +164,6 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
         slot={slot}
         due={due}
         onHour={() => cmdPickSlot([ensure()])}
-        onCategory={() => cmdPickCategory([ensure()])}
         onBoomerang={() => cmdPickBoomerang([ensure()])}
         places={places}
         onMove={(p) => pickPlace(p.key)}

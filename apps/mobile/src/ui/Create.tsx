@@ -21,7 +21,7 @@ import {
   cmdAppendAtEnd, cmdCreateBegin, cmdCreateEditBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeList, placeName, usePad,
   WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY, widgetHourKey,
 } from '@hissypad/state'
-import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLook } from '@hissypad/state/hours'
+import { categoryPrefix, cmdPickSlot, useLook } from '@hissypad/state/hours'
 import { useKeyboardHeight } from '../keyboard'
 import { serif, type Theme, SHEET_TOP } from '../theme'
 import { FloatingButtons } from './FloatingButtons'
@@ -96,7 +96,7 @@ export function useCreating(): boolean {
 
 const oneLine = (t: string) => t.replace(/\r?\n/g, ' ')
 
-// `children` are the pad's hour and category pickers, drawn inside the sheet while it is
+// `children` are the pad's hour and Later pickers, drawn inside the sheet while it is
 // up so they open over it. `onOpen` runs after the pad icon: the app shows the pad.
 export function CreateSheet({ theme, onOpen, children }: { theme: Theme; onOpen: () => void; children?: ReactNode }) {
   const ask = useAsk()
@@ -233,16 +233,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
               >
                 <HoursIcon color={theme.inkSoft} />
               </Pressable>
-              {/* The floating buttons' order: hour, category, boomerang, move; the pad icon last. */}
-              <Pressable
-                onPress={() => cmdPickCategory([ensure()])}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Give a category"
-                style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
-              >
-                <LineIcon icon="category" color={theme.inkSoft} ground={theme.paperRaised} />
-              </Pressable>
+              {/* The floating buttons' order: hour, Later, move; the pad icon last. */}
               {/* A reminder from the start: the sheet stays up, the line is in Later. */}
               <Pressable
                 onPress={() => cmdPickBoomerang([ensure()])}
@@ -275,7 +266,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                 <PadIcon color={theme.inkSoft} />
               </Pressable>
             </View>
-            <CardLine category={category} onCategory={() => cmdPickCategory([ensure()])} theme={theme} onSub={() => { ensure(); cmdAppendAtEnd() }}>
+            <CardLine category={category} theme={theme} onSub={() => { ensure(); cmdAppendAtEnd() }}>
               <CardField
                 ref={input}
                 value={link ? link.name : text}

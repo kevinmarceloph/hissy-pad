@@ -1,5 +1,5 @@
 // The round buttons floating at the bottom right of the pad, above the toolbar and the
-// keyboard. While editing, Hour…, Category… and Boomerang… (LINE_ACTIONS marked `floats`) and Move to… come first
+// keyboard. While editing, Hour… and Later (LINE_ACTIONS marked `floats`) and Move to… come first
 // (five round buttons and the switch fit a 375pt phone with a gap of 6). With nothing targeted: + adds a line at the top when tapped, or where it is
 // dropped when dragged onto the pad (like the + in Things). While a line is being edited
 // (or lines are selected): a switch of three sides, each a button that puts it in that state
@@ -123,7 +123,7 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   }
   return (
     <View style={s.wrap} pointerEvents="box-none">
-      {/* Hour…, Category… and Boomerang…: the actions marked `floats` that have an icon. */}
+      {/* Hour… and Later: the actions marked `floats` that have an icon. */}
       {FLOATING.map((a) => (
         <Round key={a.id} theme={theme} label={a.name} onPress={() => {
           void Haptics.selectionAsync().catch(() => {})

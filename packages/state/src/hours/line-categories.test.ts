@@ -5,11 +5,11 @@ import { patchCategory, SAMPLE_CATEGORIES } from '@hissypad/core/hours';
 
 import { resetStore } from '../testing';
 import { loadPad, usePad } from '../store';
-import { edit, resumeEditing, select, stopEditing } from '../selection';
+import { select } from '../selection';
 import { undo } from '../history';
 import { cmdPasteAfterSelection, copyPayload } from '../commands';
 import {
-  adoptLineCategories, cmdApplyCategory, cmdPickCategory, cmdSetCategory, lineCategories, setCategoryPickerOpener, targetCategory,
+  adoptLineCategories, cmdSetCategory, lineCategories,
 } from './line-categories';
 
 const [WORK, BODY] = [{ ...SAMPLE_CATEGORIES[0]!, icon: '💻' }, SAMPLE_CATEGORIES[1]!];
@@ -21,26 +21,6 @@ describe('a line with a category', () => {
     resetStore('A\nB\nC');
     await loadPad();
     adoptLineCategories([WORK, BODY]);
-  });
-
-  it('the picker ending the edit does not end it for good: closing it puts the caret back in the line', () => {
-    let opened: readonly string[] = [];
-    setCategoryPickerOpener((ids) => { opened = ids; });
-    edit(id('B'), 3);
-    cmdPickCategory();
-    stopEditing(); // the picker took focus
-    cmdApplyCategory(WORK.id);
-    resumeEditing();
-    expect(opened).toEqual([id('B')]);
-    expect(cat('B')).toBe(WORK.id);
-    expect(usePad.getState().editing?.id).toBe(id('B'));
-    // Something else picked in the meantime wins, and a second resume does nothing.
-    edit(id('A'));
-    cmdPickCategory();
-    select([id('C')]);
-    resumeEditing();
-    expect(usePad.getState().editing).toBeNull();
-    setCategoryPickerOpener(null);
   });
 
   it('copies a line with its category as the emoji in front of its text', () => {
@@ -63,23 +43,8 @@ describe('a line with a category', () => {
     select([id('A'), id('B')]);
     expect(cmdSetCategory(WORK.id)).toBe(2);
     expect([cat('A'), cat('B'), cat('C')]).toEqual([WORK.id, WORK.id, null]);
-    expect(targetCategory()).toBe(WORK.id);
-    expect(targetCategory([id('A'), id('C')])).toBeNull();
     undo();
     expect([cat('A'), cat('B')]).toEqual([null, null]);
-  });
-
-  it('opens the picker on the lines it had and says what it did', () => {
-    const asked: string[][] = [];
-    setCategoryPickerOpener((ids) => asked.push([...ids]));
-    cmdPickCategory([id('C')]);
-    expect(asked).toEqual([[id('C')]]);
-    expect(cmdApplyCategory(WORK.id)).toBe('Put 1 line in 💻 Work.'.replace('Work', WORK.label));
-    expect(cat('C')).toBe(WORK.id);
-    cmdPickCategory([id('C')]);
-    expect(cmdApplyCategory(null)).toBe('Took the category off 1 line.');
-    expect(cat('C')).toBeNull();
-    setCategoryPickerOpener(null);
   });
 
   it('keeps an archived category drawable, and follows a rename', () => {

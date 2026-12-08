@@ -3,8 +3,6 @@
 // phone (packages/ui) and drawn here through react-native-web; they are loaded on first
 // use so the pad itself does not carry them.
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { cmdMoveCategory, cmdPlaceCategory, cmdUpdateCategory, useAllCategories, useCategoryChoices } from '@hissypad/state/hours'
-import type { ColorKey } from '@hissypad/core/hours'
 import { Pad } from '../pad/Pad'
 
 // The screens' code is a chunk of its own (react-native-web and packages/ui, about 180 KB).
@@ -17,10 +15,8 @@ export function preloadHours() {
 
 const HoursApp = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.HoursApp })))
 const SlotPicker = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.SlotPicker })))
-const CategoriesApp = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.CategoriesApp })))
 const HoursSettingsApp = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.HoursSettingsApp })))
 const BoomerangPicker = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.BoomerangPicker })))
-const CategoryPicker = lazy(() => import('@hissypad/ui').then((m) => ({ default: m.CategoryPicker })))
 
 // The scheme the page is drawn in: the top bar's Light / Dark choice, else the device's.
 export function useScheme(): 'light' | 'dark' {
@@ -103,59 +99,6 @@ export function BoomerangDialog({ value, back, count, title, onPick, onClose }: 
     >
       <Suspense fallback={<p className="hint" aria-busy="true">Opening…</p>}>
         <BoomerangPicker value={value} {...(back !== undefined ? { back } : {})} count={count} {...(title ? { title } : {})} scheme={scheme} onPick={onPick} onCancel={onClose} />
-      </Suspense>
-    </dialog>
-  )
-}
-
-// The category picker the pad's toolbar opens ("Category…"), in a dialog.
-type CategoryDialogProps = {
-  value: string | null
-  hasAny: boolean
-  count: number
-  onPick: (category: string | null) => void
-  onCreate: (label: string, icon: string, color: ColorKey) => void
-  onClose: () => void
-}
-export function CategoryDialog({ value, hasAny, count, onPick, onCreate, onClose }: CategoryDialogProps) {
-  const scheme = useScheme()
-  const categories = useCategoryChoices()
-  const all = useAllCategories()
-  return (
-    <dialog
-      className="import slot-dialog"
-      aria-label="Pick a category"
-      ref={(d) => {
-        if (d && !d.open) d.showModal()
-      }}
-      onClose={onClose}
-    >
-      <Suspense fallback={<p className="hint" aria-busy="true">Opening…</p>}>
-        <CategoryPicker categories={categories} value={value} hasAny={hasAny} count={count} scheme={scheme} onPick={onPick} onCreate={onCreate} onCancel={onClose}
-          all={all}
-          onUpdate={(id, patch) => void cmdUpdateCategory(id, patch)}
-          onMove={(id, by) => void cmdMoveCategory(id, by)}
-          onPlace={(id, index) => void cmdPlaceCategory(id, index)}
-        />
-      </Suspense>
-    </dialog>
-  )
-}
-
-// The category list, from the top menu: categories are for hours and lines alike.
-export function CategoriesDialog({ onClose }: { onClose: () => void }) {
-  const scheme = useScheme()
-  return (
-    <dialog
-      className="import slot-dialog categories-dialog"
-      aria-label="Categories"
-      ref={(d) => {
-        if (d && !d.open) d.showModal()
-      }}
-      onClose={onClose}
-    >
-      <Suspense fallback={<p className="hint" aria-busy="true">Opening…</p>}>
-        <CategoriesApp scheme={scheme} onClose={onClose} />
       </Suspense>
     </dialog>
   )

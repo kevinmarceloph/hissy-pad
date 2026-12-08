@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { openHours, type HoursStores } from '@hissypad/state/hours';
 
-import { CategoriesScreen } from './CategoriesScreen';
 import type { Slot } from '@hissypad/core/hours';
 
 import { Settings } from './HoursSettings';
@@ -67,25 +66,6 @@ export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'f
         </StoresProvider>
       )}
     </BrandContext.Provider>
-    </SchemeContext.Provider>
-  );
-}
-
-type CategoriesProps = Props & { onClose(): void };
-
-// The category list on its own, for the top menu of both apps: categories are given to
-// hours and to lines of the pad alike, so they are edited outside Hours.
-export function CategoriesApp({ scheme = null, onClose }: CategoriesProps) {
-  const stores = useHoursStores();
-  return (
-    <SchemeContext.Provider value={scheme}>
-      {!stores.ready ? (
-        <Notice title={stores.failed ? 'Hours could not open its rows.' : 'Opening your categories.'} detail={stores.failed} />
-      ) : (
-        <StoresProvider day={stores.ready.day} categories={stores.ready.categories} flags={stores.ready.flags}>
-          <CategoriesScreen onBack={onClose} backLabel="Close" />
-        </StoresProvider>
-      )}
     </SchemeContext.Provider>
   );
 }

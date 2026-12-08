@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, boomerang, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon } from '@hissypad/core/hours'
-import { apply, applyAll, archiveShown, laterShown, getLocalStore, categoryShown, dayNow, openLater, openPad, openToday, revealRow, shownSlot, usePad } from './store'
+import { apply, applyAll, archiveShown, laterShown, getLocalStore, dayNow, openLater, openPad, openToday, revealRow, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -137,7 +137,7 @@ export function countOf(ids: Iterable<string>, rows: Rows = usePad.getState().ro
 export function ensureLine(): string | null {
   // An open hour may be empty: a line made for it would land in Today, in the hour.
   // (Nor is the Archive given one: nothing is made there from nothing.)
-  if (usePad.getState().slotId !== null || usePad.getState().catId !== null || usePad.getState().archive || usePad.getState().later) return null
+  if (usePad.getState().slotId !== null || usePad.getState().archive || usePad.getState().later) return null
   if (Object.keys(usePad.getState().rows).length > 0) return null
   let id = ''
   apply((rows, ctx) => {
@@ -300,7 +300,7 @@ export function cmdMoveTo(place: Place, remind = false): number {
   // In an open hour, a day or a category's view the lines come from any pad, the open one included.
   // In the Archive a move is the way out: the lines come back alive, at the top of the place.
   const archived = archiveShown()
-  if (!isPlace(all, place) || (shownSlot() === null && categoryShown() === null && !archived && !laterShown() && place.subId === null && place.padId === current)) return 0
+  if (!isPlace(all, place) || (shownSlot() === null && !archived && !laterShown() && place.subId === null && place.padId === current)) return 0
   const index = buildIndex(rows)
   const ids = topmost(index, targets()).filter((id) => place.subId === null || (id !== place.subId && rows[id]?.parentId !== place.subId))
   if (ids.length === 0) return 0

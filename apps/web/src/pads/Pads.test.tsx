@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createPad, idOf, insertAt, listPads, scopePad, setCategory, setSlot, shape, slotKey } from '@hissypad/core'
+import { createPad, idOf, insertAt, listPads, scopePad, setSlot, shape, slotKey } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { App } from '../app/App'
 import { applyAll, cmdBoomerang, dayNow, initPrefs, resetStore, usePad } from '@hissypad/state'
 import { cmdSetSlot } from '@hissypad/state/hours'
-import { adoptLineCategories } from '@hissypad/state/hours'
 
 // The Settings screen (the gear): its rows.
 const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
@@ -302,53 +301,17 @@ describe('pads', () => {
   })
 })
 
-describe('a category view', () => {
+describe('the modes', () => {
   beforeEach(() => {
     initPrefs({ get: () => null, set: () => {} })
     Element.prototype.scrollIntoView = () => {}
   })
 
-  it('is a mode after Pad: the category\'s lines by pad, with no icons; a pad\'s heading goes back to the Pad', async () => {
-    const user = userEvent.setup()
-    await mount('a\n  a1\n  a2\nb')
-    const work = { id: 'c-work', label: 'Work', icon: '💻', color: 'cobalt' as const, position: 0, archived: false, updatedAt: 1 }
-    act(() => {
-      adoptLineCategories([work])
-      applyAll((all, ctx) => setCategory(all, ctx, [idOf(all, 'a1')], work.id))
-    })
+  it('has no Categories mode: a pad is the category', async () => {
+    await mount('a\n  a1\nb')
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Today', 'Pad', 'Categories'])
-    await user.click(screen.getByRole('button', { name: 'Pad' }))
-    expect(rowByText('💻a1')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Categories' }))
-    expect(location.hash).toBe('#categories')
-    const pick = () => screen.getByRole('button', { name: /^Category: / })
-    expect(pick()).toHaveAccessibleName('Category: Work, 1 line. Pick another')
-    expect(screen.queryByRole('tablist', { name: 'Pads' })).toBeNull()
-    expect(texts()).toBe('a\n  a1')
-    expect(document.querySelector('.cat-head')!.textContent).toBe('Inbox')
-    expect(document.querySelector('.row .category')).toBeNull()
-    expect(rowByText('a1')).toHaveClass('cat-cobalt')
-    // Hours and back: the category is closed on the way out and opened again on the way in.
-    await user.click(screen.getByRole('button', { name: 'Hours' }))
-    expect(usePad.getState().catId).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Categories' }))
-    expect(texts()).toBe('a\n  a1')
-    // The dropdown lists the categories and, last, No category: the lines that have none.
-    await user.click(pick())
-    const items = within(screen.getByRole('menu', { name: 'Categories' })).getAllByRole('menuitemradio')
-    expect(items.map((i) => i.textContent)).toEqual(['💻Work 1', 'No category 3'])
-    expect(items[0]).toHaveAttribute('aria-checked', 'true')
-    await user.click(items[1]!)
-    expect(screen.queryByRole('menu', { name: 'Categories' })).toBeNull()
-    expect(pick()).toHaveAccessibleName('Category: No category, 3 lines. Pick another')
-    expect(texts()).toBe('a\n  a1\n  a2\nb')
-    expect(document.querySelector('.row .category')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Inbox' }))
-    expect(location.hash).toBe('#pads')
-    expect(texts()).toBe('a\n  a1\n  a2\nb')
-    expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
-    act(() => adoptLineCategories([]))
+    expect(modes).toEqual(['Hours', 'Today', 'Pad'])
+    expect(screen.queryByRole('button', { name: 'Categories' })).toBeNull()
   })
 })
 

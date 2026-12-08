@@ -3,14 +3,13 @@
 // one (or press and hold any other) to rename, move, fold into another pad or delete it; the chevron beside a
 // pad that has sub-pads jumps to one; the + chip makes a new pad. Names are asked for
 // with askText (Menu.tsx): the system's prompt on iOS, our own on Android.
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
-import { categoryCounts, NO_CATEGORY } from '@hissypad/core'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetLook, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
-import { categoryPrefix, cmdOpenCategories, lineCategories, useCategoryChoices, useLineCategory } from '@hissypad/state/hours'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { categoryPrefix, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
-import { activeCategories, categoryName, COLORS } from '@hissypad/core/hours'
+import { COLORS } from '@hissypad/core/hours'
 import { serif, type Theme } from '../theme'
 import { HoursIcon, PlusIcon, SearchIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
@@ -77,16 +76,6 @@ export function PadChips({ theme }: { theme: Theme }) {
           { text: 'Cancel', style: 'cancel' as const },
         ]),
       }] : []),
-      // The old way: a category every line moved into this pad takes.
-      {
-        text: 'Old category…',
-        onPress: () =>
-          menu(`Category for “${name}”`, 'Every line moved into this pad takes it.', [
-            { text: all[id]?.category ? 'None' : 'None ✓', onPress: () => cmdSetPadCategory(id, null) },
-            ...activeCategories(lineCategories.getState().list).map((c) => ({ text: `${categoryName(c)}${all[id]?.category === c.id ? ' ✓' : ''}`, onPress: () => cmdSetPadCategory(id, c.id) })),
-            { text: 'Cancel', style: 'cancel' as const },
-          ]),
-      },
       // The count of open lines on this pad's tab, on or off for this pad only.
       { text: all[id]?.countHidden ? 'Show the count on this tab' : 'Hide the count on this tab', onPress: () => cmdSetPadCount(id, all[id]?.countHidden === true) },
       {
@@ -203,48 +192,6 @@ export function PadTools({ theme, onSearch, onSort }: { theme: Theme; onSearch: 
   )
 }
 
-// The Categories mode's dropdown, at the right of the top row: the open
-// category (its mark, its name, how many lines are in it), and a tap lists them all, with
-// "No category" last: the lines that have none. The open one's lines, from every pad, are
-// the pad drawn under it (the store's catId, scopeCategory in core). The same as the web's CategoryTabs.
-export function CategoryChips({ theme }: { theme: Theme }) {
-  const all = usePad((st) => st.all)
-  const catId = usePad((st) => st.catId)
-  const load = usePad((st) => st.load)
-  const categories = useCategoryChoices()
-  const shown = useLineCategory(catId)
-  const counts = useMemo(() => categoryCounts(all), [all])
-  // The categories can arrive after the mode is open (they load with Hours' store).
-  useEffect(() => {
-    if (catId === null && load === 'ready' && categories.length > 0) cmdOpenCategories()
-  }, [catId, load, categories.length])
-  if (categories.length === 0 && catId === null) return null
-  const none = catId === NO_CATEGORY
-  const n = catId === null ? 0 : (counts.get(catId) ?? 0)
-  const withCount = (label: string, id: string) => (counts.get(id) ? `${label}  ${counts.get(id)}` : label)
-  const pick = () =>
-    menu('Category', undefined, [
-      ...categories.map((c) => ({ text: withCount(categoryName(c), c.id), onPress: () => openCategory(c.id) })),
-      { text: withCount('No category', NO_CATEGORY), onPress: () => openCategory(NO_CATEGORY) },
-      { text: 'Cancel', style: 'cancel' as const },
-    ])
-  return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Category: ${none ? 'No category' : (shown?.label ?? 'none open')}${n > 0 ? `, ${n} ${n === 1 ? 'line' : 'lines'}` : ''}. Pick another`}
-        onPress={pick}
-        style={[s.chip, s.fixedChip, s.pick]}
-      >
-        {none ? <View style={[s.noneMark, { borderColor: theme.inkMute }]} /> : shown ? <CategoryBadge category={shown} size={18} /> : null}
-        <Text style={[s.chipText, { color: theme.ink, flexShrink: 1 }]} numberOfLines={1}>
-          {none ? 'No category' : shown ? subName(shown.label) : 'Category'}
-          {n > 0 && <Text style={[s.chipCount, { color: theme.inkMute }]}>{'  '}{n}</Text>}
-        </Text>
-        <View style={[s.chevron, { borderColor: theme.inkMute, marginLeft: 6 }]} />
-      </Pressable>
-  )
-}
-
 // The pad's category in front of its name, as a line's: its icon on its color (Kevin, 2026-11-27).
 function ChipCategory({ id }: { id: string | null }) {
   const c = useLineCategory(id)
@@ -257,7 +204,6 @@ const s = StyleSheet.create({
   tools: { flexDirection: 'row', alignItems: 'center' },
   tool: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center' },
   archiveTool: { borderBottomWidth: 2 },
-  noneMark: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.5, borderStyle: 'dashed' },
   inner: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 12, gap: 2 },
   chip: { minHeight: 36, paddingHorizontal: 10, justifyContent: 'center', borderBottomWidth: 2, maxWidth: 180 },
   tab: { flexDirection: 'row', alignItems: 'stretch' },

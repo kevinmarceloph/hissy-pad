@@ -45,8 +45,6 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   hour: <Icon d="M10 5.5V10l3 2"><circle cx="10" cy="10" r="7" /></Icon>,
   // A boomerang, bent at the top and thrown to the right: out until a later day.
   boomerang: <Icon><g transform="rotate(24 10 10)"><path d="M3 15.5C3 9.5 6 4 10 4s7 5.5 7 11.5c-2.6-3.4-4.8-5-7-5s-4.4 1.6-7 5z" /></g></Icon>,
-  // A tag with its hole, point up and to the left: give it a category.
-  category: <Icon><g transform="rotate(45 10 10)"><path d="M5.5 5.5H15a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H5.5L1 10z" /><circle cx="6" cy="10" r="1.3" /></g></Icon>,
   more: <svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="4.5" cy="10" r="1.4" /><circle cx="10" cy="10" r="1.4" /><circle cx="15.5" cy="10" r="1.4" /></svg>,
 }
 
@@ -64,8 +62,6 @@ export const TodayIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5
 export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
 // Sort: a line on its way into a tray. The same icon as the toolbar's Move to….
 export const SortIcon = () => <LineIcon icon="move" />
-// Categories is the toolbar's Category… tag.
-export const CategoryIcon = () => <LineIcon icon="category" />
 export const SearchIcon = () => <Icon d="M13 13l4 4"><circle cx="8.5" cy="8.5" r="5" /></Icon>
 // New item: a plus.
 export const PlusIcon = () => <Icon d="M10 4v12M4 10h12" />

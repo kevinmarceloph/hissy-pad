@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { archiveOnScreen, laterShown, padOf, padName, categoryShown, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -202,9 +202,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
   const repeat = usePad((s) => (row.repeat || row.origin ? repeatMark(s.all, row.id) : ''))
   // In its category's own pad a line shows no icon, only the bullet in the category's color.
   const padCategory = usePadCategoryOf(row.id)
-  // Nor in a category's view, its own or another's: there the colors alone show what is mixed.
-  const inCategory = usePad((s) => categoryShown(s) !== null)
-  const badge = category && category.id !== padCategory && !inCategory
+  const badge = category && category.id !== padCategory
   // In the Archive, a line on top says the pad it was in.
   const source = usePad((s) => { const src = archiveOnScreen(s)?.sources.get(row.id); return src ? padName(s.all, src.padId) : null })
   const hasChildren = childCount > 0
@@ -233,7 +231,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
         onPointerDown={(e) => onBulletPointerDown(row.id, e)}
       />
       {badge && (
-        // The line's category (toolbar: Category…): its icon in a squircle of its color, or
+        // The line's category (its pad's or sub-pad's look): its icon in a squircle of its color, or
         // its name where it has none. It works as the bullet does: a tap selects the line,
         // a press and move drags it.
         <button

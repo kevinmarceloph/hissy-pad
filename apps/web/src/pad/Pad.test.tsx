@@ -376,10 +376,10 @@ describe('Done panel', () => {
     for (const name of ['Add a line above', 'Add a line below', 'Add a sub item', 'Outdent', 'Indent', 'Move down', 'Move up', 'Move to top', 'Fold', 'Duplicate', 'Copy', 'Cut', 'Paste', 'Archive']) {
       expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
     }
-    // Done, Hour… and Category… float above the bar instead.
-    for (const name of ['Done', 'Put in an hour', 'Give a category']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
+    // Done and Hour… float above the bar instead. There is no Category…: a line's category is its pad.
+    for (const name of ['Done', 'Put in an hour']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Put in an hour' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Give a category' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Give a category' })).toBeNull()
     await user.click(within(bar).getByRole('button', { name: 'Fold' }))
     expect(within(bar).queryByRole('button', { name: 'Fold' })).not.toBeInTheDocument()
     await user.click(within(bar).getByRole('button', { name: 'Unfold' }))

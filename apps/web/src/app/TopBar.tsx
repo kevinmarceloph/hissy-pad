@@ -5,10 +5,9 @@ import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
 import { SearchPanel } from '../panels/Search'
-import { CategoriesDialog, HoursSettingsDialog } from '../panels/Hours'
+import { HoursSettingsDialog } from '../panels/Hours'
 import { clearLog, dumpLog } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
-import { CategoryList, CategoryTabs } from '../pads/CategoryTabs'
 import { Account, SignInDialog, signOut } from './Account'
 import { CaptureDialog } from './Capture'
 import { ImportDialog } from './Import'
@@ -16,24 +15,23 @@ import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { CategoryIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
+import { GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
-export type View = 'pad' | 'fresh' | 'category' | 'sort' | 'hours' | 'today' | 'deleted' | 'settings'
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'deleted' | 'settings'
 
 // Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
 // the pads' (PadTabs; the column's title in the Mac app, DeskHead).
-const MODES: { view: 'pad' | 'hours' | 'today' | 'category'; label: string; title: string; icon: () => ReactNode }[] = [
+const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
   { view: 'pad', label: 'Pad', title: 'Pad: the outline', icon: PadIcon },
-  { view: 'category', label: 'Categories', title: "Categories: one category's lines from every pad, by pad, with the lines over and under them", icon: CategoryIcon },
 ]
 
-// The Mac app's sidebar: `go` opens a pad or a category from whatever mode is on screen and
+// The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
 // ends in the mode that shows it.
-export type Side = { go: (view: 'pad' | 'category', open: () => void) => void }
+export type Side = { go: (view: 'pad', open: () => void) => void }
 
 // `onCreate` opens the new item's card (the + beside Search). `onArchived` opens the Archive
 // at one line: an archived line found in Search. With `side` (the Mac app) the same
@@ -70,7 +68,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     return () => setSlotFinder(null)
   }, [])
   const [logText, setLogText] = useState('')
-  const [categories, setCategories] = useState(false)
   const [hoursSettings, setHoursSettings] = useState(false)
 
   useEffect(() => {
@@ -91,7 +88,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       else if (what === 'search') search.current()
       // Settings' rows (panels/Settings.tsx): the dialogs are here.
       else if (what === 'done') doneDialog.current?.showModal()
-      else if (what === 'categories') setCategories(true)
       else if (what === 'hours') setHoursSettings(true)
       else if (what === 'capture') captureDialog.current?.showModal()
       else if (what === 'import') importDialog.current?.showModal()
@@ -145,7 +141,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
           <SearchIcon />
         </button>
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
-        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Deleted, Categories, Hours, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
+        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Deleted, Hours, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
           <GearIcon />
         </button>
       </nav>
@@ -176,7 +172,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <CaptureDialog dialog={captureDialog} />
       <ImportDialog dialog={importDialog} onDone={(said) => { onView('pad'); setToast(said) }} />
       <SignInDialog dialog={signInDialog} />
-      {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
@@ -271,8 +266,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
           {item(MODES[1]!)}
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
-          <SideHead list="categories" title="Categories" folded={folded.includes('categories')} />
-          {!folded.includes('categories') && <CategoryList active={mode === 'category'} go={(open) => side.go('category', open)} />}
         </div>
         <footer className="foot side-foot"><Account /></footer>
         <SideGrip width={width} />
@@ -294,7 +287,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       {tools}
       {/* Sort has no tabs: it deals the pad it was opened from. */}
       {mode === 'pad' && view !== 'sort' && <PadTabs onSort={() => onView('sort')} />}
-      {mode === 'category' && <CategoryTabs />}
       {rest}
     </header>
   )

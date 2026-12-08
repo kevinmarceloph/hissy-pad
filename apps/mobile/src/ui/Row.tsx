@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
-import { apply, cmdAddChildOf, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
+import { apply, cmdAddChildOf, dayNow, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
 import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
@@ -67,8 +67,6 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const category = useLook(row.id)
   // In its category's own pad a line shows no icon, only the bullet in the category's color.
   const padCategory = usePadCategoryOf(row.id)
-  // Nor in a category's view, its own or another's: there the colors alone show what is mixed.
-  const inCategory = usePad((st) => categoryShown(st) !== null)
   // A line with a category draws its bullet in the category's color: the dot, the ring, the
   // cross, the # and the number, and the pin (Kevin, 2026-11-27). Its icon beside the bullet
   // still carries the meaning.
@@ -207,8 +205,8 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
       style={[s.row, { paddingLeft: depth * INDENT }, card && [s.card, { paddingLeft: 6 + depth * INDENT, backgroundColor: theme.paperRaised, borderColor: theme.rule }, big && s.cardTop, card === 'first' && s.cardHead, (card === 'last' || card === 'only') && s.cardEnd], selected && { backgroundColor: theme.accentSoft }, selectedChild && { backgroundColor: theme.accentFaint }, dragging && { opacity: 0.35 }, preview && { backgroundColor: theme.accentSoft, opacity: 0.75 }]}
     >
       {bullet}
-      {category && category.id !== padCategory && !inCategory && (
-        // The line's category (toolbar: More, Category…): its icon in a squircle of its color,
+      {category && category.id !== padCategory && (
+        // The line's category (its pad's or sub-pad's look): its icon in a squircle of its color,
         // or its name where it has none. It works as the bullet does: a tap selects the line,
         // a press and hold drags it (the pad's pan over the left strip; the long press here
         // only keeps the release from also selecting).

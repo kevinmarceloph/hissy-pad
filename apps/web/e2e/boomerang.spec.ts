@@ -21,7 +21,7 @@ test('a line is given a reminder from the floating button, and Later lists it', 
   // Every floating button is inside the window and is the thing under its own centre.
   const view = page.viewportSize()!
   const floating = page.locator('.fab button')
-  await expect(floating).toHaveCount(8) // hour, category, boomerang, move, three states, done editing
+  await expect(floating).toHaveCount(7) // hour, Later, move, three states, done editing
   for (const button of await floating.all()) {
     const box = (await button.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
@@ -111,7 +111,7 @@ test('the new item\'s card gives the item a reminder from the start, and No remi
 // The cards have the pad's round buttons in the same order: floating at the bottom right over
 // the new item's card, and in Sort a row at the title's right end, over the card and clear of
 // it. The pad icon stays at the card's top right.
-test('a card has hour, category, boomerang and move, and keeps the pad icon at its top right', async ({ page }, info) => {
+test('a card has hour, Later and move, and keeps the pad icon at its top right', async ({ page }, info) => {
   // A pad to move to (Today is a view, not a place), then Sort on the Inbox.
   await page.goto('/#pads')
   await page.getByRole('button', { name: 'New pad' }).click()
@@ -123,7 +123,7 @@ test('a card has hour, category, boomerang and move, and keeps the pad icon at i
   const names = (scope: ReturnType<typeof page.locator>) => scope.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
   await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Welcome to HissyPad')
   expect(await names(page.locator('.sort-card .sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Later: remind me now or on a later day', 'Move to…'])
+  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…'])
 
   // In Sort they are over the card, not on it, and end at the card's column's right edge or the page's.
   const fab = (await page.locator('.card-fab').boundingBox())!
@@ -148,7 +148,7 @@ test('a card has hour, category, boomerang and move, and keeps the pad icon at i
   const card = page.locator('dialog.create')
   await expect(card.locator('.sort-text')).toBeVisible()
   expect(await names(card.locator('.sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Give a category', 'Later: remind me now or on a later day', 'Move to…'])
+  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…'])
   await card.locator('.sort-text').fill('buy stamps')
   await card.getByRole('button', { name: 'Move to…' }).click()
   await page.getByRole('menuitem', { name: 'Work' }).click()
@@ -157,42 +157,6 @@ test('a card has hour, category, boomerang and move, and keeps the pad icon at i
   await card.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('tab', { name: /^Work/ }).click()
   await expect(page.locator('.row .text').first()).toHaveText('buy stamps')
-})
-
-// A category picked on a card shows in front of the card's text, as on a line of the pad.
-test('a card shows its line\'s category in front of the text', async ({ page }, info) => {
-  const pickNew = async () => {
-    const picker = page.getByRole('dialog', { name: 'Pick a category' })
-    await picker.getByText('New category').click()
-    await picker.getByLabel('Name').fill('Errands')
-    await picker.getByLabel('Icon').fill('🛒')
-    await picker.getByText('Add', { exact: true }).click()
-    await expect(picker).toHaveCount(0)
-  }
-  await page.goto('/#sort')
-  const sort = page.locator('.sort-card')
-  await expect(sort.getByRole('textbox', { name: 'Line text' })).toHaveText('Welcome to HissyPad')
-  await expect(sort.locator('.sort-line .category')).toHaveCount(0)
-  await page.locator('.card-fab').getByRole('button', { name: 'Give a category' }).click()
-  await pickNew()
-  const badge = sort.getByRole('button', { name: 'Category: Errands, change' })
-  await expect(badge).toHaveText('🛒')
-  // In front of the text, on its first line.
-  const b = (await badge.boundingBox())!
-  const t = (await sort.getByRole('textbox', { name: 'Line text' }).boundingBox())!
-  expect(b.x + b.width).toBeLessThanOrEqual(t.x)
-  expect(b.y).toBeGreaterThanOrEqual(t.y - 2)
-  expect(b.y + b.height).toBeLessThanOrEqual(t.y + 30)
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/8-sort-category-${info.project.name}.png` })
-
-  await page.goto('/#pads')
-  await page.getByRole('button', { name: 'New item' }).click()
-  const card = page.locator('dialog.create')
-  await card.locator('.sort-text').fill('buy stamps')
-  await card.getByRole('button', { name: 'Give a category' }).click()
-  await page.getByRole('dialog', { name: 'Pick a category' }).getByText('Errands').click()
-  await expect(card.getByRole('button', { name: 'Category: Errands, change' })).toHaveText('🛒')
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/9-create-category-${info.project.name}.png` })
 })
 
 // Lines with reminders for different days, picked together in Later: the picker still offers No reminder.

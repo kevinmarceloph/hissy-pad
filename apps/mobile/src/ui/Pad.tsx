@@ -6,8 +6,8 @@ import { Animated, Keyboard, LayoutAnimation, Modal, Platform, Pressable, Refres
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, archiveOnScreen, archiveShown, laterShown, dayNow, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { buildIndex, childrenOf, countLines, descendantIds, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
+import { apply, archiveOnScreen, archiveShown, laterShown, dayNow, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -17,14 +17,13 @@ import { DoneSheet } from './Lists'
 import { DeletedView } from './Deleted'
 import { SortView } from './Sort'
 import { SubRows } from './SubRows'
-import { BoomerangPicker, CategoriesApp, CategoryPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
-import { ArchiveHead, CategoryAdd, CategoryHead, DueHead } from './Boomerangs'
+import { BoomerangPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
+import { ArchiveHead, DueHead } from './Boomerangs'
 import {
-  cmdAddCategory, cmdApplyCategory, cmdMoveCategory, cmdPlaceCategory, cmdUpdateCategory, useAllCategories, cmdApplySlot, openHours, setCategoryPickerOpener, setSlotFinder, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory, useCategoryChoices,
-  cmdOpenCategories,
+  cmdApplySlot, openHours, setSlotFinder, setSlotPickerOpener, targetSlot,
 } from '@hissypad/state/hours'
 import { SearchSheet } from './Search'
-import { CategoryChips, PadChips, PadTools } from './PadChips'
+import { PadChips, PadTools } from './PadChips'
 import { BottomNav, Brand, type Mode } from './TopIcons'
 import { MenuScreen } from './MenuScreen'
 import { CreateSheet, openCreate, useCreating } from './Create'
@@ -75,17 +74,11 @@ export function Pad() {
   // Hours draws them.
   // (Or Today, whole: it is Hours' screen since 2026-12-04.)
   const hourOpen = usePad((s) => s.slotId !== null || s.dayId !== null)
-  // A category's view: the first line of each pad's group, where the pad's name is drawn.
-  const catView = usePad((s) => {
-    const cat = categoryShown(s)
-    return cat === null ? null : scopeCategory(s.all, cat)
-  })
-  const catHeads = catView?.heads ?? null
   // The Archive in place of the pad: a heading where the day of archiving changes, no way
   // to add a line from nothing, and no drag (its order is the order things were archived in).
   const arch = usePad(archiveOnScreen)
-  // There the lines over a line may have siblings left out: a numbered line's number is the one it has in its pad.
-  const home = usePad((s) => (categoryShown(s) !== null ? s.all : null))
+  // In Later the lines are lifted out of their pads: a numbered line's number is the one it has in its pad.
+  const home = usePad((s) => (laterShown(s) ? s.all : null))
   const load = usePad((s) => s.load)
   const session = usePad((s) => s.session)
   const padId = usePad((s) => s.padId)
@@ -112,8 +105,8 @@ export function Pad() {
   const container = useRef<ComponentRef<typeof View>>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [logText, setLogText] = useState<string | null>(null)
-  // Pad, Hours or Categories: the bottom nav. The pad stays mounted under the other
-  // ones, so it is where it was left on the way back (Categories draws its lines with it).
+  // Hours, Today or Pad: the bottom nav. The pad stays mounted under the other
+  // ones, so it is where it was left on the way back.
   const [mode, setModeState] = useState<Mode>('hours')
   // Sort: a screen of the open pad, over the Pad mode (Kevin, 2026-12-04: a mode with a pad of
   // its own until then). The button is at the pad's top right; the nav still says Pad.
@@ -122,7 +115,7 @@ export function Pad() {
   const [menuOpen, setMenuOpen] = useState(false)
   // Going to a mode always leaves the menu, and Sort.
   const setMode = (next: Mode) => { setMenuOpen(false); setSorting(false); setModeState(next) }
-  const [sheet, setSheet] = useState<'done' | 'search' | 'categories' | 'settings' | null>(null)
+  const [sheet, setSheet] = useState<'done' | 'search' | 'settings' | null>(null)
   // The hour Search was opened for (Hours' search button), or null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
   // Deleted: a screen that is no mode, over whichever mode is open (the Archive's screen
@@ -132,47 +125,31 @@ export function Pad() {
   // Search opened from the Archive starts with the archived lines in.
   // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
   useEffect(() => { if (load === 'ready') setSortMode(screen === 'sort') }, [screen, load])
-  // Categories shows a category in place of the pad (the store's catId), drawn by the same
-  // list: one is opened on the way in, after Sort has given the pad back, and closed on the way out.
-  const catId = usePad((s) => s.catId)
-  useEffect(() => {
-    if (load !== 'ready') return
-    if (screen === 'category') cmdOpenCategories()
-    else closeCategory()
-  }, [screen, load])
-  // Opening a pad from there (a pad's heading over its lines) ends the category's view: the
-  // mode follows it to the Pad.
+  // Today is a mode of its own: the mode follows the store there.
   const shownMode = useRef(screen)
   shownMode.current = screen
   useEffect(() => usePad.subscribe((st, was) => {
-    if (was.catId !== null && st.catId === null && shownMode.current === 'category') setMode('pad')
     // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a widget, a
     // line found in Search), the mode follows it there.
     if (todayShown(st) && !todayShown(was) && shownMode.current !== 'today') setMode('today')
   }), [])
-  // The pad's list is on screen: in the Pad mode, and in Categories once a category is open.
-  const padShown = screen === 'pad' || (screen === 'category' && catId !== null)
+  // The pad's list is on screen: in the Pad mode.
+  const padShown = screen === 'pad'
   // The hour picker the toolbar's "Hour…" (behind More) opens.
   const [picking, setPicking] = useState<{ value: string | null; count: number; title?: string } | null>(null)
-  // The same for "Category…".
-  const [categorizing, setCategorizing] = useState<{ value: string | null; hasAny: boolean; count: number } | null>(null)
   // And for the floating Boomerang button: the day the lines are out until, if they are.
   const [sending, setSending] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)
-  const categoryChoices = useCategoryChoices()
-  const allCategories = useAllCategories()
   useEffect(() => {
     // Hours' rows are opened with the pad: a line's category icon comes from its list.
     void openHours()
     setSlotPickerOpener((ids, setting) => setPicking(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.right } : { value: targetSlot(ids), count: ids.length }))
     // An hour's search button in Hours: Search, opened to put the line found in that hour.
     setSlotFinder((slot) => { setAssign(slot); setSheet('search') })
-    setCategoryPickerOpener((ids) => setCategorizing({ value: targetCategory(ids), hasAny: targetsHaveCategory(ids), count: ids.length }))
     setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), back: targetsOut(ids), count: ids.length }))
     return () => {
       setSlotPickerOpener(null)
       setSlotFinder(null)
-      setCategoryPickerOpener(null)
-      setBoomerangPickerOpener(null)
+        setBoomerangPickerOpener(null)
     }
   }, [])
 
@@ -206,11 +183,9 @@ export function Pad() {
     return [...anchors.slice(0, t.gapIndex).map((v) => ({ ...v, preview: false })), ...placed, ...anchors.slice(t.gapIndex).map((v) => ({ ...v, preview: false }))]
   }, [visible, drag])
   // The rule under the pinned lines: in a pad as itself, not in an open hour.
-  // And where each pad's group ends: under it, an area that adds a line to that pad, in the category.
-  const catTails = useMemo(() => (catView ? categoryTails(displayed, catView) : null), [catView, displayed])
-  const pinEnd = useMemo(() => (hourOpen || catHeads || arch ? null : pinDivider(displayed, rows)), [hourOpen, catHeads, arch, displayed, rows])
   // In Later: a heading before each group of lines, Now and then each day ahead.
   const laterOn = usePad((st) => laterShown(st))
+  const pinEnd = useMemo(() => (hourOpen || arch || laterOn ? null : pinDivider(displayed, rows)), [hourOpen, arch, laterOn, displayed, rows])
   const heads = useMemo(() => (!laterOn || hourOpen ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, hourOpen, displayed, rows])
   const firstHead = heads.keys().next().value
 
@@ -574,7 +549,7 @@ export function Pad() {
   const archivedShown = usePad((st) => st.dayArchivedShown)
   const lone = visible.length === 1 && rows[visible[0]!.id]!.text === ''
 
-  // The hour and category pickers. They are drawn here, or inside the new item's sheet
+  // The hour and Later pickers. They are drawn here, or inside the new item's sheet
   // while it is up, so they open over it.
   const pickers = (
     <>
@@ -627,50 +602,18 @@ export function Pad() {
           )}
         </ScrollView>
       </Modal>
-      <Modal visible={categorizing !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setCategorizing(null)} onDismiss={resumeEditing}>
-        {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
-        <View style={{ flex: 1, backgroundColor: theme.paper, paddingTop: 12 }}>
-          {categorizing && (
-            <CategoryPicker
-              categories={categoryChoices}
-              all={allCategories}
-              onUpdate={(id, patch) => void cmdUpdateCategory(id, patch)}
-              onMove={(id, by) => void cmdMoveCategory(id, by)}
-              onPlace={(id, index) => void cmdPlaceCategory(id, index)}
-              value={categorizing.value}
-              hasAny={categorizing.hasAny}
-              count={categorizing.count}
-              onCancel={() => setCategorizing(null)}
-              onPick={(category) => {
-                const said = cmdApplyCategory(category)
-                setCategorizing(null)
-                setToast(said)
-                setTimeout(() => setToast(null), 2500)
-              }}
-              onCreate={(label, icon, color) => {
-                setCategorizing(null)
-                void cmdAddCategory(label, icon, color).then((made) => {
-                  setToast(made ? cmdApplyCategory(made.id) : 'That category was not saved.')
-                  setTimeout(() => setToast(null), 2500)
-                })
-              }}
-            />
-          )}
-        </View>
-      </Modal>
     </>
   )
 
   return (
     <View style={[s.root, { backgroundColor: theme.paper, paddingBottom: kb > 0 ? kb : insets.bottom }]}>
       {/* The first row: the app's name, and at its right the mode's own control (the pads'
-          tools, the category). Hours and Sort draw theirs themselves, with the same name. */}
-      {(screen === 'pad' || screen === 'category' || screen === 'menu') && (
+          tools). Hours and Sort draw theirs themselves, with the same name. */}
+      {(screen === 'pad' || screen === 'menu') && (
         <View style={s.top}>
           <Brand theme={theme} />
           <View style={{ flex: 1 }} />
           {screen === 'pad' && <PadTools theme={theme} onSearch={() => { setAssign(null); setSheet('search') }} onSort={openSort} />}
-          {screen === 'category' && <CategoryChips theme={theme} />}
         </View>
       )}
       {screen === 'menu' && (
@@ -681,7 +624,6 @@ export function Pad() {
             onSearch: () => { setAssign(null); setSheet('search') },
             onDone: () => setSheet('done'),
             onDeleted: () => { setMenuOpen(false); openDeleted() },
-            onCategories: () => setSheet('categories'),
             onSettings: () => setSheet('settings'),
             onLog: logEnabled() ? () => setLogText(dumpLog()) : undefined,
           }}
@@ -689,7 +631,6 @@ export function Pad() {
       )}
       {/* The pad chips are the pad's only: Sort deals the pad it was opened from. */}
       {screen === 'pad' && <PadChips theme={theme} />}
-      {screen === 'category' && catId === null && load === 'ready' && <Text style={[s.hint, { color: theme.inkMute }]}>No categories yet. Make one from the menu's Categories, or from Category… on a line's toolbar.</Text>}
       {/* The pad's status line: the toast on the left, Archive x completed flush right. It keeps
           its height when both are empty, so neither one pushes the pad down when it shows up. */}
       {padShown && (
@@ -729,12 +670,6 @@ export function Pad() {
       </Modal>
       {!creating && pickers}
       <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'today' : 'pad') }}>{pickers}</CreateSheet>
-      <Modal visible={sheet === 'categories'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
-        {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
-        <View style={{ flex: 1, backgroundColor: theme.paper, paddingTop: 12 }}>
-          {sheet === 'categories' && <CategoriesApp onClose={() => setSheet(null)} />}
-        </View>
-      </Modal>
       {/* Hours' settings, from the menu's screen (Hours has no menu of its own here). */}
       <Modal visible={sheet === 'settings'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
         {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
@@ -787,7 +722,6 @@ export function Pad() {
             {displayed.map(({ id, depth, preview }) => (
               <Fragment key={id}>
               {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} theme={theme} />}
-              {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} theme={theme} />}
               {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} theme={theme} />}
               {id === NEW_ROW ? (
                 <View style={[s.newRow, { marginLeft: depth * INDENT, backgroundColor: theme.accentSoft }]}>
@@ -811,7 +745,6 @@ export function Pad() {
               />
               )}
               {id === pinEnd && <View style={s.pinDivider} accessibilityRole="none" accessibilityLabel="Pinned lines end here"><View style={[s.pinRule, { backgroundColor: theme.rule }]} /></View>}
-              {catTails?.has(id) && !drag && !quiet && <CategoryAdd afterId={catTails.get(id)!} padId={catView!.homes.get(catTails.get(id)!)?.parentId ?? null} theme={theme} />}
               </Fragment>
             ))}
             {arch && <Text style={[s.hint, { color: theme.inkMute }]}>{displayed.length > 0 ? 'Archived lines, the newest first. Edit one where it is; Move to… or Hour… takes it out of the Archive.' : arch.older ? 'Nothing was archived in the last 30 days. The older lines are behind “Show older lines”.' : 'Nothing is archived. A line you archive is kept here: still found by Search, still yours to edit, and moved back to a pad whenever you like.'}</Text>}

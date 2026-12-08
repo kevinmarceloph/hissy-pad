@@ -3,11 +3,11 @@
 // toolbar's "Category…" runs, and the category list the pad reads to draw the icons.
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
-import { classifyByEmoji, iconMap, lookKey, NO_CATEGORY, padLooks, setCategory, type PadLook, type Rows } from '@hissypad/core';
-import { activeCategories, categoryName, lookCategory, type Category } from '@hissypad/core/hours';
+import { classifyByEmoji, iconMap, lookKey, padLooks, setCategory, type PadLook, type Rows } from '@hissypad/core';
+import { activeCategories, lookCategory, type Category } from '@hissypad/core/hours';
 
-import { applyAll, applyQuiet, getLocalStore, lastCategory, openCategory, setClassifier, usePad, archiveShown } from '../store';
-import { holdEditing, targets } from '../selection';
+import { applyAll, applyQuiet, getLocalStore, setClassifier, usePad, archiveShown } from '../store';
+import { targets } from '../selection';
 import { setCopyPrefix } from '../commands';
 
 // ---- the list the pad draws from ----------------------------------------------------------
@@ -117,18 +117,6 @@ export function categoryPrefix(id: string | null | undefined): string {
   return c?.icon ? `${c.icon} ` : '';
 }
 
-// On the way into the Categories mode: the category this device had open last ("No category"
-// included), or the first one. Nothing while a category is open already, before the pad has loaded, or with no
-// categories yet (the mode then says so). Returns the category shown.
-export function cmdOpenCategories(): string | null {
-  const { catId, load } = usePad.getState();
-  if (catId !== null || load !== 'ready') return catId;
-  const active = activeCategories(lineCategories.getState().list);
-  const want = active.length > 0 && lastCategory() === NO_CATEGORY ? NO_CATEGORY : (active.find((c) => c.id === lastCategory()) ?? active[0])?.id;
-  if (want) openCategory(want);
-  return want ?? null;
-}
-
 // ---- commands --------------------------------------------------------------------------------
 
 // Give the selected lines (or the one being edited) a category, or take theirs away with
@@ -142,41 +130,3 @@ export function cmdSetCategory(category: string | null, ids: readonly string[] =
   return ids.length;
 }
 
-// The category the targets share, null when they have none or differ.
-export function targetCategory(ids: readonly string[] = targets()): string | null {
-  const { all } = usePad.getState();
-  const cats = new Set(ids.map((id) => all[id]?.category ?? null));
-  return cats.size === 1 ? [...cats][0]! : null;
-}
-
-// Whether any of the targets has a category: "No category" is offered when one does, mixed
-// or not (Kevin, 2026-11-27).
-export function targetsHaveCategory(ids: readonly string[] = targets()): boolean {
-  const { all } = usePad.getState();
-  return ids.some((id) => (all[id]?.category ?? null) !== null);
-}
-
-// The picker is each app's (the shared CategoryPicker in packages/ui, in a dialog on web
-// and a modal on the phone), opened the same way as the hour picker (slots.ts): the lines
-// are taken when it opens, since it ends the edit as it takes focus.
-let openPicker: ((ids: readonly string[]) => void) | null = null;
-let picked: string[] = [];
-export function setCategoryPickerOpener(open: ((ids: readonly string[]) => void) | null) {
-  openPicker = open;
-}
-export function cmdPickCategory(ids: readonly string[] = targets()) {
-  if (ids.length === 0 || !openPicker) return;
-  holdEditing();
-  picked = [...ids];
-  openPicker(picked);
-}
-
-// What the picker's answer does, with the line the app shows afterwards.
-export function cmdApplyCategory(category: string | null): string {
-  const n = cmdSetCategory(category, picked.length ? picked : targets());
-  picked = [];
-  const lines = `${n} ${n === 1 ? 'line' : 'lines'}`;
-  if (category === null) return `Took the category off ${lines}.`;
-  const c = lineCategories.getState().byId[category];
-  return `Put ${lines} in ${c ? categoryName(c) : 'that category'}.`;
-}

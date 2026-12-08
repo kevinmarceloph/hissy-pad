@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type FixedTab, type PadItem } from '@hissypad/state'
-import { categoryPrefix, useCategoryChoices } from '@hissypad/state/hours'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { categoryPrefix } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
-import { categoryName } from '@hissypad/core/hours'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { HoursIcon, LineIcon, SortIcon } from '../app/icons'
@@ -50,7 +49,6 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
   const [jump, setJump] = useState<{ right: number; top: number } | null>(null)
   const tablist = useRef<HTMLDivElement>(null)
   const places = useMemo(() => placeList(all), [all])
-  const categories = useCategoryChoices()
 
   useEffect(() => {
     if (!sheet) return
@@ -190,17 +188,6 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
           })()}
           {sheet?.mode === 'edit' && <LookFields id={sheet.padId} label="Icon and color, for this pad's lines in an hour or a day" />}
           {sheet?.mode === 'edit' && pads.find((p) => p.id === sheet.padId)?.subs.map((sp) => <LookFields key={sp.id} id={sp.id} label={`Sub-pad: ${sp.name}`} />)}
-          {sheet?.mode === 'edit' && (categories.length > 0 || all[sheet.padId]?.category) && (
-            <label className="field">
-              <span>Old category, for every line moved into this pad</span>
-              <select value={all[sheet.padId]?.category ?? ''} onChange={(e) => cmdSetPadCategory(sheet.padId, e.target.value || null)} aria-label="Pad category">
-                <option value="">None</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{categoryName(c)}</option>)}
-                {/* An archived category the pad still has. */}
-                {all[sheet.padId]?.category && !categories.some((c) => c.id === all[sheet.padId]!.category) && <option value={all[sheet.padId]!.category!}>(archived)</option>}
-              </select>
-            </label>
-          )}
           {sheet?.mode === 'edit' && (
             <label className="field check-field">
               <input type="checkbox" checked={all[sheet.padId]?.countHidden !== true} onChange={(e) => cmdSetPadCount(sheet.padId, e.target.checked)} />

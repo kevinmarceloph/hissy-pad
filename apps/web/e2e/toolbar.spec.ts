@@ -67,7 +67,7 @@ test('the Move to… menu closes on Escape and on a click elsewhere', async ({ p
 })
 
 // At phone width the bar is the phone app's: two rows that do not scroll, with Hour…,
-// Category…, the open / doing / done switch and "done editing" floating above it, and a +
+// the open / doing / done switch and "done editing" floating above it, and a +
 // over the pad when nothing is open.
 test('at phone width the toolbar does not scroll, and the floating buttons are there', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'phone width only')
@@ -132,7 +132,7 @@ test('on a desktop the floating buttons sit above the bar, on screen', async ({ 
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const bar = (await page.getByRole('toolbar', { name: 'Selected lines' }).boundingBox())!
   const view = page.viewportSize()!
-  for (const el of [...['Put in an hour', 'Give a category', 'Clear selection'].map((name) => page.getByRole('button', { name, exact: true })), page.getByRole('radiogroup', { name: 'Line state' })]) {
+  for (const el of [...['Put in an hour', 'Clear selection'].map((name) => page.getByRole('button', { name, exact: true })), page.getByRole('radiogroup', { name: 'Line state' })]) {
     const box = (await el.boundingBox())!
     expect(box.y + box.height).toBeLessThanOrEqual(bar.y)
     expect(box.x + box.width).toBeLessThanOrEqual(Math.min(view.width, bar.x + bar.width + 1))

@@ -1,8 +1,8 @@
 // In Later (a view of every line with a reminder, core/later.ts) the lines are in groups:
 // Now, then each day ahead. This is the heading drawn before the first row of each group;
 // the first one also carries the view's name.
-import { dueLabel, FOREVER, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
-import { cmdAddAt, cmdFoldSection, openPad, padName, usePad } from '@hissypad/state'
+import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
+import { cmdFoldSection } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from '../app/icons'
@@ -34,28 +34,6 @@ export function ArchiveHead({ label, first }: { label: string; first: boolean })
       {first && <h2><LineIcon icon="archive" /> Archive</h2>}
       <h3>{label}</h3>
     </div>
-  )
-}
-
-// In a category's view: the pad a group of lines is from, before the first of them. A
-// press opens that pad.
-export function CategoryHead({ padId }: { padId: PadId }) {
-  const name = usePad((s) => padName(s.all, padId))
-  return (
-    <div className="due-head cat-head">
-      <h3><button type="button" title={`Open ${name}`} onClick={() => openPad(padId)}>{name}</button></h3>
-    </div>
-  )
-}
-
-// And under each pad's group there: a press adds a line to that pad, after the group's last
-// top-level line, in the category (the store gives it one: unscopeCategory).
-export function CategoryAdd({ afterId, padId }: { afterId: string; padId: PadId }) {
-  const name = usePad((s) => padName(s.all, padId))
-  return (
-    <button type="button" className="cat-add" aria-label={`Add a line to ${name} in this category`} title={`Add a line to ${name} in this category`} onClick={() => cmdAddAt({ parentId: null, afterId })}>
-      <span aria-hidden="true">+</span>
-    </button>
   )
 }
 
