@@ -49,7 +49,7 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     slot: null,
     category: null,
     pinned: false,
-    countHidden: false,
+    countHidden: false, icon: null, color: null, hidden: false,
     due: null,
     fresh: false,
     repeat: null,

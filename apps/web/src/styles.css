@@ -984,6 +984,11 @@ dialog.pad-sheet .order button { min-height: 36px; padding: 0 0.8rem; border-rad
 dialog.pad-sheet .field > select { min-width: 0; text-overflow: ellipsis; min-height: 36px; padding: 0 0.5rem; border-radius: 4px; border: 1px solid var(--rule); background: transparent; color: inherit; font: inherit; }
 dialog.pad-sheet .order select { min-height: 36px; min-width: 0; width: 0; flex: 1; text-overflow: ellipsis; padding: 0 0.5rem; border-radius: 4px; border: 1px solid var(--rule); background: transparent; color: inherit; font: inherit; }
 dialog.pad-sheet .order button:disabled { opacity: 0.45; cursor: default; }
+/* A pad's or a sub-pad's own icon and color: the mark as drawn, the icon, the color by name. */
+dialog.pad-sheet .look div { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+dialog.pad-sheet .look .cat-mark { margin-right: 0; flex: none; }
+dialog.pad-sheet .look input { width: 4.5rem; flex: none; }
+dialog.pad-sheet .look select { min-height: 36px; min-width: 0; width: 0; flex: 1; padding: 0 0.5rem; border-radius: 4px; border: 1px solid var(--rule); background: transparent; color: inherit; font: inherit; }
 dialog.import .field input {
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--rule);

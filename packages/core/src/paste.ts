@@ -131,7 +131,7 @@ export function insertOutline(
       slot: null,
       category: null,
       pinned: false,
-      countHidden: false,
+      countHidden: false, icon: null, color: null, hidden: false,
       due: null,
       fresh: false, repeat: null, origin: null,
       updatedAt: ctx.now(),

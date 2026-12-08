@@ -4,7 +4,7 @@ import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
 import { inlineSpans, linkHost, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
-import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
+import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
 import { GUTTER, INDENT, INPUT_SHIFT, LINE, SIZE, mono, serif, type Theme } from '../theme'
@@ -56,7 +56,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const source = usePad((st) => { const src = archiveOnScreen(st)?.sources.get(row.id); return src ? padName(st.all, src.padId) : null })
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
-  const category = useLineCategory(row.category)
+  const category = useLook(row.id)
   // In its category's own pad a line shows no icon, only the bullet in the category's color.
   const padCategory = usePadCategoryOf(row.id)
   // Nor in a category's view, its own or another's: there the colors alone show what is mixed.
@@ -199,7 +199,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
       style={[s.row, { paddingLeft: depth * INDENT }, card && [s.card, { paddingLeft: 6 + depth * INDENT, backgroundColor: theme.paperRaised, borderColor: theme.rule }, big && s.cardTop, card === 'first' && s.cardHead, (card === 'last' || card === 'only') && s.cardEnd], selected && { backgroundColor: theme.accentSoft }, selectedChild && { backgroundColor: theme.accentFaint }, dragging && { opacity: 0.35 }, preview && { backgroundColor: theme.accentSoft, opacity: 0.75 }]}
     >
       {bullet}
-      {category && row.category !== padCategory && !inCategory && (
+      {category && category.id !== padCategory && !inCategory && (
         // The line's category (toolbar: More, Category…): its icon in a squircle of its color,
         // or its name where it has none. It works as the bullet does: a tap selects the line,
         // a press and hold drags it (the pad's pan over the left strip; the long press here

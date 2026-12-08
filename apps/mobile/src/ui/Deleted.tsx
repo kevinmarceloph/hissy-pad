@@ -12,13 +12,13 @@ import {
   DELETED_DAYS, NO_ARCHIVE_SELECTION, archiveCovered, archiveLines, archivePrune, archiveRecent, archiveTap, cmdUnarchive, dayLabel,
   unarchivedLabel, usePad, type ArchiveLine, type ArchiveSelection,
 } from '@hissypad/state'
-import { useLineCategory } from '@hissypad/state/hours'
+import { useLook } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import { GUTTER, INDENT, LINE, SIZE, mono, serif, type Theme } from '../theme'
 
 const Line = memo(function Line({ line, selected, covered, found, theme, onTap }: { line: ArchiveLine; selected: boolean; covered: boolean; found: boolean; theme: Theme; onTap: (id: string) => void }) {
   const { row } = line
-  const category = useLineCategory(row.category)
+  const category = useLook(row.id)
   // The pad it was in; an archived pad says what it is. A line under another has no chip:
   // it was in the same pad as the line on top.
   const chip = line.isPad ? 'Pad' : line.depth === 0 ? line.source : null

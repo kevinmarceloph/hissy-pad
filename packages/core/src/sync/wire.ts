@@ -19,6 +19,9 @@ export interface WireNode {
   category?: string | null // same: added 2026-11-24
   pinned?: boolean // same: added 2026-11-25
   count_hidden?: boolean // same: added 2026-11-25
+  icon?: string | null // same: added 2026-12-09
+  color?: string | null // same: added 2026-12-09
+  hidden?: boolean // same: added 2026-12-09
   // `due` and `repeat` are kept in the two columns under them since 2026-11-29, when the
   // lines that are out moved from under Later to the root. A build from before then takes
   // the day off a line that is out anywhere but under Later, and the rule off a template:
@@ -57,6 +60,9 @@ export function toWire(raw: NodeRow): WireNode {
     category: r.category,
     pinned: r.pinned,
     count_hidden: r.countHidden,
+    icon: r.icon,
+    color: r.color,
+    hidden: r.hidden,
     out_until: r.due,
     fresh: r.fresh,
     repeat_rule: r.repeat,
@@ -88,6 +94,10 @@ export function fromWire(w: WireNode): { row: NodeRow; syncedAt: string } {
       category: w.category ?? null,
       pinned: w.pinned === true,
       countHidden: w.count_hidden === true,
+      icon: w.icon || null,
+      color: w.color || null,
+      // The server clears it on a row that is not a pad; an old row may lack it.
+      hidden: w.hidden === true && w.pad === true,
       due: w.out_until ?? w.due ?? null,
       fresh: w.fresh === true,
       repeat: w.repeat_rule ?? w.repeat ?? null,

@@ -16,7 +16,7 @@ Make eggnog
 
 function row(partial: Partial<NodeRow> & { id: string }): NodeRow {
   return {
-    parentId: null, rank: 'V', text: partial.id, done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, due: null, fresh: false, repeat: null, origin: null,
+    parentId: null, rank: 'V', text: partial.id, done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, icon: null, color: null, hidden: false, due: null, fresh: false, repeat: null, origin: null,
     updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null, trashed: false, ...partial,
   }
 }

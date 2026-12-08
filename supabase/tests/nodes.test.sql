@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(52);
+select plan(57);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -160,6 +160,17 @@ update public.nodes set deleted_at = '2026-12-01T02:00:00Z', trashed = true, upd
 select is((select trashed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'trashed round-trips on a row that is out of the pads');
 update public.nodes set deleted_at = null, updated_at = '2026-12-01T03:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select trashed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'a write that brings the row back (a client that does not know trashed) clears it');
+
+-- icon, color, hidden: a pad's own look and whether it is listed (2026-12-09). Null and false
+-- by default; a look only on a pad or a header, hidden only on a pad.
+select is((select icon is null and color is null and not hidden from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'icon and color default to null, hidden to false');
+update public.nodes set pad = true, icon = '📕', color = 'moss', hidden = true, updated_at = '2026-12-09T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select icon || ' ' || color from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '📕 moss', 'a pad keeps its icon and color');
+select is((select hidden from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'a pad can be hidden');
+update public.nodes set pad = false, header = true, updated_at = '2026-12-09T01:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select icon is not null and not hidden from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'a header keeps its look, and only a pad stays hidden');
+update public.nodes set header = false, updated_at = '2026-12-09T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select icon is null and color is null from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'a plain line carries no look');
 
 select * from finish();
 rollback;

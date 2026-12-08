@@ -11,7 +11,7 @@ import { useLinkFields } from './useLinkFields'
 import {
   cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeKey, placeList, usePad,
 } from '@hissypad/state'
-import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
+import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLook } from '@hissypad/state/hours'
 import { PadIcon } from '../app/icons'
 import { cmdPickBoomerang, dueWords } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
@@ -94,7 +94,7 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
   const link = useLinkFields(row ? row.text : null, edit !== undefined, (line) => { const have = liveId(); if (have) cmdCreateSetText(have, line) })
   const slot = row?.slot ?? null
   const due = row?.due ?? null
-  const category = useLineCategory(row?.category)
+  const category = useLook(row?.id)
   const can = text.trim() !== '' || hasSubs
 
   return (

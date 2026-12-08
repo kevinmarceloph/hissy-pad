@@ -9,7 +9,7 @@ import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissy
 import { apply, cmdAddChildOf } from '@hissypad/state'
 import { LineIcon } from '../app/icons'
 import { daySlot, scopeSlot, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, URL_RE } from '@hissypad/core'
-import { cmdSlotUnarchive, useLineCategory } from '@hissypad/state/hours'
+import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
 
@@ -195,7 +195,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
     edit(row.id, caretFromPoint(e.currentTarget, e.clientX, e.clientY))
   }
 
-  const category = useLineCategory(row.category)
+  const category = useLook(row.id)
   // In an open hour, an archived line of the hour is drawn among the others (core's slotShown).
   const archived = usePad((s) => { const slot = shownSlot(s); return slot !== null && scopeSlot(s.all, slot).archived.has(row.id) })
   // A recurring item: its template says its rule after its text, an instance carries the mark.
@@ -204,7 +204,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
   const padCategory = usePadCategoryOf(row.id)
   // Nor in a category's view, its own or another's: there the colors alone show what is mixed.
   const inCategory = usePad((s) => categoryShown(s) !== null)
-  const badge = category && row.category !== padCategory && !inCategory
+  const badge = category && category.id !== padCategory && !inCategory
   // In the Archive, a line on top says the pad it was in.
   const source = usePad((s) => { const src = archiveOnScreen(s)?.sources.get(row.id); return src ? padName(s.all, src.padId) : null })
   const hasChildren = childCount > 0

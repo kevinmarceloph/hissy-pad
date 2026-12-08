@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useCategoryChoices } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
+import { LookFields } from './LookFields'
 import { categoryName } from '@hissypad/core/hours'
 import type { FixedPad } from '@hissypad/core'
 import { showToast } from '../app/toast'
@@ -185,9 +186,11 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
               </div>
             )
           })()}
-          {sheet?.mode === 'edit' && (
+          {sheet?.mode === 'edit' && <LookFields id={sheet.padId} label="Icon and color, for this pad's lines in an hour or a day" />}
+          {sheet?.mode === 'edit' && pads.find((p) => p.id === sheet.padId)?.subs.map((sp) => <LookFields key={sp.id} id={sp.id} label={`Sub-pad: ${sp.name}`} />)}
+          {sheet?.mode === 'edit' && (categories.length > 0 || all[sheet.padId]?.category) && (
             <label className="field">
-              <span>Category, for every line moved into this pad</span>
+              <span>Old category, for every line moved into this pad</span>
               <select value={all[sheet.padId]?.category ?? ''} onChange={(e) => cmdSetPadCategory(sheet.padId, e.target.value || null)} aria-label="Pad category">
                 <option value="">None</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{categoryName(c)}</option>)}

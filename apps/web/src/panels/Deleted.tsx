@@ -11,7 +11,7 @@ import {
   redo, unarchivedLabel, undo, usePad, type ArchiveLine, type ArchiveSelection,
 } from '@hissypad/state'
 import { slotWords } from '@hissypad/state'
-import { useLineCategory } from '@hissypad/state/hours'
+import { useLook } from '@hissypad/state/hours'
 import { markClass } from '../pad/CatMark'
 import { Styled } from '../pad/Row'
 import { showToast } from '../app/toast'
@@ -19,7 +19,7 @@ import { MOD } from '../platform/os'
 
 function Line({ line, selected, covered, onTap }: { line: ArchiveLine; selected: boolean; covered: boolean; onTap: (id: string, e: MouseEvent) => void }) {
   const { row } = line
-  const category = useLineCategory(row.category)
+  const category = useLook(row.id)
   const cls = [
     'row', 'is-static', row.done && 'is-done', row.doing && 'is-doing', line.number !== null && 'is-numbered', row.header && line.number === null && 'is-header', row.divider && 'is-divider', category && 'has-category',
     selected && 'is-selected', covered && 'is-selected-child',

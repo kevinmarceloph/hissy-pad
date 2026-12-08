@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { scopePad } from '@hissypad/core'
 import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
-import { cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
+import { cmdPickCategory, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
 import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
@@ -171,7 +171,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   const { queue, sent } = session
   const { id } = sortSessionCard(session, rows)
   const row = id ? rows[id]! : null
-  const category = useLineCategory(row?.category)
+  const category = useLook(row?.id)
 
   // The card on screen is zoomed into, so the pad's rows and toolbar edit what is under it.
   // A send or Back leaves the zoom (state/sort.ts); the next card takes it here.

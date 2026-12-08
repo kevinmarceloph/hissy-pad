@@ -12,7 +12,7 @@ import { menu } from './Menu'
 import * as Haptics from 'expo-haptics'
 import { scopePad } from '@hissypad/core'
 import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
-import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory } from '@hissypad/state/hours'
+import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
   cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
@@ -124,7 +124,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
   const { id } = sortSessionCard(session, rows)
   const progress = sortSessionProgress(session, rows)
   const row = id ? rows[id]! : null
-  const category = useLineCategory(row?.category)
+  const category = useLook(row?.id)
 
   // The card on screen is zoomed into, so the pad's rows and toolbar edit what is under it.
   // A send or Back leaves the zoom (state/sort.ts); the next card takes it here.
