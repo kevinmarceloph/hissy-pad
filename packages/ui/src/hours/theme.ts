@@ -77,7 +77,10 @@ export const SMALL = 14;
 export const LINE = Platform.OS === 'web' ? LINE_WEB : LINE_NATIVE;
 // One hour is one row, and a row is a comfortable tap: 44pt.
 export const ROW = 44;
-// On the web the column is the pad's own: 44rem wide with 16px at each side (`.app` in
-// the web's stylesheet), so Hours' rows start and end where the pad's lines do.
+// On the web the column is the pad's own: the host's stylesheet sizes it (`.app` is 44rem in
+// a browser, `--col` in the Mac app) and `.hours` hangs 16px out at each side, which GUTTER
+// takes back, so Hours' and Today's rows start and end where the pad's lines do. A width of
+// its own here would be the browser's 44rem only: in the Mac app the column was 16px
+// narrower than the pad's, and the floating + sat apart from the pad's (2026-12-08).
 export const GUTTER = Platform.OS === 'web' ? 16 : 20;
-export const MAX_WIDTH = Platform.OS === 'web' ? 704 : 640;
+export const MAX_WIDTH = Platform.OS === 'web' ? '100%' : 640;

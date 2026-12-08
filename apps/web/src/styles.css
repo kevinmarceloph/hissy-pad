@@ -74,6 +74,9 @@ kbd {
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .app {
+  /* The right edge of the column's text, from the window's: the floating + sits under it,
+     as Hours' and Today's do (their column is this one). The Mac app has its own. */
+  --edge: max(16px, (100vw - 44rem) / 2 + 16px);
   max-width: 44rem;
   margin: 0 auto;
   padding: 1.25rem 16px 6rem;
@@ -682,7 +685,7 @@ dialog.categories-dialog[open], dialog.hours-settings-dialog[open] { height: min
 }
 .fab-add {
   position: fixed; z-index: 4;
-  right: 16px; bottom: max(1rem, env(safe-area-inset-bottom));
+  right: var(--edge); bottom: max(1rem, env(safe-area-inset-bottom));
   width: 44px;
   border-color: var(--accent); color: var(--accent);
   font-size: 1.7rem; line-height: 1; padding-bottom: 0.15rem;
@@ -707,7 +710,7 @@ dialog.categories-dialog[open], dialog.hours-settings-dialog[open] { height: min
    bottom right, where the + is over the pad. */
 .card-fab {
   position: fixed; z-index: 4;
-  right: 16px; bottom: max(1rem, env(safe-area-inset-bottom));
+  right: var(--edge); bottom: max(1rem, env(safe-area-inset-bottom));
 }
 .card-fab .round { cursor: pointer; color: var(--ink-soft); }
 .card-fab .round:hover { color: var(--accent); }
@@ -1030,7 +1033,7 @@ dialog.import .actions .danger:hover:not(:disabled) { background: var(--accent-f
 
 /* Fresh start: two panes, what leaves on the left and what stays on the right, with the
    arrows between them. Rows reuse the pad's own look but do not edit. */
-.app.is-wide { max-width: 72rem; }
+.app.is-wide { max-width: 72rem; --edge: max(16px, (100vw - 72rem) / 2 + 16px); }
 .fresh-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 2rem; margin-bottom: 1rem; }
 .fresh-head h2 { margin: 0 0 0.25rem; font-weight: 400; font-size: 1.2rem; }
 .fresh-head p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; max-width: 40rem; }

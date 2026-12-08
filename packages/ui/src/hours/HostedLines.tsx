@@ -162,6 +162,13 @@ export function TodayLines() {
           <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing is given to today yet. Tap here to add a line.</Text>
         </Tap>
       )}
+      {mine && !empty && (
+        // Empty space under the day, as under a pad (its `.tail`): a tap opens a new line at
+        // the end of the day's own lines (`lastOwn`: above Stale and the other sections).
+        <Tap aria-label="Add a line at the end" onPress={cmdAppendAtEnd} style={styles.tail} activeStyle={null}>
+          {null}
+        </Tap>
+      )}
     </View>
   );
 }
@@ -218,6 +225,8 @@ const styles = StyleSheet.create({
   // The tap target under the lines: a line and a half of nothing, like the foot of a pad.
   space: { minHeight: Math.round(LINE * 1.5) },
   roomy: { minHeight: LINE * 4, justifyContent: 'flex-start' },
+  // Under Today's lines: as tall as the pad's tail (3rem on the web, 56pt on the phone).
+  tail: { minHeight: Platform.OS === 'web' ? 48 : 56 },
   // (One line tall: the hour's label beside it is centered on the pad's first line.)
   blank: { minHeight: LINE + 8, paddingBottom: 8, justifyContent: 'center', paddingLeft: Platform.OS === 'web' ? 9 : 10 },
   hint: { fontStyle: 'italic' },

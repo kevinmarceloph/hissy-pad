@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { dayKey as dayViewKey, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, unscheduledCount } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
@@ -392,6 +392,9 @@ function Plus({ color, size }: { color: string; size: number }) {
   );
 }
 
+// The phone's pad keeps its floating buttons 12pt from the edge, 8 under 380pt wide.
+const FLOAT_RIGHT = Platform.OS === 'web' ? 0 : -(GUTTER - (Dimensions.get('window').width < 380 ? 8 : 12));
+
 const styles = StyleSheet.create({
   // The pad's own note style at the top right ("Hide archived items", "Archive N completed").
   archivedText: { fontFamily: serif, fontSize: 13 },
@@ -425,8 +428,10 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6,
   },
   main: { flex: 1 },
-  // The round buttons over the pad, at its bottom right, sized like the pad's own.
-  floating: { position: 'absolute', right: 0, bottom: 12, zIndex: 5, flexDirection: 'row', gap: 10 },
+  // The round buttons over the pad, where the pad's own + is: on the web at the column's
+  // right edge, 16px up (`.fab-add`); on the phone 12pt from the screen's edge and bottom
+  // (8pt on a narrow one), out past the column's gutter (FloatingButtons).
+  floating: { position: 'absolute', right: FLOAT_RIGHT, bottom: Platform.OS === 'web' ? 16 : 12, zIndex: 5, flexDirection: 'row', gap: 10 },
   round: {
     width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
