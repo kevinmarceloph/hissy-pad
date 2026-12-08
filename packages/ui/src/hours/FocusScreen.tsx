@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { dayKey as dayViewKey, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, unscheduledCount } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
-import { archivedInView, cmdAppendAtEnd, cmdDeleteDone, dayNow, doneInView, setArchivedShown, todayShown, usePad } from '@hissypad/state';
+import { archivedInView, cmdAddAtTop, cmdDeleteDone, dayNow, doneInView, setArchivedShown, todayShown, usePad } from '@hissypad/state';
 import { cmdFindForSlot } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
@@ -262,7 +262,8 @@ export function FocusScreen({ at, clock = realClock, onGo, onToday }: Props) {
                 <FindAddIcon color={theme.ink} />
               </Tap>
             )}
-            <Tap aria-label="New line in this hour" onPress={cmdAppendAtEnd} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
+            {/* A new line at the top of the hour, as the pad's + does (Kevin, 2026-12-08). */}
+            <Tap aria-label="New line in this hour" onPress={() => { cmdAddAtTop(); list.current?.scrollTo({ y: 0, animated: true }); }} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
               <Plus color={theme.accent} size={18} />
             </Tap>
           </View>
@@ -320,6 +321,7 @@ export function TodayScreen() {
   // The same new-line button as the hour's, away while the host's toolbar has the bottom
   // of the screen.
   const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
   // The day's archived lines shown or hidden, at the top right (Kevin, 2026-12-03). Today's
   // own setting, apart from the hours' (Kevin, 2026-12-04).
   const archived = usePad((s) => (todayShown(s) ? archivedInView(s) : 0));
@@ -363,12 +365,13 @@ export function TodayScreen() {
         </View>
         {brand && (archived > 0 || done > 0) ? <View style={styles.notesRow}>{notes}</View> : null}
         <View style={styles.main}>
-          <ScrollView role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
+          <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
             <TodayLines />
           </ScrollView>
           {!busy && (
             <View style={styles.floating} pointerEvents="box-none">
-              <Tap aria-label="New line in Today" onPress={cmdAppendAtEnd} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
+              {/* A new line at the top of the day, given the day with no hour (Kevin, 2026-12-08). */}
+              <Tap aria-label="New line in Today" onPress={() => { cmdAddAtTop(); list.current?.scrollTo({ y: 0, animated: true }); }} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
                 <Plus color={theme.accent} size={18} />
               </Tap>
             </View>

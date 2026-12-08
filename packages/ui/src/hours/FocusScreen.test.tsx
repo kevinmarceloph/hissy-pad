@@ -16,6 +16,13 @@ const id = (text: string) => idOf(all(), text);
 
 // The host's editor, reduced to what matters here: it draws the store's rows.
 // (The rows a folded section of Today hides are left out, as the apps' editors leave them out.)
+// The top-level line the view puts first.
+function firstTop(): string | undefined {
+  return Object.values(usePad.getState().rows)
+    .filter((r) => r.parentId === null)
+    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))[0]?.id;
+}
+
 function HostRows() {
   const rows = usePad((s) => s.rows);
   usePad((s) => s.folded);
@@ -91,6 +98,15 @@ describe('the focus screen', () => {
     // How the sync stands, at the bottom.
     expect(screen.getByRole('status')).toHaveTextContent('Saved on this device only.');
     expect(screen.queryByLabelText('Back to the hour it is now')).toBeNull();
+  });
+
+  it('adds a line at the top of the hour from the floating +, given the hour', async () => {
+    await setup();
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 14), [id('send invoice'), id('buy milk')]));
+    await fireEvent.press(screen.getByLabelText('New line in this hour'));
+    const made = usePad.getState().editing!.id;
+    expect(all()[made]).toMatchObject({ parentId: null, slot: '2026-11-19T14' });
+    expect(firstTop()).toBe(made);
   });
 
   it('in the hour it is now, hints at the lines today\'s earlier hours left open, and goes to the first', async () => {
@@ -220,13 +236,13 @@ describe('Today inside Hours', () => {
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
   });
 
-  it('has a floating button for a new line, away while a line is typed in', async () => {
+  it('has a floating button for a new line at the top, away while a line is typed in', async () => {
     const { day } = await setup();
     await fireEvent.press(screen.getByLabelText('New line in Today'));
-    // The new line is a line of the Inbox, given to the day with no hour.
+    // The new line is a line of the Inbox, given to the day with no hour, first in the day.
     const made = usePad.getState().editing!.id;
     expect(all()[made]).toMatchObject({ parentId: null, slot: day });
-    expect(Object.keys(usePad.getState().rows)).toContain(made);
+    expect(firstTop()).toBe(made);
     expect(screen.queryByLabelText('New line in Today')).toBeNull();
   });
 
