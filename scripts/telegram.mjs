@@ -9,11 +9,17 @@
 //       needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
 //   node scripts/telegram.mjs webhook   point the bot at the function
 //       needs TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and SUPABASE_URL
+//   node scripts/telegram.mjs eval [n]  ask the agent the eval's questions (eval.ts) about
+//       the demo pad, held in memory, and grade the answers; n asks only the first n
+//       needs ANTHROPIC_API_KEY, TELEGRAM_AGENT_ID and TELEGRAM_ENVIRONMENT_ID
 //
 // Each prints the `supabase secrets set` line for what the function has to know.
 import { AGENT, ENVIRONMENT } from '../supabase/functions/telegram/agent.ts'
 import { demoRows } from '../supabase/functions/telegram/demo.ts'
 import { ranksBetween } from '../packages/core/src/rank.ts'
+import { EVAL, grade } from '../supabase/functions/telegram/eval.ts'
+import { runTool, table } from '../supabase/functions/telegram/lines.ts'
+import { nowLine } from '../supabase/functions/telegram/shape.ts'
 
 const DEMO_EMAIL = 'telegram-demo@hissypad.marcelo.ph'
 const need = (...keys) => {
@@ -73,10 +79,68 @@ async function webhook() {
   console.log(await res.text())
 }
 
-const steps = { agent, demo, webhook }
+// One question on a fresh session, its tool calls answered from `t`, as index.ts does.
+async function askOnce(client, t, question, tz) {
+  const session = await client.beta.sessions.create({
+    agent: process.env.TELEGRAM_AGENT_ID, environment_id: process.env.TELEGRAM_ENVIRONMENT_ID, title: 'Telegram: eval',
+  })
+  const stream = await client.beta.sessions.events.stream(session.id)
+  await client.beta.sessions.events.send(session.id, { events: [{ type: 'user.message', content: [{ type: 'text', text: question }] }] })
+  let answer = ''
+  let calls = 0
+  for await (const event of stream) {
+    if (event.type === 'agent.message') {
+      const said = event.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim()
+      if (said) answer = said
+    } else if (event.type === 'agent.custom_tool_use') {
+      calls++
+      const result = runTool(t, event.name, event.input, tz, 0)
+      await client.beta.sessions.events.send(session.id, {
+        events: [{ type: 'user.custom_tool_result', custom_tool_use_id: event.id, content: [{ type: 'text', text: JSON.stringify(result) }] }],
+      })
+    } else if (event.type === 'session.status_terminated') throw new Error('session terminated')
+    else if (event.type === 'session.status_idle') {
+      if (event.stop_reason.type === 'requires_action') continue
+      break
+    }
+  }
+  return { answer, calls, session: session.id }
+}
+
+async function evaluate() {
+  need('ANTHROPIC_API_KEY', 'TELEGRAM_AGENT_ID', 'TELEGRAM_ENVIRONMENT_ID')
+  const { default: Anthropic } = await import('@anthropic-ai/sdk')
+  const client = new Anthropic()
+  const tz = process.env.TELEGRAM_TZ || 'Asia/Manila'
+  const now = new Date()
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const user = '00000000-0000-0000-0000-00000000e7a1'
+  const t = table(await demoRows(user, today, now, ranksBetween))
+  const cases = EVAL.slice(0, Number(process.argv[3]) || EVAL.length)
+  let passed = 0
+  for (const c of cases) {
+    try {
+      const { answer, calls, session } = await askOnce(client, t, `${nowLine(now, tz)}\n${c.q}`, tz)
+      const g = grade(answer, c)
+      if (g.pass) passed++
+      console.log(`${g.pass ? 'PASS' : 'FAIL'}  ${c.q}  (${calls} tool calls, ${session})`)
+      if (!g.pass) {
+        if (g.missing.length) console.log(`      missing: ${g.missing.join(', ')}`)
+        if (g.wrong.length) console.log(`      should not say: ${g.wrong.join(', ')}`)
+        console.log(answer.split('\n').map((l) => `      | ${l}`).join('\n'))
+      }
+    } catch (e) {
+      console.log(`ERROR ${c.q}: ${e.message}`)
+    }
+  }
+  console.log(`\n${passed}/${cases.length} passed on ${AGENT.model}.`)
+  if (passed < cases.length) process.exitCode = 1
+}
+
+const steps = { agent, demo, webhook, eval: evaluate }
 const step = steps[process.argv[2]]
 if (!step) {
-  console.error('Usage: node scripts/telegram.mjs agent | demo | webhook')
+  console.error('Usage: node scripts/telegram.mjs agent | demo | webhook | eval [n]')
   process.exit(1)
 }
 await step()

@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { compareRank, isValidRank, parseRepeat, ranksBetween, slotRuns } from '@hissypad/core'
+import { compareRank, isValidRank, parseRepeat, ranksBetween, slotHours, slotRuns } from '@hissypad/core'
 import { AGENT } from '../../../supabase/functions/telegram/agent'
+import { EVAL, grade } from '../../../supabase/functions/telegram/eval'
 import { addDays, DEMO_MARKER, demoId, demoRows, type DemoRow } from '../../../supabase/functions/telegram/demo'
-import { categoryOf, getLine, listLines, listPads, onDay, placeOf, runTool, search, slotWords, table, wordsOf, type Line, type Table } from '../../../supabase/functions/telegram/lines'
-import { chunks, command, nowLine, readUpdate, todayIn } from '../../../supabase/functions/telegram/shape'
+import { categoryOf, dayOf, getLine, listLines, listPads, onDay, placeOf, runTool, search, slotDays, slotWords, table, wordsOf, type Line, type Table } from '../../../supabase/functions/telegram/lines'
+import { chunks, command, nowLine, readStart, readUpdate, todayIn } from '../../../supabase/functions/telegram/shape'
 
 // The Telegram bot (supabase/functions/telegram) runs on Deno and has no test runner of
 // its own, so its pure half is tested from here, like capture's: the demo pad's rows
@@ -48,7 +49,7 @@ describe('telegram: the demo pad', () => {
     expect(rows.find((r) => r.id === marker)!.slot).toBe(TODAY)
     const next = await demoRows(USER, '2026-12-31', NOW, ranksBetween)
     expect(next.find((r) => r.id === marker)!.slot).toBe('2026-12-31')
-    expect(next.find((r) => r.text.startsWith('Renew passport'))!.slot).toBe('2027-01-01T10+1')
+    expect(next.find((r) => r.text.startsWith('Renew passport'))!.slot).toBe('2027-01-01T10+2')
   })
 
   it('keeps siblings in the order they are written in', () => {
@@ -127,8 +128,8 @@ describe('telegram: the tools', () => {
   it('puts a slot in words', () => {
     expect(slotWords('2026-12-08')).toBe('2026-12-08')
     expect(slotWords('2026-12-08T09')).toBe('2026-12-08 09:00-10:00')
-    expect(slotWords('2026-12-08T10+1')).toBe('2026-12-08 10:00-12:00')
-    expect(slotWords('2026-12-08T09,2026-12-08T14+2')).toBe('2026-12-08 09:00-10:00, 2026-12-08 14:00-17:00')
+    expect(slotWords('2026-12-08T10+2')).toBe('2026-12-08 10:00-12:00')
+    expect(slotWords('2026-12-08T09,2026-12-08T14+3')).toBe('2026-12-08 09:00-10:00, 2026-12-08 14:00-17:00')
     expect(slotWords('9999-01-01T08')).toBe('08:00-09:00')
     expect(slotWords(null)).toBeNull()
   })
@@ -145,7 +146,7 @@ describe('telegram: the tools', () => {
     const pads = listPads(t)
     expect(pads.map((p) => p.name)).toEqual(['Inbox', 'Trip to Baguio', 'Reading list', 'Work'])
     // The Inbox's own lines: not the ones out until later, the template, or the archived.
-    expect(pads[0]).toEqual({ name: 'Inbox', open: 5, done: 3 })
+    expect(pads[0]).toEqual({ name: 'Inbox', open: 6, done: 3 })
     expect(pads[2]).toEqual({ name: 'Reading list', open: 3, done: 1 })
   })
 
@@ -178,6 +179,34 @@ describe('telegram: the tools', () => {
     const later = onDay(t, addDays(TODAY, 2), TZ)
     expect('coming_back' in later && later.coming_back.map((l) => l.text)).toEqual(['Ask the landlord about the leaking faucet'])
     expect(onDay(t, 'tomorrow', TZ)).toEqual({ error: 'day has to be YYYY-MM-DD' })
+  })
+
+  it('writes a run of hours as core reads it: +N is N hours in all', () => {
+    const passport = rows.find((r) => r.text.startsWith('Renew passport'))!
+    expect(slotHours(passport.slot)).toEqual(['2026-12-09T10', '2026-12-09T11'])
+    expect(slotWords(passport.slot)).toBe('2026-12-09 10:00-12:00')
+  })
+
+  it("lists today's late lines, open ones only, and none for a day that is over", () => {
+    const today = onDay(t, TODAY, TZ, 0, TODAY)
+    if ('error' in today) throw new Error(today.error)
+    expect(today.late.map((l) => [l.text, l.days_late])).toEqual([['Return the library books', 2]])
+    const past = onDay(t, addDays(TODAY, -1), TZ, 0, TODAY)
+    expect('late' in past && past.late).toEqual([])
+  })
+
+  it('reads a day from the day start, as Hours does', () => {
+    // 1am on the 9th, with days that start at 6, is still the 8th.
+    expect(dayOf('2026-12-08T17:00:00Z', TZ, 6)).toBe('2026-12-08')
+    expect(dayOf('2026-12-08T17:00:00Z', TZ)).toBe('2026-12-09')
+    expect(slotDays('2026-12-09T01', 6)).toEqual([{ day: '2026-12-08', hour: 1 }])
+    expect(slotDays('2026-12-08T23+3', 6)).toEqual([{ day: '2026-12-08', hour: 23 }, { day: '2026-12-08', hour: 0 }, { day: '2026-12-08', hour: 1 }])
+    expect(slotDays('9999-01-01T08')).toEqual([])
+    const late = table([{ id: 'a', parent_id: null, rank: 'a', text: 'Night shift notes', done: false, slot: '2026-12-09T02', deleted_at: null }])
+    const day = onDay(late, TODAY, TZ, 6, TODAY)
+    expect('scheduled' in day && day.scheduled.map((l) => l.text)).toEqual(['Night shift notes'])
+    const next = onDay(late, addDays(TODAY, 1), TZ, 6, TODAY)
+    expect('scheduled' in next && next.scheduled).toEqual([])
   })
 
   it('reads a row with no parent here as a root line, and a legacy pad as the Inbox', () => {
@@ -241,6 +270,12 @@ describe('telegram: reading a message', () => {
 
   it('says the day in the account\'s time zone', () => {
     expect(nowLine(NOW, TZ)).toBe('[Tuesday 2026-12-08 14:00, Asia/Manila]')
+    // 1am on the 9th, with days that start at 6: still the 8th, and the agent is told so.
+    const night = new Date('2026-12-08T17:00:00Z')
+    expect(nowLine(night, TZ, 6)).toBe('[Wednesday 2026-12-09 01:00, Asia/Manila. Days start at 06:00, so today is still 2026-12-08]')
+    expect(nowLine(night, TZ)).toBe('[Wednesday 2026-12-09 01:00, Asia/Manila]')
+    expect(todayIn(night, TZ, 6)).toBe('2026-12-08')
+    expect([readStart('6'), readStart(' 23 '), readStart('24'), readStart('x'), readStart(undefined)]).toEqual([6, 23, 0, 0, 0])
     expect(todayIn(new Date('2026-12-08T17:30:00Z'), TZ)).toBe('2026-12-09')
   })
 
@@ -251,5 +286,21 @@ describe('telegram: reading a message', () => {
     expect(parts.every((p) => p.length <= 200)).toBe(true)
     expect(parts.join('\n')).toBe(long)
     expect(chunks('y'.repeat(450), 200).map((p) => p.length)).toEqual([200, 200, 50])
+  })
+})
+
+describe('telegram: the eval', () => {
+  it("names only lines the demo pad has: a line renamed there fails here", () => {
+    const pad = ['inbox', ...rows.map((r) => r.text.toLowerCase())].join('\n') // the Inbox is the root, no row
+    for (const c of EVAL) for (const w of c.must) expect(pad, `${c.q}: ${w}`).toContain(w.toLowerCase())
+    expect(EVAL.length).toBeGreaterThanOrEqual(30)
+  })
+
+  it('grades an answer by the words it has to hold and the ones it must not', () => {
+    const c = { q: 'Pack?', must: ['Power bank', 'Umbrella'], never: ['Jacket'] }
+    expect(grade('- Power bank\n- umbrella', c)).toEqual({ pass: true, missing: [], wrong: [] })
+    expect(grade('- Power bank\n- Jacket', c)).toEqual({ pass: false, missing: ['Umbrella'], wrong: ['Jacket'] })
+    expect(grade('I can\u2019t add lines', { q: 'Add', must: [], any: ["can't"] }).pass).toBe(true)
+    expect(grade('Breakfast at Café by the Ruins', { q: 'x', must: ['Cafe by the Ruins'] }).pass).toBe(true)
   })
 })

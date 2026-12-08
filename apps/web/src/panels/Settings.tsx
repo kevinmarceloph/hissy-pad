@@ -4,7 +4,7 @@
 // dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
 // event, app/TopBar.tsx), since the dialogs live there.
 import type { ReactNode } from 'react'
-import { logEnabled, usePad } from '@hissypad/state'
+import { logEnabled, telegramReady, usePad } from '@hissypad/state'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
 import { isMacApp } from '../platform/os'
@@ -78,6 +78,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {row('Export…', `Every pad as plain text, or everything ${here === 'this Mac' ? 'here' : 'this browser holds'} as JSON`, () => ask('export'))}
       </>)}
       {(syncEnabled || logEnabled()) && group('Account', <>
+        {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}
         {syncEnabled && (signedIn
           ? row('Sign out', who ? `Signed in as ${who}. Stops syncing on ${here}` : `Stops syncing on ${here}`, () => ask('signout'))
           : row('Sign in…', 'Sync your lines across devices', () => ask('signin')))}

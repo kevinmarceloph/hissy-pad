@@ -167,7 +167,7 @@ SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/telegram.mjs demo
 TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... SUPABASE_URL=... node scripts/telegram.mjs webhook
 ```
 
-The bot token is BotFather's; the webhook secret is any long random string of letters and digits. After a change to `agent.ts` (the model, the prompt, a tool), run `agent` again with `TELEGRAM_AGENT_ID` and `TELEGRAM_ENVIRONMENT_ID` set, so it updates the agent it made.
+The bot token is BotFather's; the webhook secret is any long random string of letters and digits. After a change to `agent.ts` (the model, the prompt, a tool), run `agent` again with `TELEGRAM_AGENT_ID` and `TELEGRAM_ENVIRONMENT_ID` set, so it updates the agent it made. `node scripts/telegram.mjs eval` (same three variables) asks the agent the eval's questions about the demo pad, held in memory, and grades the answers. Once the bot has a name, put it in `TELEGRAM_BOT` (`packages/state/src/telegram.ts`): that shows Settings > Telegram in both apps.
 
 ## Debugging
 

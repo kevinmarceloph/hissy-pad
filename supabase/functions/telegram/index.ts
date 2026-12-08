@@ -27,7 +27,7 @@ import { ranksBetween } from '../../../packages/core/src/rank.ts'
 import { tokenHash } from '../capture/shape.ts'
 import { DEMO_MARKER, demoId, demoRows } from './demo.ts'
 import { runTool, table, type Line, type Table } from './lines.ts'
-import { chunks, command, nowLine, readUpdate, TEXT, todayIn } from './shape.ts'
+import { chunks, command, nowLine, readStart, readUpdate, TEXT, todayIn } from './shape.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const TZ = env('TELEGRAM_TZ') || 'Asia/Manila'
@@ -67,6 +67,13 @@ async function load(admin: SupabaseClient, user: string): Promise<Table> {
     if (data.length < 1000) break
   }
   return table(rows)
+}
+
+// Hours' day start for the account (state/hours keeps it as 'day.start'): a day of the
+// tools, and "today", start then, as in the apps.
+async function dayStart(admin: SupabaseClient, user: string): Promise<number> {
+  const { data } = await admin.from('hour_settings').select('value').eq('user_id', user).eq('key', 'day.start').maybeSingle()
+  return readStart(data?.value)
 }
 
 // The demo pad is written for a day. On another day it is written again.
@@ -123,12 +130,14 @@ async function answer(admin: SupabaseClient, chat: number, user: string, demo: b
   try {
     const now = new Date()
     if (demo) await ensureDemo(admin, user, now)
+    const start = demo ? 0 : await dayStart(admin, user)
+    const today = todayIn(now, TZ, start)
     // The rows are read once a question, on the first tool call.
     let rows: Promise<Table> | null = null
-    const tools = async (name: string, input: unknown) => runTool(await (rows ??= load(admin, user)), name, input, TZ)
+    const tools = async (name: string, input: unknown) => runTool(await (rows ??= load(admin, user)), name, input, TZ, start, today)
 
     const client = new Anthropic({ apiKey: env('ANTHROPIC_API_KEY') })
-    const start = async () => {
+    const begin = async () => {
       const s = await client.beta.sessions.create({
         agent: env('TELEGRAM_AGENT_ID'), environment_id: env('TELEGRAM_ENVIRONMENT_ID'),
         title: demo ? 'Telegram: demo pad' : 'Telegram: linked chat',
@@ -136,15 +145,15 @@ async function answer(admin: SupabaseClient, chat: number, user: string, demo: b
       await admin.from('telegram_chats').update({ session_id: s.id }).eq('chat_id', chat)
       return s.id
     }
-    const question = `${nowLine(now, TZ)}\n${text}`
+    const question = `${nowLine(now, TZ, start)}\n${text}`
     let said: string
     try {
-      said = await ask(client, sessionId ?? await start(), question, tools)
+      said = await ask(client, sessionId ?? await begin(), question, tools)
     } catch (e) {
       if (!sessionId) throw e
       // An old session can be gone or stuck. Once more, on a new one.
       console.error('session failed, starting another', e)
-      said = await ask(client, await start(), question, tools)
+      said = await ask(client, await begin(), question, tools)
     }
     await say(chat, said || TEXT.nothing)
   } catch (e) {

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, dayHeads, archiveOnScreen, archiveShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, dayHeads, archiveOnScreen, archiveShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -26,6 +26,7 @@ import { SearchSheet } from './Search'
 import { PadHead, PadList, PadListTools } from './PadList'
 import { BottomNav, Brand, type Mode } from './TopIcons'
 import { MenuScreen } from './MenuScreen'
+import { openTelegram } from './Telegram'
 import { CreateSheet, openCreate, useCreating } from './Create'
 import { useKeyboardHeight } from '../keyboard'
 import { useWidgetScreen } from '../widget'
@@ -676,6 +677,7 @@ export function Pad() {
             onDeleted: () => { setMenuOpen(false); openDeleted() },
             onSettings: () => setSheet('settings'),
             onLog: logEnabled() ? () => setLogText(dumpLog()) : undefined,
+            onTelegram: session && telegramReady() ? () => void openTelegram() : undefined,
           }}
         />
       )}
