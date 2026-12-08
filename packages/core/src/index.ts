@@ -135,3 +135,4 @@ export {
   WEEKDAYS, ordinal, REPEAT_DEFAULT, REPEAT_UNITS, REPEAT_KEEPS, REPEAT_MAX, KEEP_WORDS,
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
+export { planMerge, lostFromInbox, type MergeMap, type MergeReport, type MergeMove, type MoveKind, type OldCategory } from './merge'
