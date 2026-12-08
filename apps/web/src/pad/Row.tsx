@@ -299,6 +299,21 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
               {foldCount > 0 ? `+${foldCount}` : '…'}
             </button>
           )}
+          {hasChildren && !folded && !row.divider && (
+            // Open, with lines under it: on a desktop, hovering the line shows a fold chip where
+            // the +N would be when folded (styles.css hides it everywhere else).
+            <button
+              type="button"
+              className="chip fold"
+              tabIndex={-1}
+              aria-label={`Fold ${foldCount} ${foldCount === 1 ? 'line' : 'lines'}`}
+              title="Fold"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => apply((rows, ctx) => toggleCollapsed(rows, ctx, row.id), { label: 'toggleFold' })}
+            >
+              <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7.5 6 4.5 9 7.5" /></svg>
+            </button>
+          )}
         </div>
       )}
       {(card === 'first' || card === 'only') && !archived && (

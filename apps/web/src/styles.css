@@ -449,6 +449,12 @@ dialog.search .hit-mark.kind-plain.state-cancelled::before { position: absolute;
   cursor: pointer;
 }
 .row .chip:hover { color: var(--accent); }
+/* Open with lines under it: the fold chip, in the +N's place, only while a mouse is over the line. */
+.row .chip.fold { display: none; }
+.row .chip.fold svg { vertical-align: -0.05em; }
+@media (hover: hover) and (pointer: fine) {
+  .row:hover > .text > .chip.fold { display: inline-block; }
+}
 /* A line's category (Hours' categories): its icon in a column of its own between the
    bullet and the text, so it stays put while the line is edited and wrapped lines hang. */
 .row.has-category { grid-template-columns: var(--gutter) auto 1fr; }
