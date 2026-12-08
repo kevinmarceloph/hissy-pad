@@ -101,6 +101,8 @@ describe('commands', () => {
     expect(shown()).toBe('A\nB\n  B1\n  B2\n  C')
     cmdDedent()
     expect(shown()).toBe('A\nB\n  B1\n  B2\nC')
+    // The pad is asked to keep the dedented line on screen: it may have gone under lines out of view.
+    expect(usePad.getState().reveal).toMatchObject({ id: id('C'), soft: true })
     cmdMove('up')
     expect(shown()).toBe('A\nC\nB\n  B1\n  B2')
     cmdMove('down')

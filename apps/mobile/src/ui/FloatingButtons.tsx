@@ -12,7 +12,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
 import { CancelledMark } from '@hissypad/ui'
-import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, placeList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
+import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, moveList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { serif, type Theme } from '../theme'
@@ -43,10 +43,14 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   const rows = usePad((s) => s.rows)
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
-  const inHour = usePad((s) => s.slotId !== null || s.archive) // (or the Archive: a line there can go to any pad)
-  // Everywhere the lines can go: the other pads, and every sub-pad (this pad's included).
-  // In an open hour, every pad: its lines come from any of them.
-  const places = useMemo(() => placeList(all).filter((p) => inHour || p.subId !== null || p.padId !== padId), [all, padId, inHour])
+  const slotId = usePad((s) => s.slotId)
+  const zoomId = usePad((s) => s.zoomId)
+  const dayId = usePad((s) => s.dayId)
+  const partId = usePad((s) => s.partId)
+  const archive = usePad((s) => s.archive)
+  // Everywhere the lines can go: Today, the other pads, and every sub-pad (this pad's
+  // included); in an open hour, a day or the Archive, every pad (`moveList`).
+  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive }), [all, padId, slotId, zoomId, dayId, partId, archive])
   const targets = selection.length > 0 ? selection : editing ? [editing.id] : []
 
   const addAtTop = () => {

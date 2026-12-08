@@ -3,7 +3,7 @@ import { CatMark } from './CatMark'
 import { createPortal } from 'react-dom'
 import { kindOf, sharedState, type LineState } from '@hissypad/core'
 import {
-  actionFace, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, placeList, stopEditing, usePad, type PlaceItem,
+  actionFace, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, stopEditing, usePad, type PlaceItem,
   LINE_ACTIONS, LINE_KINDS, type LineAction, type LineActionGroup,
 } from '@hissypad/state'
 import { showToast } from '../app/toast'
@@ -193,10 +193,14 @@ export function SelectionBar() {
   const rows = usePad((s) => s.rows)
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
-  const inHour = usePad((s) => s.slotId !== null || s.archive) // (or the Archive: a line there can go to any pad)
-  // Everywhere the lines can go: the other pads, and every sub-pad (this pad's included).
-  // In an open hour, every pad: its lines come from any of them.
-  const places = useMemo(() => placeList(all).filter((p) => inHour || p.subId !== null || p.padId !== padId), [all, padId, inHour])
+  const slotId = usePad((s) => s.slotId)
+  const zoomId = usePad((s) => s.zoomId)
+  const dayId = usePad((s) => s.dayId)
+  const partId = usePad((s) => s.partId)
+  const archive = usePad((s) => s.archive)
+  // Everywhere the lines can go: Today, the other pads, and every sub-pad (this pad's
+  // included); in an open hour, a day or the Archive, every pad (`moveList`).
+  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive }), [all, padId, slotId, zoomId, dayId, partId, archive])
   const ids = selection.length > 0 ? selection : editing ? [editing.id] : []
   const can = useMemo(() => lineAbilities(rows, ids), [rows, ids])
   const ref = useRef<HTMLDivElement>(null)
@@ -296,7 +300,7 @@ export function SelectionBar() {
             className="fab-menu"
             buttonClass="round"
             name="Move to…"
-            title="Move to another pad or a sub-pad"
+            title="Move to Today, another pad or a sub-pad"
             menuLabel="Move to pad"
             items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => moveTo(p) }))}
           >

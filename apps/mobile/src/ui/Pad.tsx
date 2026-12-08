@@ -130,7 +130,6 @@ export function Pad() {
   const [deleted, setDeleted] = useState(false)
   const screen = deleted ? 'deleted' : menuOpen ? 'menu' : mode === 'pad' && sorting ? 'sort' : mode
   // Search opened from the Archive starts with the archived lines in.
-  const [withArchived, setWithArchived] = useState(false)
   // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
   useEffect(() => { if (load === 'ready') setSortMode(screen === 'sort') }, [screen, load])
   // Categories shows a category in place of the pad (the store's catId), drawn by the same
@@ -229,6 +228,17 @@ export function Pad() {
     const t = setTimeout(() => {
       const box = layouts.current.get(reveal.id)
       if (!box) return
+      // A line an edit moved (keepInView: a dedent): only when it ended off screen, and
+      // then to the middle. The toolbar covers the last rows of the view while a line is
+      // edited or selected, so they count as off screen.
+      if (reveal.soft) {
+        const top = scrollY.current
+        const bottom = top + viewH.current - 120
+        if (box.y >= top && box.y + box.height <= bottom) return
+        const max = Math.max(0, contentH.current - viewH.current)
+        scroller.current?.scrollTo({ y: Math.min(max, Math.max(0, box.y - viewH.current / 2)), animated: true })
+        return
+      }
       const y = Math.max(0, box.y - 8)
       const need = Math.max(0, Math.ceil(viewH.current - (contentH.current - roomRef.current - y)))
       roomRef.current = need
@@ -658,7 +668,7 @@ export function Pad() {
         <View style={s.top}>
           <Brand theme={theme} />
           <View style={{ flex: 1 }} />
-          {screen === 'pad' && <PadTools theme={theme} onSearch={() => { setAssign(null); setWithArchived(archiveShown()); setSheet('search') }} onSort={openSort} />}
+          {screen === 'pad' && <PadTools theme={theme} onSearch={() => { setAssign(null); setSheet('search') }} onSort={openSort} />}
           {screen === 'category' && <CategoryChips theme={theme} />}
         </View>
       )}
@@ -735,7 +745,7 @@ export function Pad() {
           {sheet === 'settings' && <HoursSettingsApp />}
         </View>
       </Modal>
-      <SearchSheet visible={sheet === 'search'} assign={assign} withArchived={withArchived} onClose={() => { setSheet(null); setAssign(null); setWithArchived(false) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'today' : 'pad') }} onArchived={openArchived} theme={theme} />
+      <SearchSheet visible={sheet === 'search'} assign={assign} onClose={() => { setSheet(null); setAssign(null) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'today' : 'pad') }} onArchived={openArchived} theme={theme} />
       <DoneSheet visible={sheet === 'done'} onClose={() => setSheet(null)} theme={theme} />
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}

@@ -54,7 +54,7 @@ export interface PadState {
   selection: string[] // in visible order
   anchorId: string | null
   focusId: string | null // the end of a shift-extended range
-  reveal: { id: string; n: number } | null // a row to scroll to (a jump to a sub-pad); n makes each ask new
+  reveal: { id: string; n: number; soft?: boolean } | null // a row to scroll to (a jump to a sub-pad); n makes each ask new; soft: only when it is off screen (keepInView)
   past: HistoryEntry[]
   future: HistoryEntry[]
   session: Session | null   // Supabase auth; null = local only
@@ -773,6 +773,11 @@ export const closePart = () => void openPart(null)
 // Ask the pad on screen to scroll to a row. The apps watch `reveal` and do the scrolling.
 export function revealRow(id: string) {
   set({ reveal: { id, n: (get().reveal?.n ?? 0) + 1 } })
+}
+// The same for a line an edit moved (a dedent puts it under its old siblings): the apps
+// scroll only when it ended off screen, to the middle, with no flash.
+export function keepInView(id: string) {
+  set({ reveal: { id, n: (get().reveal?.n ?? 0) + 1, soft: true } })
 }
 
 // Rows shown as `rows` again after `all` changed from outside an op (a sync merge).

@@ -54,11 +54,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // The hour Search was opened for, from that hour's search button in Hours: the line
   // picked is put in it. Null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
-  // Search opened while the Archive is on screen starts with the archived lines in (Kevin,
-  // 2026-12-04: the Archive had a search of its own, archived lines only, until then).
-  const [withArchived, setWithArchived] = useState(false)
   const openSearch = () => {
-    setWithArchived(view === 'pad' && archiveShown())
     searchDialog.current?.showModal()
   }
   const search = useRef(openSearch)
@@ -182,7 +178,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <SignInDialog dialog={signInDialog} />
       {categories && <CategoriesDialog onClose={() => setCategories(false)} />}
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} withArchived={withArchived} onDone={() => { setAssign(null); setWithArchived(false) }} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
           <h2 id="log-title">Debug log</h2>

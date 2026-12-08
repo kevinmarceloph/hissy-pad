@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPad, dedent, idOf, indent, insertAfter, insertAt, moveSibling, remove, setSlot, setText, shape, slotKey } from '@hissypad/core'
 
 import { resetStore, tableShape } from './testing'
-import { apply, applyAll, closeSlot, loadPad, openPad, openSlot, usePad, zoomTo } from './store'
+import { apply, applyAll, closeSlot, dayNow, loadPad, openPad, openSlot, openToday, usePad, zoomTo } from './store'
 import { redo, undo } from './history'
 import { LINE_ACTIONS, lineAbilities, lineActions } from './actions'
 import { cmdAddAbove, cmdAddBelow, cmdDeleteSelection, cmdPasteAfterSelection, cmdSetState, cmdSetText } from './commands'
-import { cmdMoveToPad } from './pads'
+import { cmdMoveTo, cmdMoveToPad, moveList } from './pads'
 import { edit, select } from './selection'
 
 const H = slotKey('2026-11-25', 9)
@@ -247,13 +247,53 @@ describe('the toolbar in an open hour', () => {
     expect(view()).toBe('above U\nU\nbelow U\nA\n  A1\n  A2')
   })
 
-  it('moves an hour\'s line to another pad, the open one included, and it stays in the hour', () => {
+  it('moves an hour\'s line to another pad, the open one included, and it leaves the hour: no day, no hour', () => {
     openSlot(H)
     select([id('U')], id('U'))
     // U is in the Inbox; Work is the pad that is open behind the hour.
     expect(cmdMoveToPad(work)).toBe(1)
-    expect(all()[id('U')]).toMatchObject({ parentId: work, slot: H })
-    expect(view()).toContain('U')
+    expect(all()[id('U')]).toMatchObject({ parentId: work, slot: null })
+    expect(view()).toBe('A\n  A1\n  A2')
+    // What is under a moved line loses its hour too; one undo brings place and hour back.
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('A1')], slotKey('2026-11-25', 11)))
+    select([id('A')], id('A'))
+    expect(cmdMoveToPad(null)).toBe(3)
+    expect(all()[id('A')]).toMatchObject({ parentId: null, slot: null })
+    expect(all()[id('A1')]!.slot).toBeNull()
+    expect(view()).toBe('')
+    undo()
+    expect(all()[id('A')]).toMatchObject({ parentId: work, slot: H })
+    expect(all()[id('A1')]!.slot).toBe(slotKey('2026-11-25', 11))
+  })
+
+  it('a move from a pad as itself leaves the hour alone', () => {
+    select([id('A')], id('A'))
+    expect(cmdMoveToPad(null)).toBe(3)
+    expect(all()[id('A')]).toMatchObject({ parentId: null, slot: H })
+  })
+
+  it('Move to lists Today first, and it gives the lines today with no hour, where they are', () => {
+    const { day } = dayNow()
+    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox'])
+    select([id('B')], id('B'))
+    expect(cmdMoveTo(moveList()[0]!)).toBe(1)
+    expect(all()[id('B')]).toMatchObject({ parentId: work, slot: day })
+    // Asked again it has nothing to do.
+    select([id('B')], id('B'))
+    expect(cmdMoveTo(moveList()[0]!)).toBe(0)
+    // From an open hour it takes the line out of the hour, and every pad is offered.
+    openSlot(H)
+    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox', 'Work'])
+    select([id('U')], id('U'))
+    expect(cmdMoveTo(moveList()[0]!)).toBe(1)
+    expect(all()[id('U')]).toMatchObject({ parentId: null, slot: day })
+    closeSlot()
+    // With the day on screen Today is not offered, and every pad is.
+    openToday()
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
+    select([id('B')], id('B'))
+    expect(cmdMoveToPad(null)).toBe(1)
+    expect(all()[id('B')]).toMatchObject({ parentId: null, slot: null })
   })
 
   it('pastes an outline below a line of the hour as lines of the hour, after it in its pad', () => {

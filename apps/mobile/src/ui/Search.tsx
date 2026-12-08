@@ -1,7 +1,7 @@
 // Search every pad, as a sheet: a field at the top and the lines found under it, grouped
 // by pad. A tap goes to the line (its pad opens, folds over it open, the line is selected).
 // The matching and the jump are the state package's search.ts, the same as the web panel.
-// A text toggle under the field adds the archived lines; going to one opens the Archive at it.
+// Archived lines are always searched too; going to one opens the Archive at it.
 import { useEffect, useMemo, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -17,24 +17,21 @@ import { serif, type Theme, SHEET_TOP } from '../theme'
 // `assign` is an hour (a slot key) the search was opened for, from that hour in Hours: the
 // line picked is put in the hour instead of gone to. Pads, archived lines and the lines
 // already in the hour are left out then.
-// `withArchived`: opened from the Archive, so it starts with the archived lines in (the toggle
-// still takes them out).
-export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = null, withArchived = false, theme }: { visible: boolean; onClose: () => void; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; withArchived?: boolean; theme: Theme }) {
+// (Kevin, 2026-12-09: archived lines are always in; a toggle added them before.)
+export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = null, theme }: { visible: boolean; onClose: () => void; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; theme: Theme }) {
   const insets = useSafeAreaInsets()
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const [query, setQuery] = useState('')
-  const [archived, setArchived] = useState(withArchived)
-  useEffect(() => setArchived(withArchived), [withArchived])
   const hour = assign === null ? null : parseSlot(assign)
   const what = hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : 'Search every pad'
   const result = useMemo(() => {
     if (!visible) return { groups: [], total: 0 }
-    const found = search(all, query, padId, undefined, archived && assign === null)
+    const found = search(all, query, padId, undefined, assign === null)
     if (assign === null) return found
     const groups = found.groups.map((g) => ({ ...g, hits: g.hits.filter((h) => !h.isPad && !h.archived && !inSlot(h.id, assign)) })).filter((g) => g.hits.length > 0)
     return { groups, total: groups.reduce((n, g) => n + g.hits.length, 0) }
-  }, [visible, all, query, padId, archived, assign])
+  }, [visible, all, query, padId, assign])
 
   useEffect(() => {
     if (!visible) setQuery('')
@@ -71,15 +68,6 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
             <Text style={[s.close, { color: theme.inkSoft }]}>Close</Text>
           </Pressable>
         </View>
-        {!hour && <Pressable
-          onPress={() => setArchived(!archived)}
-          style={s.toggle}
-          hitSlop={{ top: 8, bottom: 8 }}
-          accessibilityRole="button"
-          accessibilityState={{ selected: archived }}
-        >
-          <Text style={[s.toggleText, { color: theme.accent }]}>{archived ? 'Leave out archived lines' : 'Search archived lines too'}</Text>
-        </Pressable>}
         <ScrollView
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -114,7 +102,7 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
             </View>
           ))}
           <Text style={[s.note, { color: theme.inkMute }]}>
-            {hour ? (!typed ? 'Lines from every pad. Tap one to put it in this hour, where it is in its pad.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? `Lines from every pad, crossed-out ones${archived ? ' and archived ones' : ''} too. Tap one to go to it${archived ? ', or to an archived one in the Archive' : ''}.` : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
+            {hour ? (!typed ? 'Lines from every pad. Tap one to put it in this hour, where it is in its pad.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? 'Lines from every pad, crossed-out and archived ones too. Tap one to go to it, or to an archived one in the Archive.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
           </Text>
         </ScrollView>
       </View>
@@ -137,8 +125,6 @@ const s = StyleSheet.create({
   field: { flex: 1, minHeight: 44, paddingHorizontal: 12, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, fontFamily: serif, fontSize: 17 },
   closeBtn: { minHeight: 44, justifyContent: 'center' },
   close: { fontFamily: serif, fontSize: 16 },
-  toggle: { alignSelf: 'flex-start', paddingHorizontal: 16, minHeight: 32, justifyContent: 'center' },
-  toggleText: { fontFamily: serif, fontSize: 15, textDecorationLine: 'underline' },
   pad: { fontFamily: serif, fontSize: 12, letterSpacing: 1, marginTop: 16, marginBottom: 4 },
   hit: { paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
   txt: { fontFamily: serif, fontSize: 17, lineHeight: 24 },

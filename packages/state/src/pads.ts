@@ -1,7 +1,7 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { apply, applyAll, archiveShown, categoryShown, dayNow, openPad, openToday, revealRow, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
@@ -215,9 +215,42 @@ export function cmdMoveToPad(padId: PadId): number {
   return cmdMoveTo({ padId, subId: null })
 }
 
+// Today in a "Move to…" list: not a place (a line stays in its pad), so it has a key of its
+// own and cmdMoveTo hands it to cmdMoveToToday. `moveList` is the list both toolbars draw:
+// Today first, unless the day is what is on screen, then the places a line can go to (in an
+// hour, a day or the Archive every pad, since the lines come from any of them; else the
+// pad shown is left out).
+export const TODAY_PLACE_KEY = 'today'
+export function isTodayPlace(place: Place): boolean {
+  return (place as Partial<PlaceItem>).key === TODAY_PLACE_KEY
+}
+export function moveList(s: Pick<ReturnType<typeof usePad.getState>, 'all' | 'padId' | 'slotId' | 'zoomId' | 'dayId' | 'partId' | 'archive'> = usePad.getState()): PlaceItem[] {
+  const any = shownSlot(s) !== null || s.archive
+  const places = placeList(s.all).filter((p) => any || p.subId !== null || p.padId !== s.padId)
+  if (s.zoomId !== null || (s.slotId === null && s.dayId !== null)) return places
+  return [{ padId: null, subId: null, key: TODAY_PLACE_KEY, label: 'Today', count: 0, category: null }, ...places]
+}
+
+// "Move to… Today": the lines are given today with no hour, where they are in their pads
+// (out of the Archive, alive again at the top of the pad they were in). In an open hour
+// that takes them out of it. A recurring item's template is left as it is. Returns how
+// many lines were given the day, blank ones not counted.
+export function cmdMoveToToday(): number {
+  const { all, rows } = usePad.getState()
+  const { day } = dayNow()
+  const ids = topmost(buildIndex(rows), targets()).filter((id) => all[id] && !all[id]!.repeat && all[id]!.slot !== day)
+  if (ids.length === 0) return 0
+  const leaving = archiveShown()
+  const reach = shownSlot() !== null
+  applyAll((table, ctx) => setSlot(leaving ? unarchiveTo(table, ctx, ids) : table, ctx, ids, day, reach), { label: 'cmdMoveToToday' })
+  log('pad:moveToday', { n: ids.length })
+  return countOf(ids, usePad.getState().all)
+}
+
 // The same for any place: a pad, or a sub-pad (one of the pad shown included). Returns how
 // many lines moved, subtrees included and blank ones not counted; 0 when nothing moved.
 export function cmdMoveTo(place: Place): number {
+  if (isTodayPlace(place)) return cmdMoveToToday()
   const { padId: current, all, rows } = usePad.getState()
   // In an open hour, a day or a category's view the lines come from any pad, the open one included.
   // In the Archive a move is the way out: the lines come back alive, at the top of the place.
@@ -228,7 +261,14 @@ export function cmdMoveTo(place: Place): number {
   if (ids.length === 0) return 0
   stopEditing()
   const n = countOf(ids.flatMap((id) => [id, ...descendantIds(index, id)]), rows)
-  applyAll((table, ctx) => (archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)), { label: 'cmdMoveTo' })
+  // Out of an hour or a day, the lines stop being scheduled: they and what is under them
+  // lose their day and hour, so they are in the place and nowhere else (Kevin, 2026-12-09).
+  // A recurring item's lines are left to settleRepeats.
+  const unslot = shownSlot() === null ? [] : ids.flatMap((id) => [id, ...descendantIds(index, id)]).filter((id) => rows[id]?.slot && !onRepeatDay(rows[id]!.slot))
+  applyAll((table, ctx) => {
+    const moved = archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)
+    return unslot.length ? setSlot(moved, ctx, unslot, null, true) : moved
+  }, { label: 'cmdMoveTo' })
   usePad.setState({ selection: [], anchorId: null, focusId: null })
   ensureLine()
   log('pad:move', { n, to: placeKey(place).slice(0, 8) })

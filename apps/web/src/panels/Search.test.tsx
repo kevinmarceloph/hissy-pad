@@ -91,7 +91,7 @@ describe('search', () => {
     expect(panel()).toHaveAttribute('open')
   })
 
-  it('the toggle adds archived lines, and Enter on one opens the Archive at it, still archived', async () => {
+  it('archived lines are always searched, and Enter on one opens the Archive at it, still archived', async () => {
     const user = userEvent.setup()
     await mount()
     const gone = idOf(usePad.getState().rows, 'Buy milk')
@@ -99,12 +99,9 @@ describe('search', () => {
     cmdDeleteSelection()
     await user.click(screen.getByRole('button', { name: 'Search' }))
     await user.type(field(), 'buy')
-    expect(screen.getByText('Nothing found.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Search archived lines too', hidden: true }))
-    expect(field()).toHaveFocus()
     expect(options()).toEqual(['Buy milk'])
     expect(screen.getByRole('group', { name: 'Archive', hidden: true })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Leave out archived lines', hidden: true })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: 'Search archived lines too', hidden: true })).toBeNull()
     await user.keyboard('{Enter}')
     expect(panel()).not.toHaveAttribute('open')
     expect(usePad.getState().all[gone]!.deletedAt).not.toBeNull()

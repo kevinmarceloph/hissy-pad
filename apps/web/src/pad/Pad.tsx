@@ -100,6 +100,15 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     if (!reveal) return
     const el = rowsRef.current?.querySelector<HTMLElement>(`.row[data-id="${reveal.id}"]`)
     if (!el) return
+    // A line an edit moved (keepInView: a dedent): only when it ended off screen, under the
+    // top bar or behind the toolbar, and then to the middle, with no flash.
+    if (reveal.soft) {
+      const at = el.getBoundingClientRect()
+      const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0
+      const bottom = document.querySelector('.selwrap')?.getBoundingClientRect().top ?? window.innerHeight
+      if (at.top < Math.max(0, top) || at.bottom > Math.min(window.innerHeight, bottom)) el.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+      return
+    }
     // Room under the last line, so a line near the end can still reach the top.
     const box = rowsRef.current!
     box.style.paddingBottom = ''

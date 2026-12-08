@@ -42,7 +42,7 @@ export async function refreshClipboard() {
   if (probe === p) useClipboard.setState({ hasText: has })
 }
 import { create } from 'zustand'
-import { apply, archiveShown, categoryShown, importOutline, lastOwn, usePad } from './store'
+import { apply, archiveShown, categoryShown, importOutline, keepInView, lastOwn, usePad } from './store'
 import { dropLastOp } from './history'
 import { edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -192,9 +192,16 @@ export function cmdIndent() {
   if (ids.length) apply((rows, ctx) => indent(rows, ctx, ids), { label: 'cmdIndent' })
 }
 
+// A dedented line goes under the lines that were beside it, which can be off screen: the
+// pad follows it there (Kevin, 2026-12-09). The line followed is the one being edited or
+// focused, else the first of the selection.
 export function cmdDedent() {
   const ids = targets()
-  if (ids.length) apply((rows, ctx) => dedent(rows, ctx, ids), { label: 'cmdDedent' })
+  if (ids.length === 0) return
+  apply((rows, ctx) => dedent(rows, ctx, ids), { label: 'cmdDedent' })
+  const { editing, focusId, rows } = usePad.getState()
+  const id = editing?.id ?? (focusId !== null && ids.includes(focusId) ? focusId : ids[0]!)
+  if (rows[id]) keepInView(id)
 }
 
 // Ungroup: the children of each target come out to its own level, right after it.
