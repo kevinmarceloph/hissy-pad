@@ -287,7 +287,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
                   onPress={() => cmdPickBoomerang([id])}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={row.due ? `Out until ${dueWords(row.due)}, change` : 'Later: send out until a later day'}
+                  accessibilityLabel={row.due ? `In Later until ${dueWords(row.due)}, change` : 'Later: remind me now or on a later day'}
                   style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
                 >
                   <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} />

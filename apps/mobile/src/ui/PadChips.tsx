@@ -6,8 +6,8 @@
 import { useEffect, useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
-import { categoryCounts, NO_CATEGORY, type FixedPad } from '@hissypad/core'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetLook, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { categoryCounts, NO_CATEGORY } from '@hissypad/core'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetLook, cmdSetPadCount, isPadItemOpen, openCategory, openPad, openPadItem, openSubPad, padKey, subName, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
 import { categoryPrefix, cmdOpenCategories, lineCategories, useCategoryChoices, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import { activeCategories, categoryName, COLORS } from '@hissypad/core/hours'
@@ -16,10 +16,10 @@ import { HoursIcon, PlusIcon, SearchIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
 
 // Today is the day (Hours' clock), Inbox is what is still to sort (Sort's tray). Drawn at 0.8 of the toolbar size, beside the name.
-function FixedIcon({ pad, color, ground }: { pad: FixedPad; color: string; ground: string }) {
+function FixedIcon({ pad, color, ground }: { pad: FixedTab; color: string; ground: string }) {
   return (
     <View style={s.glyph}>
-      {pad === 'Today' ? <HoursIcon color={color} /> : <LineIcon icon="move" color={color} ground={ground} />}
+      {pad === 'Today' ? <HoursIcon color={color} /> : <LineIcon icon={pad === 'Later' ? 'boomerang' : 'move'} color={color} ground={ground} />}
     </View>
   )
 }
@@ -36,7 +36,8 @@ export function PadChips({ theme }: { theme: Theme }) {
   // Today is a view, not a pad: which tab is open goes by the day on screen first.
   // The Archive stands where the pad does: no pad's chip is the open one then.
   const inArchive = usePad(archiveShown)
-  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
+  const later = usePad((s) => s.later)
+  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId, later })
   const pads = useMemo(() => tabList(all), [all, dayId])
 
   // A pad's or a sub-pad's look: the icon is typed (one emoji, or a short code), the color is

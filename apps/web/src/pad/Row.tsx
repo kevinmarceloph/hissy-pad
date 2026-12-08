@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { archiveOnScreen, padName, categoryShown, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, laterShown, padOf, padName, categoryShown, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -8,7 +8,7 @@ import {
 import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissypad/state'
 import { apply, cmdAddChildOf } from '@hissypad/state'
 import { LineIcon } from '../app/icons'
-import { daySlot, scopeSlot, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, URL_RE } from '@hissypad/core'
+import { dueLabel, FOREVER, NOW, daySlot, scopeSlot, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
@@ -209,6 +209,14 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
   const source = usePad((s) => { const src = archiveOnScreen(s)?.sources.get(row.id); return src ? padName(s.all, src.padId) : null })
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
+  // A reminder (core/boomerang.ts): a flag on the line that says when, and once its day has
+  // come the line's words underlined, for as long as the reminder is on. In Later itself the
+  // headings say the day, so a top-level line there says its pad in the flag's place.
+  const inLater = usePad((s) => laterShown(s))
+  const today = dayNow().day
+  const due = row.due && row.due !== FOREVER ? row.due : null
+  const back = due !== null && due <= today
+  const laterPad = usePad((s) => (laterShown(s) && row.parentId === null ? padName(s.all, padOf(s.all, row.id)) : null))
   const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
     .filter(Boolean)
     .join(' ')
@@ -264,6 +272,9 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
           {row.text === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : row.divider ? (
             // A section divider: its words centered between the two halves of the rule (styles.css).
             <span className="divider-label"><Styled text={row.text} /></span>
+          ) : back && !inLater ? (
+            // A reminder whose day has come: underlined where it is, as long as the reminder is on.
+            <span className="fresh" title="A reminder for now: it is in Later, under Now (toolbar: Later…)."><Styled text={row.text} /></span>
           ) : row.fresh ? (
             // Back from a boomerang and not touched since (as Things marks what turned up in
             // Today): its words underlined in the accent, so the bullets' column stays the
@@ -279,6 +290,12 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
             const dayOnly = daySlot(row.slot) !== null
             return <span className={late ? 'slot is-late' : 'slot'} data-slot={row.slot} title={late ? (dayOnly ? 'Its day is over and it is not done (toolbar: Hour…)' : 'Its hour is over and it is not done (toolbar: Hour…)') : dayOnly ? 'The day this line is for, with no hour (toolbar: Hour…)' : 'The hour this line is in (toolbar: Hour…)'}>{slotChip(row.slot, day, new Date(), start)}</span>
           })()}
+          {due !== null && !(inLater && row.parentId === null) && (
+            <span className={back ? 'slot later is-back' : 'slot later'} data-due={due} title={back ? 'A reminder for now: it is in Later, under Now (toolbar: Later…)' : 'A reminder: it is in Later until this day (toolbar: Later…)'}>
+              <LineIcon icon="boomerang" />{dueLabel(back ? NOW : due, today)}
+            </span>
+          )}
+          {laterPad !== null && <span className="slot source" title={`It is in ${laterPad}`}>{laterPad}</span>}
           {repeat && <span className="slot repeat" title={row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
           {source !== null && <span className="slot source" title={`It was in ${source}`}>{source}</span>}
           {folded && (

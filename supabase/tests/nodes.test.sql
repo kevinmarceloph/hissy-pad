@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(57);
+select plan(61);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -137,14 +137,14 @@ select is((select count_hidden from public.nodes where id = 'aaaaaaaa-0000-0000-
 select is((select due from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'due defaults to null');
 select is((select fresh from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'fresh defaults to false');
 update public.nodes set due = '2026-12-01', fresh = true, updated_at = '2026-11-25T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-select is((select out_until from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-01', 'a day written to due (a build from before 2026-11-29) is kept in out_until');
+select is((select later_until from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-01', 'a day written to due (a build from before 2026-11-29) is kept in later_until');
 select is((select fresh from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'fresh round-trips');
 
 -- repeat and origin (recurring items): a template's rule, and the template an instance came from.
 select is((select repeat from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'repeat defaults to null');
 select is((select origin from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'origin defaults to null');
 update public.nodes set repeat = '{"mode":"every","n":1,"unit":"w"}', origin = 'aaaaaaaa-0000-0000-0000-000000000002', updated_at = '2026-11-27T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-select is((select repeat_rule from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '{"mode":"every","n":1,"unit":"w"}', 'a rule written to repeat is kept in repeat_rule');
+select is((select repeat_plan from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '{"mode":"every","n":1,"unit":"w"}', 'a rule written to repeat is kept in repeat_plan');
 select is((select origin from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'aaaaaaaa-0000-0000-0000-000000000002', 'origin round-trips');
 
 -- cancelled: a line done as dropped. False by default, and never true on a line that is not done.
@@ -171,6 +171,16 @@ update public.nodes set pad = false, header = true, updated_at = '2026-12-09T01:
 select is((select icon is not null and not hidden from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'a header keeps its look, and only a pad stays hidden');
 update public.nodes set header = false, updated_at = '2026-12-09T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select icon is null and color is null from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'a plain line carries no look');
+
+-- later_until, later_rank, repeat_plan (2026-12-09): a build from before writes the day and
+-- the rule to out_until and repeat_rule, and cannot take them off.
+update public.nodes set out_until = '2026-12-20', later_rank = 'a0', repeat_rule = '{"mode":"every","n":2,"unit":"d"}', updated_at = '2026-12-09T03:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select later_until || ' ' || coalesce(out_until, '-') from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-20 -', 'a day written to out_until is kept in later_until');
+select is((select repeat_plan from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '{"mode":"every","n":2,"unit":"d"}', 'a rule written to repeat_rule is kept in repeat_plan');
+update public.nodes set out_until = null, text = 'edited by an old build', updated_at = '2026-12-09T04:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select later_until from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-20', 'a build from before cannot take the reminder off');
+update public.nodes set later_until = null, updated_at = '2026-12-09T05:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select later_rank from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'a line with no reminder has no place in Later');
 
 select * from finish();
 rollback;

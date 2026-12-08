@@ -3,7 +3,7 @@ import {
   addUnits, comingRepeats, deliverRepeats, derivedId, makeRepeat, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
   setRepeat, setRepeatSlot, settleRepeats, shiftSlot, spawnUpcoming, stopRepeat, unlinkRepeat, type RepeatChoice,
 } from './repeat'
-import { boomerang, comeBack, FOREVER, settleBoomerangs } from './boomerang'
+import { boomerang, clearLater, FOREVER } from './boomerang'
 import { insertAt, moveNodes, remove, setDone, setSlot } from './ops'
 import { dayKey, scopeSlot, slotKey, slotLabel, unscopeSlot } from './slot'
 import { hideScheduled, recurringHead, scheduledCount } from './schedule'
@@ -29,7 +29,7 @@ function made(outline: string, choice: RepeatChoice, patch: Partial<NodeRow> = {
   const { ctx, rows: base } = table(outline)
   const id = idOf(base, 'A')
   const res = makeRepeat({ ...base, [id]: { ...base[id]!, ...patch } }, ctx, id, choice, TODAY, 0)
-  return { ctx, id, t: res.templateId, rows: settleBoomerangs(settleRepeats(res.rows, ctx), ctx) }
+  return { ctx, id, t: res.templateId, rows: settleRepeats(res.rows, ctx) }
 }
 const done = (rows: Rows, ctx: OpCtx, id: string, at: string): Rows => {
   const out = setDone(rows, ctx, [id], true)
@@ -79,19 +79,35 @@ describe('derivedId', () => {
 })
 
 describe('makeRepeat', () => {
-  it('copies the line and what is under it to a template at the end of the root, and links the line to it', () => {
+  it('copies the line and what is under it to a template right after it, and links the line to it', () => {
     const { rows, id, t } = made('A\n  a1\n  a2\nB', weekly)
-    expect(shape(rows)).toBe(`A\n  a1\n  a2\nB\n>${FOREVER} A\n  a1\n  a2`)
+    expect(shape(rows)).toBe(`A\n  a1\n  a2\n>${FOREVER} A\n  a1\n  a2\nB`)
     expect(rows[id]!.origin).toBe(t)
     expect(rule(rows, t)).toMatchObject({ mode: 'every', n: 1, unit: 'w', keep: 'reuse', from: TODAY, next: '2026-12-08', slot: null })
     expect(repeatLink(rows, id)).toMatchObject({ role: 'instance', templateId: t })
     expect(repeatLink(rows, t)).toMatchObject({ role: 'template', templateId: t })
     expect(repeatLink(rows, idOf(rows, 'B'))).toBe(null)
-    // The template is in no pad's lines or count, like a line out on a boomerang.
+    // The template is in no pad's lines or count, like a line that is away, and not on
+    // screen in its pad: its place is Today's Recurring section.
     expect(shape(scopePad(rows, null))).toBe('A\n  a1\n  a2\nB')
+    expect(shape(scopePad(rows, null, 'shown'))).toBe('A\n  a1\n  a2\nB')
     expect(padCounts(rows).get(null)).toBe(2)
-    // The Inbox's own view holds it, under the Inbox's lines.
-    expect(shape(scopePad(rows, null, true))).toBe(`A\n  a1\n  a2\nB\n>${FOREVER} A\n  a1\n  a2`)
+    expect(shape(scopePad(rows, null, true))).toBe(`A\n  a1\n  a2\n>${FOREVER} A\n  a1\n  a2\nB`)
+  })
+
+  it('makes the template in the line\'s pad, at the top level of its place, and its instances land there', () => {
+    const base = table('X')
+    const work = createPad(base.rows, base.ctx, 'Work')
+    const a = insertAt(work.rows, base.ctx, { parentId: work.padId, afterId: null }, 'A')
+    const k = insertAt(a.rows, base.ctx, { parentId: a.newId, afterId: null }, 'kid')
+    const res = makeRepeat(k.rows, base.ctx, k.newId, { mode: 'every', n: 1, unit: 'd', keep: 'reuse' }, TODAY, 0)
+    let rows = settleRepeats(res.rows, base.ctx)
+    expect(rows[res.templateId]!.parentId).toBe(work.padId)
+    expect(rows[res.templateId]!.repeat).not.toBe(null)
+    expect(shape(scopePad(rows, work.padId, true))).toBe(`A\n  kid\n>${FOREVER} kid`)
+    rows = remove(rows, base.ctx, [k.newId])
+    rows = deliverRepeats(rows, base.ctx, '2026-12-02', 0)
+    expect(shape(scopePad(rows, work.padId, 'shown'))).toBe('*kid\nA')
   })
 
   it('starts the count on the day of the line\'s hour and keeps the hours', () => {
@@ -109,11 +125,6 @@ describe('makeRepeat', () => {
     expect(makeRepeat(work.rows, ctx, work.padId, weekly, TODAY, 0).rows).toBe(work.rows)
   })
 
-  it('sits under the days of the boomerangs', () => {
-    const { rows: base, ctx } = made('A\nB', weekly)
-    const rows = boomerang(base, ctx, [idOf(base, 'B')], '2026-12-20')
-    expect(shape(scopePad(rows, null, true))).toBe(`A\n>2026-12-20 B\n>${FOREVER} A`)
-  })
 })
 
 describe('deliverRepeats: every', () => {
@@ -123,11 +134,11 @@ describe('deliverRepeats: every', () => {
     expect(nextRepeatDay(rows, 0)).toBe('2026-12-08')
   })
 
-  it('reuse: the instance still open comes back to the top of the Inbox, fresh, given to the day, and the rule moves on', () => {
+  it('reuse: the instance still open stays where it is, fresh, given to the day, and the rule moves on', () => {
     const { rows, ctx, id, t } = made('B\nA\n  a1', weekly)
     expect(shape(scopePad(rows, null))).toBe('B\nA\n  a1')
     const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
-    expect(shape(scopePad(out, null))).toBe('*A\n  a1\nB')
+    expect(shape(scopePad(out, null))).toBe('B\n*A\n  a1')
     // No hours in the rule: its slot is the day alone, so it is one of that day's own lines.
     expect(out[id]!.slot).toBe('2026-12-08')
     expect(dayTops(out, '2026-12-08').map((r) => r.id)).toEqual([id])
@@ -349,7 +360,7 @@ describe('the rule', () => {
 
   it('stops: the template is a line of the Inbox again, and its instance an ordinary line', () => {
     const { rows, ctx, id, t } = made('A', weekly)
-    const out = settleBoomerangs(settleRepeats(stopRepeat(rows, ctx, t), ctx), ctx)
+    const out = settleRepeats(stopRepeat(rows, ctx, t), ctx)
     expect(shape(scopePad(out, null))).toBe('A\nA')
     expect([out[t]!.repeat, out[t]!.due]).toEqual([null, null])
     expect(repeatLink(out, id)).toBe(null)
@@ -367,11 +378,14 @@ describe('the rule', () => {
 })
 
 describe('settleRepeats', () => {
-  it('a template moved into a pad, or under another line, is no template any more', () => {
+  it('a template moved under another line is no template any more; in a pad or a sub-pad it still is', () => {
     const { rows, ctx, t } = made('A\nB', weekly)
     const moved = moveNodes(rows, ctx, [t], { parentId: idOf(rows, 'B'), afterId: null })
-    const out = settleBoomerangs(settleRepeats(moved, ctx, [t]), ctx, rows, [t])
+    const out = settleRepeats(moved, ctx, [t])
     expect([out[t]!.repeat, out[t]!.due]).toEqual([null, null])
+    const work = createPad(rows, ctx, 'Work')
+    const inPad = moveNodes(work.rows, ctx, [t], { parentId: work.padId, afterId: null })
+    expect(settleRepeats(inPad, ctx, [t])).toBe(inPad)
   })
 
   it('keeps a template out for good, in no hour and on no pin, and a line with no rule is not', () => {
@@ -383,11 +397,10 @@ describe('settleRepeats', () => {
     expect(settleRepeats(rows, ctx)).toBe(rows)
   })
 
-  it('a boomerang leaves a template where it is, and Back now makes it a line again', () => {
+  it('a reminder and its removal leave a template as it is', () => {
     const { rows, ctx, t } = made('A', weekly)
     expect(boomerang(rows, ctx, [t], '2026-12-09')).toBe(rows)
-    const back = comeBack(rows, ctx, [t])
-    expect([back[t]!.repeat, back[t]!.due]).toEqual([null, null])
+    expect(clearLater(rows, ctx, [t])).toBe(rows)
   })
 })
 
@@ -418,7 +431,7 @@ describe('hours on the lines under a template', () => {
     const a = idOf(base, 'A')
     const a1 = idOf(base, 'a1')
     const res = makeRepeat({ ...base, [a1]: { ...base[a1]!, slot: '2026-12-01T09+2' } }, ctx, a, weekly, TODAY, 0)
-    const rows = settleBoomerangs(settleRepeats(res.rows, ctx), ctx)
+    const rows = settleRepeats(res.rows, ctx)
     const t = res.templateId
     expect(kid(rows, t, 'a1').slot).toBe('9999-01-01T09+2')
     expect(slotLabel(kid(rows, t, 'a1').slot!, TODAY)).toBe('9am-11am')
@@ -456,7 +469,7 @@ describe('hours on the lines under a template', () => {
     const a = idOf(base, 'A')
     const a1 = idOf(base, 'a1')
     const res = makeRepeat({ ...base, [a]: { ...base[a]!, slot: '2026-12-01T08' }, [a1]: { ...base[a1]!, slot: '2026-12-01T09' } }, ctx, a, weekly, TODAY, 0)
-    const rows = settleBoomerangs(settleRepeats(res.rows, ctx), ctx)
+    const rows = settleRepeats(res.rows, ctx)
     const out = deliverRepeats(rows, ctx, '2026-12-08', 0)
     expect([out[a]!.slot, out[a1]!.slot]).toEqual(['2026-12-08T08', '2026-12-08T09'])
   })

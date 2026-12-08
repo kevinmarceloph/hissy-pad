@@ -49,7 +49,7 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     slot: null,
     category: null,
     pinned: false,
-    countHidden: false, icon: null, color: null, hidden: false,
+    countHidden: false, icon: null, color: null, hidden: false, laterRank: null,
     due: null,
     fresh: false,
     repeat: null,
@@ -257,7 +257,7 @@ function listMates(rows: Rows, ids: Iterable<string>, from: NodeKind): string[] 
     parents.add(rows[id]!.parentId)
   }
   for (const r of Object.values(rows)) {
-    if (!isLive(r) || r.pad || r.due || !parents.has(r.parentId)) continue
+    if (!isLive(r) || r.pad || !parents.has(r.parentId)) continue
     if (kindOf(r) === from) out.add(r.id)
   }
   return [...out]

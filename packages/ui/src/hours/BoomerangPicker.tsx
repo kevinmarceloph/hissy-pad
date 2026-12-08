@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { dueLabel } from '@hissypad/core';
+import { dueLabel, NOW } from '@hissypad/core';
 import { dayDate, dayOf, shiftDay } from '@hissypad/core/hours';
 import { boomerangChoices, usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, type HoursStores } from '@hissypad/state/hours';
@@ -10,15 +10,15 @@ import { Tap } from './Tap';
 import { LINE, ROW, SchemeContext, serif, SIZE, SMALL, useTheme } from './theme';
 
 type Props = {
-  // The day the lines are out until now, or null: lines of a pad have none.
+  // The day the lines' reminder is for now, or null: they have none, or not one they share.
   value: string | null;
-  // Whether any of the lines is out, so Back now is offered: they can be out until different
-  // days, with no one value. Defaults to having a value.
+  // Whether any of the lines has a reminder, so No reminder is offered: they can have
+  // different days, with no one value. Defaults to having a value.
   back?: boolean;
-  // How many lines are being sent, for the heading.
+  // How many lines are being given one, for the heading.
   count?: number;
-  // A day was picked, or "Back now" (null) for lines already out. `today` is the day it was
-  // counted from, for the words said back.
+  // A day was picked, or Now (NOW), or "No reminder" (null) for lines that have one. `today`
+  // is the day it was counted from, for the words said back.
   onPick(due: string | null, today: string): void;
   onCancel(): void;
   // The heading in place of the question about the lines (a setting has none).
@@ -27,10 +27,12 @@ type Props = {
   clock?: () => Date;
 };
 
-// Sends lines of the pad out until a later day (a day, no hour): the days lines are already
-// out until one tap away, each with how many, and a calendar for any other. Tomorrow is the earliest. A day here is a day as Hours has
-// it: it starts at the day start, which is when the lines come back to the Inbox. The pad's
-// floating Boomerang button opens it on web and on the phone.
+// Gives lines a reminder (Kevin, 2026-12-09; until then it sent them out of the pads): Now,
+// or a later day (a day, no hour). The line stays in its pad and is listed in Later, under
+// Now once its day has come. The days lines already wait for are one tap away, each with
+// how many, and a calendar has any other; tomorrow is the earliest. A day here is a day as
+// Hours has it: it starts at the day start. The pad's floating Later button opens it on web
+// and on the phone.
 export function BoomerangPicker({ scheme = null, ...props }: Props) {
   return (
     <SchemeContext.Provider value={scheme}>
@@ -66,16 +68,14 @@ function Picker({ value, back = value !== null, count = 1, onPick, onCancel, tit
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
       <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
-        {title ?? (count === 1 ? 'Until when is this line out?' : `Until when are these ${count} lines out?`)}
+        {title ?? (count === 1 ? 'When to be reminded of this line?' : `When to be reminded of these ${count} lines?`)}
       </Text>
       <Text aria-live="polite" style={[styles.small, { color: theme.inkSoft }]}>
-        {value
-          ? `Out until ${dueLabel(value, today)} now. `
-          : ''}
-        It leaves the pads and comes back to the top of the Inbox when that day starts, at {hour}.
+        {value ? (value <= today ? 'In Later now, under Now. ' : `In Later until ${dueLabel(value, today)} now. `) : ''}
+        It stays in its pad and is listed in Later: under Now, or under its day until that day starts, at {hour}.
       </Text>
       {choices.length > 0 && (
-        <View role="group" aria-label="Days lines are out until" style={styles.quick}>
+        <View role="group" aria-label="Days lines wait for" style={styles.quick}>
           {choices.map((c) => {
             const lines = `${c.count} ${c.count === 1 ? 'line' : 'lines'}`;
             const label = dueLabel(c.due, today);
@@ -83,7 +83,7 @@ function Picker({ value, back = value !== null, count = 1, onPick, onCancel, tit
             return (
               <Tap
                 key={c.due}
-                aria-label={`${label}${label === dayDate(c.due) ? '' : `, ${dayDate(c.due)}`}, ${lines} out${current ? ', where this is now' : ''}`}
+                aria-label={`${label}${label === dayDate(c.due) ? '' : `, ${dayDate(c.due)}`}, ${lines} waiting${current ? ', where this is now' : ''}`}
                 onPress={() => onPick(c.due, today)}
                 style={[styles.choice, { borderColor: current ? theme.ink : theme.line }]}
                 activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
@@ -100,9 +100,15 @@ function Picker({ value, back = value !== null, count = 1, onPick, onCancel, tit
         <DayPicker day={day} today={today} from={first} onPick={setChosen} />
       </View>
       <View style={styles.actions}>
+        {/* A setting (how far Sort sends a card) has no Now and nothing to take off. */}
+        {title === undefined && (
+          <Tap onPress={() => onPick(NOW, today)} style={[styles.action, { borderColor: value !== null && value <= today ? theme.ink : theme.line }]} activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
+            <Text style={[styles.body, { color: theme.ink }]}>Now</Text>
+          </Tap>
+        )}
         {back && (
           <Tap onPress={() => onPick(null, today)} style={[styles.action, { borderColor: theme.line }]} activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
-            <Text style={[styles.body, { color: theme.ink }]}>Back now</Text>
+            <Text style={[styles.body, { color: theme.ink }]}>No reminder</Text>
           </Tap>
         )}
         <Tap onPress={onCancel} style={[styles.action, { borderColor: theme.line }]} activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
@@ -115,7 +121,7 @@ function Picker({ value, back = value !== null, count = 1, onPick, onCancel, tit
           style={[styles.action, styles.confirm, { borderColor: theme.ink, backgroundColor: chosen ? theme.ink : 'transparent' }]}
           activeStyle={{ opacity: 0.85 }}>
           <Text numberOfLines={1} style={[styles.body, { color: chosen ? theme.paper : theme.ink, fontWeight: '700' }]}>
-            {chosen ? `Out until ${dueLabel(chosen, today)}` : 'Pick a day'}
+            {chosen ? `Until ${dueLabel(chosen, today)}` : 'Pick a day'}
           </Text>
         </Tap>
       </View>

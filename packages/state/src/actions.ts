@@ -174,8 +174,8 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below') },
   { id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot },
   { id: 'category', group: 'pad', label: 'Category…', name: 'Give a category', hint: 'Give it one of Hours\' categories (its icon shows before the text)', icon: 'category', floats: true, run: cmdPickCategory },
-  // Out of the pads until a later day, then back at the top of Later (boomerang.ts).
-  { id: 'boomerang', group: 'pad', label: 'Later…', name: 'Later: send out until a later day', hint: 'Later: out of the pads until a later day, then back in the Inbox', icon: 'boomerang', floats: true, run: cmdPickBoomerang },
+  // A reminder, for now or a later day: the line stays in its pad and is listed in Later (boomerang.ts).
+  { id: 'boomerang', group: 'pad', label: 'Later…', name: 'Later: remind me now or on a later day', hint: 'Later: a reminder for now or a later day; the line stays in its pad and is listed in Later', icon: 'boomerang', floats: true, run: cmdPickBoomerang },
   {
     // The lines leave the hour and stay where they are in their pads, still given to the
     // hour's day (with no hour). The selection goes with them: they are out of view.

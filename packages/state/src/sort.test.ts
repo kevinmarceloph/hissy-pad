@@ -99,7 +99,7 @@ describe('sort', () => {
 
   it('the left default goes as far as the boomerang picker last sent a line', () => {
     select([id('D')], id('D'))
-    expect(cmdApplyBoomerang(inDays(3), today())).toContain('1 line is out until')
+    expect(cmdApplyBoomerang(inDays(3), today())).toContain('1 line is in Later until')
     expect(sortTarget(all(), 'left')).toMatchObject({ act: 'boomerang', day: inDays(3) })
     expect(cmdSortSend(id('A'), 'left')).toMatchObject({ pad: 'Later', moved: true })
     expect(all()[id('A')]).toMatchObject({ due: inDays(3), parentId: null })
@@ -126,9 +126,9 @@ describe('sort', () => {
     openPad(work)
     expect(cmdSortSend(id('C'), 'right')).toMatchObject({ moved: false })
     expect(all()[id('C')]!.slot).toBe(`${today()}T23`)
-    // Left from inside a pad sends the line out of it.
+    // Left from inside a pad gives the line its day and leaves it in the pad.
     cmdSortSend(id('A'), 'left')
-    expect(all()[id('A')]).toMatchObject({ parentId: null, due: inDays(1) })
+    expect(all()[id('A')]).toMatchObject({ parentId: work, due: inDays(1) })
   })
 
   it('a boomerang target crosses a line out on the way up and does not send it out', () => {

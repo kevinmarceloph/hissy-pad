@@ -105,7 +105,8 @@ export {
   inheritPadCategory,
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
-export { FOREVER, isBoomeranged, boomerang, comeBack, boomerangGroups, deliverDue, dayStartAt, clearFresh, dueLabel, dueHeads, settleBoomerangs, type BoomerangGroup } from './boomerang'
+export { FOREVER, NOW, isBoomeranged, isAway, isBack, laterGroup, laterOrder, laterRankFor, boomerang, clearLater, hideAway, boomerangGroups, dayStartAt, clearFresh, dueLabel, dueHeads, type BoomerangGroup } from './boomerang'
+export { scopeLater, unscopeLater, type LaterView } from './later'
 export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isScheduled, hideScheduled, unscheduledCount, scheduledCount, daySection, daySections, hoursPlanned, parseFolded, formatFolded, DAY_SECTIONS, SECTION_TITLE, FOLDED_DEFAULT, type TodayPart, type DaySection, type SectionHead } from './schedule'
 export { slotWithout, daySlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'

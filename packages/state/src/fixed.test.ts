@@ -2,7 +2,7 @@
 // since 2026-11-29, not a pad: every line given to the day. Today and Later were pad rows
 // once: a pad row of either name is legacy, out of sight, and what is under it goes to the root.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createFakeRemote, createPad, insertAt, listPads, shape, testCtx, type NodeRow } from '@hissypad/core'
+import { createFakeRemote, createPad, insertAt, laterOrder, listPads, shape, testCtx, type NodeRow } from '@hissypad/core'
 import { resetStore, tableShape } from './testing'
 import { configureLocalStore, dayNow, loadPad, openPad, openToday, closeToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
 import { cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, padList, placeList } from './pads'
@@ -28,7 +28,7 @@ describe('fixed tabs', () => {
     expect(usePad.getState().dayId).toBeNull()
     expect(shape(usePad.getState().rows)).toBe('A\nB\n  B1')
     expect(padList(all()).map((p) => [p.id === null ? 'root' : 'row', p.name, p.fixed])).toEqual([
-      ['root', 'Today', 'Today'], ['root', 'Inbox', 'Inbox'],
+      ['root', 'Today', 'Today'], ['root', 'Inbox', 'Inbox'], ['root', 'Later', 'Later'],
     ])
     expect(Object.values(all()).some((r) => r.pad)).toBe(false)
     expect(tableShape()).toBe('A\nB\n  B1')
@@ -42,7 +42,7 @@ describe('fixed tabs', () => {
     cmdRenamePad(work, ' Today ')
     cmdRenamePad(work, 'INBOX')
     expect(all()[work]!.text).toBe('Work')
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Work', 'Ideas'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Work', 'Ideas'])
     // Today is in no list of places a line or a pad can be sent to.
     expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Work', 'Ideas'])
     expect(cmdPadToLine(work, { padId: 'today', subId: null })).toBeNull()
@@ -61,7 +61,7 @@ describe('fixed tabs', () => {
     // The other pads reorder among themselves, after the fixed ones.
     expect(cmdMovePad(ideas, -1)).toBe(true)
     expect(cmdMovePad(ideas, -1)).toBe(false)
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Ideas', 'Work'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Ideas', 'Work'])
   })
 
   it('a device with a pad named Inbox (from the widget, or the first version of this) gets its lines in the root, and the root opens', async () => {
@@ -77,7 +77,7 @@ describe('fixed tabs', () => {
     await loadPad()
     expect(usePad.getState().padId).toBeNull()
     expect(shape(usePad.getState().rows)).toBe('old main line\nmilk')
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later'])
   })
 
   it('a pad named Inbox that arrives by sync is folded into the root', async () => {
@@ -153,7 +153,7 @@ describe('fixed tabs', () => {
     // The row stays, alive and empty, and is no tab. The pad it was open on is gone: the Inbox opens.
     expect(all()[pad]).toMatchObject({ text: 'Today', pad: true, parentId: null, deletedAt: null })
     expect(Object.values(all()).some((r) => r.parentId === pad && r.deletedAt === null)).toBe(false)
-    expect(padList(all()).map((p) => [p.id, p.name])).toEqual([[null, 'Today'], [null, 'Inbox']])
+    expect(padList(all()).map((p) => [p.id, p.name])).toEqual([[null, 'Today'], [null, 'Inbox'], [null, 'Later']])
     expect(listPads(all())).toEqual([])
     expect(usePad.getState().past).toHaveLength(0)
     // The day's view holds them: its own first, then the one with an hour.
@@ -167,14 +167,14 @@ describe('fixed tabs', () => {
     const ideas = cmdNewPad('Ideas')
     expect(cmdMovePad(work, -1)).toBe(false)
     expect(cmdMovePad(ideas, -1)).toBe(true)
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Ideas', 'Work'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Ideas', 'Work'])
     expect(cmdMovePad(ideas, -1)).toBe(false)
     expect(cmdMovePad(ideas, 1)).toBe(true)
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Work', 'Ideas'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Work', 'Ideas'])
     expect(all()[pad]).toMatchObject({ text: 'Today', pad: true, deletedAt: null })
   })
 
-  it('a device with a Later pad (from before 2026-11-29) gets its lines at the root, out on a boomerang, and Later is no tab and no name to take', async () => {
+  it('a device with a Later pad (from before 2026-11-29) gets its lines at the root, each with a reminder, and Later is a view and no name to take', async () => {
     const ctx = testCtx()
     let rows = createPad({}, ctx, 'Later').rows
     const later = Object.values(rows)[0]!.id
@@ -194,12 +194,13 @@ describe('fixed tabs', () => {
     expect(line('out')).toMatchObject({ parentId: null, due: '2030-01-15' })
     expect(line('plain')).toMatchObject({ parentId: null, due: week, slot: null, pinned: false })
     expect(tableShape()).toBe(`mine\n>${week} plain\n>2030-01-15 out`)
-    // The Inbox shows them under its own lines, earliest day first.
-    expect(shape(usePad.getState().rows)).toBe(`mine\n>${week} plain\n>2030-01-15 out`)
-    // The row stays, alive and empty, and is no tab.
+    // They wait for their days: the Inbox leaves them out until then, and Later lists them.
+    expect(shape(usePad.getState().rows)).toBe('mine')
+    expect(laterOrder(all(), week).map((r) => r.text)).toEqual(['plain', 'out'])
+    // The row stays, alive and empty, and is no tab: Later's tab is the view.
     expect(all()[later]).toMatchObject({ text: 'Later', pad: true, parentId: null, deletedAt: null })
     expect(Object.values(all()).some((r) => r.parentId === later && r.deletedAt === null)).toBe(false)
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later'])
     expect(usePad.getState().past).toHaveLength(0)
     // Its name is still taken: no rename to it and no new pad.
     const work = cmdNewPad('Work')
@@ -209,6 +210,6 @@ describe('fixed tabs', () => {
     expect(live()).toEqual(['Later', 'Work'])
     cmdNewPad('Later')
     expect(live()).toEqual(['Later', 'Work'])
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Work'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Work'])
   })
 })

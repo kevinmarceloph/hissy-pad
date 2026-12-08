@@ -184,34 +184,40 @@ test('a line drags by its category icon too, and a tap on the icon still selects
   await expect(row).toHaveAttribute('aria-selected', 'true')
 })
 
-// In the Inbox the lines out on a boomerang are rows in groups by day: a drag moves a line
-// within its day, and a line dropped outside its day goes back to the edge of it.
-test('lines out on a boomerang drag within their day in the Inbox', async ({ page }, info) => {
+// In Later the lines are rows in groups by day: a drag moves a line within its day (Later
+// keeps an order of its own), and a line dropped outside its day goes back to the edge of it.
+test('lines in Later drag within their day', async ({ page }, info) => {
   await typeOutline(page, ['one', 'two', 'three', 'four'])
   const send = async (text: string, days: number) => {
     await bullet(page, text).click()
     await page.getByRole('button', { name: /^Later/ }).click()
     await pickLater(page, days)
-    // The line stays on screen, under its day, and is let go of.
-    await expect(page.getByRole('status')).toContainText('1 line is out until')
+    // The line waits for its day: it leaves the Inbox.
+    await expect(page.getByRole('status')).toContainText('1 line is in Later until')
   }
   await send('one', 1)
   await send('two', 1)
   await send('three', 1)
   await send('four', 3)
+  await page.getByRole('tab', { name: /^Later/ }).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
-  const lines = async () => (await outline(page)).split('\n').filter((l) => l !== '').join('\n')
+  // Each top-level line of Later says its pad after its words.
+  const lines = async () => (await outline(page)).split('\n').filter((l) => l !== '').map((l) => l.replace(/Inbox$/, '')).join('\n')
+  const handle = (text: string) => bullet(page, `${text}Inbox`)
   expect(await lines()).toBe('one\ntwo\nthree\nfour')
-  if (process.env.BOOMERANG_SHOTS) await page.screenshot({ path: `${process.env.BOOMERANG_SHOTS}/10-inbox-rows-${info.project.name}.png` })
+  if (process.env.BOOMERANG_SHOTS) await page.screenshot({ path: `${process.env.BOOMERANG_SHOTS}/10-later-rows-${info.project.name}.png` })
 
   const touch = info.project.name === 'phone'
-  const one = (await bullet(page, 'one').boundingBox())!
-  await dragTo(page, bullet(page, 'three'), one.x + 10, one.y + 2, touch)
+  const one = (await handle('one').boundingBox())!
+  await dragTo(page, handle('three'), one.x + 10, one.y + 2, touch)
   expect(await lines()).toBe('three\none\ntwo\nfour')
 
   // Out of its day, above the others: it stays in its own group.
-  const top = (await bullet(page, 'three').boundingBox())!
-  await dragTo(page, bullet(page, 'four'), top.x + 10, top.y + 2, touch)
+  const top = (await handle('three').boundingBox())!
+  await dragTo(page, handle('four'), top.x + 10, top.y + 2, touch)
   expect(await lines()).toBe('three\none\ntwo\nfour')
   await expect(page.getByRole('heading', { level: 3 })).toHaveCount(2)
+  // The Inbox's own order is as it was typed: a move in Later is Later's alone.
+  await page.getByRole('tab', { name: /^Inbox/ }).click()
+  await expect(page.locator('.row .text', { hasText: /^(one|two|three|four)$/ })).toHaveCount(0)
 })

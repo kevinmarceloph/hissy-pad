@@ -96,7 +96,7 @@ export function DueHead({ due, first, theme }: { due: string; first: boolean; th
           <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>Later</Text>
         </View>
       )}
-      <Text accessibilityRole="header" style={[s.day, { color: theme.inkMute }]}>{(due <= today ? 'Due back' : dueLabel(due, today)).toUpperCase()}</Text>
+      <Text accessibilityRole="header" style={[s.day, { color: theme.inkMute }]}>{dueLabel(due, today).toUpperCase()}</Text>
     </View>
   )
 }

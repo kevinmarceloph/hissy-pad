@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, scopeCategory, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, archiveOnScreen, archiveShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, archiveOnScreen, archiveShown, laterShown, dayNow, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, categoryShown, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -209,8 +209,9 @@ export function Pad() {
   // And where each pad's group ends: under it, an area that adds a line to that pad, in the category.
   const catTails = useMemo(() => (catView ? categoryTails(displayed, catView) : null), [catView, displayed])
   const pinEnd = useMemo(() => (hourOpen || catHeads || arch ? null : pinDivider(displayed, rows)), [hourOpen, catHeads, arch, displayed, rows])
-  // In Later: a heading before each day's group of lines out on a boomerang.
-  const heads = useMemo(() => (hourOpen || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [hourOpen, catHeads, arch, displayed, rows])
+  // In Later: a heading before each group of lines, Now and then each day ahead.
+  const laterOn = usePad((st) => laterShown(st))
+  const heads = useMemo(() => (!laterOn || hourOpen ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, hourOpen, displayed, rows])
   const firstHead = heads.keys().next().value
 
   // A jump to a line (a sub-pad, a search hit, Sort's pad icon): scroll it to the top. The pad

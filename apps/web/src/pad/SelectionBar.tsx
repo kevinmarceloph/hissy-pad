@@ -3,7 +3,7 @@ import { CatMark } from './CatMark'
 import { createPortal } from 'react-dom'
 import { kindOf, sharedState, type LineState } from '@hissypad/core'
 import {
-  actionFace, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, stopEditing, usePad, type PlaceItem,
+  actionFace, clearSelection, cmdMoveTo, isTodayPlace, loadMoveRemind, setMoveRemind, useMoveRemind, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, stopEditing, usePad, type PlaceItem,
   LINE_ACTIONS, LINE_KINDS, type LineAction, type LineActionGroup,
 } from '@hissypad/state'
 import { showToast } from '../app/toast'
@@ -25,6 +25,7 @@ interface MenuItem {
   className?: string | undefined
   disabled?: boolean
   category?: string | null | undefined // a pad's or sub-pad's category, drawn before the label
+  checked?: boolean | undefined // a box to tick, not a choice: the menu stays open ("Also remind me")
   run: () => void
 }
 
@@ -102,7 +103,9 @@ export function PopMenu({ open, onClose, anchor, label, items, below = false }: 
   return createPortal(
     <div ref={menu} className="bar moveto-menu" role="menu" aria-label={label} style={at.top !== undefined ? { left: at.left, top: at.top, bottom: 'auto' } : { left: at.left, bottom: at.bottom }} onMouseDown={(e) => e.preventDefault()}>
       {items.map((it) => (
-        <button key={it.key} type="button" role="menuitem" className={it.className} title={it.title ?? it.label} disabled={it.disabled} onClick={() => { closeRef.current(); it.run() }}><CatMark id={it.category} />{it.label}</button>
+        it.checked !== undefined
+          ? <button key={it.key} type="button" role="menuitemcheckbox" aria-checked={it.checked} className={it.className} title={it.title ?? it.label} onClick={() => it.run()}><span className="tick" aria-hidden="true">{it.checked ? '☑' : '☐'}</span>{it.label}</button>
+          : <button key={it.key} type="button" role="menuitem" className={it.className} title={it.title ?? it.label} disabled={it.disabled} onClick={() => { closeRef.current(); it.run() }}><CatMark id={it.category} />{it.label}</button>
       ))}
     </div>,
     // Inside a modal dialog (the new item's card) the page behind is inert and under it.
@@ -200,7 +203,10 @@ export function SelectionBar() {
   const archive = usePad((s) => s.archive)
   // Everywhere the lines can go: Today, the other pads, and every sub-pad (this pad's
   // included); in an open hour, a day or the Archive, every pad (`moveList`).
-  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive }), [all, padId, slotId, zoomId, dayId, partId, archive])
+  const later = usePad((s) => s.later)
+  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later])
+  const remind = useMoveRemind((s) => s.on)
+  useEffect(() => void loadMoveRemind(), [])
   const ids = selection.length > 0 ? selection : editing ? [editing.id] : []
   const can = useMemo(() => lineAbilities(rows, ids), [rows, ids])
   const ref = useRef<HTMLDivElement>(null)
@@ -229,8 +235,10 @@ export function SelectionBar() {
   if (!visible) return null
   const n = selection.length
   function moveTo(place: PlaceItem) {
-    const moved = cmdMoveTo(place)
-    if (moved) showToast(`Moved ${lineCount(moved)} to “${place.label}”.`)
+    // "Also remind me": the lines are in Later's Now too (not for Today, which is a day, not a place).
+    const also = remind && !isTodayPlace(place)
+    const moved = cmdMoveTo(place, also)
+    if (moved) showToast(also ? `Moved ${lineCount(moved)} to “${place.label}”, and to Later.` : `Moved ${lineCount(moved)} to “${place.label}”.`)
   }
   // What an action says back: a plain line (Paste could not read the clipboard) is shown as
   // it is; anything that changed the pad also says how to undo it.
@@ -302,7 +310,10 @@ export function SelectionBar() {
             name="Move to…"
             title="Move to Today, another pad or a sub-pad"
             menuLabel="Move to pad"
-            items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => moveTo(p) }))}
+            items={[
+              { key: '@remind', label: 'Also remind me', title: 'Also remind me: the line is in Later too, under Now', checked: remind, className: 'check', run: () => setMoveRemind(!remind) },
+              ...places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => moveTo(p) })),
+            ]}
           >
             <LineIcon icon="move" />
           </BarMenu>

@@ -1,7 +1,6 @@
-// In Later, the lines that are out on a boomerang are rows of the pad, under Later's own
-// lines and in groups by the day they come back (core/boomerang.ts keeps the groups). This
-// is the heading drawn before the first row of each group; the first one also carries the
-// section's name.
+// In Later (a view of every line with a reminder, core/later.ts) the lines are in groups:
+// Now, then each day ahead. This is the heading drawn before the first row of each group;
+// the first one also carries the view's name.
 import { dueLabel, FOREVER, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
 import { cmdAddAt, cmdFoldSection, openPad, padName, usePad } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
@@ -77,7 +76,7 @@ export function DueHead({ due, first }: { due: string; first: boolean }) {
   return (
     <div className={first ? 'due-head is-first' : 'due-head'}>
       {first && <h2><LineIcon icon="boomerang" /> Later</h2>}
-      <h3>{due <= today ? 'Due back' : dueLabel(due, today)}</h3>
+      <h3>{dueLabel(due, today)}</h3>
     </div>
   )
 }

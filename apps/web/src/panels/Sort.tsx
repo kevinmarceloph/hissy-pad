@@ -74,7 +74,7 @@ export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, on
     <div className={inline ? 'fab card-fab is-inline' : 'fab card-fab'}>
       <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotWords(slot)}, change` : 'Put in an hour'}><HoursIcon /></button>
       <button type="button" className="round" onClick={onCategory} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
-      <button type="button" className="round" onClick={onBoomerang} title="Later: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Later: send out until a later day'}><LineIcon icon="boomerang" /></button>
+      <button type="button" className="round" onClick={onBoomerang} title="Later: remind me now or on a later day" aria-label={due ? `In Later until ${dueWords(due)}, change` : 'Later: remind me now or on a later day'}><LineIcon icon="boomerang" /></button>
       {places.length > 0 && (
         <BarMenu className="fab-menu" below={inline} buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
           <LineIcon icon="move" />

@@ -72,7 +72,7 @@ export function hideScheduled(rows: Rows, key: string, keep: string | null | Rea
   const gone = new Set<string>()
   for (const id in rows) {
     const r = rows[id]!
-    if (r.parentId === null && !kept(id) && (r.due ? r.repeat : true) && dayPlace(r, day) !== null) gone.add(id)
+    if (r.parentId === null && !kept(id) && dayPlace(r, day) !== null) gone.add(id)
   }
   if (gone.size === 0) return rows
   const out: Record<string, NodeRow> = {}

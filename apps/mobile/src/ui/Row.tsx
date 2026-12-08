@@ -1,9 +1,9 @@
 import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { slotWords, archiveOnScreen, padName } from '@hissypad/state'
+import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, shownSlot, categoryShown, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
-import { inlineSpans, linkHost, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
+import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -54,6 +54,14 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const repeat = usePad((st) => (row.repeat || row.origin ? repeatMark(st.all, row.id) : ''))
   // In the Archive, a line on top says the pad it was in.
   const source = usePad((st) => { const src = archiveOnScreen(st)?.sources.get(row.id); return src ? padName(st.all, src.padId) : null })
+  // A reminder (core/boomerang.ts): a flag after the words that says when, and once its day
+  // has come the words underlined, for as long as the reminder is on. In Later itself the
+  // headings say the day, so a top-level line there says its pad in the flag's place.
+  const inLater = usePad((st) => laterShown(st))
+  const today = dayNow().day
+  const due = row.due && row.due !== FOREVER ? row.due : null
+  const back = due !== null && due <= today
+  const laterPad = usePad((st) => (laterShown(st) && row.parentId === null ? padName(st.all, padOf(st.all, row.id)) : null))
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
   const category = useLook(row.id)
@@ -261,7 +269,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
           accessibilityHint={row.fresh ? 'Came back from Later. Tap to edit, which clears the mark.' : undefined}
         >
           <Text style={[s.text, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }]}>
-            {row.text === '' ? ' ' : row.fresh ? (
+            {row.text === '' ? ' ' : row.fresh || (back && !inLater) ? (
               // Back from a boomerang and not touched since (as Things marks what turned up in
               // Today): its words underlined in the accent, so the bullets' column stays the
               // tree's alone (Kevin, 2026-12-08; a dot before the text until then). A tap in
@@ -273,6 +281,11 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
               // The hour this line is in (Hours), in words, small, after the text.
               <Text style={[s.slot, { color: theme.inkSoft }, !row.done && slotPast(row.slot, new Date(), dayNow().start) && { color: theme.accent, fontWeight: '700' }]}>{'\u2002'}{slotWords(row.slot)}</Text>
             )}
+            {due !== null && !(inLater && row.parentId === null) && (
+              // The reminder's flag: bold once its day has come (the words carry it, not the color).
+              <Text style={[s.slot, { color: theme.inkSoft }, back && { color: theme.ink, fontWeight: '700' }]} accessibilityLabel={back ? 'A reminder for now' : `A reminder for ${dueLabel(due, today)}`}>{'\u2002'}⚑ {dueLabel(back ? NOW : due, today)}</Text>
+            )}
+            {laterPad !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It is in ${laterPad}`}>{'\u2002'}{laterPad}</Text>}
             {repeat !== '' && <Text style={[s.slot, { color: theme.inkSoft }]}>{'\u2002'}{repeat}</Text>}
             {source !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It was in ${source}`}>{'\u2002'}{source}</Text>}
             {folded && (

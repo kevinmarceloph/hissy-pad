@@ -28,8 +28,15 @@ export interface WireNode {
   // it reads `due` and `repeat`, finds nothing there, and leaves the lines alone. The
   // server moves what such a build writes there into the new columns (the migration).
   due?: string | null // same: added 2026-11-25; not written since 2026-11-29
-  out_until?: string | null // the day a line is out until (`due` on the row)
-  repeat_rule?: string | null // a template's rule (`repeat` on the row)
+  out_until?: string | null // where the day was from 2026-11-29 to 2026-12-09; not written since
+  repeat_rule?: string | null // the same for a template's rule
+  // Since 2026-12-09 a line with a reminder stays in its pad, and a template too. A build from
+  // before takes the day off a line that is out anywhere but the root, and the rule off such a
+  // template, so the two moved again, to columns it does not read. The server moves what such
+  // a build writes to the old ones (the migration).
+  later_until?: string | null // the reminder's day (`due` on the row)
+  later_rank?: string | null // the line's place in Later (`laterRank` on the row)
+  repeat_plan?: string | null // a template's rule (`repeat` on the row)
   fresh?: boolean // same: added 2026-11-25
   divider?: boolean // same: added 2026-11-27
   repeat?: string | null // same: added 2026-11-27
@@ -63,9 +70,10 @@ export function toWire(raw: NodeRow): WireNode {
     icon: r.icon,
     color: r.color,
     hidden: r.hidden,
-    out_until: r.due,
+    later_until: r.due,
+    later_rank: r.laterRank,
     fresh: r.fresh,
-    repeat_rule: r.repeat,
+    repeat_plan: r.repeat,
     origin: r.origin,
     cancelled: r.cancelled,
     updated_at: r.updatedAt,
@@ -98,9 +106,10 @@ export function fromWire(w: WireNode): { row: NodeRow; syncedAt: string } {
       color: w.color || null,
       // The server clears it on a row that is not a pad; an old row may lack it.
       hidden: w.hidden === true && w.pad === true,
-      due: w.out_until ?? w.due ?? null,
+      due: w.later_until ?? w.out_until ?? w.due ?? null,
+      laterRank: (w.later_until ?? w.out_until ?? w.due ?? null) === null ? null : (w.later_rank ?? null),
       fresh: w.fresh === true,
-      repeat: w.repeat_rule ?? w.repeat ?? null,
+      repeat: w.repeat_plan ?? w.repeat_rule ?? w.repeat ?? null,
       origin: w.origin ?? null,
       // Like doing: a build that does not know the column can take a line's done away.
       cancelled: w.cancelled === true && w.done,

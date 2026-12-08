@@ -223,7 +223,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
                 </Text>
               </Pressable>
               {slot && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotWords(slot)}</Text>}
-              {due && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>Out until {dueWords(due)}</Text>}
+              {due && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>Later: {dueWords(due)}</Text>}
               <Pressable
                 onPress={() => cmdPickSlot([ensure()])}
                 hitSlop={8}
@@ -243,12 +243,12 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
               >
                 <LineIcon icon="category" color={theme.inkSoft} ground={theme.paperRaised} />
               </Pressable>
-              {/* Out until a later day from the start: the sheet stays up, the line is under Later. */}
+              {/* A reminder from the start: the sheet stays up, the line is in Later. */}
               <Pressable
                 onPress={() => cmdPickBoomerang([ensure()])}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={due ? `Out until ${dueWords(due)}, change` : 'Later: send out until a later day'}
+                accessibilityLabel={due ? `In Later until ${dueWords(due)}, change` : 'Later: remind me now or on a later day'}
                 style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
                 >
                 <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} />

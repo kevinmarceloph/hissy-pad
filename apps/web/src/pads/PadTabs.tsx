@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type FixedTab, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useCategoryChoices } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
 import { categoryName } from '@hissypad/core/hours'
-import type { FixedPad } from '@hissypad/core'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { HoursIcon, LineIcon, SortIcon } from '../app/icons'
 
-// The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort.
-const FIXED_ICON: Record<FixedPad, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon }
+// The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort,
+// Later the lines with a reminder.
+const LaterIcon = () => <LineIcon icon="boomerang" />
+const FIXED_ICON: Record<FixedTab, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon, Later: LaterIcon }
 
 
 type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }
@@ -33,7 +34,8 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
   // Today is a view, not a pad: which tab is open goes by the day on screen first.
   // The Archive stands where the pad does: no pad's tab is the open one then.
   const inArchive = usePad(archiveShown)
-  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
+  const later = usePad((s) => s.later)
+  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId, later })
   // The day's key is in the list's count, so the list follows the day too.
   const pads = useMemo(() => tabList(all), [all, dayId])
   const dialog = useRef<HTMLDialogElement>(null)

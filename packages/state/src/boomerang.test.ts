@@ -1,18 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { dayStartAt, idOf, shape } from '@hissypad/core'
+import { idOf, NOW, shape } from '@hissypad/core'
 import {
-  boomerangChoices, boomerangList, cmdApplyBoomerang, cmdBoomerang, cmdClearFresh, cmdComeBack, cmdPickBoomerang, deliverBoomerangs,
+  boomerangChoices, boomerangList, cmdApplyBoomerang, cmdBoomerang, cmdClearFresh, cmdClearLater, cmdPickBoomerang, cmdRemindNow, deliverBoomerangs,
   setBoomerangPickerOpener, stopBoomerangTimer, targetDue, targetsOut,
 } from './boomerang'
-import { cmdAppendAtEnd, cmdEnter, cmdIndent, cmdMoveToBottom, cmdMoveToTop, cmdSetText, cmdToggleDone } from './commands'
+import { cmdEnter, cmdMoveToBottom, cmdMoveToTop, cmdSetText, cmdToggleDone } from './commands'
 import { undo } from './history'
-import { openHours, resetHours } from './hours'
-import { edit, select } from './selection'
-import { loadPad, openPad, usePad } from './store'
+import { resetHours } from './hours'
+import { edit, select, clearSelection } from './selection'
+import { dayNow, laterOnScreen, laterShown, loadPad, openLater, openPad, usePad } from './store'
+import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, placeList, tabList } from './pads'
 import { resetStore, tableShape } from './testing'
 import { LINE_ACTIONS } from './actions'
 
 const id = (text: string) => idOf(usePad.getState().all, text)
+const view = () => shape(usePad.getState().rows)
+// Days well ahead of whenever this runs, and the day it runs on.
+const D1 = '2099-12-01'
+const D2 = '2099-12-05'
+const today = () => dayNow().day
 
 beforeEach(async () => {
   resetHours()
@@ -24,20 +30,34 @@ afterEach(() => {
   setBoomerangPickerOpener(null)
 })
 
-describe('boomerang commands', () => {
-  it('sends the selection out of the pad, and undo brings it back', () => {
+describe('reminder commands', () => {
+  it('gives the selection a day and lets go of it; it leaves the Inbox, and undo brings it back', () => {
     select([id('A')], id('A'))
-    expect(cmdBoomerang('2026-12-01')).toBe(1)
-    expect(tableShape()).toBe('B\nC\n>2026-12-01 A')
+    expect(cmdBoomerang(D1)).toBe(1)
+    expect(tableShape()).toBe(`B\nC\n>${D1} A`)
+    expect(usePad.getState().all[id('A')]!.parentId).toBeNull()
     expect(usePad.getState().selection).toEqual([])
+    expect(view()).toBe('B\nC')
     undo()
-    expect(tableShape()).toBe('A\n  a1\nB\nC')
+    expect(view()).toBe('A\n  a1\nB\nC')
   })
 
-  it('ends the edit of a line that left', () => {
+  it('ends the edit of a line that was given a day', () => {
     edit(id('B'))
-    cmdBoomerang('2026-12-01')
+    cmdBoomerang(D1)
     expect(usePad.getState().editing).toBeNull()
+  })
+
+  it('in a pad of its own the line stays on screen, with its day', () => {
+    select([id('B')], id('B'))
+    const work = cmdNewPad('Work')!
+    openPad(null)
+    select([id('B')], id('B'))
+    cmdMoveTo({ padId: work, subId: null })
+    openPad(work)
+    cmdBoomerang(D1, [id('B')])
+    expect(view()).toContain(`>${D1} B`)
+    expect(usePad.getState().all[id('B')]!.parentId).toBe(work)
   })
 
   it('is a floating action that opens the picker with the lines, and the answer says what it did', () => {
@@ -48,125 +68,141 @@ describe('boomerang commands', () => {
     select([id('B'), id('C')], id('B'))
     cmdPickBoomerang()
     expect(asked).toEqual([id('B'), id('C')])
-    expect(cmdApplyBoomerang('2026-11-26', '2026-11-25')).toBe('2 lines are out until tomorrow.')
+    expect(cmdApplyBoomerang('2099-11-26', '2099-11-25')).toBe('2 lines are in Later until tomorrow.')
     expect(boomerangList().map((g) => g.lines.map((r) => r.text))).toEqual([['B', 'C']])
-    expect(targetDue([id('B'), id('C')])).toBe('2026-11-26')
+    expect(targetDue([id('B'), id('C')])).toBe('2099-11-26')
   })
 
-  it('the picker\'s Back now brings the lines it was opened for back', () => {
+  it('the picker\'s Now puts the lines in Later\'s Now, where they are; No reminder takes it off', () => {
     setBoomerangPickerOpener(() => {})
-    cmdBoomerang('2026-12-01', [id('C')])
+    cmdBoomerang(D1, [id('C')])
     cmdPickBoomerang([id('C')])
-    expect(cmdApplyBoomerang(null, '2026-11-25')).toBe('Back in the Inbox.')
-    expect(tableShape()).toBe('C\nA\n  a1\nB')
+    expect(cmdApplyBoomerang(NOW, today())).toBe('1 line is in Later, under Now.')
+    expect(usePad.getState().all[id('C')]!.due).toBe(today())
+    // Back: a line of the Inbox again, where it was.
+    expect(view()).toBe(`A\n  a1\nB\n>${today()} C`)
+    cmdPickBoomerang([id('C')])
+    expect(cmdApplyBoomerang(null, today())).toBe('No reminder.')
+    expect(boomerangList()).toEqual([])
+    expect(view()).toBe('A\n  a1\nB\nC')
   })
 
-  it('offers Back now for lines out until different days, and with a line that is not out', () => {
-    setBoomerangPickerOpener(() => {})
-    cmdBoomerang('2026-12-01', [id('B')])
-    cmdBoomerang('2026-12-05', [id('C')])
+  it('says whether any of the lines has a reminder, and the day they share', () => {
+    cmdBoomerang(D1, [id('B')])
+    cmdBoomerang(D2, [id('C')])
     expect(targetDue([id('B'), id('C')])).toBeNull()
     expect(targetsOut([id('B'), id('C')])).toBe(true)
     expect(targetsOut([id('A'), id('C')])).toBe(true)
     expect(targetsOut([id('A')])).toBe(false)
-    cmdPickBoomerang([id('B'), id('C')])
-    expect(cmdApplyBoomerang(null, '2026-11-25')).toBe('Back in the Inbox.')
+    expect(cmdClearLater([id('A'), id('B'), id('C')])).toBe(2)
     expect(boomerangList()).toEqual([])
   })
 
-  it('comes back by hand', () => {
-    cmdBoomerang('2026-12-01', [id('C')])
-    expect(cmdComeBack([id('C')])).toBe(1)
-    expect(tableShape()).toBe('C\nA\n  a1\nB')
+  it('Now by hand', () => {
+    expect(cmdRemindNow([id('C')])).toBe(1)
+    expect(tableShape()).toBe(`A\n  a1\nB\n>${today()} C`)
+    expect(usePad.getState().all[id('C')]!.due).toBe(today())
   })
 
-  it('offers the days lines are out until, each with how many, leaving out templates and days not ahead', () => {
-    expect(boomerangChoices('2026-11-25')).toEqual([])
-    cmdBoomerang('2026-12-01', [id('A'), id('C')])
-    cmdBoomerang('2026-11-26', [id('B')])
-    expect(boomerangChoices('2026-11-25')).toEqual([{ due: '2026-11-26', count: 1 }, { due: '2026-12-01', count: 2 }])
-    // The day that has come is the delivery's, not a choice.
-    expect(boomerangChoices('2026-11-26')).toEqual([{ due: '2026-12-01', count: 2 }])
+  it('offers the days lines wait for, each with how many, leaving out days not ahead', () => {
+    expect(boomerangChoices('2099-11-25')).toEqual([])
+    cmdBoomerang(D1, [id('A'), id('C')])
+    cmdBoomerang('2099-11-26', [id('B')])
+    expect(boomerangChoices('2099-11-25')).toEqual([{ due: '2099-11-26', count: 1 }, { due: D1, count: 2 }])
+    expect(boomerangChoices('2099-11-26')).toEqual([{ due: D1, count: 2 }])
   })
 })
 
-describe('delivery', () => {
-  it('brings back what is due once its day has started, by the day start, with a dot and no undo step', async () => {
-    const stores = await openHours()
-    stores.day.getState().adoptStart(6)
-    // A day that is still ahead: one that has started already comes back at once.
-    cmdBoomerang('2027-03-01', [id('B')])
+describe('when the day comes', () => {
+  it('nothing is written: the line is back in the Inbox and in Later\'s Now by the day alone', async () => {
+    cmdBoomerang(D1, [id('B')])
+    clearSelection()
     const undoDepth = usePad.getState().past.length
-    // 5am on the day: with a day that starts at 6 it is still the day before.
-    expect(await deliverBoomerangs(new Date(2027, 2, 1, 5))).toBe(0)
-    expect(await deliverBoomerangs(new Date(2027, 2, 1, 6))).toBe(1)
-    expect(tableShape()).toBe('*B\nA\n  a1\nC')
+    const before = usePad.getState().all
+    expect(await deliverBoomerangs()).toBe(0)
+    expect(usePad.getState().all).toBe(before)
     expect(usePad.getState().past.length).toBe(undoDepth)
-    expect(usePad.getState().all[id('B')]!.updatedAt).toBe(dayStartAt('2027-03-01', 6).toISOString())
   })
 
-  it('the dot goes when the line is touched, or pressed', async () => {
-    cmdBoomerang('2026-12-01', [id('B'), id('C')])
-    await deliverBoomerangs(new Date(2026, 11, 2, 12))
-    expect(tableShape()).toBe('*B\n*C\nA\n  a1')
+  it('the dot on a line that just arrived goes when it is touched, or pressed', () => {
+    const fresh = (t: string) => usePad.setState((s) => ({ all: { ...s.all, [id(t)]: { ...s.all[id(t)]!, fresh: true } } }))
+    fresh('B')
+    fresh('C')
     edit(id('B'))
     cmdSetText(id('B'), 'B!')
     cmdClearFresh(id('C'))
-    expect(tableShape()).toBe('B!\nC\nA\n  a1')
-  })
-
-  it('crossing it out counts as touching it', async () => {
-    cmdBoomerang('2026-12-01', [id('B')])
-    await deliverBoomerangs(new Date(2026, 11, 2, 12))
-    select([id('B')], id('B'))
+    select([id('A')], id('A'))
     cmdToggleDone()
-    expect(usePad.getState().all[id('B')]!.fresh).toBe(false)
+    expect([usePad.getState().all[id('B!')]!.fresh, usePad.getState().all[id('C')]!.fresh]).toEqual([false, false])
   })
 })
 
-// The Inbox shows what is out as rows under its own lines: the pad's commands work on them, and
-// a line stays in its day's group.
-describe('the Inbox\'s view', () => {
-  const view = () => shape(usePad.getState().rows)
+// Later lists the lines with a reminder, from every pad: the pad's commands work on them,
+// and a line stays in its pad and in its day's group.
+describe('Later\'s view', () => {
   beforeEach(() => {
-    cmdBoomerang('2026-12-05', [id('C')])
-    cmdBoomerang('2026-12-01', [id('A')])
-    cmdBoomerang('2026-12-01', [id('B')])
-    openPad(null)
+    cmdBoomerang(D2, [id('C')])
+    cmdBoomerang(D1, [id('A')])
+    cmdBoomerang(D1, [id('B')])
+    openLater()
   })
 
-  it('holds the lines that are out, by day, and Sort\'s rows do not', async () => {
-    expect(view()).toBe('>2026-12-01 A\n  a1\n>2026-12-01 B\n>2026-12-05 C')
+  it('is a fixed tab after the Inbox, no place to move a line to, and holds the lines by day', async () => {
+    expect(tabList(usePad.getState().all).map((p) => padKey(p))).toEqual(['main', 'later'])
+    const tab = tabList(usePad.getState().all)[1]!
+    expect([isPadItemOpen(tab), laterShown()]).toEqual([true, true])
+    expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
+    // Lines from any pad: the Inbox is a place to move one to.
+    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox'])
+    expect(view()).toBe(`>${D1} A\n  a1\n>${D1} B\n>${D2} C`)
+    expect([...laterOnScreen()!.heads.values()]).toEqual([D1, D2])
     const { sortRows } = await import('./sort')
     expect(shape(sortRows())).toBe('')
+    openPad(null)
+    expect([laterShown(), view()]).toEqual([false, ''])
   })
 
   it('Top and Bottom stop at the edges of the day, and one undo takes a move back', () => {
     select([id('A')], id('A'))
     cmdMoveToBottom()
-    expect(view()).toBe('>2026-12-01 B\n>2026-12-01 A\n  a1\n>2026-12-05 C')
+    expect(view()).toBe(`>${D1} B\n>${D1} A\n  a1\n>${D2} C`)
     select([id('C')], id('C'))
     cmdMoveToTop()
-    expect(view()).toBe('>2026-12-01 B\n>2026-12-01 A\n  a1\n>2026-12-05 C')
+    expect(view()).toBe(`>${D1} B\n>${D1} A\n  a1\n>${D2} C`)
     select([id('A')], id('A'))
     cmdMoveToTop()
-    expect(view()).toBe('>2026-12-01 A\n  a1\n>2026-12-01 B\n>2026-12-05 C')
+    expect(view()).toBe(`>${D1} A\n  a1\n>${D1} B\n>${D2} C`)
     undo()
-    expect(view()).toBe('>2026-12-01 B\n>2026-12-01 A\n  a1\n>2026-12-05 C')
+    expect(view()).toBe(`>${D1} B\n>${D1} A\n  a1\n>${D2} C`)
+    // Nothing moved in the Inbox.
+    expect(usePad.getState().all[id('A')]!.rank < usePad.getState().all[id('B')]!.rank).toBe(true)
   })
 
-  it('Enter in a group makes a line of that day; a line at the end is the Inbox\'s own', () => {
+  it('Enter makes a line of that day, in the pad of the line above', () => {
     cmdEnter(id('B'), 1)
     cmdSetText(usePad.getState().editing!.id, 'new')
-    expect(view()).toBe('>2026-12-01 A\n  a1\n>2026-12-01 B\n>2026-12-01 new\n>2026-12-05 C')
-    cmdAppendAtEnd()
-    cmdSetText(usePad.getState().editing!.id, 'own')
-    expect(view()).toBe('own\n>2026-12-01 A\n  a1\n>2026-12-01 B\n>2026-12-01 new\n>2026-12-05 C')
+    expect(view()).toBe(`>${D1} A\n  a1\n>${D1} B\n>${D1} new\n>${D2} C`)
+    expect(usePad.getState().all[id('new')]!.parentId).toBeNull()
   })
 
-  it('a line nested under another rides with it and has no day of its own', () => {
+  it('a line whose day has come is under Now, first', () => {
+    cmdRemindNow([id('C')])
+    expect(view()).toBe(`>${today()} C\n>${D1} A\n  a1\n>${D1} B`)
+    expect([...laterOnScreen()!.heads.values()]).toEqual([NOW, D1])
+    expect(tabList(usePad.getState().all)[1]!.count).toBe(1)
+  })
+})
+
+describe('Also remind me', () => {
+  it('a move with it puts the lines in the pad and in Later\'s Now', () => {
     select([id('B')], id('B'))
-    cmdIndent()
-    expect(view()).toBe('>2026-12-01 A\n  a1\n  B\n>2026-12-05 C')
+    const work = cmdNewPad('Work')!
+    openPad(null)
+    select([id('C')], id('C'))
+    expect(cmdMoveTo({ padId: work, subId: null }, true)).toBe(1)
+    const c = usePad.getState().all[id('C')]!
+    expect([c.parentId, c.due]).toEqual([work, today()])
+    openLater()
+    expect(view()).toBe(`>${today()} C`)
   })
 })

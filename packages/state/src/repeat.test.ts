@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FOREVER, idOf, parseRepeat, shape } from '@hissypad/core'
+import { FOREVER, idOf, moveNodes, parseRepeat, shape } from '@hissypad/core'
 import { cmdComeBack, cmdPickBoomerang, deliverBoomerangs, setBoomerangPickerOpener, stopBoomerangTimer, targetDue } from './boomerang'
 import { cmdMoveToPad, cmdNewPad } from './pads'
 import { cmdToggleDone } from './commands'
@@ -8,7 +8,7 @@ import { resetHours } from './hours'
 import { cmdApplySlot, cmdPickSlot, cmdSetSlot, setSlotPickerOpener, slotPickerLines, targetSlot } from './hours/slots'
 import { cmdMakeRepeat, cmdOpenTemplate, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatMark, repeatOf, repeatWords } from './repeat'
 import { select } from './selection'
-import { dayNow, loadPad, openPad, openToday, setDayClock, usePad } from './store'
+import { applyAll, dayNow, loadPad, openPad, openToday, setDayClock, usePad } from './store'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
@@ -56,7 +56,7 @@ describe('recurring items', () => {
     cmdSetRepeat(a, { mode: 'every', n: 3, unit: 'd', keep: 'add' }, NOW)
     expect(parseRepeat(all()[t]!.repeat)).toMatchObject({ n: 3, unit: 'd', keep: 'add', next: '2026-12-04' })
     cmdStopRepeat(t)
-    expect(tableShape()).toBe('A\n  a1\nB\nA\n  a1')
+    expect(tableShape()).toBe('A\n  a1\nA\n  a1\nB')
     expect(repeatOf(a)).toBeNull()
     expect(repeatMark(all(), a, NOW)).toBe('')
   })
@@ -121,7 +121,7 @@ describe('recurring items', () => {
     expect(tableShape()).toBe(shapeBefore)
   })
 
-  it('a template moved out of the root, or called back, is an ordinary line again', () => {
+  it('a template moved to a pad is still a template there; put under another line, or stopped, it is an ordinary line again', () => {
     const t = cmdMakeRepeat(id('A'), weekly, NOW)
     const work = cmdNewPad('Work')
     // (B is given to the day, so Today is not left empty, which would open a blank line.)
@@ -129,13 +129,13 @@ describe('recurring items', () => {
     openToday()
     select([t], t)
     cmdMoveToPad(work)
-    expect([all()[t]!.repeat, all()[t]!.due]).toEqual([null, null])
-    // (A new pad starts with one blank line.)
-    expect(tableShape()).toBe('A\n  a1\nB\n@Work\n  A\n    a1\n  ')
-    undo()
+    expect([all()[t]!.parentId, all()[t]!.due, repeatOf(t)?.role]).toEqual([work, FOREVER, 'template'])
+    // A reminder for now, or none, leaves it a template.
+    expect(cmdComeBack([t])).toBe(0)
     expect(repeatOf(t)?.role).toBe('template')
-    expect(cmdComeBack([t])).toBe(1)
-    expect(tableShape()).toBe('A\n  a1\nA\n  a1\nB\n@Work\n  ')
+    // Under another line it is no template.
+    applyAll((rows, ctx) => moveNodes(rows, ctx, [t], { parentId: id('B'), afterId: null }))
+    expect([all()[t]!.repeat, all()[t]!.due]).toEqual([null, null])
   })
 
   it('the hour picker on a template sets the hours of its instances, and the day picker opens on no day', () => {

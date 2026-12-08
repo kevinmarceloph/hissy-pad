@@ -125,7 +125,7 @@ export function widgetSnapshot(
   // a line with a day or an hour is Today's to list.
   const held = (r: NodeRow) => dayPlace(r, { day, start, part: null }) !== null
   const pad = (id: PadId, name: string): WidgetPad => {
-    const lines = id === null ? padLines(index, id).filter((r) => !held(r)) : padLines(index, id)
+    const lines = id === null ? padLines(index, id, false, day).filter((r) => !held(r)) : padLines(index, id, false, day)
     const items: WidgetItem[] = []
     let open = 0
     for (const r of lines) {
@@ -154,7 +154,7 @@ export function widgetSnapshot(
   // The pads in tab order: Today, Inbox (the root), then the others.
   return {
     v: 1,
-    pads: padList(all).map((p) => (p.fixed === 'Today' ? today() : pad(p.id, p.name))),
+    pads: padList(all).filter((p) => p.fixed !== 'Later').map((p) => (p.fixed === 'Today' ? today() : pad(p.id, p.name))),
     inbox: WIDGET_MAIN,
     left: sortTarget(all, 'left', choice.left).name,
     right: sortTarget(all, 'right', choice.right).name,

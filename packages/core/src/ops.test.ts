@@ -469,7 +469,7 @@ describe('colliding ranks', () => {
   // Two devices created "the first line" offline: both picked rank a0. Inserting between
   // them must re-rank instead of throwing, and keep their id order.
   function twins(): Rows {
-    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, icon: null, color: null, hidden: false, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null, trashed: false }
+    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null, trashed: false }
     return {
       a: { ...base, id: 'a', rank: 'a0', text: 'A' },
       b: { ...base, id: 'b', rank: 'a0', text: 'B' },

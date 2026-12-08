@@ -89,7 +89,9 @@ export const CURSOR_KEY = 'sync.cursor'
 // 12: 2026-12-01. The `trashed` column (a line deleted, not archived), the same again.
 // 13: 2026-12-09. The `icon`, `color` and `hidden` columns (a pad carries its own look and
 // can be left out of the list of pads), the same again.
-export const PULL_EPOCH = '13'
+// 14: 2026-12-09. The day and the rule moved again, to `later_until` and `repeat_plan`, with
+// `later_rank` beside them (a reminder stays in its pad): the same as 10.
+export const PULL_EPOCH = '14'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {

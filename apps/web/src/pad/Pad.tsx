@@ -8,7 +8,7 @@ import {
 import { Row } from './Row'
 import { ArchiveHead, CategoryAdd, CategoryHead, DueHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
-import { forceSync } from '@hissypad/state'
+import { forceSync, dayNow, laterShown } from '@hissypad/state'
 import { MOD } from '../platform/os'
 
 // The placeholder row of a + drag, in the displayed list.
@@ -253,8 +253,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const sections = useMemo(() => (dayShown === null ? null : dayHeads({ ...usePad.getState(), rows })), [dayShown, rows, folded, held])
   const pinEnd = useMemo(() => ((embedded && !sections) || catHeads || arch ? null : pinDivider(displayed, rows)), [embedded, sections, catHeads, arch, displayed, rows])
 
-  // In Later: a heading before each day's group of lines out on a boomerang.
-  const heads = useMemo(() => (embedded || sections || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [embedded, sections, catHeads, arch, displayed, rows])
+  // In Later: a heading before each group of lines, Now and then each day ahead.
+  const laterOn = usePad((s) => laterShown(s))
+  const heads = useMemo(() => (!laterOn || embedded ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, embedded, displayed, rows])
   const firstHead = heads.keys().next().value
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
