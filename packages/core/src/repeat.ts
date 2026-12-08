@@ -11,6 +11,8 @@
 //   every  a new instance every n days (weeks, months, years), whatever happened to the
 //          last. `keep` says what becomes of one that is still open: 'reuse' brings it back
 //          as the new one, 'replace' archives it for a fresh copy, 'add' leaves both.
+//          'reuse' keeps a day to one instance: with the day's own made ahead, or several
+//          open, only one is the day's and the others stay where they are, late.
 //   after  a new instance n days after the last one was crossed out (or archived).
 //
 // Instances are made when a day starts (deliverRepeats, run with the boomerangs' delivery).
@@ -503,8 +505,14 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
       const own = derivedId(t.id, day)
       const open = instancesOf(out, t.id).filter((r) => r.deletedAt === null && !r.done && r.id !== own)
       if (rule.keep === 'reuse' && open.length) {
+        // One instance a day: the one made ahead for this day is it, when it is still in the
+        // pads, and otherwise the latest of the open ones is used again. Any other open one
+        // stays where it is, late (2026-12-09: each was moved into the day's hours, beside
+        // the one made ahead, so an instance crossed out and reopened gave the hour two).
+        if (out[own] && out[own]!.deletedAt === null) continue
         const today_ = todayPad(out)
-        for (const r of open) {
+        const latest = open.reduce((a, r) => ((r.slot ?? '') > (a.slot ?? '') || ((r.slot ?? '') === (a.slot ?? '') && r.id > a.id) ? r : a))
+        for (const r of [latest]) {
           const stamp = at > r.updatedAt ? at : ctx.now()
           const stamped = { ...ctx, now: () => stamp }
           out = moveNodes(out, stamped, [r.id], { parentId: today_, afterId: lastPinned(out, today_, new Set([r.id])) })
