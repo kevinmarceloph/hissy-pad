@@ -17,6 +17,7 @@ export interface MenuActions {
   onDeleted(): void
   onSettings(): void
   onLog?: (() => void) | undefined // only where the debug log is on
+  onTelegram?: (() => void) | undefined // only when signed in and the bot is made
 }
 
 export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActions }) {
@@ -56,6 +57,9 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {/* What Delete took: in no pad, not in the Archive, not in Search. Restored from here. */}
         {row('Deleted', 'Lines you deleted: restore one from here', actions.onDeleted, !actions.onLog)}
         {actions.onLog && row('Debug log', 'Every op, selection and sync step', actions.onLog, true)}
+      </>)}
+      {actions.onTelegram && group('Ask', <>
+        {row('Telegram', 'A chat bot that answers about your lines', actions.onTelegram, true)}
       </>)}
       {group('Take out', <>
         {row('Export…', 'Every pad as plain text, or everything as JSON', exportMenu, true)}

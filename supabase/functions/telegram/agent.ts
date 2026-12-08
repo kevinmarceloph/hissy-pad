@@ -19,6 +19,7 @@ How the pad is laid out:
 - "scheduled" is the day a line is given to, with hours when it has them.
 - "later_until" means the line was sent away until that day and comes back to the Inbox then.
 - "recurring" marks the template of a recurring item, not a task to do today.
+- "days_late" marks a line given to an earlier day and not done yet. Today lists those under Stale.
 - "archived" lines are out of the pads. Leave them out unless asked, or say that they are archived.
 
 How to answer:
@@ -66,7 +67,7 @@ How to answer:
     {
       type: 'custom',
       name: 'lines_on_day',
-      description: 'What a day holds: lines scheduled on it (with or without hours), lines that come back from Later on it, and lines crossed out during it.',
+      description: 'What a day holds, as the Today screen shows it: lines scheduled on it (with or without hours), late lines (given to an earlier day and still open, with how many days late; only for today and later), lines that come back from Later on it, and lines crossed out during it. A day starts at the person\'s day start, so just after midnight it can still be the day before: go by the date in brackets.',
       input_schema: { type: 'object', properties: { day: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['day'] },
     },
   ],

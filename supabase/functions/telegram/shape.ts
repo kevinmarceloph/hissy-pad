@@ -43,17 +43,28 @@ export function command(text: string): Command {
   }
 }
 
-// What starts every question, so the agent knows what "today" is.
-export function nowLine(now: Date, tz: string): string {
+// What starts every question, so the agent knows what "today" is. `start` is the
+// account's day start (Hours' setting, 0-23).
+export function nowLine(now: Date, tz: string, start = 0): string {
   const f = new Intl.DateTimeFormat('en-GB', {
     timeZone: tz, weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(now)
   const p = (t: string) => f.find((x) => x.type === t)?.value ?? ''
-  return `[${p('weekday')} ${p('year')}-${p('month')}-${p('day')} ${p('hour')}:${p('minute')}, ${tz}]`
+  const at = `${p('weekday')} ${p('year')}-${p('month')}-${p('day')} ${p('hour')}:${p('minute')}, ${tz}`
+  // Before the day start, Hours still has the day before as today (Kevin, 2026-11-30).
+  if (Number(p('hour')) >= start) return `[${at}]`
+  return `[${at}. Days start at ${String(start).padStart(2, '0')}:00, so today is still ${todayIn(now, tz, start)}]`
 }
 
-export function todayIn(now: Date, tz: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+// The day it is, as Hours has it: with a day start, an hour before it is the day before.
+export function todayIn(now: Date, tz: string, start = 0): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now.getTime() - start * 3_600_000))
+}
+
+// Hours' day start as hour_settings keeps it ('day.start', a number as text), or 0.
+export function readStart(value: unknown): number {
+  const n = typeof value === 'string' && /^\d{1,2}$/.test(value.trim()) ? Number(value) : NaN
+  return n >= 0 && n <= 23 ? n : 0
 }
 
 // Telegram takes 4096 characters a message. Cut at a line's end where there is one.

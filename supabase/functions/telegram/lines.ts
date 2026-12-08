@@ -123,7 +123,7 @@ export function slotWords(slot: string | null | undefined): string | null {
     if (m[2] === undefined) parts.push(day)
     else {
       const from = Number(m[2])
-      parts.push(`${day} ${hh(from)}-${hh(from + 1 + Number(m[3] ?? 0))}`.trim())
+      parts.push(`${day} ${hh(from)}-${hh(from + Number(m[3] ?? 1))}`.trim()) // '+N' is N hours in all, as core's slotKey writes it
     }
   }
   return parts.filter(Boolean).join(', ') || null
@@ -263,35 +263,94 @@ export function listLines(t: Table, input: { pad?: string | undefined; state?: '
   return cut(t, rows)
 }
 
-// A calendar day in the account's time zone, from a moment.
-export function dayOf(iso: string, tz: string): string {
+// A day as Hours draws it, in the account's time zone, from a moment: a day starts at the
+// account's day start (0-23), so with days that start at 6, 1am is still the day before.
+export function dayOf(iso: string, tz: string, start = 0): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d.getTime() - start * 3_600_000))
 }
 
-export interface DayFound { day: string; scheduled: Shown[]; coming_back: Shown[]; done_that_day: Shown[] }
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+export function addDays(day: string, n: number): string {
+  const [y = 1970, m = 1, d = 1] = day.split('-').map(Number)
+  const at = new Date(Date.UTC(y, m - 1, d + n))
+  return at.toISOString().slice(0, 10)
+}
+const daysApart = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86_400_000)
 
-// What a day holds: the lines given to it (with or without an hour), the lines that come
-// back from Later on it, and the lines crossed out during it.
-export function onDay(t: Table, day: string, tz: string): DayFound | { error: string } {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: 'day has to be YYYY-MM-DD' }
-  const scheduled: Line[] = []
+// The day each hour of a slot is drawn on (core's slotHours, then the day start), or the
+// day alone for a slot that is a day with no hour. Empty for a slot that does not read
+// and for a template's sub item's hours, which are on no real day.
+export function slotDays(slot: string | null | undefined, start = 0): { day: string; hour: number | null }[] {
+  if (!slot) return []
+  if (DAY.test(slot)) return [{ day: slot, hour: null }]
+  const out: { day: string; hour: number | null }[] = []
+  for (const run of slot.split(',')) {
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})(?:\+(\d{1,2}))?$/.exec(run.trim())
+    if (!m) return []
+    if (m[1] === REPEAT_DAY) return []
+    for (let i = 0; i < Number(m[3] ?? 1); i++) {
+      const h = Number(m[2]) + i
+      const day = addDays(m[1]!, Math.floor(h / 24))
+      const hour = h % 24
+      out.push({ day: hour < start ? addDays(day, -1) : day, hour })
+    }
+  }
+  return out
+}
+
+export interface DayFound {
+  day: string
+  scheduled: Shown[]                         // given to the day, with or without hours
+  late: (Shown & { days_late: number })[]   // given to an earlier day and still open
+  coming_back: Shown[]                       // back from Later on the day
+  done_that_day: Shown[]                     // crossed out during the day
+  more?: number
+}
+
+// What a day holds, as Today draws it: the lines given to it (with or without an hour),
+// the late ones (all of their slot before the day, and still open: Today's Stale section),
+// the lines that come back from Later on it, and the lines crossed out during it. A day
+// starts at the account's day start (`start`), as in the apps. Late lines are only listed
+// for today and later: a day that is over had its own.
+export function onDay(t: Table, day: string, tz: string, start = 0, today?: string): DayFound | { error: string } {
+  if (!DAY.test(day)) return { error: 'day has to be YYYY-MM-DD' }
+  const scheduled: { r: Line; first: string }[] = []
+  const late: { r: Line; days: number }[] = []
   const back: Line[] = []
   const done: Line[] = []
+  const lateToo = !today || day >= today
   for (const r of t.byId.values()) {
-    if (!listed(r) || r.pad || archived(r)) continue
-    if (r.slot && r.slot.split(',').some((run) => run.trim().startsWith(day))) scheduled.push(r)
+    if (!listed(r) || r.pad || archived(r) || r.repeat_rule) continue
+    const days = slotDays(r.slot, start)
+    const mine = days.filter((d) => d.day === day)
+    if (mine.length) scheduled.push({ r, first: mine[0]!.hour === null ? '' : String(mine[0]!.hour).padStart(2, '0') })
+    else if (lateToo && days.length && !r.done && days.every((d) => d.day < day)) {
+      late.push({ r, days: daysApart(days.at(-1)!.day, day) })
+    }
     if (r.out_until === day) back.push(r)
-    if (r.done && r.done_at && dayOf(r.done_at, tz) === day) done.push(r)
+    if (r.done && r.done_at && dayOf(r.done_at, tz, start) === day) done.push(r)
   }
-  scheduled.sort((a, b) => (slotWords(a.slot) ?? '').localeCompare(slotWords(b.slot) ?? ''))
+  // The day's own (no hour) first, then by hour, as Today lists them.
+  scheduled.sort((a, b) => a.first.localeCompare(b.first) || (a.r.rank < b.r.rank ? -1 : 1))
+  late.sort((a, b) => a.days - b.days)
   const shown = (rows: Line[]) => rows.slice(0, MAX_HITS).map((r) => show(t, r))
-  return { day, scheduled: shown(scheduled), coming_back: shown(back), done_that_day: shown(done) }
+  const out: DayFound = {
+    day,
+    scheduled: shown(scheduled.map((x) => x.r)),
+    late: late.slice(0, MAX_HITS).map((x) => ({ ...show(t, x.r), days_late: x.days })),
+    coming_back: shown(back),
+    done_that_day: shown(done),
+  }
+  const more = [scheduled.length, late.length, back.length, done.length].reduce((n, k) => n + Math.max(0, k - MAX_HITS), 0)
+  if (more) out.more = more
+  return out
 }
 
 // One tool call, by name. What comes back is what the model reads.
-export function runTool(t: Table, name: string, input: unknown, tz: string): unknown {
+// `start` is the account's day start and `today` the day it is now, as Hours has it.
+export function runTool(t: Table, name: string, input: unknown, tz: string, start = 0, today?: string): unknown {
   const i = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
   const str = (k: string) => (typeof i[k] === 'string' && (i[k] as string).trim() ? (i[k] as string) : undefined)
   const state = (['open', 'done', 'any'] as const).find((s) => s === i.state)
@@ -305,7 +364,7 @@ export function runTool(t: Table, name: string, input: unknown, tz: string): unk
     case 'list_lines':
       return listLines(t, { pad: str('pad'), state })
     case 'lines_on_day':
-      return onDay(t, str('day') ?? '', tz)
+      return onDay(t, str('day') ?? '', tz, start, today)
     default:
       return { error: `No tool is named ${name}` }
   }

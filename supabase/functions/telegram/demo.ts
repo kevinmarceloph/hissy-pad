@@ -35,6 +35,7 @@ const TREE: Spec[] = [
   { key: 'mika', text: 'Reply to Mika about the Baguio dates', doing: true, day: 0 },
   { key: 'dentist', text: 'Call the dentist about the chipped tooth', hour: [0, 15] },
   { key: 'plants-today', text: 'Water the plants', hour: [0, 8], done: 0 },
+  { key: 'library', text: 'Return the library books', day: -2 },
   { key: 'passport', text: 'Renew passport: book the DFA appointment', hour: [1, 10, 2],
     kids: [
       { key: 'passport-photo', text: 'Bring the old passport and a photocopy' },
@@ -126,7 +127,7 @@ export async function demoRows(
     for (const [i, s] of specs.entries()) {
       const id = await demoId(user, s.key)
       let slot: string | null = null
-      if (s.hour) slot = `${addDays(today, s.hour[0])}T${String(s.hour[1]).padStart(2, '0')}${(s.hour[2] ?? 1) > 1 ? `+${s.hour[2]! - 1}` : ''}`
+      if (s.hour) slot = `${addDays(today, s.hour[0])}T${String(s.hour[1]).padStart(2, '0')}${(s.hour[2] ?? 1) > 1 ? `+${s.hour[2]}` : ''}`
       else if (s.day !== undefined) slot = addDays(today, s.day)
       const rule = s.repeat === 'daily'
         ? JSON.stringify({ mode: 'every', n: 1, unit: 'd', keep: 'reuse', on: [], from: today, next: addDays(today, 1), slot: `${today}T08`, at: today })

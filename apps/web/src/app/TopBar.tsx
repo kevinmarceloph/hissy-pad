@@ -10,6 +10,7 @@ import { clearLog, dumpLog } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { Account, SignInDialog, signOut } from './Account'
 import { CaptureDialog } from './Capture'
+import { TelegramDialog } from './Telegram'
 import { ImportDialog } from './Import'
 import { DeleteAccountDialog, ExportDialog } from './Data'
 import { showToast, useToast } from './toast'
@@ -78,6 +79,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   }, [])
   const [logText, setLogText] = useState('')
   const [hoursSettings, setHoursSettings] = useState(false)
+  const [telegram, setTelegram] = useState(false)
 
   useEffect(() => {
     applyTheme(theme)
@@ -102,6 +104,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       else if (what === 'import') importDialog.current?.showModal()
       else if (what === 'export') exportDialog.current?.showModal()
       else if (what === 'delete-account') deleteAccountDialog.current?.showModal()
+      else if (what === 'telegram') setTelegram(true)
       else if (what === 'signin') signInDialog.current?.showModal()
       else if (what === 'signout') void signOut()
       else if (what === 'log') { setLogText(dumpLog()); logDialog.current?.showModal() }
@@ -190,6 +193,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       <SignInDialog dialog={signInDialog} />
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView(todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
+      {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
           <h2 id="log-title">Debug log</h2>

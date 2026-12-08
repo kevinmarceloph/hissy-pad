@@ -183,7 +183,10 @@ Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claud
 - `lines.ts`, `demo.ts`, `shape.ts` and `agent.ts` have no Deno API and no import, so `apps/web/src/telegram.test.ts` can run them; `index.ts` has no test of its own and is checked on the local stack with a stand-in for Telegram (`TELEGRAM_API` points the function at one).
 - The agent lives on Anthropic's side. A change to `agent.ts` does nothing until `node scripts/telegram.mjs agent` is run with `TELEGRAM_AGENT_ID` set; never make a new agent for a change.
 - The demo pad's rows (`demo.ts`) are written as whole rows, like capture's `line`: a new column on `nodes` goes there too. Its tests hold it to core's ranks, slots and repeat rule.
-- It ships with `supabase functions deploy telegram` and its migration with `supabase db push`.
+- The apps link a chat through Settings > Telegram (`packages/state/src/telegram.ts`), hidden in both until `TELEGRAM_BOT` there has the bot's name.
+- A day in the tools is Hours' day: it starts at the account's day start, and `+N` in a slot is N hours in all, as core writes it. `lines.ts` repeats those rules (it cannot import core); change them with `slot.ts`.
+- `eval.ts` is the eval (`node scripts/telegram.mjs eval`): a demo line it names that is renamed fails a test. Run it after a change to `agent.ts`, the tools or the model.
+- It ships with `supabase functions deploy telegram` and its migrations with `supabase db push`.
 
 ## Going public
 
