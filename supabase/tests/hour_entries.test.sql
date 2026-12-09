@@ -20,8 +20,8 @@ $$;
 
 -- A logs 9am; user_id defaults to A.
 select pg_temp.become('11111111-1111-1111-1111-111111111111');
-insert into public.hour_entries (day, hour, note, category, updated_at)
-values ('2026-11-19', 9, 'proposals', 'deep', 1000);
+insert into public.hour_entries (day, hour, note, updated_at)
+values ('2026-11-19', 9, 'proposals', 1000);
 
 select is((select user_id::text from public.hour_entries where hour = 9),
   '11111111-1111-1111-1111-111111111111', 'user_id defaults to the caller');
@@ -66,19 +66,19 @@ select is((select user_id::text from public.hour_entries where hour = 9),
   '11111111-1111-1111-1111-111111111111', 'user_id cannot be reassigned');
 
 -- Upsert on the slot is how clients push: a replayed batch is harmless, a newer one lands.
-insert into public.hour_entries (day, hour, note, category, updated_at)
-values ('2026-11-19', 9, 'replayed older', 'deep', 1000)
+insert into public.hour_entries (day, hour, note, updated_at)
+values ('2026-11-19', 9, 'replayed older', 1000)
 on conflict (user_id, day, hour) do update
-  set note = excluded.note, category = excluded.category, updated_at = excluded.updated_at;
+  set note = excluded.note, updated_at = excluded.updated_at;
 select is(pg_temp.note_at(9), 'proposals, then email', 'a replayed older upsert is dropped');
 
 -- Clearing an hour is a newer empty row, not a delete.
-insert into public.hour_entries (day, hour, note, category, updated_at)
-values ('2026-11-19', 9, '', null, 4000)
+insert into public.hour_entries (day, hour, note, updated_at)
+values ('2026-11-19', 9, '', 4000)
 on conflict (user_id, day, hour) do update
-  set note = excluded.note, category = excluded.category, updated_at = excluded.updated_at;
-select is((select note || '|' || coalesce(category, 'null') from public.hour_entries where hour = 9),
-  '|null', 'a newer empty upsert clears the hour');
+  set note = excluded.note, updated_at = excluded.updated_at;
+select is((select note from public.hour_entries where hour = 9),
+  '', 'a newer empty upsert clears the hour');
 
 -- An hour has a state: open until said otherwise, and one of three.
 select is((select state from public.hour_entries where hour = 9), 'open', 'state defaults to open');

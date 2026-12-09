@@ -105,13 +105,10 @@ select throws_ok(
   $$ update public.nodes set slot = '2026-11-23T09,', updated_at = '2026-11-23T00:00:05Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
   '23514', null, 'a list that ends on a comma is rejected');
 
--- category: the id of one of Hours' categories; null by default, same length rule as its id.
-select is((select category from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'category defaults to null');
-update public.nodes set category = 'c-work', updated_at = '2026-11-24T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-select is((select category from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'c-work', 'category round-trips');
-select throws_ok(
-  $$ update public.nodes set category = '', updated_at = '2026-11-24T00:00:01Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
-  '23514', null, 'an empty category is rejected');
+-- A pad is the category since 2026-12-09: the old column, Hours' own on an hour and its list are dropped.
+select hasnt_column('public', 'nodes', 'category', 'the category column is dropped');
+select hasnt_column('public', 'hour_entries', 'category', 'an hour''s category column is dropped');
+select hasnt_table('public', 'hour_categories', 'Hours'' category list is dropped');
 
 -- doing: the middle state, false by default.
 select is((select doing from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'doing defaults to false');
