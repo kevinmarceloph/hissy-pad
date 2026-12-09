@@ -1267,27 +1267,42 @@ dialog.create::backdrop { background: var(--paper); }
 .side-head button:hover { color: var(--ink); }
 .side-head-fold { width: 0.8rem; font-size: 0.7rem; text-align: center; letter-spacing: 0; }
 .side-pads, .side-group { display: flex; flex-direction: column; gap: 1px; }
-.side-row { display: flex; gap: 2px; }
+/* A pad's row: the pad's button, its menu (the open pad's) and the count, which is last so
+   it stays at the right edge, in one column down the list, with the menu at its left. The row
+   has the look of an item, since the three are one thing to the eye. */
+.side-row { display: flex; align-items: center; border-radius: 5px; color: var(--ink-soft); }
 .side-item {
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 0.45rem;
   min-height: 30px; padding: 0 0.5rem; border-radius: 5px;
   text-align: left; font-size: 0.95rem; color: var(--ink-soft);
 }
-.side-item .glyph { flex: none; display: inline-flex; width: 16px; justify-content: center; color: var(--ink-mute); }
+/* Every item's icon has the same place, 18px wide, filled or not: a pad with no icon, one
+   with an emoji and Inbox with its drawing all start their names at the same point. */
+.side-item .glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; color: var(--ink-mute); }
 .side-item .glyph svg { width: 15px; height: 15px; }
 .side-item .glyph.plus { font-size: 1.05rem; line-height: 1; }
+.side-item .glyph .cat-mark { margin-right: 0; }
 .side-item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-item .n { flex: none; color: var(--ink-mute); font-size: 0.8em; font-variant-numeric: tabular-nums; }
-.side-nav > .side-item, .side-pads > .side-item, .side-group > .side-item { flex: none; }
-.side-item.is-sub { padding-left: 1.85rem; font-size: 0.9rem; min-height: 26px; }
+.side-item .n, .side-row > .n { flex: none; color: var(--ink-mute); font-size: 0.8em; font-variant-numeric: tabular-nums; }
+.side-row > .n { align-self: stretch; display: flex; align-items: center; padding-right: 0.5rem; font-size: 0.76rem; cursor: default; }
+.side-row > .side-item { padding-right: 0.45rem; color: inherit; }
+.side-nav > .side-item, .side-pads > .side-item, .side-group > .side-item, .side-subs > .side-item { flex: none; }
+/* Sub-pads: under their pad, hung from a rule that runs down from the middle of the pad's
+   icon, so the nesting shows with no icon anywhere. */
+.side-subs { display: flex; flex-direction: column; gap: 1px; margin-left: calc(0.5rem + 8.5px); padding-left: 0.3rem; margin-bottom: 2px; border-left: 1px solid var(--rule); }
+.side-item.is-sub { font-size: 0.9rem; min-height: 26px; }
+.side-subs:not(.has-marks) .glyph { display: none; }
+/* With no icon among them, their names start a step to the right of the pad's. */
+.side-subs:not(.has-marks) .side-item { padding-left: 1.1rem; }
 .side-item.add { color: var(--ink-mute); }
-.side-item:hover, .side-row .edit:hover { color: var(--ink); background: color-mix(in oklab, var(--ink) 7%, transparent); }
+.side-item:hover, .side-row:hover, .side-row .edit:hover { color: var(--ink); background: color-mix(in oklab, var(--ink) 7%, transparent); }
 /* The one on screen: raised paper, full ink and an accent line down its left edge, so it
    does not rest on color alone. */
-.side-item[aria-current='page'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--rule); }
+.side-item[aria-current='page'], .side-row.is-here { color: var(--ink); background: var(--paper-raised); box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--rule); }
+.side-row > .side-item, .side-row > .side-item:hover { background: none; box-shadow: none; }
 .side-item[aria-current='page'] .glyph { color: var(--ink); }
-.side-row .edit { flex: none; width: 28px; border-radius: 5px; color: var(--ink-mute); line-height: 1; }
+.side-row .edit { flex: none; width: 24px; height: 24px; margin-right: 0.3rem; border-radius: 5px; color: var(--ink-mute); line-height: 1; padding-bottom: 0.45em; }
 .side-none { margin: 0; padding: 0 0.5rem; font-size: 0.85rem; font-style: italic; color: var(--ink-mute); }
 .side-foot { margin-top: 0; padding: 0.6rem 0.5rem 0; border-top: 1px solid var(--rule); }
 .side-foot .account { flex-direction: column; gap: 0.1rem; align-items: flex-start; }
