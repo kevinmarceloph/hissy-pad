@@ -84,7 +84,8 @@ function print(report, cats, all, rows) {
   const live = Object.values(all).filter((r) => r.deletedAt === null)
   console.log(`${cats.length} categories (${cats.filter((c) => c.archived).length} archived), ${live.filter((r) => r.category && !r.pad).length} live lines with a category, ${Object.values(all).filter((r) => r.deletedAt !== null && r.category).length} archived ones.`)
   const list = (title, items) => { if (items.length) console.log(`\n${title} (${items.length})\n${items.map((i) => `  ${i}`).join('\n')}`) }
-  list('Pads renamed', report.renamed)
+  list('Categories, and where each one\'s lines go', report.categories.map((c) => `${c.icon || '·'} ${c.label}  (${c.lines} lines)  →  ${c.to}`))
+  list('Renamed', report.renamed)
   list('Pads made', report.padsMade)
   list('Sub-pads made', report.subsMade)
   list('Looks given', report.looks)

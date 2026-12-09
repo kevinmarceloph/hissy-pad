@@ -46,7 +46,9 @@ export interface MergeMap {
   // By the category's label: where its lines go. `pad` is a pad's name (made when there is
   // none; the label when left out), `sub` a sub-pad of it (made when there is none), which
   // then carries the look. `hidden` leaves the pad out of the list of pads.
-  categories?: Record<string, { pad?: string; sub?: string; hidden?: boolean; icon?: string; color?: string; look?: false }>
+  // `from`: a top-level line of that pad that becomes the sub-pad, renamed to `sub`, with
+  // what is under it (when there is no sub-pad of that name yet).
+  categories?: Record<string, { pad?: string; sub?: string; from?: string; hidden?: boolean; icon?: string; color?: string; look?: false }>
   // One line, by its words: sent to a place whatever its category, or left where it is.
   lines?: { text: string; to?: { pad: string; sub?: string }; stay?: boolean; remind?: boolean }[]
 }
@@ -54,6 +56,7 @@ export interface MergeMap {
 export type MoveKind = 'plain' | 'scheduled' | 'later' | 'template' | 'instance' | 'misplaced' | 'named'
 export interface MergeMove { id: string; text: string; from: string; to: string; kind: MoveKind; remind: boolean }
 export interface MergeReport {
+  categories: { label: string; icon: string; lines: number; to: string }[]   // every category, and where its lines go
   renamed: string[]
   padsMade: string[]
   subsMade: string[]
@@ -69,10 +72,19 @@ export interface MergeReport {
 const INBOX = 'Inbox'
 const bare = (text: string) => text.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ').trim()
 const same = (a: string, b: string) => bare(a).toLowerCase() === bare(b).toLowerCase()
+// A line named in a mapping: its words, or its words after a dash in front ("— Website"), or
+// the start of them before a dash ("WC" for "WC — Housework"). The exact ones win.
+const front = (t: string) => bare(t).replace(/^[^\p{L}\p{N}]+/u, '')
+function pick<T extends { text: string }>(rows: readonly T[], want: string): T[] {
+  const exact = rows.filter((r) => same(r.text, want))
+  if (exact.length) return exact
+  const w = bare(want).toLowerCase()
+  return rows.filter((r) => { const t = front(r.text).toLowerCase(); return t === w || new RegExp(`^${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+[—–-]`).test(t) })
+}
 
 export function planMerge(all: Rows, categories: readonly OldCategory[], map: MergeMap, ctx: OpCtx, today: string, moment: string): { rows: Rows; report: MergeReport } {
   const report: MergeReport = {
-    renamed: [], padsMade: [], subsMade: [], looks: [], hidden: [], moves: [],
+    categories: [], renamed: [], padsMade: [], subsMade: [], looks: [], hidden: [], moves: [],
     stayed: { nested: 0, archived: 0, kept: 0, headers: 0, noPlace: 0 },
     inbox: { plain: 0, scheduled: 0, later: 0, template: 0, instance: 0, misplaced: 0, named: 0 },
     warnings: [], changed: 0,
@@ -124,7 +136,7 @@ export function planMerge(all: Rows, categories: readonly OldCategory[], map: Me
     const padId = findPad(p.pad)
     if (padId === undefined) { warn(`No pad named "${p.pad}" to take "${p.line}" from.`); continue }
     const index = buildIndex(out)
-    const hits = flatten(index, false, padId).map((f) => out[f.id]!).filter((r) => isLive(r) && !r.pad && same(r.text, p.line))
+    const hits = pick(flatten(index, false, padId).map((f) => out[f.id]!).filter((r) => isLive(r) && !r.pad), p.line)
     if (hits.length !== 1) { warn(`${hits.length === 0 ? 'No line' : `${hits.length} lines`} "${p.line}" in ${p.pad}: no pad made of it.`); continue }
     const made = lineToPad(out, ctx, hits[0]!.id)
     if (!made) { warn(`"${p.line}" could not become a pad.`); continue }
@@ -158,7 +170,20 @@ export function planMerge(all: Rows, categories: readonly OldCategory[], map: Me
       let padId = findPad(name)
       if (padId === undefined) padId = makePad(name)
       let subId: string | null = null
-      if (m.sub) subId = findSub(padId, m.sub) ?? makeSub(padId, m.sub)
+      if (m.sub) {
+        subId = findSub(padId, m.sub) ?? null
+        if (!subId && m.from) {
+          const hits = pick(childrenOf(buildIndex(out), padId).filter((r) => isLive(r) && !r.pad && !r.divider), m.from)
+          if (hits.length === 1) {
+            const id = hits[0]!.id
+            if (!out[id]!.header) out = setKind(out, ctx, [id], 'header')
+            out = { ...out, [id]: { ...out[id]!, text: m.sub, updatedAt: ctx.now() } }
+            report.renamed.push(`${padLabel(padId)} → ${bare(hits[0]!.text)}  becomes the sub-pad  ${m.sub}`)
+            subId = id
+          } else warn(`${hits.length === 0 ? 'No line' : `${hits.length} lines`} "${m.from}" at the top of ${name}: the sub-pad ${m.sub} is made new.`)
+        }
+        subId ??= makeSub(padId, m.sub)
+      }
       const carrier = subId ?? padId
       if (carrier !== null && m.look !== false) giveLook(carrier, { icon: m.icon ?? c.icon, color: m.color ?? c.color }, m.icon !== undefined || m.color !== undefined)
       if (m.hidden && padId !== null && !out[padId]!.hidden) {
@@ -178,6 +203,10 @@ export function planMerge(all: Rows, categories: readonly OldCategory[], map: Me
     placeOfCategory.set(c.id, { padId, subId: null })
   }
   for (const label of Object.keys(map.categories ?? {})) if (!categoryNamed(label)) warn(`The mapping names a category "${label}" that the account does not have.`)
+
+  const lineCount = new Map<string, number>()
+  for (const id in out) { const r = out[id]!; if (isLive(r) && r.category && !(r.pad && r.parentId === null)) lineCount.set(r.category, (lineCount.get(r.category) ?? 0) + 1) }
+  for (const c of sorted) report.categories.push({ label: c.label, icon: c.icon, lines: lineCount.get(c.id) ?? 0, to: placeOfCategory.has(c.id) ? placeLabel(placeOfCategory.get(c.id)!) : c.archived ? '(archived, unused)' : '(unused: nothing made)' })
 
   // ---- the lines that move ----------------------------------------------------------------
   const index = buildIndex(out)
