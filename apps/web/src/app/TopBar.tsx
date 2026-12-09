@@ -15,7 +15,7 @@ import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { GearIcon, HoursIcon, PadIcon, PlusIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
+import { GearIcon, HoursIcon, PadIcon, PlusIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
@@ -26,14 +26,14 @@ export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'deleted' | 's
 const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
-  { view: 'pad', label: 'Pad', title: 'Pad: the outline', icon: PadIcon },
+  { view: 'pad', label: 'Pads', title: 'Pads: the Inbox, Later and each pad, one at a time', icon: PadIcon },
 ]
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
 // ends in the mode that shows it.
 export type Side = { go: (view: 'pad', open: () => void) => void }
 
-// `onCreate` opens the new item's card (the + beside Search). `onArchived` opens the Archive
+// `onCreate` opens the new item's card (the + of the nav). `onArchived` opens the Archive
 // at one line: an archived line found in Search. With `side` (the Mac app) the same
 // bar is a column at the left of the window: the modes as a list, with every pad and every
 // category in it, and the account line at its foot.
@@ -132,20 +132,11 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     setToast(n === 0 ? 'Nothing crossed out' : `Archived ${n} ${n === 1 ? 'line' : 'lines'}. ${MOD}+Z brings them back.`)
   }
 
-  const tools = (
-      <nav className="tools" aria-label="New item, search and more">
-        <button type="button" className="icon" aria-label="New item" title="A new item: its words, its pad, its hour and its sub items" onClick={onCreate}>
-          <PlusIcon />
-        </button>
-        <button type="button" className="icon" aria-label="Search" title={inArchive && view === 'pad' ? `Find a line in any pad or in the Archive (${MOD}+K)` : `Find a line in any pad (${MOD}+K)`} onClick={openSearch}>
-          <SearchIcon />
-        </button>
-        {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
-        <button type="button" className="icon" aria-label="Settings" aria-pressed={view === 'settings'} title="Settings: Done, Deleted, Hours, Fresh start, the theme, Capture, Import and the account" onClick={() => onView('settings')}>
-          <GearIcon />
-        </button>
-      </nav>
-  )
+  // The nav is Hours, Today, +, Pads, Settings, in that order, in the top bar, the sidebar
+  // and its rail (Kevin, 2026-12-09). Search is at the top right of Pads and a row of
+  // Settings; ⌘K opens it from anywhere.
+  const NEW_TITLE = 'A new item: its words, its pad, its hour and its sub items'
+  const SETTINGS_TITLE = 'Settings: Search, Done, Deleted, Hours, Fresh start, the theme, Capture, Import and the account'
   const rest = (
     <>
       {/* The pad's notes at the top right, side by side: the day's archived lines shown or
@@ -229,18 +220,22 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         <SidebarIcon />
       </button>
     )
+    const railItem = (m: (typeof MODES)[number]) => (
+      <button key={m.view} type="button" className="icon" aria-label={m.label} aria-current={mode === m.view ? 'page' : undefined} title={m.title} onClick={() => onView(m.view)}>
+        <m.icon />
+      </button>
+    )
     if (closed) {
       return (
         <header className="top side is-closed">
           <div className="side-rail">
             {fold}
-            {tools}
             <nav className="side-modes" aria-label="Mode">
-              {MODES.map((m) => (
-                <button key={m.view} type="button" className="icon" aria-label={m.label} aria-current={mode === m.view ? 'page' : undefined} title={m.title} onClick={() => onView(m.view)}>
-                  <m.icon />
-                </button>
-              ))}
+              {MODES.slice(0, 2).map(railItem)}
+              <button type="button" className="icon" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
+              {railItem(MODES[2]!)}
+              {/* A second press goes back. */}
+              <button type="button" className="icon" aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
             </nav>
           </div>
           {rest}
@@ -257,15 +252,22 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <header className="top side">
         <div className="side-top">
           <h1>HissyPad</h1>
-          {tools}
           {fold}
         </div>
         <div className="side-nav">
           <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
           {item(MODES[1]!)}
+          <button type="button" className="side-item" title={NEW_TITLE} onClick={onCreate}>
+            <span className="glyph"><PlusIcon /></span>
+            <span className="name">New item</span>
+          </button>
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
+          <button type="button" className="side-item side-settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}>
+            <span className="glyph"><GearIcon /></span>
+            <span className="name">Settings</span>
+          </button>
         </div>
         <footer className="foot side-foot"><Account /></footer>
         <SideGrip width={width} />
@@ -274,19 +276,23 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
     )
   }
 
+  const modeButton = (m: (typeof MODES)[number]) => (
+    <button key={m.view} type="button" aria-label={m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => onView(m.view)}>
+      <m.icon />
+    </button>
+  )
   return (
     <header className="top">
       <h1>HissyPad</h1>
       <div className="modes" role="group" aria-label="Mode">
-        {MODES.map((m) => (
-          <button key={m.view} type="button" aria-label={m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => onView(m.view)}>
-            <m.icon />
-          </button>
-        ))}
+        {MODES.slice(0, 2).map(modeButton)}
+        <button type="button" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
+        {modeButton(MODES[2]!)}
+        {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
+        <button type="button" aria-label="Settings" aria-pressed={view === 'settings'} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
       </div>
-      {tools}
       {/* Sort has no tabs: it deals the pad it was opened from. */}
-      {mode === 'pad' && view !== 'sort' && <PadTabs onSort={() => onView('sort')} />}
+      {mode === 'pad' && view !== 'sort' && <PadTabs onSort={() => onView('sort')} onSearch={openSearch} />}
       {rest}
     </header>
   )

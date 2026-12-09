@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, jumpList, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type FixedTab, type PadItem } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
-import { HoursIcon, LineIcon, SortIcon } from '../app/icons'
+import { HoursIcon, LineIcon, SearchIcon, SortIcon } from '../app/icons'
 
 // The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort,
 // Later the lines with a reminder.
@@ -26,7 +26,9 @@ type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }
 export type SidePads = { active: boolean; go: (open: () => void) => void }
 
 // `onSort` opens Sort on the open pad: its button is at the right, before the Archive's.
-export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void } = {}) {
+// `onSearch` opens Search: its button is the first at the right (Kevin, 2026-12-09: the top
+// bar had it).
+export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: () => void; onSearch?: () => void } = {}) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const dayId = usePad((s) => s.dayId)
@@ -36,7 +38,10 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
   const later = usePad((s) => s.later)
   const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId, later })
   // The day's key is in the list's count, so the list follows the day too.
-  const pads = useMemo(() => tabList(all), [all, dayId])
+  // The hidden pads are left out until the list's "Hidden pads" entry shows them.
+  const hiddenShown = useHiddenPads((h) => h.shown)
+  const hiddenCount = useMemo(() => hiddenPadCount(all), [all])
+  const pads = useMemo(() => tabList(all, hiddenShown, padId), [all, dayId, hiddenShown, padId])
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -49,6 +54,8 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
   const [jump, setJump] = useState<{ right: number; top: number } | null>(null)
   const tablist = useRef<HTMLDivElement>(null)
   const places = useMemo(() => placeList(all), [all])
+  const jumps = useMemo(() => jumpList(all, hiddenShown, padId), [all, hiddenShown, padId])
+  const hiddenLabel = hiddenShown ? 'Hide the hidden pads' : `Hidden pads (${hiddenCount})`
 
   useEffect(() => {
     if (!sheet) return
@@ -195,6 +202,12 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
             </label>
           )}
           {sheet?.mode === 'edit' && (
+            <label className="field check-field">
+              <input type="checkbox" checked={all[sheet.padId]?.hidden === true} onChange={(e) => cmdSetPadHidden(sheet.padId, e.target.checked)} />
+              <span>Hide this pad from the list of pads. Its lines still show in Today, Hours and Later</span>
+            </label>
+          )}
+          {sheet?.mode === 'edit' && (
             <div className="field order">
               <span>Fold into another pad, as a line with this pad's lines under it</span>
               <div>
@@ -257,6 +270,12 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
             </div>
           )
         })}
+        {hiddenCount > 0 && (
+          <button type="button" className="side-item" aria-pressed={hiddenShown} title="Pads hidden from this list" onClick={() => setHiddenPadsShown(!hiddenShown)}>
+            <span className="glyph" aria-hidden="true" />
+            <span className="name">{hiddenLabel}</span>
+          </button>
+        )}
         <button type="button" className="side-item" aria-current={side.active && inArchive ? 'page' : undefined} title="The Archive: every archived line, the newest first" onClick={() => side.go(openArchive)}>
           <span className="glyph"><LineIcon icon="archive" /></span>
           <span className="name">Archive</span>
@@ -319,6 +338,11 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
       </div>
       {/* Sort, the open pad one line at a time (Kevin, 2026-12-04: a mode with a pad of its
           own until then). The Archive has nothing to deal. */}
+      {onSearch && (
+        <button type="button" className="archive-tab" aria-label="Search" title={`Find a line in any pad or in the Archive (${MOD}+K)`} onClick={onSearch}>
+          <SearchIcon />
+        </button>
+      )}
       {onSort && (
         <button type="button" className="archive-tab" aria-label="Sort" disabled={inArchive} title="Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={onSort}>
           <SortIcon />
@@ -340,7 +364,7 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
       />
       {jump && createPortal(
         <div className="bar moveto-menu sub-menu jump-menu" role="menu" aria-label="Every pad" style={{ right: jump.right, top: jump.top }}>
-          {places.map((p) => {
+          {jumps.map((p) => {
             const here = p.subId === null && p.padId === padId
             return (
               <button
@@ -356,6 +380,9 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
               </button>
             )
           })}
+          {hiddenCount > 0 && (
+            <button type="button" role="menuitem" aria-pressed={hiddenShown} title="Pads hidden from this list" onClick={() => setHiddenPadsShown(!hiddenShown)}>{hiddenLabel}</button>
+          )}
           <button type="button" role="menuitem" className="new" onClick={() => { setJump(null); setSheet({ mode: 'new' }) }}>
             <span className="plus" aria-hidden="true">+</span>New pad…
           </button>

@@ -620,7 +620,6 @@ export function Pad() {
         <MenuScreen
           theme={theme}
           actions={{
-            onNew: () => openCreate(),
             onSearch: () => { setAssign(null); setSheet('search') },
             onDone: () => setSheet('done'),
             onDeleted: () => { setMenuOpen(false); openDeleted() },
@@ -775,7 +774,7 @@ export function Pad() {
       {!creating && <Toolbar theme={theme} />}
       {/* The bottom nav: the modes and the menu. Away while the keyboard is up, so the
           toolbar sits on the keyboard as before. */}
-      {kb === 0 && <BottomNav mode={deleted || menuOpen ? null : mode} onMode={switchMode} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
+      {kb === 0 && <BottomNav mode={deleted || menuOpen ? null : mode} onMode={switchMode} onNew={() => openCreate()} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
     </View>
   )
 }

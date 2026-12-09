@@ -27,7 +27,7 @@ async function goToday(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Today' }))
   await screen.findByRole('heading', { name: 'Today' }, { timeout: 8000 })
 }
-const goPad = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Pad' }))
+const goPad = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Pads' }))
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
 
 describe('pads', () => {
@@ -111,6 +111,29 @@ describe('pads', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/Archived “Werk”/)
     await user.click(tab('Inbox'))
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
+  it('a pad hidden on its sheet leaves the tabs once another is open; "Hidden pads" in the list of every pad brings it back', async () => {
+    const user = userEvent.setup()
+    await mount('a')
+    await user.click(screen.getByRole('button', { name: 'New pad' }))
+    await user.type(screen.getByLabelText('Pad name'), 'Sleep')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await user.click(tab('Sleep'))
+    await user.click(screen.getByRole('checkbox', { name: /Hide this pad from the list of pads/ }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    // Still open, so still a tab.
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Sleep'])
+    await user.click(tab('Inbox'))
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
+    await user.click(screen.getByRole('button', { name: 'Jump to a pad' }))
+    const menu = within(screen.getByRole('menu', { name: 'Every pad' }))
+    expect(menu.queryByRole('menuitem', { name: /Sleep/ })).toBeNull()
+    await user.click(menu.getByRole('menuitem', { name: 'Hidden pads (1)' }))
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Sleep'])
+    expect(menu.getByRole('menuitem', { name: /Sleep/ })).toBeTruthy()
+    await user.click(menu.getByRole('menuitem', { name: 'Hide the hidden pads' }))
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
   })
 
   it('Move to… in the toolbar sends the selection to another pad', async () => {
@@ -315,7 +338,7 @@ describe('the modes', () => {
   it('has no Categories mode: a pad is the category', async () => {
     await mount('a\n  a1\nb')
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Today', 'Pad'])
+    expect(modes).toEqual(['Hours', 'Today', 'New item', 'Pads', 'Settings'])
     expect(screen.queryByRole('button', { name: 'Categories' })).toBeNull()
   })
 })

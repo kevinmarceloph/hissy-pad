@@ -162,7 +162,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.queryByRole('navigation', { name: 'Pads' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Current task' })).toBeNull()
     // The modes and the tools are still a press away.
-    expect(screen.getByRole('button', { name: 'Pad' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Pads' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Sort' }))
     expect(location.hash).toBe('#sort')

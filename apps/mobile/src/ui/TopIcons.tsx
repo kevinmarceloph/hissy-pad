@@ -89,11 +89,12 @@ export function PlusIcon({ color }: { color: string }) {
 const MODES: { mode: Mode; label: string }[] = [
   { mode: 'hours', label: 'Hours: the day, one row per hour' },
   { mode: 'today', label: 'Today: the lines given to the day, its schedule and what is to come' },
-  { mode: 'pad', label: 'Pad: the outline' },
+  { mode: 'pad', label: 'Pads: the Inbox, Later and each pad' },
 ]
 
-// The bottom nav (Kevin, 2026-11-27): the three modes and, last, the menu (New item, Search
-// and the rest), four cells across the foot of the screen in place of the top bar. The open
+// The bottom nav (Kevin, 2026-11-27; five cells since 2026-12-09): Hours, Today, + (a new
+// item), Pads and Settings (Search and the rest), across the foot of the screen in place of
+// the top bar. The open
 // mode is a raised cell with a line of the accent over it and full ink, so which one is open
 // does not rest on color alone. `mode` is null on a screen that is no mode (the Archive):
 // nothing is lit.
@@ -104,29 +105,35 @@ export function Brand({ theme }: { theme: Theme }) {
 }
 
 // `menuOn`: the menu's screen is up; its cell is lit and no mode is.
-export function BottomNav({ mode, onMode, onMenu, menuOn = false, theme }: { mode: Mode | null; onMode: (mode: Mode) => void; onMenu: () => void; menuOn?: boolean; theme: Theme }) {
+export function BottomNav({ mode, onMode, onNew, onMenu, menuOn = false, theme }: { mode: Mode | null; onMode: (mode: Mode) => void; onNew: () => void; onMenu: () => void; menuOn?: boolean; theme: Theme }) {
+  const cell = (m: (typeof MODES)[number]) => {
+    const on = m.mode === mode
+    const color = on ? theme.ink : theme.inkMute
+    const ground = on ? theme.paperRaised : theme.paper
+    return (
+      <Pressable
+        key={m.mode}
+        accessibilityRole="tab"
+        accessibilityLabel={m.label}
+        accessibilityState={{ selected: on }}
+        onPress={() => onMode(m.mode)}
+        style={[i.navCell, { backgroundColor: ground, borderTopColor: on ? theme.accent : 'transparent' }]}
+      >
+        {m.mode === 'pad' ? <PadIcon color={color} /> : m.mode === 'hours' ? <HoursIcon color={color} /> : <TodayIcon color={color} />}
+      </Pressable>
+    )
+  }
   return (
     <View style={[i.nav, { borderTopColor: theme.rule, backgroundColor: theme.paper }]}>
       <View accessibilityRole="tablist" style={i.navModes}>
-        {MODES.map((m) => {
-          const on = m.mode === mode
-          const color = on ? theme.ink : theme.inkMute
-          const ground = on ? theme.paperRaised : theme.paper
-          return (
-            <Pressable
-              key={m.mode}
-              accessibilityRole="tab"
-              accessibilityLabel={m.label}
-              accessibilityState={{ selected: on }}
-              onPress={() => onMode(m.mode)}
-              style={[i.navCell, { backgroundColor: ground, borderTopColor: on ? theme.accent : 'transparent' }]}
-            >
-              {m.mode === 'pad' ? <PadIcon color={color} /> : m.mode === 'hours' ? <HoursIcon color={color} /> : <TodayIcon color={color} />}
-            </Pressable>
-          )
-        })}
+        {MODES.slice(0, 2).map(cell)}
+        {/* The + is no mode: it opens the new item's card over whichever is open. */}
+        <Pressable accessibilityRole="button" accessibilityLabel="New item" accessibilityHint="A line with its pad and hour" onPress={onNew} style={[i.navCell, { backgroundColor: theme.paper, borderTopColor: 'transparent' }]}>
+          <PlusIcon color={theme.inkMute} />
+        </Pressable>
+        {cell(MODES[2]!)}
       </View>
-      <Pressable accessibilityRole="tab" accessibilityState={{ selected: menuOn }} accessibilityLabel="Settings: New item, Search, the lists and the settings" onPress={onMenu} style={[i.navCell, { backgroundColor: menuOn ? theme.paperRaised : theme.paper, borderTopColor: menuOn ? theme.accent : 'transparent' }]}>
+      <Pressable accessibilityRole="tab" accessibilityState={{ selected: menuOn }} accessibilityLabel="Settings: Search, the lists and the settings" onPress={onMenu} style={[i.navCell, { backgroundColor: menuOn ? theme.paperRaised : theme.paper, borderTopColor: menuOn ? theme.accent : 'transparent' }]}>
         <GearIcon color={menuOn ? theme.ink : theme.inkMute} ground={menuOn ? theme.paperRaised : theme.paper} />
       </Pressable>
     </View>
@@ -138,6 +145,6 @@ const i = StyleSheet.create({
   padRow: { flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 5.5 },
   brand: { fontFamily: serif, fontStyle: 'italic', fontSize: 19 },
   nav: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
-  navModes: { flex: 3, flexDirection: 'row' },
+  navModes: { flex: 4, flexDirection: 'row' },
   navCell: { flex: 1, height: 48, borderTopWidth: 2, alignItems: 'center', justifyContent: 'center' },
 })

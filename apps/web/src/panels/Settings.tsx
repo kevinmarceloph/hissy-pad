@@ -45,6 +45,9 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         <h2 id="settings-title">Settings</h2>
         <button type="button" className="link" onClick={onClose}>Back</button>
       </div>
+      {group('Find', <>
+        {row('Search', 'A line in any pad or in the Archive', () => ask('search'))}
+      </>)}
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', () => ask('done'))}
         {row('Deleted', 'Lines you deleted: restore one from here', onDeleted)}

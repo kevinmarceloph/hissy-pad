@@ -36,7 +36,7 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   expect(await lines(page)).toEqual(['call the dentist', 'read chapter 13'])
   const inbox = page.getByRole('tab', { name: /^Inbox/ })
   const hours = page.getByRole('button', { name: 'Hours', exact: true })
-  const pads = page.getByRole('button', { name: 'Pad', exact: true })
+  const pads = page.getByRole('button', { name: 'Pads', exact: true })
   await expect(page.locator('[role=tab] .name')).toHaveText(['Inbox', 'Later'])
   await expect(inbox).toHaveAttribute('aria-selected', 'true')
 

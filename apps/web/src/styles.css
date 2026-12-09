@@ -114,7 +114,7 @@ kbd {
 /* The mode switcher: Hours, Pad, Categories, Sort as icons in one ruled box. The open mode is a raised
    cell with an accent line under it and full ink, so it does not rest on color alone. */
 .top { align-items: center; }
-.modes { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; padding: 2px; gap: 2px; }
+.modes { margin-left: auto; display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; padding: 2px; gap: 2px; }
 .modes button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 30px; border-radius: 4px; color: var(--ink-mute); }
 .modes button:hover { color: var(--ink); background: var(--paper-raised); }
 .modes button[aria-pressed='true'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 0 -2px 0 var(--accent), 0 0 0 1px var(--rule); }
@@ -1226,6 +1226,8 @@ dialog.create::backdrop { background: var(--paper); }
 .side-top { display: flex; align-items: center; padding-left: 0.5rem; }
 .side-top h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-top .tools { margin-left: 0; gap: 0; }
+/* Settings, last in the sidebar's nav: set a little apart from the list of pads over it. */
+.side-settings { margin-top: 0.9rem; }
 .side-top .tools .icon { width: 30px; }
 .side-top .more-menu { left: auto; right: 0; }
 .side-nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin: 0 -0.2rem; padding: 1px 0.2rem; scrollbar-width: thin; }
