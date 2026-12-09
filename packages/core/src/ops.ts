@@ -47,7 +47,6 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     divider: false,
     pad: false,
     slot: null,
-    category: null,
     pinned: false,
     countHidden: false, icon: null, color: null, hidden: false, laterRank: null,
     due: null,
@@ -173,49 +172,6 @@ export function setState(rows: Rows, ctx: OpCtx, ids: Iterable<string>, state: L
 export function sharedState(rows: Rows, ids: Iterable<string>): LineState | null {
   const seen = new Set([...ids].filter((id) => isLive(rows[id])).map((id) => stateOf(rows[id]!)))
   return seen.size === 1 ? [...seen][0]! : null
-}
-
-// Give lines one of Hours' categories (its id), or take theirs away with null.
-// `archived` lets it reach an archived line too (an open hour still lists them).
-export function setCategory(rows: Rows, ctx: OpCtx, ids: Iterable<string>, category: string | null, archived = false): Rows {
-  let out = rows
-  for (const id of ids) {
-    const r = out[id]
-    if (r && (archived || isLive(r)) && r.category !== category) out = { ...out, [id]: { ...r, category, updatedAt: ctx.now() } }
-  }
-  return out
-}
-
-// An emoji at the start of a line that is some category's icon puts the line in that
-// category (Kevin, 2026-11-27): "🛒 oat milk" becomes "oat milk" in the 🛒 category, since
-// the pad draws the icon before the text anyway. The emoji has to be followed by a space,
-// so one still being typed (or one that is part of a longer emoji) is left alone. `icons`
-// maps an icon to its category's id. Pad rows are left alone.
-const VS16 = /\uFE0F/g
-export function emojiCategory(text: string, icons: ReadonlyMap<string, string>): { category: string; text: string } | null {
-  const m = /^(\S+)\s+/u.exec(text)
-  if (!m) return null
-  const category = icons.get(m[1]!.replace(VS16, ''))
-  return category ? { category, text: text.slice(m[0].length) } : null
-}
-
-// The icons map emojiCategory reads, from the categories (archived ones left out).
-export function iconMap(categories: Iterable<{ id: string; icon: string; archived?: boolean }>): Map<string, string> {
-  const out = new Map<string, string>()
-  for (const c of categories) if (c.icon && !c.archived && !out.has(c.icon.replace(VS16, ''))) out.set(c.icon.replace(VS16, ''), c.id)
-  return out
-}
-
-export function classifyByEmoji(rows: Rows, ctx: OpCtx, ids: Iterable<string>, icons: ReadonlyMap<string, string>): Rows {
-  if (icons.size === 0) return rows
-  let out = rows
-  for (const id of ids) {
-    const r = out[id]
-    if (!isLive(r) || (r.pad && r.parentId === null)) continue
-    const hit = emojiCategory(r.text, icons)
-    if (hit) out = patch(out, ctx, id, { category: hit.category, text: hit.text })
-  }
-  return out
 }
 
 // Assign lines to an hour of a day in Hours (slot.ts), or take them out of it with null.
@@ -455,7 +411,7 @@ export function ungroup(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   return out
 }
 
-// Split off open: a copy of the line (same text, kind and category, not done, no hour)
+// Split off open: a copy of the line (same text and kind, not done, no hour)
 // goes right after it and takes the open sub items, each with all it holds; the done sub
 // items stay on the old line. A line without both done and open sub items is left alone.
 // Returns the new lines' ids, one per line split.
@@ -471,7 +427,7 @@ export function splitOpen(rows: Rows, ctx: OpCtx, ids: Iterable<string>): { rows
     if (open.length === 0 || open.length === kids.length) continue
     const row = live(out, id)
     const made = insertAt(out, ctx, { parentId: index.parentOf.get(id) ?? null, afterId: id }, row.text, row.numbered)
-    out = patch(made.rows, ctx, made.newId, { header: row.header, category: row.category })
+    out = patch(made.rows, ctx, made.newId, { header: row.header })
     out = moveNodes(out, ctx, open, { parentId: made.newId, afterId: null })
     newIds.unshift(made.newId)
   }

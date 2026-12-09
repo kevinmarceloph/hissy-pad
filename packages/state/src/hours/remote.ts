@@ -2,7 +2,7 @@
 // tables (supabase/migrations) live here and nowhere else.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { cleanIcon, isColorKey, type Category, type Setting } from '@hissypad/core/hours';
+import { type Setting } from '@hissypad/core/hours';
 import { withState, type Entry } from '@hissypad/core/hours';
 import { cleanFlagIds, cleanOptions, type Flag, type FlagOption } from '@hissypad/core/hours';
 
@@ -12,7 +12,6 @@ type WireEntry = {
   day: string;
   hour: number;
   note: string;
-  category: string | null;
   // Absent on a row read from a server that has not run the plan-and-flags migration.
   flags?: string[] | null;
   // Absent on a row read from a server that has not run the hour-state migration.
@@ -48,23 +47,10 @@ export const settingFromWire = (w: WireSetting): Pulled<Setting> => ({
   syncedAt: new Date(w.synced_at ?? 0).toISOString(),
 });
 
-type WireCategory = {
-  id: string;
-  label: string;
-  // Absent on a row read from a server that has not run the category-icons migration.
-  icon?: string | null;
-  color: string;
-  position: number;
-  archived: boolean;
-  updated_at: number;
-  synced_at?: string;
-};
-
 export const entryToWire = (e: Entry): WireEntry => ({
   day: e.day,
   hour: e.hour,
   note: e.note,
-  category: e.category,
   flags: e.flags,
   state: e.state,
   updated_at: e.updatedAt,
@@ -75,35 +61,10 @@ export const entryFromWire = (w: WireEntry): Pulled<Entry> => ({
     day: w.day,
     hour: w.hour,
     note: w.note,
-    category: w.category,
     flags: cleanFlagIds(Array.isArray(w.flags) ? w.flags : []),
     state: w.state,
     updatedAt: Number(w.updated_at),
   }),
-  syncedAt: new Date(w.synced_at ?? 0).toISOString(),
-});
-
-export const categoryToWire = (c: Category): WireCategory => ({
-  id: c.id,
-  label: c.label,
-  icon: c.icon,
-  color: c.color,
-  position: c.position,
-  archived: c.archived,
-  updated_at: c.updatedAt,
-});
-
-export const categoryFromWire = (w: WireCategory): Pulled<Category> => ({
-  row: {
-    id: w.id,
-    label: w.label,
-    icon: cleanIcon(w.icon ?? ''),
-    // A color key this build does not know (written by a newer one) reads as stone.
-    color: isColorKey(w.color) ? w.color : 'stone',
-    position: w.position,
-    archived: w.archived,
-    updatedAt: Number(w.updated_at),
-  },
   syncedAt: new Date(w.synced_at ?? 0).toISOString(),
 });
 
@@ -155,13 +116,6 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string): Re
       },
       pull: async (since, limit) => (await pull<WireEntry>('hour_entries', since, limit)).map(entryFromWire),
     },
-    categories: {
-      async push(rows) {
-        const { error } = await client.from('hour_categories').upsert(rows.map(categoryToWire), { onConflict: 'user_id,id' });
-        if (error) throw new Error(error.message);
-      },
-      pull: async (since, limit) => (await pull<WireCategory>('hour_categories', since, limit)).map(categoryFromWire),
-    },
     flags: {
       async push(rows) {
         const { error } = await client.from('hour_flags').upsert(rows.map(flagToWire), { onConflict: 'user_id,id' });
@@ -174,7 +128,6 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string): Re
       const channel = client
         .channel(`hours:${userId}`)
         .on('postgres_changes', { ...mine, table: 'hour_entries' }, () => nudge())
-        .on('postgres_changes', { ...mine, table: 'hour_categories' }, () => nudge())
         .on('postgres_changes', { ...mine, table: 'hour_flags' }, () => nudge())
         .on('postgres_changes', { ...mine, table: 'hour_settings' }, () => nudge())
         .subscribe();

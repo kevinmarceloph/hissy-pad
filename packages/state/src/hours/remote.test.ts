@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
-import { SAMPLE_CATEGORIES, SAMPLE_FLAGS } from '@hissypad/core/hours';
+import { SAMPLE_FLAGS } from '@hissypad/core/hours';
 import { DEFAULT_OPTIONS } from '@hissypad/core/hours';
 
 import {
-  categoryFromWire,
-  categoryToWire,
   entryFromWire,
   entryToWire,
   flagFromWire,
@@ -13,12 +11,12 @@ import {
 
 describe('wire rows', () => {
   it('maps an entry to the table and back', () => {
-    const entry = { day: '2026-11-19', hour: 9, note: 'proposals', category: 'deep', flags: [], state: 'open', updatedAt: 1795000000000 };
+    const entry = { day: '2026-11-19', hour: 9, note: 'proposals', flags: [], state: 'open', updatedAt: 1795000000000 };
     expect(entryToWire(entry)).toEqual({
       day: '2026-11-19',
       hour: 9,
       note: 'proposals',
-      category: 'deep',
+     
       flags: [],
       state: 'open',
       updated_at: 1795000000000,
@@ -29,18 +27,8 @@ describe('wire rows', () => {
     });
   });
 
-  it('maps a category, reading a bigint sent as text and a color it does not know', () => {
-    const category = { id: 'deep', label: 'Deep work', icon: '\u{1F4BB}', color: 'blue' as const, position: 0, archived: false, updatedAt: 5 };
-    expect(categoryFromWire({ ...categoryToWire(category), synced_at: '2026-11-19T13:00:00Z' }).row).toEqual(category);
-    const odd = { ...categoryToWire(category), color: 'neon', updated_at: '7' as unknown as number };
-    expect(categoryFromWire(odd).row).toMatchObject({ color: 'stone', updatedAt: 7 });
-    // A server from before categories had an icon sends none.
-    const { icon: _icon, ...old } = categoryToWire(category);
-    expect(categoryFromWire(old).row.icon).toBe('');
-  });
-
   it('carries the flags, sends no plan columns, and reads a row from before flags existed', () => {
-    const entry = { day: '2026-11-20', hour: 9, note: 'scrolled', category: 'drift', flags: ['distracted', 'halts'], state: 'open', updatedAt: 5 };
+    const entry = { day: '2026-11-20', hour: 9, note: 'scrolled', flags: ['distracted', 'halts'], state: 'open', updatedAt: 5 };
     expect(entryToWire(entry)).toMatchObject({ flags: ['distracted', 'halts'] });
     // The server dropped `planned` and `planned_note` on 2026-11-27: sending either would
     // be refused. A row that still carries them (a cached pull) reads without them.
@@ -48,10 +36,10 @@ describe('wire rows', () => {
     expect(entryToWire(entry)).not.toHaveProperty('planned_note');
     expect(entryFromWire({ ...entryToWire(entry), planned: 'deep', planned_note: 'proposals' } as never).row).toEqual(entry);
 
-    const old = { day: '2026-11-19', hour: 9, note: 'proposals', category: 'deep', updated_at: 5 };
+    const old = { day: '2026-11-19', hour: 9, note: 'proposals', updated_at: 5 };
     // And from before hours had a state: an hour that was logged counts as done.
     expect(entryFromWire(old).row).toMatchObject({ flags: [], state: 'done' });
-    expect(entryFromWire({ ...old, note: '', category: null }).row.state).toBe('open');
+    expect(entryFromWire({ ...old, note: '' }).row.state).toBe('open');
     expect(entryFromWire({ ...old, state: 'doing' }).row.state).toBe('doing');
   });
 

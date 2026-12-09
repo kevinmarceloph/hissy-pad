@@ -94,10 +94,11 @@ describe('search', () => {
   })
 
   it('carries a line\'s category, and reads any line as a hit that says its pad', () => {
-    applyAll((rows) => ({ ...rows, [id('Book flights')]: { ...rows[id('Book flights')]!, category: 'travel' } }))
-    expect(search(all(), 'flights').groups[0]!.hits[0]!.category).toBe('travel')
+    const trip = id('Trip to Cebu')
+    applyAll((rows) => ({ ...rows, [trip]: { ...rows[trip]!, header: true, icon: '✈️' } }))
+    expect(search(all(), 'flights').groups[0]!.hits[0]!.category).toBe(trip)
     const hit = lineHit(all(), id('Book flights'))!
-    expect(hit).toMatchObject({ category: 'travel', children: 1, archived: false })
+    expect(hit).toMatchObject({ category: trip, children: 1, archived: false })
     // Nothing groups these by pad, so the pad leads where it sits.
     expect(hitNote(hit)).toBe('Inbox › Trip to Cebu')
     expect(hitNote(lineHit(all(), id('work one'))!)).toBe('Work')

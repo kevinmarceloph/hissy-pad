@@ -12,7 +12,7 @@
 //
 // Each prints the `supabase secrets set` line for what the function has to know.
 import { AGENT, ENVIRONMENT } from '../supabase/functions/telegram/agent.ts'
-import { DEMO_CATEGORIES, demoRows } from '../supabase/functions/telegram/demo.ts'
+import { demoRows } from '../supabase/functions/telegram/demo.ts'
 import { ranksBetween } from '../packages/core/src/rank.ts'
 
 const DEMO_EMAIL = 'telegram-demo@hissypad.marcelo.ph'
@@ -59,9 +59,6 @@ async function demo() {
   const rows = await demoRows(user, today, now, ranksBetween)
   const { error } = await admin.from('nodes').upsert(rows)
   if (error) throw error
-  const cats = DEMO_CATEGORIES.map((c, i) => ({ ...c, user_id: user, position: i, archived: false, updated_at: now.getTime() }))
-  const { error: e2 } = await admin.from('hour_categories').upsert(cats)
-  if (e2) throw e2
   console.log(`Demo account ${user}: ${rows.length} lines written for ${today}.`)
   console.log(`supabase secrets set TELEGRAM_DEMO_USER=${user}`)
 }

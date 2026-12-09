@@ -5,7 +5,7 @@ import { resetStore } from './testing'
 import { loadPad, openPad, usePad } from './store'
 import { undo } from './history'
 import { select } from './selection'
-import { cmdMoveTo, cmdNewPad, cmdSetLook, cmdSetPadCategory, cmdSetPadHidden, padList } from './pads'
+import { cmdMoveTo, cmdNewPad, cmdSetLook, cmdSetPadHidden } from './pads'
 import { lineCategories } from './hours/line-categories'
 
 const all = () => usePad.getState().all
@@ -46,13 +46,6 @@ describe('a pad’s own look', () => {
     expect(lookKey(all(), id('A'))).toBe(work)
     expect(lookKey(all(), id('A1'))).toBe(work)
     expect(lookKey(all(), id('B'))).toBeNull()
-  })
-
-  it('wins over the pad’s old category in the list of pads', () => {
-    cmdSetPadCategory(work, 'cat-old')
-    expect(padList(all()).find((p) => p.id === work)!.category).toBe('cat-old')
-    cmdSetLook(work, { color: 'rose' })
-    expect(padList(all()).find((p) => p.id === work)!.category).toBe(work)
   })
 
   it('a pad can be hidden and listed again', () => {

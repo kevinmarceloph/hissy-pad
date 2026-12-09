@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
-import { SAMPLE_CATEGORIES, SAMPLE_FLAGS } from '@hissypad/core/hours';
+import { SAMPLE_FLAGS } from '@hissypad/core/hours';
 import { MemoryStore } from '@hissypad/core/hours';
 
 import { createFlagStore } from './flag-store';
@@ -7,7 +7,7 @@ import { createFlagStore } from './flag-store';
 const NOW = new Date(2026, 10, 20, 9, 0);
 const options = { clock: () => NOW, makeId: () => 'fnew000001' };
 
-async function setup(store: MemoryStore = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS)) {
+async function setup(store: MemoryStore = new MemoryStore([], SAMPLE_FLAGS)) {
   const flags = createFlagStore(store, options);
   await flags.getState().load();
   return { store, flags, labels: () => flags.getState().list.filter((f) => !f.archived).map((f) => f.label) };

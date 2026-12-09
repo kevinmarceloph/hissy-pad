@@ -25,8 +25,8 @@ import Anthropic from 'npm:@anthropic-ai/sdk'
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { ranksBetween } from '../../../packages/core/src/rank.ts'
 import { tokenHash } from '../capture/shape.ts'
-import { DEMO_CATEGORIES, DEMO_MARKER, demoId, demoRows } from './demo.ts'
-import { runTool, table, type Category, type Line, type Table } from './lines.ts'
+import { DEMO_MARKER, demoId, demoRows } from './demo.ts'
+import { runTool, table, type Line, type Table } from './lines.ts'
 import { chunks, command, nowLine, readUpdate, TEXT, todayIn } from './shape.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
@@ -53,12 +53,12 @@ async function say(chat: number, text: string): Promise<void> {
   }
 }
 
-// Every row of the account that is not deleted, and its categories.
+// Every row of the account that is not deleted.
 async function load(admin: SupabaseClient, user: string): Promise<Table> {
   const rows: Line[] = []
   for (let from = 0; from < MAX_ROWS; from += 1000) {
     const { data, error } = await admin.from('nodes')
-      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, pad, slot, category, icon, color, pinned, out_until, repeat_rule, later_until, repeat_plan, trashed, deleted_at')
+      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, pad, slot, icon, color, pinned, out_until, repeat_rule, later_until, repeat_plan, trashed, deleted_at')
       .eq('user_id', user).order('id').range(from, from + 999)
     if (error) throw error
     // The day and the rule are in later_until and repeat_plan since 2026-12-09; the tools still
@@ -66,9 +66,7 @@ async function load(admin: SupabaseClient, user: string): Promise<Table> {
     rows.push(...(data as (Line & { later_until: string | null; repeat_plan: string | null })[]).map((r) => ({ ...r, out_until: r.later_until ?? r.out_until, repeat_rule: r.repeat_plan ?? r.repeat_rule })))
     if (data.length < 1000) break
   }
-  const { data: cats, error } = await admin.from('hour_categories').select('id, label').eq('user_id', user).eq('archived', false)
-  if (error) throw error
-  return table(rows, cats as Category[])
+  return table(rows)
 }
 
 // The demo pad is written for a day. On another day it is written again.
@@ -79,9 +77,6 @@ async function ensureDemo(admin: SupabaseClient, user: string, now: Date): Promi
   // The ids are made from this account and each line's key, so this writes over.
   const { error } = await admin.from('nodes').upsert(await demoRows(user, today, now, ranksBetween))
   if (error) throw error
-  const cats = DEMO_CATEGORIES.map((c, i) => ({ ...c, user_id: user, position: i, archived: false, updated_at: now.getTime() }))
-  const { error: e2 } = await admin.from('hour_categories').upsert(cats)
-  if (e2) throw e2
 }
 
 // One question through the chat's session. The answer is the agent's words.

@@ -55,10 +55,6 @@ export {
   removeDone,
   sweepDone,
   setSlot,
-  setCategory,
-  emojiCategory,
-  iconMap,
-  classifyByEmoji,
 } from './ops'
 export { hourCard, type CardPlace } from './slot'
 export { ARCHIVE_GAP_MS, archiveBatches, archiveSource, batchSubtree, unarchiveTo, scopeArchive, unscopeArchive, type ArchiveView, type ArchivedRow } from './archive'
@@ -101,7 +97,6 @@ export {
   isLegacyName,
   isLegacyPad,
   scopeNode,
-  inheritPadCategory,
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { FOREVER, NOW, isBoomeranged, isAway, isBack, laterGroup, laterOrder, laterRankFor, boomerang, clearLater, hideAway, boomerangGroups, dayStartAt, clearFresh, dueLabel, dueHeads, type BoomerangGroup } from './boomerang'
@@ -135,4 +130,3 @@ export {
   WEEKDAYS, ordinal, REPEAT_DEFAULT, REPEAT_UNITS, REPEAT_KEEPS, REPEAT_MAX, KEEP_WORDS,
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
-export { planMerge, lostFromInbox, type MergeMap, type MergeReport, type MergeMove, type MoveKind, type OldCategory } from './merge'

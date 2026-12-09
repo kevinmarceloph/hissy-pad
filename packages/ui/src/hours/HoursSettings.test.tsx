@@ -1,5 +1,5 @@
-import { MemoryStore, SAMPLE_CATEGORIES, SAMPLE_FLAGS } from '@hissypad/core/hours';
-import { createCategoryStore, createChimeStore, createDayStore, createFlagStore } from '@hissypad/state/hours';
+import { MemoryStore, SAMPLE_FLAGS } from '@hissypad/core/hours';
+import { createChimeStore, createDayStore, createFlagStore } from '@hissypad/state/hours';
 
 import { fireEvent, render, screen } from '../testing/rntl';
 import { Settings } from './HoursSettings';
@@ -15,14 +15,12 @@ function HoursSettings() {
 }
 
 async function setup(chimes?: ReturnType<typeof createChimeStore>) {
-  const rows = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+  const rows = new MemoryStore([], SAMPLE_FLAGS);
   const day = createDayStore(rows, clock);
-  const categories = createCategoryStore(rows);
   const flags = createFlagStore(rows);
-  await categories.getState().load();
   await flags.getState().load();
   await render(
-    <StoresProvider day={day} categories={categories} flags={flags} {...(chimes ? { chimes } : {})}>
+    <StoresProvider day={day} flags={flags} {...(chimes ? { chimes } : {})}>
       <HoursSettings />
     </StoresProvider>,
   );

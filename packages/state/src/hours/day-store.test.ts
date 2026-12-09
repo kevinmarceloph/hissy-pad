@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
-import { SAMPLE_CATEGORIES, SAMPLE_FLAGS } from '@hissypad/core/hours';
+import { SAMPLE_FLAGS } from '@hissypad/core/hours';
 import type { Entry } from '@hissypad/core/hours';
 import { MemoryStore, type EntryStore } from '@hissypad/core/hours';
 
@@ -9,13 +9,13 @@ const NOW = new Date(2026, 10, 19, 14, 25);
 const clock = () => NOW;
 
 const seed: Entry[] = [
-  { day: '2026-11-19', hour: 9, note: 'proposals', category: 'deep', flags: [], state: 'open', updatedAt: 1 },
-  { day: '2026-11-18', hour: 22, note: '', category: 'sleep', flags: [], state: 'open', updatedAt: 1 },
+  { day: '2026-11-19', hour: 9, note: 'proposals', flags: [], state: 'open', updatedAt: 1 },
+  { day: '2026-11-18', hour: 22, note: '', flags: [], state: 'open', updatedAt: 1 },
 ];
 
 describe('day store', () => {
   it('starts on today and loads that day only', async () => {
-    const day = createDayStore(new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS), clock);
+    const day = createDayStore(new MemoryStore(seed, SAMPLE_FLAGS), clock);
     expect(day.getState()).toMatchObject({ day: '2026-11-19', status: 'loading' });
     await day.getState().open('2026-11-19');
     expect(day.getState().status).toBe('ready');
@@ -23,16 +23,16 @@ describe('day store', () => {
   });
 
   it('saves through to the store and survives a reopen', async () => {
-    const store = new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+    const store = new MemoryStore(seed, SAMPLE_FLAGS);
     const day = createDayStore(store, clock);
     await day.getState().open('2026-11-19');
-    await day.getState().save(10, { note: 'lunch', category: 'body' });
-    await day.getState().save(9, { category: 'admin' });
+    await day.getState().save(10, { note: 'lunch' });
+    await day.getState().save(9, { state: 'done' });
 
-    expect(day.getState().byHour[9]).toMatchObject({ note: 'proposals', category: 'admin' });
+    expect(day.getState().byHour[9]).toMatchObject({ note: 'proposals', state: 'done' });
     await day.getState().open('2026-11-18');
     await day.getState().open('2026-11-19');
-    expect(day.getState().byHour[10]).toMatchObject({ note: 'lunch', category: 'body', flags: [], state: 'open', updatedAt: NOW.getTime() });
+    expect(day.getState().byHour[10]).toMatchObject({ note: 'lunch', flags: [], state: 'open', updatedAt: NOW.getTime() });
   });
 
   it('drops a slow load when the day changed underneath it', async () => {
@@ -57,7 +57,7 @@ describe('day store', () => {
   });
 
   it('puts the row back when a write fails', async () => {
-    const store = new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+    const store = new MemoryStore(seed, SAMPLE_FLAGS);
     const day = createDayStore(store, clock);
     await day.getState().open('2026-11-19');
     store.put = () => Promise.reject(new Error('disk full'));
@@ -70,7 +70,7 @@ describe('day store', () => {
   });
 
   it('keeps an edit made while a refresh was reading', async () => {
-    const store = new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+    const store = new MemoryStore(seed, SAMPLE_FLAGS);
     const day = createDayStore(store, clock);
     await day.getState().open('2026-11-19');
 
@@ -85,16 +85,16 @@ describe('day store', () => {
     const refreshing = day.getState().refresh();
     await Promise.resolve();
     await day.getState().save(10, { note: 'lunch' });
-    await day.getState().save(9, { category: 'admin' });
+    await day.getState().save(9, { state: 'done' });
     release();
     await refreshing;
 
     expect(day.getState().byHour[10]).toMatchObject({ note: 'lunch' });
-    expect(day.getState().byHour[9]).toMatchObject({ note: 'proposals', category: 'admin' });
+    expect(day.getState().byHour[9]).toMatchObject({ note: 'proposals', state: 'done' });
   });
 
   it('takes a newer row from a refresh over the one in memory', async () => {
-    const store = new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+    const store = new MemoryStore(seed, SAMPLE_FLAGS);
     const day = createDayStore(store, clock);
     await day.getState().open('2026-11-19');
     await store.sync.entries.applyRemote([{ ...seed[0], note: 'from the phone', updatedAt: 2 }]);
@@ -104,14 +104,14 @@ describe('day store', () => {
 
   describe('with a day that starts at 6am', () => {
     const rows: Entry[] = [
-      { day: '2026-11-19', hour: 3, note: 'up late', category: 'drift', flags: [], state: 'open', updatedAt: 1 },
-      { day: '2026-11-19', hour: 9, note: 'proposals', category: 'deep', flags: [], state: 'open', updatedAt: 1 },
-      { day: '2026-11-20', hour: 1, note: '', category: 'sleep', flags: [], state: 'open', updatedAt: 1 },
-      { day: '2026-11-20', hour: 8, note: 'standup', category: 'people', flags: [], state: 'open', updatedAt: 1 },
+      { day: '2026-11-19', hour: 3, note: 'up late', flags: [], state: 'open', updatedAt: 1 },
+      { day: '2026-11-19', hour: 9, note: 'proposals', flags: [], state: 'open', updatedAt: 1 },
+      { day: '2026-11-20', hour: 1, note: '', flags: [], state: 'open', updatedAt: 1 },
+      { day: '2026-11-20', hour: 8, note: 'standup', flags: [], state: 'open', updatedAt: 1 },
     ];
 
     it('loads 6am to 6am and writes the small hours under the next calendar day', async () => {
-      const store = new MemoryStore(rows, SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+      const store = new MemoryStore(rows, SAMPLE_FLAGS);
       const day = createDayStore(store, clock, { start: 6 });
       await day.getState().open('2026-11-19');
       // 3am Thursday belongs to Wednesday's day; 1am Friday belongs to Thursday's.
@@ -125,12 +125,12 @@ describe('day store', () => {
 
     it('is still yesterday before 6am', () => {
       const early = () => new Date(2026, 10, 20, 2, 30);
-      expect(createDayStore(new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS), early, { start: 6 }).getState().day).toBe('2026-11-19');
-      expect(createDayStore(new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS), early).getState().day).toBe('2026-11-20');
+      expect(createDayStore(new MemoryStore([], SAMPLE_FLAGS), early, { start: 6 }).getState().day).toBe('2026-11-19');
+      expect(createDayStore(new MemoryStore([], SAMPLE_FLAGS), early).getState().day).toBe('2026-11-20');
     });
 
     it('changes the start, keeps it, and reloads the day that holds now', async () => {
-      const store = new MemoryStore(rows, SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+      const store = new MemoryStore(rows, SAMPLE_FLAGS);
       const kept: number[] = [];
       const day = createDayStore(store, clock, { saveStart: async (start) => void kept.push(start) });
       await day.getState().open('2026-11-19');

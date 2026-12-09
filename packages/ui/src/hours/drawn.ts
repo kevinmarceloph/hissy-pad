@@ -1,5 +1,5 @@
 import { comingRepeats, lookKey, padLooks, slotKey, slotProgress, type NodeRow, type Rows, type SlotCount } from '@hissypad/core';
-import { findCategory, lookCategory, type Category } from '@hissypad/core/hours';
+import { lookCategory } from '@hissypad/core/hours';
 import type { DayKey } from '@hissypad/core/hours';
 import { hourShown, shiftDay, type Entry, type HourShown } from '@hissypad/core/hours';
 
@@ -23,14 +23,13 @@ export type DrawnHour = {
   cell: HourCell;
 };
 
-// Every hour of a day on the screen, from the pad's lines, the category list and what is stored on the hour from before 2026-11-27 (`byHour`, by hour
+// Every hour of a day on the screen, from the pad's lines, their pads' looks and what is stored on the hour from before 2026-11-27 (`byHour`, by hour
 // of the day; read only). The day screen and the hour picker both draw from this, so an
 // hour looks the same in both.
 export function drawHours(
   slots: readonly { day: DayKey; hour: number }[],
   byHour: Record<number, Entry>,
   all: Rows,
-  categories: Category[],
   palette: Theme['palette'],
   // The hour the day starts at. With it, an hour with nothing in it yet shows the recurring
   // item whose schedule falls on it (a day still to come has no instance of it yet).
@@ -51,7 +50,7 @@ export function drawHours(
     const lead = top ? undefined : comingAt(day, hour);
     // A line's category is its pad's look (lookKey), not a column of its own.
     const says = hourShown(top && { ...top, category: lookKey(all, top.id) }, more, byHour[hour], lead && { text: lead.text, category: lookKey(all, lead.id) });
-    const category = findCategory(categories, says.category) ?? looks.get(says.category ?? '');
+    const category = looks.get(says.category ?? '');
     const cell: HourCell = {
       state: says.state,
       color: category ? palette[category.color] : null,

@@ -4,7 +4,7 @@ import { fireEvent as dom } from '@testing-library/react';
 import { idOf, insertAt, setDone, slotDoneExtra, slotKey } from '@hissypad/core';
 import { dayDate, daySlots, hourLabel, MemoryStore, slotState, type Slot } from '@hissypad/core/hours';
 import { applyAll, cmdDeleteSelection, cmdSetText, loadPad, resetStore, select, usePad, zoomTo } from '@hissypad/state';
-import { cmdSetSlot, cmdSlotUnarchive, createCategoryStore, createDayStore, createFlagStore, openHours, setSlotFinder } from '@hissypad/state/hours';
+import { cmdSetSlot, cmdSlotUnarchive, createDayStore, createFlagStore, openHours, setSlotFinder } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen, within } from '../testing/rntl';
 import { drawHours } from './drawn';
@@ -36,7 +36,7 @@ function HourList({ onPick }: { onPick(slot: Slot): void }) {
   const extras = slotDoneExtra(rows);
   return (
     <>
-      {drawHours(daySlots('2026-11-19', 0), {}, rows, [], {} as never, 0).map(({ day, hour, says, count }) => {
+      {drawHours(daySlots('2026-11-19', 0), {}, rows, {} as never, 0).map(({ day, hour, says, count }) => {
         const state = slotState(day, hour, clock());
         const total = count.done + count.open;
         const extra = extras[slotKey(day, hour)] ?? 0;
@@ -70,12 +70,10 @@ async function setup(host = false) {
   await loadPad();
   const store = new MemoryStore();
   const day = createDayStore(store, clock);
-  const categories = createCategoryStore(store);
   const flags = createFlagStore(store);
-  await categories.getState().load();
   await flags.getState().load();
   await render(
-    <StoresProvider day={day} categories={categories} flags={flags}>
+    <StoresProvider day={day} flags={flags}>
       <LinesContext.Provider value={host ? () => <HostRows /> : null}>
         <Both />
       </LinesContext.Provider>

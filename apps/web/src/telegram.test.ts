@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { compareRank, isValidRank, parseRepeat, ranksBetween, slotRuns } from '@hissypad/core'
 import { AGENT } from '../../../supabase/functions/telegram/agent'
-import { addDays, DEMO_CATEGORIES, DEMO_MARKER, demoId, demoRows, type DemoRow } from '../../../supabase/functions/telegram/demo'
+import { addDays, DEMO_MARKER, demoId, demoRows, type DemoRow } from '../../../supabase/functions/telegram/demo'
 import { categoryOf, getLine, listLines, listPads, onDay, placeOf, runTool, search, slotWords, table, wordsOf, type Line, type Table } from '../../../supabase/functions/telegram/lines'
 import { chunks, command, nowLine, readUpdate, todayIn } from '../../../supabase/functions/telegram/shape'
 
@@ -19,7 +19,7 @@ const texts = (found: { lines: { text: string }[] }) => found.lines.map((l) => l
 
 beforeAll(async () => {
   rows = await demoRows(USER, TODAY, NOW, ranksBetween)
-  t = table(rows, DEMO_CATEGORIES)
+  t = table(rows)
 })
 
 describe('telegram: the demo pad', () => {
@@ -81,11 +81,12 @@ describe('telegram: the tools', () => {
   it('narrows by state, pad and category', () => {
     expect(texts(search(t, { pad: 'trip to baguio', state: 'done' })).sort()).toEqual(['Book the bus tickets (Friday night, 11pm trip)', 'Jacket'])
     expect(texts(search(t, { pad: 'Reading list', state: 'open' }))).toHaveLength(3)
-    expect(search(t, { category: 'errands' }).lines.every((l) => l.category === 'Errands')).toBe(true)
+    expect(search(t, { category: 'work', state: 'open' }).lines.length).toBeGreaterThan(3)
+    expect(search(t, { category: 'work' }).lines.every((l) => l.pad === 'Work' && l.category === 'Work')).toBe(true)
     expect(search(t, { query: 'gym' }).lines[0]).toMatchObject({ state: 'cancelled' })
   })
 
-  it('says a line\'s category from its pad: the nearest sub-pad with a look, else the pad, else the old column', () => {
+  it('says a line\'s category from its pad: the nearest sub-pad with a look, else the pad', () => {
     const row = (id: string, parent_id: string | null, text: string, more: Partial<Line> = {}): Line => ({ id, parent_id, rank: id, text, done: false, deleted_at: null, ...more })
     const mine = table([
       row('p', null, 'IGS', { pad: true, icon: '🥪', color: 'brown' }),
@@ -95,11 +96,11 @@ describe('telegram: the tools', () => {
       row('h', 'p', 'A plain header', { header: true }),
       row('c', 'h', 'Under a header with no look'),
       row('q', null, 'Plain pad', { pad: true }),
-      row('d', 'q', 'In a pad with no look', { category: 'home' }),
+      row('d', 'q', 'In a pad with no look'),
       row('e', null, 'In the Inbox'),
-    ], [{ id: 'home', label: 'Home' }])
+    ])
     const of = (id: string) => categoryOf(mine, mine.byId.get(id)!)
-    expect([of('a'), of('b'), of('c'), of('d'), of('e')]).toEqual(['Weekly Prep', 'IGS', 'IGS', 'Home', ''])
+    expect([of('a'), of('b'), of('c'), of('d'), of('e')]).toEqual(['Weekly Prep', 'IGS', 'IGS', '', ''])
     expect(search(mine, { category: 'weekly prep' }).lines.map((l) => l.text).sort()).toEqual(['Market list', 'Weekly Prep — every Friday'])
     expect(search(mine, { query: 'rethink' }).lines[0]).toMatchObject({ pad: 'IGS', category: 'IGS' })
   })
@@ -117,7 +118,7 @@ describe('telegram: the tools', () => {
   it('says where a line is and what marks it', () => {
     const deposit = search(t, { query: 'deposit' }).lines[0]!
     expect(deposit).toMatchObject({ pad: 'Trip to Baguio', under: ['Reserve the transient house'], scheduled: '2026-12-09', state: 'open' })
-    expect(search(t, { query: 'faucet' }).lines[0]).toMatchObject({ pad: 'Inbox', later_until: '2026-12-10', category: 'Home' })
+    expect(search(t, { query: 'faucet' }).lines[0]).toMatchObject({ pad: 'Inbox', later_until: '2026-12-10' })
     const plants = search(t, { query: 'water plants' }).lines
     expect(plants.find((l) => l.recurring)).toBeDefined()
     expect(plants.find((l) => !l.recurring)).toMatchObject({ state: 'done', scheduled: '2026-12-08 08:00-09:00' })

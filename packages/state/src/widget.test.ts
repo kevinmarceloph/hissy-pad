@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { idOf, listPads, setCategory, setSlot } from '@hissypad/core'
+import { idOf, listPads, setSlot } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { applyAll, dayNow, loadPad, openToday, usePad } from './store'
 import { undo } from './history'
@@ -246,7 +246,6 @@ describe('the widget', () => {
     put('A', '2026-11-25T13') // an hour that is over
     put('C', '2026-11-26T09')
     cmdWidgetActions([{ dir: 'state', id: id('B1'), state: 'done' }, { dir: 'state', id: id('D'), state: 'doing' }])
-    applyAll((rows, ctx) => setCategory(rows, ctx, [id('B')], 'deep'), { label: 'test' })
     const category = (cat: string) => (cat === 'deep' ? { label: 'Deep work', icon: '', light: '#111111', dark: '#eeeeee' } : undefined)
     const { hours } = widgetSnapshot(all(), { left: null, right: null }, { now, category })
     expect(widgetHourKey(now)).toBe('2026-11-25T14')
@@ -258,7 +257,6 @@ describe('the widget', () => {
         { id: id('B2'), text: 'B2', subs: 0, depth: 1 },
         { id: id('D'), text: 'D', subs: 0, state: 'doing' },
       ],
-      category: category('deep'),
     })
     // The next hour starts with D, which has no category.
     expect(hours['2026-11-25T15']).toEqual({ items: [{ id: id('D'), text: 'D', subs: 0, state: 'doing' }] })

@@ -52,7 +52,6 @@ export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'f
       ) : (
         <StoresProvider
           day={stores.day}
-          categories={stores.categories}
           flags={stores.flags}
           sync={stores.sync}
           chimes={stores.chimes}>
@@ -79,7 +78,7 @@ export function HoursSettingsApp({ scheme = null }: Pick<Props, 'scheme'>) {
       {!stores.ready ? (
         <Notice title={stores.failed ? 'Hours could not open its rows.' : 'Opening your settings.'} detail={stores.failed} />
       ) : (
-        <StoresProvider day={stores.ready.day} categories={stores.ready.categories} flags={stores.ready.flags} chimes={stores.ready.chimes}>
+        <StoresProvider day={stores.ready.day} flags={stores.ready.flags} chimes={stores.ready.chimes}>
           <SettingsBody />
         </StoresProvider>
       )}

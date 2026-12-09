@@ -1,21 +1,20 @@
 import { vi } from 'vitest';
-import { SAMPLE_CATEGORIES, SAMPLE_FLAGS } from '@hissypad/core/hours';
+import { SAMPLE_FLAGS } from '@hissypad/core/hours';
 import { fireEvent, render, screen } from '../testing/rntl';
 
 import { MemoryStore } from '@hissypad/core/hours';
-import { createCategoryStore } from '@hissypad/state/hours';
 import { createDayStore } from '@hissypad/state/hours';
 import { createFlagStore } from '@hissypad/state/hours';
 import { StoresProvider } from './provider';
 
 import { FlagsScreen } from './FlagsScreen';
 
-async function setup(store = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS)) {
+async function setup(store = new MemoryStore([], SAMPLE_FLAGS)) {
   const flags = createFlagStore(store, { makeId: () => 'fnew000001' });
   await flags.getState().load();
   const onBack = vi.fn();
   await render(
-    <StoresProvider day={createDayStore(store)} categories={createCategoryStore(store)} flags={flags}>
+    <StoresProvider day={createDayStore(store)} flags={flags}>
       <FlagsScreen onBack={onBack} />
     </StoresProvider>,
   );

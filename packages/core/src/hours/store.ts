@@ -1,4 +1,3 @@
-import type { Category } from './categories';
 import type { DayKey } from './day';
 import { withState, type Entry } from './entry';
 import type { Flag } from './flags';
@@ -10,12 +9,6 @@ export interface EntryStore {
   listDay(day: DayKey): Promise<Entry[]>;
   // A local edit: the row is dirty until sync has pushed it.
   put(entry: Entry): Promise<void>;
-}
-
-export interface CategoryStore {
-  // Every category, archived ones included, in no particular order.
-  listCategories(): Promise<Category[]>;
-  putCategory(category: Category): Promise<void>;
 }
 
 export interface FlagStore {
@@ -44,7 +37,6 @@ export type Setting = { key: string; value: string; updatedAt: number };
 export interface SyncLocal {
   settings: SyncTable<Setting>;
   entries: SyncTable<Entry>;
-  categories: SyncTable<Category>;
   flags: SyncTable<Flag>;
   getMeta(key: string): Promise<string | null>;
   // null removes the key.
@@ -54,8 +46,9 @@ export interface SyncLocal {
 type Tracked<Row> = { row: Row; dirty: boolean };
 
 // (A device may still hold rows of a table named 'recurring', the recurring plans removed on
-// 2026-11-30: open() leaves a row of a table it does not know alone.)
-export type HoursTable = 'entries' | 'categories' | 'flags' | 'settings';
+// 2026-11-30, or 'categories', Hours' own list until a pad became the category on
+// 2026-12-09: open() leaves a row of a table it does not know alone.)
+export type HoursTable = 'entries' | 'flags' | 'settings';
 
 // One stored row as the backend keeps it: which table, its key there, the row as JSON-able
 // data and whether sync still has to push it.
@@ -134,9 +127,8 @@ function syncTable<Row extends { updatedAt: number }>(
 
 const slotKey = (day: DayKey, hour: number) => `${day}T${hour}`;
 
-export class HoursStore implements EntryStore, CategoryStore, FlagStore {
+export class HoursStore implements EntryStore, FlagStore {
   private rows = new Map<string, Tracked<Entry>>();
-  private categories = new Map<string, Tracked<Category>>();
   private flags = new Map<string, Tracked<Flag>>();
   private settings = new Map<string, Tracked<Setting>>();
   private backend: HoursBackend;
@@ -151,7 +143,6 @@ export class HoursStore implements EntryStore, CategoryStore, FlagStore {
     this.sync = {
       settings: syncTable(this.settings, (r) => r.key, (keys) => this.save('settings', this.settings, keys)),
       entries: syncTable(this.rows, (e) => slotKey(e.day, e.hour), (keys) => this.save('entries', this.rows, keys)),
-      categories: syncTable(this.categories, (c) => c.id, (keys) => this.save('categories', this.categories, keys)),
       flags: syncTable(this.flags, (f) => f.id, (keys) => this.save('flags', this.flags, keys)),
       getMeta: (name) => backend.getMeta(name),
       setMeta: (name, value) => backend.setMeta(name, value),
@@ -162,19 +153,12 @@ export class HoursStore implements EntryStore, CategoryStore, FlagStore {
   async open(): Promise<void> {
     const maps: Record<HoursTable, Map<string, Tracked<never>>> = {
       entries: this.rows as Map<string, Tracked<never>>,
-      categories: this.categories as Map<string, Tracked<never>>,
       flags: this.flags as Map<string, Tracked<never>>,
       settings: this.settings as Map<string, Tracked<never>>,
     };
     for (const stored of await this.backend.load()) {
-      // A category saved before categories had an icon has none.
-      // And an hour saved before hours had a state has none.
-      const row =
-        stored.table === 'categories'
-          ? { icon: '', ...(stored.row as object) }
-          : stored.table === 'entries'
-            ? withState(stored.row as Entry)
-            : stored.row;
+      // An hour saved before hours had a state has none.
+      const row = stored.table === 'entries' ? withState(stored.row as Entry) : stored.row;
       maps[stored.table]?.set(stored.key, { row: row as never, dirty: stored.dirty });
     }
   }
@@ -206,14 +190,6 @@ export class HoursStore implements EntryStore, CategoryStore, FlagStore {
     return this.write('entries', this.rows, slotKey(entry.day, entry.hour), entry);
   }
 
-  async listCategories(): Promise<Category[]> {
-    return [...this.categories.values()].map((t) => t.row);
-  }
-
-  putCategory(category: Category): Promise<void> {
-    return this.write('categories', this.categories, category.id, category);
-  }
-
   async listFlags(): Promise<Flag[]> {
     return [...this.flags.values()].map((t) => t.row);
   }
@@ -234,10 +210,9 @@ export class HoursStore implements EntryStore, CategoryStore, FlagStore {
 
 // For tests: a store that starts with these rows, all of them waiting to be pushed.
 export class MemoryStore extends HoursStore {
-  constructor(seed: Entry[] = [], categories: Category[] = [], flags: Flag[] = []) {
+  constructor(seed: Entry[] = [], flags: Flag[] = []) {
     super();
     for (const entry of seed) void this.put(entry);
-    for (const category of categories) void this.putCategory(category);
     for (const flag of flags) void this.putFlag(flag);
   }
 }

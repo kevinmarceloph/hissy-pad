@@ -9,21 +9,18 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   cleanDayStart, formatChimes, HoursStore, parseChimes,
-  type Category, type CategoryPatch, type ChimeOutcome, type ColorKey, type DayKey, type HoursBackend,
+  type ChimeOutcome, type DayKey, type HoursBackend,
 } from '@hissypad/core/hours';
 
-import { createCategoryStore, type CategoriesStore } from './category-store';
 import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chime-store';
 import { createDayStore, type DayStore } from './day-store';
 import { createSyncEngine, cursorKey, type Remote, type SyncEngine, type SyncStatus } from './engine';
 import { createFlagStore, type FlagsStore } from './flag-store';
 import { createSupabaseRemote } from './remote';
-import { adoptLineCategories } from './line-categories';
 import { cmdSlotAdd } from './slots';
 import { formatFolded, parseFolded } from '@hissypad/core';
 import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
-export * from './category-store';
 export * from './chime-store';
 export * from './day-store';
 export * from './flag-store';
@@ -88,7 +85,6 @@ export type HoursSyncStore = StoreApi<{ status: SyncStatus | null }>;
 export interface HoursStores {
   store: HoursStore;
   day: DayStore;
-  categories: CategoriesStore;
   flags: FlagsStore;
   chimes: ChimeStore;
   sync: HoursSyncStore;
@@ -129,7 +125,6 @@ async function open(): Promise<HoursStores> {
     const day = createDayStore(store, undefined, {
       saveStart: (start) => store.putSetting(DAY_START_KEY, String(start), Date.now()),
     });
-    const categories = createCategoryStore(store);
     const flags = createFlagStore(store);
     const platform = chimePlatform;
     const chimes = platform
@@ -139,12 +134,7 @@ async function open(): Promise<HoursStores> {
           save: (minutes) => store.putSetting(CHIMES_KEY, formatChimes(minutes), Date.now()),
         })
       : createStaticChimeStore();
-    await Promise.all([categories.getState().load(), flags.getState().load()]);
-    // The pad draws a line's category as its icon, so it follows the list wherever it changes.
-    adoptLineCategories(categories.getState().list);
-    categories.subscribe((s, before) => {
-      if (s.list !== before.list) adoptLineCategories(s.list);
-    });
+    await flags.getState().load();
     // The day on the screen depends on the day start, so it is read before anything draws.
     day.getState().adoptStart(cleanDayStart(store.getSetting(DAY_START_KEY)));
     chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)));
@@ -161,7 +151,7 @@ async function open(): Promise<HoursStores> {
         add();
       });
     });
-    const stores: HoursStores = { store, day, categories, flags, chimes, sync: syncStore };
+    const stores: HoursStores = { store, day, flags, chimes, sync: syncStore };
     ready = stores;
     // The pad's day is Hours' day: until now it was read with a day that starts at midnight.
     refreshDay();
@@ -171,26 +161,6 @@ async function open(): Promise<HoursStores> {
     if (signedIn) await startEngine(stores, signedIn.remote, signedIn.userId);
     return stores;
   }
-}
-
-// A category made from the pad's category picker, in place: the same as adding one on the
-// categories screen. Null when it could not be saved.
-export async function cmdAddCategory(label: string, icon: string, color: ColorKey): Promise<Category | null> {
-  return (await openHours()).categories.getState().add(label, icon, color);
-}
-
-// The category picker's edit mode: rename, recolor, archive and reorder without leaving it.
-export async function cmdUpdateCategory(id: string, patch: CategoryPatch): Promise<void> {
-  await (await openHours()).categories.getState().update(id, patch);
-}
-
-export async function cmdMoveCategory(id: string, by: -1 | 1): Promise<void> {
-  await (await openHours()).categories.getState().move(id, by);
-}
-
-// A drag's drop in the category picker: the category at this place among the active ones.
-export async function cmdPlaceCategory(id: string, index: number): Promise<void> {
-  await (await openHours()).categories.getState().place(id, index);
 }
 
 // ---- settings -----------------------------------------------------------------------------
@@ -247,10 +217,9 @@ async function claimFor(stores: HoursStores, user: string) {
   if (last === user) return;
   if (last !== null) {
     await local.entries.markAllDirty();
-    await local.categories.markAllDirty();
     await local.flags.markAllDirty();
     await local.settings.markAllDirty();
-    for (const table of ['entries', 'categories', 'flags', 'settings']) await local.setMeta(cursorKey(table), null);
+    for (const table of ['entries', 'flags', 'settings']) await local.setMeta(cursorKey(table), null);
   }
   await local.setMeta(USER_KEY, user);
 }
@@ -266,7 +235,6 @@ async function startEngine(stores: HoursStores, remote: Remote, userId: string) 
     remote,
     onPulled: () => {
       followSettings(stores);
-      void stores.categories.getState().refresh();
       void stores.flags.getState().refresh();
       void stores.day.getState().refresh();
     },

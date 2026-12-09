@@ -16,8 +16,8 @@ const all = table(
   row({ id: 'loose', parentId: 'misc', rank: 'a1' }),
   row({ id: 'top', parentId: 'igs', rank: 'a3' }),
   row({ id: 'dump', pad: true, rank: 'a2' }),
-  row({ id: 'link', parentId: 'dump', rank: 'a1', category: 'old' }),
-  row({ id: 'inbox', rank: 'a0', category: 'old' }),
+  row({ id: 'link', parentId: 'dump', rank: 'a1' }),
+  row({ id: 'inbox', rank: 'a0' }),
   row({ id: 'bare', rank: 'a00' }),
 )
 
@@ -37,9 +37,9 @@ describe('a line takes its look from its pad', () => {
     expect(lookRow(all, 'link')).toBeNull()
     expect(lookRow(all, 'inbox')).toBeNull()
   })
-  it('a line that finds none still says its old category', () => {
-    expect(lookKey(all, 'link')).toBe('old')
-    expect(lookKey(all, 'inbox')).toBe('old')
+  it('a line that finds none has no category', () => {
+    expect(lookKey(all, 'link')).toBeNull()
+    expect(lookKey(all, 'inbox')).toBeNull()
     expect(lookKey(all, 'bare')).toBeNull()
     expect(lookKey(all, 'top')).toBe('igs')
   })

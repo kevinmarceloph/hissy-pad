@@ -1,7 +1,6 @@
 // An in-memory stand-in for the Supabase hours tables with the same rules as the
 // migrations: last write wins on updatedAt, synced_at stamped by the server, realtime
 // nudges. Used by the engine tests and the screen tests.
-import type { Category } from '@hissypad/core/hours';
 import type { Entry } from '@hissypad/core/hours';
 import type { Flag } from '@hissypad/core/hours';
 import type { Setting } from '@hissypad/core/hours';
@@ -12,7 +11,6 @@ type Stored<Row> = Map<string, Pulled<Row>>;
 
 export interface FakeRemote extends Remote {
   entryRows: Stored<Entry>;
-  categoryRows: Stored<Category>;
   flagRows: Stored<Flag>;
   settingRows: Stored<Setting>;
   pushes: number;
@@ -62,19 +60,16 @@ export function createFakeRemote(): FakeRemote {
   }
 
   const entryRows: Stored<Entry> = new Map();
-  const categoryRows: Stored<Category> = new Map();
   const flagRows: Stored<Flag> = new Map();
   const settingRows: Stored<Setting> = new Map();
 
   const remote: FakeRemote = {
     entryRows,
-    categoryRows,
     flagRows,
     settingRows,
     pushes: 0,
     settings: table(settingRows, (r) => r.key),
     entries: table(entryRows, (e) => `${e.day}T${e.hour}`),
-    categories: table(categoryRows, (c) => c.id),
     flags: table(flagRows, (f) => f.id),
     failNextPush(error) {
       fail = error;

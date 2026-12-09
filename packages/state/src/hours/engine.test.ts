@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
-import { SAMPLE_CATEGORIES, patchCategory } from '@hissypad/core/hours';
 import { applyPatch, type Entry } from '@hissypad/core/hours';
 import { SAMPLE_FLAGS, patchFlag } from '@hissypad/core/hours';
 import { MemoryStore } from '@hissypad/core/hours';
@@ -8,11 +7,10 @@ import { createSyncEngine, cursorKey, PULL_EPOCH, syncLine, type SyncStatus } fr
 import { createFakeRemote, type FakeRemote } from './fakeRemote';
 
 const DAY = '2026-11-19';
-const entry = (hour: number, note: string, updatedAt: number, category: string | null = null): Entry => ({
+const entry = (hour: number, note: string, updatedAt: number): Entry => ({
   day: DAY,
   hour,
   note,
-  category,
   flags: [],
   state: 'open',
   updatedAt,
@@ -20,7 +18,7 @@ const entry = (hour: number, note: string, updatedAt: number, category: string |
 
 // One device: its own local store, an engine on the shared server.
 function device(remote: FakeRemote, seed: Entry[] = []) {
-  const store = new MemoryStore(seed, SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+  const store = new MemoryStore(seed, SAMPLE_FLAGS);
   const statuses: SyncStatus[] = [];
   let pulled = 0;
   const engine = createSyncEngine({
@@ -37,21 +35,21 @@ function device(remote: FakeRemote, seed: Entry[] = []) {
 }
 
 describe('sync engine', () => {
-  it('pushes everything on a first sync: the hours and the seeded categories', async () => {
+  it('pushes everything on a first sync: the hours and the seeded flags', async () => {
     const remote = createFakeRemote();
-    const a = device(remote, [entry(9, 'proposals', 100, 'deep')]);
+    const a = device(remote, [entry(9, 'proposals', 100)]);
     await a.engine.sync();
 
     expect(remote.entryRows.size).toBe(1);
-    expect(remote.categoryRows.size).toBe(8);
+    expect(remote.flagRows.size).toBe(3);
     expect(await a.store.sync.entries.dirty()).toEqual([]);
-    expect(await a.store.sync.categories.dirty()).toEqual([]);
+    expect(await a.store.sync.flags.dirty()).toEqual([]);
     expect(a.engine.status()).toEqual({ state: 'idle', pending: 0, lastSyncAt: 1_795_000_000_000, error: null });
   });
 
   it('brings a second device up to date, and says so once', async () => {
     const remote = createFakeRemote();
-    const a = device(remote, [entry(9, 'proposals', 100, 'deep'), entry(10, 'lunch', 100, 'body')]);
+    const a = device(remote, [entry(9, 'proposals', 100), entry(10, 'lunch', 100)]);
     await a.engine.sync();
 
     const b = device(remote);
@@ -65,17 +63,6 @@ describe('sync engine', () => {
     expect(await b.store.sync.getMeta(cursorKey('entries'))).not.toBeNull();
   });
 
-  it('does not duplicate the default categories two devices both seeded', async () => {
-    const remote = createFakeRemote();
-    const a = device(remote);
-    const b = device(remote);
-    await a.engine.sync();
-    await b.engine.sync();
-    expect(remote.categoryRows.size).toBe(8);
-    expect(await b.store.listCategories()).toHaveLength(8);
-    expect(await b.store.sync.categories.dirty()).toEqual([]);
-  });
-
   it('syncs the flag list and an hour`s flags', async () => {
     const remote = createFakeRemote();
     const a = device(remote);
@@ -86,13 +73,13 @@ describe('sync engine', () => {
 
     await a.store.putFlag(patchFlag(SAMPLE_FLAGS[2], { label: 'Hungry or tired' }, 500));
     await a.store.put(
-      applyPatch(undefined, DAY, 9, { note: 'scrolled', category: 'drift', flags: ['halts'] }, 500),
+      applyPatch(undefined, DAY, 9, { note: 'scrolled', flags: ['halts'] }, 500),
     );
     await a.engine.sync();
     await b.engine.sync();
 
     expect((await b.store.listFlags()).find((f) => f.id === 'halts')!.label).toBe('Hungry or tired');
-    expect((await b.store.listDay(DAY))[0]).toMatchObject({ note: 'scrolled', category: 'drift', flags: ['halts'] });
+    expect((await b.store.listDay(DAY))[0]).toMatchObject({ note: 'scrolled', flags: ['halts'] });
     expect(await b.store.sync.flags.dirty()).toEqual([]);
   });
 
@@ -117,39 +104,21 @@ describe('sync engine', () => {
 
   it('carries a cleared hour to the other device as an empty row', async () => {
     const remote = createFakeRemote();
-    const a = device(remote, [entry(9, 'proposals', 100, 'deep')]);
+    const a = device(remote, [entry(9, 'proposals', 100)]);
     const b = device(remote);
     await a.engine.sync();
     await b.engine.sync();
 
     const before = (await a.store.listDay(DAY))[0];
-    await a.store.put(applyPatch(before, DAY, 9, { note: '', category: null }, 300));
+    await a.store.put(applyPatch(before, DAY, 9, { note: '' }, 300));
     await a.engine.sync();
     await b.engine.sync();
-    expect(await b.store.listDay(DAY)).toEqual([{ day: DAY, hour: 9, note: '', category: null, flags: [], state: 'open', updatedAt: 300 }]);
-  });
-
-  it('syncs a renamed, recolored and archived category', async () => {
-    const remote = createFakeRemote();
-    const a = device(remote);
-    const b = device(remote);
-    await a.engine.sync();
-    await b.engine.sync();
-
-    await a.store.putCategory(patchCategory(SAMPLE_CATEGORIES[0], { label: 'Focus', color: 'indigo' }, 500));
-    await a.store.putCategory(patchCategory(SAMPLE_CATEGORIES[7], { archived: true }, 500));
-    await a.engine.sync();
-    await b.engine.sync();
-
-    const list = await b.store.listCategories();
-    expect(list.find((c) => c.id === 'deep')).toMatchObject({ label: 'Focus', color: 'indigo' });
-    expect(list.find((c) => c.id === 'drift')!.archived).toBe(true);
+    expect(await b.store.listDay(DAY)).toEqual([{ day: DAY, hour: 9, note: '', flags: [], state: 'open', updatedAt: 300 }]);
   });
 
   it('keeps a row dirty when it was edited while its push was in flight', async () => {
     const remote = createFakeRemote();
     const a = device(remote, [entry(9, 'first', 100)]);
-    await a.store.sync.categories.markClean(SAMPLE_CATEGORIES);
     await a.store.sync.flags.markClean(SAMPLE_FLAGS); // only the entry is waiting
 
     const release = remote.holdNextPush();
@@ -170,8 +139,8 @@ describe('sync engine', () => {
     const a = device(remote, [entry(9, 'proposals', 100)]);
     remote.failNextPush(new Error('network down'));
     await a.engine.sync();
-    // The categories' push failed; the flags and the hour still went, so 8 rows wait, not 12.
-    expect(a.engine.status()).toMatchObject({ state: 'error', error: 'network down', pending: 8 });
+    // The flags' push failed; the hour still went, so 3 rows wait, not 4.
+    expect(a.engine.status()).toMatchObject({ state: 'error', error: 'network down', pending: 3 });
 
     await a.engine.sync();
     expect(a.engine.status()).toMatchObject({ state: 'idle', error: null, pending: 0 });
@@ -233,7 +202,7 @@ describe('sync engine', () => {
     const a = device(remote, many);
     await a.engine.sync();
 
-    const store = new MemoryStore([], SAMPLE_CATEGORIES, SAMPLE_FLAGS);
+    const store = new MemoryStore([], SAMPLE_FLAGS);
     const small = createSyncEngine({ local: store.sync, remote, pageSize: 5, cursorSlackMs: 0 });
     await small.sync();
     expect(await store.listDay(DAY)).toHaveLength(24);
@@ -247,13 +216,10 @@ describe('sync engine', () => {
     // A different account: a different, empty server. Old cursors would skip its rows.
     const second = createFakeRemote();
     await a.store.sync.entries.markAllDirty();
-    await a.store.sync.categories.markAllDirty();
     await a.store.sync.setMeta(cursorKey('entries'), null);
-    await a.store.sync.setMeta(cursorKey('categories'), null);
     const again = createSyncEngine({ local: a.store.sync, remote: second });
     await again.sync();
     expect(second.entryRows.size).toBe(1);
-    expect(second.categoryRows.size).toBe(8);
   });
 
   it('carries a setting to the other device, one key at a time', async () => {
