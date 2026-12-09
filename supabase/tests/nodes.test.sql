@@ -184,6 +184,8 @@ select is((select later_rank from public.nodes where id = 'aaaaaaaa-0000-0000-00
 
 -- The days and rules left in the old columns are moved by nodes_move_later() (2026-12-09: the
 -- updates in the migration before it raised no updated_at, so the trigger dropped them all).
+-- As the owner from here on: the move is the owner's, and so is a trigger switched off.
+reset role;
 alter table public.nodes disable trigger nodes_before_write;
 update public.nodes set out_until = '2026-12-24', later_until = null, repeat_rule = '{"mode":"every","n":3,"unit":"d"}', repeat_plan = null where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 alter table public.nodes enable trigger nodes_before_write;
