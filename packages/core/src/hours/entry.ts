@@ -18,7 +18,7 @@ export function cleanHourState(raw: unknown): HourState | null {
 //
 // Since 2026-11-27 (Kevin, "rethink the hour view, round 3") nothing on screen writes one:
 // an hour is the lines put in it, and its title, category and state are its first line's.
-// The rows stay for what they already hold (a summary, a category and a state typed before
+// The rows stay for what they already hold (a summary and a state typed before
 // that day, shown only for an hour with no lines) and for the flags, which are hidden for
 // now and kept for a later version. The plan columns (`planned`, `planned_note`) are gone
 // from the code and, since the same day, from the server.
@@ -27,8 +27,6 @@ export type Entry = {
   hour: number; // 0-23, device local time
   // Deprecated: the summary once typed for the hour.
   note: string;
-  // Deprecated: the category once chosen for the hour.
-  category: string | null;
   // The ids of the flags (src/core/flags.ts) that are on for this hour, sorted. Hidden for now.
   flags: string[];
   // Deprecated: the state once set by hand.
@@ -38,14 +36,13 @@ export type Entry = {
 
 export type EntryPatch = {
   note?: string;
-  category?: string | null;
   flags?: string[];
   state?: HourState;
 };
 
-// Something was written on the hour itself: a summary, a category or a flag.
-export function isLogged(entry: Pick<Entry, 'note' | 'category' | 'flags'> | undefined): boolean {
-  return !!entry && (entry.category !== null || entry.note.trim() !== '' || entry.flags.length > 0);
+// Something was written on the hour itself: a summary or a flag.
+export function isLogged(entry: Pick<Entry, 'note' | 'flags'> | undefined): boolean {
+  return !!entry && (entry.note.trim() !== '' || entry.flags.length > 0);
 }
 
 export function hourState(entry: Pick<Entry, 'state'> | undefined): HourState {
@@ -92,8 +89,8 @@ export function hourShown(
   if (top) {
     return { title: shortLinks(firstLine(top.text)), more, category: top.category, state: top.done ? 'done' : top.doing ? 'doing' : 'open', from: 'line' };
   }
-  if (old && (old.note.trim() !== '' || old.category !== null)) {
-    return { title: firstLine(old.note), more: 0, category: old.category, state: old.state, from: 'old' };
+  if (old && old.note.trim() !== '') {
+    return { title: firstLine(old.note), more: 0, category: null, state: old.state, from: 'old' };
   }
   if (coming) return { title: `↻ ${shortLinks(firstLine(coming.text))}`, more: 0, category: coming.category, state: 'open', from: 'repeat' };
   return { title: '', more: 0, category: null, state: 'open', from: null };
@@ -110,7 +107,6 @@ export function applyPatch(
     day,
     hour,
     note: patch.note ?? base?.note ?? '',
-    category: patch.category !== undefined ? patch.category : (base?.category ?? null),
     flags: cleanFlagIds(patch.flags ?? base?.flags ?? []),
     state: patch.state ?? base?.state ?? 'open',
     // Never go backwards: a device with a slow clock still produces a newer write than

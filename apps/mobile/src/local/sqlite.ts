@@ -60,7 +60,6 @@ const toRow = (r: Row): NodeRow => ({
   divider: r.divider === 1 && r.numbered !== 1 && r.header !== 1,
   pad: r.pad === 1,
   slot: r.slot ?? null,
-  category: r.category ?? null,
   updatedAt: r.updated_at,
   deletedAt: r.deleted_at,
   trashed: r.trashed === 1 && r.deleted_at !== null,
@@ -70,7 +69,7 @@ const toRow = (r: Row): NodeRow => ({
 // fell two short when repeat and origin were added, and every sync failed: 2026-11-27).
 const NODE_COLUMNS = [
   'id', 'parent_id', 'rank', 'text', 'done', 'done_at', 'collapsed', 'numbered', 'header', 'pad', 'updated_at', 'deleted_at',
-  'slot', 'category', 'doing', 'pinned', 'count_hidden', 'due', 'fresh', 'divider', 'repeat', 'origin', 'cancelled', 'trashed',
+  'slot', 'doing', 'pinned', 'count_hidden', 'due', 'fresh', 'divider', 'repeat', 'origin', 'cancelled', 'trashed',
   'icon', 'color', 'hidden', 'later_rank',
 ] as const
 const UPSERT_NODE =
@@ -169,7 +168,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
         for (const r of rows) {
           await d.runAsync(
             UPSERT_NODE,
-            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.category ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null, r.cancelled ? 1 : 0, r.trashed ? 1 : 0, r.icon ?? null, r.color ?? null, r.hidden ? 1 : 0, r.laterRank ?? null,
+            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null, r.cancelled ? 1 : 0, r.trashed ? 1 : 0, r.icon ?? null, r.color ?? null, r.hidden ? 1 : 0, r.laterRank ?? null,
           )
           if (opts.dirty) await d.runAsync('insert or ignore into dirty (id) values (?)', r.id)
         }

@@ -129,7 +129,6 @@ export function insertOutline(
       divider: l.divider === true,
       pad: false,
       slot: null,
-      category: null,
       pinned: false,
       countHidden: false, icon: null, color: null, hidden: false, laterRank: null,
       due: null,

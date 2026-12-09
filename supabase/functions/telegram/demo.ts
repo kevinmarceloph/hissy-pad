@@ -1,21 +1,12 @@
 // The demo account's pad: what a chat that is linked to no account asks about. Made up,
 // small, and with one of everything the bot has to tell apart (pads, sub items, done and
-// cancelled lines, hours, days, Later, a recurring item, an archived line, categories).
+// cancelled lines, hours, days, Later, a recurring item, an archived line, pads with a look).
 //
 // Its days are written from today, so "what is on today" has an answer on any day: the
 // function writes the rows again when the day has changed (ensureDemo in index.ts). The
 // ids are made from the account and each line's key, so writing twice is writing over.
 // No import and nothing of Deno's, so Vitest runs it (apps/web/src/telegram.test.ts) and
 // the same rows are the fixture the bot's tools are tested on.
-
-export const DEMO_CATEGORIES = [
-  { id: 'work', label: 'Work', color: 'blue', icon: '' },
-  { id: 'home', label: 'Home', color: 'moss', icon: '' },
-  { id: 'errands', label: 'Errands', color: 'ochre', icon: '' },
-  { id: 'reading', label: 'Reading', color: 'plum', icon: '' },
-] as const
-
-type Cat = (typeof DEMO_CATEGORIES)[number]['id']
 
 interface Spec {
   key: string
@@ -31,7 +22,7 @@ interface Spec {
   hour?: [day: number, from: number, hours?: number]
   later?: number       // out until this many days from today
   repeat?: 'daily'     // a recurring item's template
-  cat?: Cat
+  color?: string       // a pad's look: the pad is the category
   pinned?: true
   kids?: Spec[]
 }
@@ -42,20 +33,20 @@ export const DEMO_MARKER = 'plan'
 const TREE: Spec[] = [
   { key: DEMO_MARKER, text: 'Plan the day', day: 0, pinned: true },
   { key: 'mika', text: 'Reply to Mika about the Baguio dates', doing: true, day: 0 },
-  { key: 'dentist', text: 'Call the dentist about the chipped tooth', hour: [0, 15], cat: 'errands' },
-  { key: 'plants-today', text: 'Water the plants', hour: [0, 8], done: 0, cat: 'home' },
-  { key: 'passport', text: 'Renew passport: book the DFA appointment', hour: [1, 10, 2], cat: 'errands',
+  { key: 'dentist', text: 'Call the dentist about the chipped tooth', hour: [0, 15] },
+  { key: 'plants-today', text: 'Water the plants', hour: [0, 8], done: 0 },
+  { key: 'passport', text: 'Renew passport: book the DFA appointment', hour: [1, 10, 2],
     kids: [
       { key: 'passport-photo', text: 'Bring the old passport and a photocopy' },
       { key: 'passport-fee', text: 'Fee is 950 pesos for regular processing' },
     ] },
-  { key: 'bill', text: 'Pay the electric bill', done: 1, cat: 'home' },
-  { key: 'sqlite', text: 'A visual guide to SQLite indexes https://example.com/sqlite-indexes', cat: 'reading' },
+  { key: 'bill', text: 'Pay the electric bill', done: 1 },
+  { key: 'sqlite', text: 'A visual guide to SQLite indexes https://example.com/sqlite-indexes' },
   { key: 'gym', text: 'Cancel the gym trial', done: 2, cancelled: true },
-  { key: 'internet', text: 'Compare internet plans', done: 6, archived: 5, cat: 'home' },
-  { key: 'faucet', text: 'Ask the landlord about the leaking faucet', later: 2, cat: 'home' },
-  { key: 'gift', text: 'Buy a birthday gift for Tita Cora', later: 5, cat: 'errands' },
-  { key: 'plants', text: 'Water the plants', repeat: 'daily', cat: 'home' },
+  { key: 'internet', text: 'Compare internet plans', done: 6, archived: 5 },
+  { key: 'faucet', text: 'Ask the landlord about the leaking faucet', later: 2 },
+  { key: 'gift', text: 'Buy a birthday gift for Tita Cora', later: 5 },
+  { key: 'plants', text: 'Water the plants', repeat: 'daily' },
 
   { key: 'trip', text: 'Trip to Baguio', pad: true, kids: [
     { key: 'trip-before', text: 'Before we go', header: true },
@@ -75,26 +66,26 @@ const TREE: Spec[] = [
     { key: 'trip-cafe', text: 'Breakfast at Cafe by the Ruins' },
   ] },
 
-  { key: 'read', text: 'Reading list', pad: true, kids: [
-    { key: 'read-ddia', text: 'Designing Data-Intensive Applications: chapter 7, transactions', doing: true, cat: 'reading' },
-    { key: 'read-hail', text: 'Project Hail Mary', cat: 'reading' },
-    { key: 'read-planner', text: 'How Postgres chooses a query plan https://example.com/postgres-planner', cat: 'reading' },
-    { key: 'read-pragmatic', text: 'The Pragmatic Programmer', done: 10, cat: 'reading' },
+  { key: 'read', text: 'Reading list', pad: true, color: 'plum', kids: [
+    { key: 'read-ddia', text: 'Designing Data-Intensive Applications: chapter 7, transactions', doing: true },
+    { key: 'read-hail', text: 'Project Hail Mary' },
+    { key: 'read-planner', text: 'How Postgres chooses a query plan https://example.com/postgres-planner' },
+    { key: 'read-pragmatic', text: 'The Pragmatic Programmer', done: 10 },
   ] },
 
-  { key: 'work', text: 'Work', pad: true, kids: [
-    { key: 'work-export', text: 'Ship the invoice export', hour: [0, 10, 2], cat: 'work', kids: [
+  { key: 'work', text: 'Work', pad: true, color: 'blue', kids: [
+    { key: 'work-export', text: 'Ship the invoice export', hour: [0, 10, 2], kids: [
       { key: 'work-csv', text: 'Add the CSV download', done: 1 },
       { key: 'work-empty', text: 'Handle months with no invoices' },
       { key: 'work-rounding', text: 'Write the test for rounding' },
     ] },
-    { key: 'work-review', text: "Review Paolo's pull request on rate limits", day: 1, cat: 'work' },
-    { key: 'work-planning', text: 'Quarterly planning notes', cat: 'work', kids: [
+    { key: 'work-review', text: "Review Paolo's pull request on rate limits", day: 1 },
+    { key: 'work-planning', text: 'Quarterly planning notes', kids: [
       { key: 'work-hiring', text: 'Hiring: one backend engineer' },
       { key: 'work-cron', text: 'Retire the old cron server by March' },
     ] },
-    { key: 'work-login', text: 'Fix the flaky login test', done: 1, cat: 'work' },
-    { key: 'work-slides', text: "Prepare slides for Monday's demo", cat: 'work' },
+    { key: 'work-login', text: 'Fix the flaky login test', done: 1 },
+    { key: 'work-slides', text: "Prepare slides for Monday's demo" },
   ] },
 ]
 
@@ -116,7 +107,7 @@ export interface DemoRow {
   id: string; user_id: string; parent_id: string | null; rank: string; text: string
   done: boolean; done_at: string | null; doing: boolean; cancelled: boolean; collapsed: boolean
   numbered: boolean; header: boolean; divider: boolean; pad: boolean; slot: string | null
-  category: string | null; pinned: boolean; count_hidden: boolean; due: null; out_until: string | null
+  pinned: boolean; count_hidden: boolean; due: null; out_until: string | null
   fresh: boolean; repeat: null; repeat_rule: string | null; origin: string | null; trashed: boolean
   icon: string | null; color: string | null; hidden: boolean
   updated_at: string; deleted_at: string | null
@@ -145,11 +136,11 @@ export async function demoRows(
         done: s.done !== undefined, done_at: s.done !== undefined ? ago(s.done) : null,
         doing: s.doing === true, cancelled: s.cancelled === true, collapsed: false, numbered: false,
         header: s.header === true, divider: s.divider === true, pad: s.pad === true, slot,
-        category: s.cat ?? null, pinned: s.pinned === true, count_hidden: false, due: null,
+        pinned: s.pinned === true, count_hidden: false, due: null,
         out_until: rule ? '9999-12-31' : s.later !== undefined ? addDays(today, s.later) : null,
         fresh: false, repeat: null, repeat_rule: rule,
         origin: s.key === 'plants-today' ? await demoId(user, 'plants') : null,
-        trashed: false, icon: null, color: null, hidden: false, updated_at: now.toISOString(),
+        trashed: false, icon: null, color: s.color ?? null, hidden: false, updated_at: now.toISOString(),
         deleted_at: s.archived !== undefined ? ago(s.archived) : null,
       })
       if (s.kids) await walk(s.kids, id)

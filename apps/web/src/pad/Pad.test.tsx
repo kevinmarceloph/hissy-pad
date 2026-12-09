@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { shape } from '@hissypad/core'
+import { setKind, setLook, shape } from '@hissypad/core'
 import { App } from '../app/App'
-import { configureLocalStore, resetStore, usePad } from '@hissypad/state'
-import { adoptLineCategories, cmdSetCategory } from '@hissypad/state/hours'
-import { SAMPLE_CATEGORIES } from '@hissypad/core/hours'
+import { applyAll, configureLocalStore, resetStore, usePad } from '@hissypad/state'
 
 // The Settings screen (the gear): its rows.
 const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
@@ -169,18 +167,17 @@ describe('Pad', () => {
 
   it('a tap on a line\'s category selects the line, as its bullet does', async () => {
     const user = userEvent.setup()
-    await mount('a\nb')
-    adoptLineCategories(SAMPLE_CATEGORIES)
+    await mount('a\n  b')
+    // A line's category is its pad's look: here the sub-pad it is under.
     const a = Object.values(usePad.getState().rows).find((r) => r.text === 'a')!
-    act(() => void cmdSetCategory('deep', [a.id]))
-    const badge = await screen.findByRole('button', { name: 'Category: Deep work' })
+    act(() => applyAll((all, ctx) => setLook(setKind(all, ctx, [a.id], 'header'), ctx, a.id, { icon: '💻' })))
+    const badge = (await screen.findAllByRole('button', { name: 'Category: a' })).at(-1)!
     const row = badge.closest('[role="treeitem"]')!
     expect(row).toHaveAttribute('aria-selected', 'false')
     await user.click(badge)
     expect(row).toHaveAttribute('aria-selected', 'true')
     await user.click(badge)
     expect(row).toHaveAttribute('aria-selected', 'false')
-    act(() => adoptLineCategories([]))
   })
 
   it('the type switcher turns a line into a header and back to a bullet', async () => {

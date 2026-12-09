@@ -35,7 +35,6 @@ const entry = (hour: number, over: Partial<Entry> = {}): Entry => ({
   day: TODAY,
   hour,
   note: '',
-  category: 'deep',
   flags: [],
   state: 'open',
   updatedAt: 1,
@@ -84,26 +83,24 @@ describe('day', () => {
 });
 
 describe('entry', () => {
-  it('counts a note or a category as logged, and an emptied row as not', () => {
+  it('counts a note or a flag as logged, and an emptied row as not', () => {
     expect(isLogged(undefined)).toBe(false);
-    expect(isLogged(entry(9, { category: null, note: '  ' }))).toBe(false);
-    expect(isLogged(entry(9, { category: null, note: 'standup' }))).toBe(true);
-    expect(isLogged(entry(9, { category: 'rest' }))).toBe(true);
+    expect(isLogged(entry(9, { note: '  ' }))).toBe(false);
+    expect(isLogged(entry(9, { note: 'standup' }))).toBe(true);
+    expect(isLogged(entry(9, { flags: ['f1'] }))).toBe(true);
   });
 
   it('patches only the fields given', () => {
-    const base = entry(9, { note: 'standup', category: 'people', flags: [], updatedAt: 100 });
+    const base = entry(9, { note: 'standup', flags: [], updatedAt: 100 });
     expect(applyPatch(base, TODAY, 9, { note: 'standup, then email' }, 200)).toEqual({
       ...base,
       note: 'standup, then email',
       updatedAt: 200,
     });
-    expect(applyPatch(base, TODAY, 9, { category: null }, 200).category).toBeNull();
-    expect(applyPatch(undefined, TODAY, 9, { category: 'deep' }, 200)).toEqual({
+    expect(applyPatch(undefined, TODAY, 9, { note: 'deep' }, 200)).toEqual({
       day: TODAY,
       hour: 9,
-      note: '',
-      category: 'deep',
+      note: 'deep',
       flags: [],
       state: 'open',
       updatedAt: 200,
@@ -231,19 +228,9 @@ describe('summarize', () => {
 });
 
 describe('MemoryStore', () => {
-  it('starts empty: no category and no flag is seeded', async () => {
+  it('starts empty: no flag is seeded', async () => {
     const store = new MemoryStore();
-    expect(await store.listCategories()).toEqual([]);
     expect(await store.listFlags()).toEqual([]);
-  });
-
-  it('holds the categories it is given and replaces one by id', async () => {
-    const store = new MemoryStore([], SAMPLE_CATEGORIES);
-    expect(await store.listCategories()).toHaveLength(8);
-    await store.putCategory({ ...SAMPLE_CATEGORIES[0]!, label: 'Focus' });
-    const list = await store.listCategories();
-    expect(list).toHaveLength(8);
-    expect(list.find((c) => c.id === 'deep')!.label).toBe('Focus');
   });
 
   it('keeps one row per day and hour, sorted by hour', async () => {

@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, inheritPadCategory, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
 } from '@hissypad/core'
@@ -476,10 +476,8 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
   // a drag or a paste that breaks that is put right in the same step, so one undo takes it back.
   const moved = placed(all, edited)
   let nextAll = moved.length ? settlePins(edited, ctx, moved) : edited
-  // A line moved into a pad that has a category takes it, in the same step.
-  if (moved.length) nextAll = inheritPadCategory(all, nextAll, ctx, moved)
-  // A line typed (or made) with a category's emoji in front goes in that category, and one
-  // with an hour in front in that hour, in the same step (classifyByEmoji in core; the category list is Hours', handed in from there).
+  // A line typed (or made) with a pad's emoji in front goes to that pad, and one
+  // with an hour in front in that hour, in the same step (moveByEmoji in core, handed in from the hours side).
   if (classifiers.size) {
     const typed = changedRows(all, nextAll).filter((r) => r.text !== all[r.id]?.text).map((r) => r.id)
     // Twice, so either one can come first: "3pm 💻 call" and "💻 3pm call" both read.

@@ -44,20 +44,18 @@ describe('the order Hours opens in', () => {
 });
 
 describe('Hours with no network', () => {
-  it('a restart shows the categories and the day start the device holds', async () => {
+  it('a restart shows the day start the device holds', async () => {
     const backend = createMemoryBackend();
     let hours = await fresh();
     hours.configureHoursBackend(backend);
     let stores = await hours.openHours();
     await stores.day.getState().setStart(6);
-    await stores.categories.getState().add('Work', '', 'blue' as never);
 
     // The app closes and starts again, signed out or offline: no engine, nothing pulled.
     hours = await fresh();
     hours.configureHoursBackend(backend);
     stores = await hours.openHours();
     expect(stores.day.getState().start).toBe(6);
-    expect(stores.categories.getState().list.map((c) => c.label)).toEqual(['Work']);
     hours.resetHours();
   });
 

@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 
-import type { CategoriesStore, CategoryState } from '@hissypad/state/hours';
 import { createStaticChimeStore, type ChimeState, type ChimeStore } from '@hissypad/state/hours';
 import type { DayState, DayStore } from '@hissypad/state/hours';
 import type { FlagState, FlagsStore } from '@hissypad/state/hours';
@@ -11,7 +10,6 @@ import { createStore } from 'zustand/vanilla';
 
 type Stores = {
   day: DayStore;
-  categories: CategoriesStore;
   flags: FlagsStore;
   sync: HoursSyncStore;
   chimes: ChimeStore;
@@ -21,7 +19,6 @@ const StoresContext = createContext<Stores | null>(null);
 
 type Props = {
   day: DayStore;
-  categories: CategoriesStore;
   flags: FlagsStore;
   sync?: HoursSyncStore;
   chimes?: ChimeStore;
@@ -30,12 +27,12 @@ type Props = {
 
 // `sync` and `chimes` are optional: without them the screens see a build with no sync
 // server and nothing that can chime.
-export function StoresProvider({ day, categories, flags, sync, chimes, children }: Props) {
+export function StoresProvider({ day, flags, sync, chimes, children }: Props) {
   const [localOnly] = useState<HoursSyncStore>(() => createStore(() => ({ status: null as HoursSyncStatus | null })));
   const [silent] = useState(() => createStaticChimeStore());
   return (
     <StoresContext.Provider
-      value={{ day, categories, flags, sync: sync ?? localOnly, chimes: chimes ?? silent }}>
+      value={{ day, flags, sync: sync ?? localOnly, chimes: chimes ?? silent }}>
       {children}
     </StoresContext.Provider>
   );
@@ -49,10 +46,6 @@ function useStores(): Stores {
 
 export function useDay<T>(selector: (state: DayState) => T): T {
   return useStore(useStores().day, selector);
-}
-
-export function useCategories<T>(selector: (state: CategoryState) => T): T {
-  return useStore(useStores().categories, selector);
 }
 
 export function useFlags<T>(selector: (state: FlagState) => T): T {

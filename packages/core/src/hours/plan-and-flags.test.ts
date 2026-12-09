@@ -31,7 +31,6 @@ const entry = (hour: number, over: Partial<Entry> = {}): Entry => ({
   day: TODAY,
   hour,
   note: '',
-  category: null,
   flags: [],
   state: 'open',
   updatedAt: 1,
@@ -68,14 +67,13 @@ describe('an hour', () => {
     // First item done = hour done, whatever the others are.
     expect(hourShown({ ...top, done: true, doing: false }, 3).state).toBe('done');
     // Nothing written on the hour before changes what a line says.
-    const old = entry(9, { note: 'proposals\nall morning', category: 'admin', state: 'done' });
+    const old = entry(9, { note: 'proposals\nall morning', state: 'done' });
     expect(hourShown({ text: 'email', category: null, done: false }, 0, old)).toEqual({ title: 'email', more: 0, category: null, state: 'open', from: 'line' });
   });
 
   it('with no lines falls back on what was written on it before', () => {
-    const old = entry(9, { note: 'proposals\nall morning', category: 'admin', state: 'done' });
-    expect(hourShown(undefined, 0, old)).toEqual({ title: 'proposals', more: 0, category: 'admin', state: 'done', from: 'old' });
-    expect(hourShown(undefined, 0, entry(9, { category: 'admin' }))).toMatchObject({ title: '', category: 'admin', from: 'old' });
+    const old = entry(9, { note: 'proposals\nall morning', state: 'done' });
+    expect(hourShown(undefined, 0, old)).toEqual({ title: 'proposals', more: 0, category: null, state: 'done', from: 'old' });
     // A row with only flags or a state says nothing.
     expect(hourShown(undefined, 0, entry(9, { flags: ['f1'], state: 'done' }))).toEqual({ title: '', more: 0, category: null, state: 'open', from: null });
   });

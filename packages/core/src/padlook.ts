@@ -48,10 +48,10 @@ export function lookRow(all: Rows, id: string): NodeRow | null {
   return null
 }
 
-// What a line's category is looked up by: the id of the row that gives it its look, or,
-// while it finds none, its own old category.
+// What a line's category is looked up by: the id of the row that gives it its look, or
+// null while it finds none.
 export function lookKey(all: Rows, id: string): string | null {
-  return lookRow(all, id)?.id ?? all[id]?.category ?? null
+  return lookRow(all, id)?.id ?? null
 }
 
 // Every pad and sub-pad that has a look, as the app's lists draw a category.

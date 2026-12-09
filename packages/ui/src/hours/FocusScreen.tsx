@@ -4,7 +4,7 @@ import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } f
 import { dayKey as dayViewKey, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, unscheduledCount } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
 import { archivedInView, cmdAddAtTop, cmdDeleteDone, dayNow, doneInView, setArchivedShown, todayShown, usePad } from '@hissypad/state';
-import { cmdFindForSlot } from '@hissypad/state/hours';
+import { cmdFindForSlot, useAllCategories } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
 import { DayStrip } from './DayStrip';
@@ -12,7 +12,7 @@ import { drawHours } from './drawn';
 import { FindAddIcon, HostedLines, TodayLines, useHostedLines, useHourCurrent } from './HostedLines';
 import { useBrand } from './host';
 import type { HourCell } from './Mark';
-import { useCategories, useDay, useSync } from './provider';
+import { useDay, useSync } from './provider';
 import { PullIndicator, useRefreshControl } from './PullRefresh';
 import { Tap } from './Tap';
 import { GUTTER, LINE, MAX_WIDTH, ROW, serif, SIZE, SMALL, useTheme } from './theme';
@@ -95,7 +95,7 @@ export function FocusScreen({ at, clock = realClock, onGo, onToday }: Props) {
   // What an hour beside this one holds, cut to a line: its first line.
   const says = (s: Slot) => {
     const { top, more } = slotProgress(all, slotKey(s.day, s.hour));
-    return hourShown(top, more).title;
+    return hourShown(top && { ...top, category: null }, more).title;
   };
   const before = stepSlot(slot, -1);
   const after = stepSlot(slot, 1);
@@ -128,13 +128,13 @@ export function FocusScreen({ at, clock = realClock, onGo, onToday }: Props) {
   const stored = useDay((s) => s.day);
   const open = useDay((s) => s.open);
   const byHour = useDay((s) => s.byHour);
-  const categories = useCategories((s) => s.list);
+  const categories = useAllCategories();
   useEffect(() => {
     if (stored !== day) void open(day);
   }, [stored, day, open]);
   const drawn = useMemo(
-    () => drawHours(daySlots(day, start), stored === day ? byHour : {}, all, categories, theme.palette, start),
-    [day, start, stored, byHour, all, categories, theme.palette],
+    () => drawHours(daySlots(day, start), stored === day ? byHour : {}, all, theme.palette, start),
+    [day, start, stored, byHour, all, theme.palette],
   );
   const cells: Record<number, HourCell> = {};
   for (const h of drawn) cells[h.hour] = h.cell;

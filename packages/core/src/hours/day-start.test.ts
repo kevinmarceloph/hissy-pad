@@ -8,7 +8,6 @@ const entry = (day: string, hour: number, over: Partial<Entry> = {}): Entry => (
   day,
   hour,
   note: '',
-  category: 'deep',
   flags: [],
   state: 'open',
   updatedAt: 1,
@@ -57,10 +56,10 @@ describe('a day that starts at 6am', () => {
     const rows = [
       entry('2026-11-20', 3), // before the start: belongs to Thursday's day
       entry('2026-11-20', 9),
-      entry('2026-11-21', 1, { category: 'sleep' }), // after midnight: still Friday's day
+      entry('2026-11-21', 1), // after midnight: still Friday's day
       entry('2026-11-21', 7), // Saturday's day
     ];
-    const summary = summarize(rows.map((r) => ({ ...r, state: 'done' as const })), '2026-11-20', now, SAMPLE_CATEGORIES, 6);
+    const summary = summarize(rows.map((r) => ({ ...r, state: 'done' as const, category: r.hour === 1 ? 'sleep' : 'deep' })), '2026-11-20', now, SAMPLE_CATEGORIES, 6);
     expect(summary.done).toBe(2);
     expect(summary.elapsed).toBe(20);
     expect(summary.open).toBe(18);

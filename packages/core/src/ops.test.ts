@@ -516,12 +516,12 @@ describe('duplicate', () => {
     let r = pad('A\nB\n  B1\n    B1a\n  B2\nC', ctx)
     r = remove(r, ctx, [idOf(r, 'B2')])
     r = setDone(r, ctx, [idOf(r, 'B1a')], true)
-    r = { ...r, [idOf(r, 'B')]: { ...r[idOf(r, 'B')]!, category: 'cat1', slot: '2026-12-01T15' } }
+    r = { ...r, [idOf(r, 'B')]: { ...r[idOf(r, 'B')]!, slot: '2026-12-01T15' } }
     const { rows: out, newIds } = duplicate(r, ctx, [idOf(r, 'B')])
     expect(shape(out)).toBe('A\nB\n  B1\n    ~B1a\nB\n  B1\n    ~B1a\nC')
     expect(newIds).toHaveLength(1)
     expect(newIds[0]).not.toBe(idOf(r, 'B'))
-    expect(out[newIds[0]!]).toMatchObject({ category: 'cat1', slot: '2026-12-01T15', deletedAt: null })
+    expect(out[newIds[0]!]).toMatchObject({ slot: '2026-12-01T15', deletedAt: null })
   })
   it('several lines each get their copy below them; a sub item of a selected line is not copied twice', () => {
     const ctx = testCtx()
@@ -554,13 +554,13 @@ describe('splitOpen', () => {
     expect(out[newIds[0]!]!.done).toBe(false)
     expect(out[newIds[0]!]!.slot).toBeNull()
   })
-  it('keeps the kind and category, not the hour', () => {
+  it('keeps the kind, not the hour', () => {
     const { ctx, r } = rows()
     let s = setKind(r, ctx, [idOf(r, 'B')], 'header')
-    s = { ...s, [idOf(r, 'B')]: { ...s[idOf(r, 'B')]!, category: 'cat1', slot: '2026-11-24T15' } }
+    s = { ...s, [idOf(r, 'B')]: { ...s[idOf(r, 'B')]!, slot: '2026-11-24T15' } }
     const { rows: out, newIds } = splitOpen(s, ctx, [idOf(r, 'B')])
     const copy = out[newIds[0]!]!
-    expect([copy.header, copy.category, copy.slot]).toEqual([true, 'cat1', null])
+    expect([copy.header, copy.slot]).toEqual([true, null])
   })
   it('leaves a line alone without both done and open sub items', () => {
     const { ctx, r } = rows()

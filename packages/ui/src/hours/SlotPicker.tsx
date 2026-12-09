@@ -130,7 +130,6 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
         slots,
         stored.day === day ? stored.byHour : {},
         all,
-        stores?.categories.getState().list ?? [],
         theme.palette,
         start,
       ),

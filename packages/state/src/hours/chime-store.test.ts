@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
-import { SAMPLE_CATEGORIES, SAMPLE_FLAGS } from '@hissypad/core/hours';
+import { SAMPLE_FLAGS } from '@hissypad/core/hours';
 import type { ChimeOutcome } from '@hissypad/core/hours';
 
 import { createChimeStore } from './chime-store';

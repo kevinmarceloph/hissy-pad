@@ -19,7 +19,6 @@ export interface Line {
   divider?: boolean
   pad?: boolean
   slot?: string | null
-  category?: string | null
   icon?: string | null  // a pad's or a sub-pad's look (2026-12-09): the pad is the category
   color?: string | null
   pinned?: boolean
@@ -29,7 +28,6 @@ export interface Line {
   deleted_at: string | null
 }
 
-export interface Category { id: string; label: string }
 
 export const FOREVER = '9999-12-31' // a recurring item's template: out and never back
 const REPEAT_DAY = '9999-01-01'     // the day a template's sub items keep their hours on
@@ -40,12 +38,11 @@ const MAX_TEXT = 300
 export interface Table {
   byId: Map<string, Line>
   kids: Map<string | null, Line[]>
-  categories: Map<string, string>
 }
 
 // Deleted lines are gone for the bot. Archived ones (deleted_at set, not trashed) stay,
 // marked. A row whose parent is not here is a root line, as the apps read it.
-export function table(rows: readonly Line[], categories: readonly Category[] = []): Table {
+export function table(rows: readonly Line[]): Table {
   const byId = new Map<string, Line>()
   for (const r of rows) if (!r.trashed) byId.set(r.id, r)
   const kids = new Map<string | null, Line[]>()
@@ -57,7 +54,7 @@ export function table(rows: readonly Line[], categories: readonly Category[] = [
   }
   // Ranks are compared as plain strings (compareRank in packages/core/src/rank.ts).
   for (const list of kids.values()) list.sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
-  return { byId, kids, categories: new Map(categories.map((c) => [c.id, c.label])) }
+  return { byId, kids }
 }
 
 const parentOf = (t: Table, r: Line) => (r.parent_id !== null ? t.byId.get(r.parent_id) : undefined)
@@ -88,8 +85,7 @@ export function placeOf(t: Table, r: Line): { pad: string; under: string[] } {
 // A line's category (2026-12-09: the pad is the category): the name of the nearest sub-pad
 // over it that has an icon or a color (a header line at the top level of a pad; its name is
 // its first line up to an em dash, as the apps list it), else its pad's when the pad has a
-// look, else the label of the line's old category, for an account whose lines have not been
-// moved to their pads. A pad row or a sub-pad itself says its own.
+// look, else none. A pad row or a sub-pad itself says its own.
 export function categoryOf(t: Table, r: Line): string {
   const look = (x: Line) => !!x.icon || !!x.color
   const subName = (text: string) => { const line = text.split('\n')[0]!.trim(); return line.split('\u2014')[0]!.trim() || line }
@@ -100,7 +96,12 @@ export function categoryOf(t: Table, r: Line): string {
     const top = up === undefined || (up.pad === true && parentOf(t, up) === undefined)
     if (look(x) && !archived(x) && ((x.pad && up === undefined && !isLegacy(x)) || (x.header && top))) return x.pad ? x.text : subName(x.text)
   }
-  return r.category ? t.categories.get(r.category) ?? '' : ''
+  return ''
+}
+
+// The names of the categories: the pads and sub-pads that have a look.
+export function categoryNames(t: Table): string[] {
+  return [...new Set([...t.byId.values()].map((r) => categoryOf(t, r)).filter((c) => c !== ''))]
 }
 
 // "2026-12-08", "2026-12-08 14:00-16:00", or hours alone for a template's sub item. A
@@ -294,7 +295,7 @@ export function runTool(t: Table, name: string, input: unknown, tz: string): unk
     case 'get_line':
       return getLine(t, str('id') ?? '')
     case 'list_pads':
-      return { pads: listPads(t), categories: [...t.categories.values()] }
+      return { pads: listPads(t), categories: categoryNames(t) }
     case 'list_lines':
       return listLines(t, { pad: str('pad'), state })
     case 'lines_on_day':

@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import { idOf, insertAt, remove, setDone, setSlot, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
 import { applyAll, cmdFoldSection, dayNow, loadPad, resetStore, todayShown, usePad, visibleIds } from '@hissypad/state';
-import { cmdSetSlot, createCategoryStore, createDayStore, createFlagStore } from '@hissypad/state/hours';
+import { cmdSetSlot, createDayStore, createFlagStore } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen } from '../testing/rntl';
 import { FocusScreen, TodayScreen } from './FocusScreen';
@@ -34,11 +34,9 @@ async function stores() {
   await loadPad();
   const rows = new MemoryStore();
   const day = createDayStore(rows, clock);
-  const categories = createCategoryStore(rows);
   const flags = createFlagStore(rows);
-  await categories.getState().load();
   await flags.getState().load();
-  return { day, categories, flags };
+  return { day, flags };
 }
 
 describe('the focus screen', () => {
