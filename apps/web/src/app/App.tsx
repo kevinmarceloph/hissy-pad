@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { todayShown, cardIdFrom, cmdOpenArchiveHit, openArchive, closeCategory, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
+import { todayShown, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -11,9 +11,9 @@ import { Sort } from '../panels/Sort'
 import { Deleted } from '../panels/Deleted'
 import { Settings } from '../panels/Settings'
 import { CreateDialog } from '../panels/Create'
-import { BoomerangDialog, CategoryDialog, Hours, preloadHours, SlotDialog } from '../panels/Hours'
+import { BoomerangDialog, Hours, preloadHours, SlotDialog } from '../panels/Hours'
 import {
-  cmdAddCategory, cmdApplyCategory, cmdApplySlot, cmdOpenCategories, openHours, setCategoryPickerOpener, setSlotPickerOpener, targetCategory, targetSlot, targetsHaveCategory,
+  cmdApplySlot, openHours, setSlotPickerOpener, targetSlot,
 } from '@hissypad/state/hours'
 import { showToast } from './toast'
 import { SIDE, useDeskSide } from './deskSide'
@@ -22,8 +22,8 @@ import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // #archive is the Pads mode with the Archive open in place of the pad.
-const VIEWS: Record<string, View> = { '#hours': 'hours', '#today': 'today', '#pads': 'pad', '#categories': 'category', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
-const HASHES: Record<View, string> = { hours: '#hours', today: '#today', pad: '#pads', fresh: '#pads', category: '#categories', sort: '#sort', deleted: '#deleted', settings: '#settings' }
+const VIEWS: Record<string, View> = { '#hours': 'hours', '#today': 'today', '#pads': 'pad', '#categories': 'pad', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
+const HASHES: Record<View, string> = { hours: '#hours', today: '#today', pad: '#pads', fresh: '#pads', sort: '#sort', deleted: '#deleted', settings: '#settings' }
 const viewFromHash = (): View => VIEWS[location.hash] ?? 'hours'
 
 export function App() {
@@ -62,8 +62,6 @@ export function App() {
   }, [load])
   // The hour picker the toolbar's "Hour…" opens: the slot the lines share and how many they are.
   const [picking, setPicking] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)
-  // The same for "Category…".
-  const [categorizing, setCategorizing] = useState<{ value: string | null; hasAny: boolean; count: number } | null>(null)
   // And for the floating Boomerang button: the day the lines are out until, if they are.
   const [sending, setSending] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)
   // The new item's card (the + in the top bar). The pad is taken off the page under it: the
@@ -105,20 +103,9 @@ export function App() {
 
   // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
   useEffect(() => { if (load === 'ready') setSortMode(view === 'sort') }, [view, load])
-  // Categories shows a category in place of the pad (the store's catId): one is opened on
-  // the way in, after Sort has given the pad back, and closed on the way out.
-  const catId = usePad((s) => s.catId)
-  useEffect(() => {
-    if (load !== 'ready') return
-    if (view === 'category') cmdOpenCategories()
-    else closeCategory()
-  }, [view, load])
-  // Opening a pad from there (a pad's heading over its lines, a line found in Search) ends
-  // the category's view: the mode follows it to the Pad.
   const shown = useRef(view)
   shown.current = view
   useEffect(() => usePad.subscribe((s, was) => {
-    if (was.catId !== null && s.catId === null && shown.current === 'category') setView('pad')
     // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a line found
     // in Search), the mode follows it there.
     if (todayShown(s) && !todayShown(was) && shown.current !== 'today') setView('today')
@@ -132,12 +119,10 @@ export function App() {
     // wait for them. Not under test: nothing there waits for the fetch to finish.
     const idle = import.meta.env.MODE === 'test' ? null : setTimeout(preloadHours, 1200)
     setSlotPickerOpener((ids, setting) => setPicking(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.right } : { value: targetSlot(ids), count: ids.length }))
-    setCategoryPickerOpener((ids) => setCategorizing({ value: targetCategory(ids), hasAny: targetsHaveCategory(ids), count: ids.length }))
     setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), back: targetsOut(ids), count: ids.length }))
     return () => {
       if (idle) clearTimeout(idle)
       setSlotPickerOpener(null)
-      setCategoryPickerOpener(null)
       setBoomerangPickerOpener(null)
     }
   }, [])
@@ -147,9 +132,9 @@ export function App() {
   // Its sidebar is as wide as it was dragged to, or a rail of icons when it is folded.
   const sideClosed = useDeskSide((d) => d.closed)
   const sideWidth = useDeskSide((d) => d.width)
-  // From the sidebar a pad or a category opens from any mode: Sort is left first, then the
+  // From the sidebar a pad opens from any mode: Sort is left first, then the
   // opening, then the mode that shows it.
-  const go = (next: 'pad' | 'category', open: () => void) => {
+  const go = (next: 'pad', open: () => void) => {
     setSortMode(false)
     open()
     setView(next)
@@ -162,9 +147,9 @@ export function App() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView(todayShown() ? 'today' : 'pad')} /> : view === 'hours' || view === 'today' ? <Hours screen={view === 'today' ? 'today' : 'focus'} onToday={() => setView('today')} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : view === 'category' && catId === null ? <p className="hint">No categories yet. Make one from Settings' Categories, or from Category… on a line's toolbar.</p> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => setView(todayShown() ? 'today' : 'pad')} /> : view === 'hours' || view === 'today' ? <Hours screen={view === 'today' ? 'today' : 'focus'} onToday={() => setView('today')} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
-      {(view === 'pad' || view === 'hours' || view === 'today' || (view === 'category' && catId !== null)) && creating === null && <SelectionBar />}
+      {(view === 'pad' || view === 'hours' || view === 'today') && creating === null && <SelectionBar />}
       {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(todayShown() ? 'today' : 'pad') }} />}
       {picking && (
         <SlotDialog
@@ -205,29 +190,6 @@ export function App() {
           }}
         />
       )}
-      {categorizing && (
-        <CategoryDialog
-          value={categorizing.value}
-          hasAny={categorizing.hasAny}
-          count={categorizing.count}
-          onClose={() => {
-            setCategorizing(null)
-            resumeEditing()
-          }}
-          onPick={(category) => {
-            showToast(cmdApplyCategory(category))
-            setCategorizing(null)
-            resumeEditing()
-          }}
-          onCreate={(label, icon, color) => {
-            setCategorizing(null)
-            void cmdAddCategory(label, icon, color).then((made) => {
-              showToast(made ? cmdApplyCategory(made.id) : 'That category was not saved.')
-              resumeEditing()
-            })
-          }}
-        />
-      )}
     </>
   )
 
@@ -245,7 +207,7 @@ export function App() {
         }}
         {...(desk ? { side: { go } } : {})}
       />
-      {desk ? <div className="desk-main">{(view === 'pad' || view === 'category') && creating === null && <DeskHead view={view} onSort={() => setView('sort')} />}{body}</div> : body}
+      {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && <footer className="foot"><Account /></footer>}
     </main>
   )

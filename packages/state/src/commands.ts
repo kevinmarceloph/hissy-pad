@@ -42,7 +42,7 @@ export async function refreshClipboard() {
   if (probe === p) useClipboard.setState({ hasText: has })
 }
 import { create } from 'zustand'
-import { apply, archiveShown, categoryShown, importOutline, keepInView, lastOwn, usePad } from './store'
+import { apply, archiveShown, laterShown, importOutline, keepInView, lastOwn, usePad } from './store'
 import { dropLastOp } from './history'
 import { edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -264,9 +264,9 @@ export function cmdMoveToBottom() {
 // `held`: the lines to act on when the targets may be gone by the time it runs (the phone's
 // More sheet can end the edit before an option is tapped).
 export function cmdTogglePin(held?: readonly string[]) {
-  const { zoomId, slotId, catId } = usePad.getState()
+  const { zoomId, slotId } = usePad.getState()
   const ids = held ?? targets()
-  if (ids.length && zoomId === null && slotId === null && catId === null && !usePad.getState().archive) apply((rows, ctx) => togglePinned(rows, ctx, ids), { label: 'cmdTogglePin' })
+  if (ids.length && zoomId === null && slotId === null && !usePad.getState().archive && !usePad.getState().later) apply((rows, ctx) => togglePinned(rows, ctx, ids), { label: 'cmdTogglePin' })
 }
 
 export function cmdToggleDone() {
@@ -325,7 +325,7 @@ export function cmdDeleteSelection(trashed = false, held?: readonly string[]) {
     const out = remove(rows, ctx, selection, trashed)
     // Never leave the pad with nothing to type into.
     // (An open hour is left empty: a line made for it would land in Today.)
-    const anyLive = usePad.getState().slotId !== null || categoryShown() !== null || archiveShown() || Object.values(out).some((r) => r.deletedAt === null)
+    const anyLive = usePad.getState().slotId !== null || archiveShown() || laterShown() || Object.values(out).some((r) => r.deletedAt === null)
     return anyLive ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
   }, { label: trashed ? 'cmdTrashSelection' : 'cmdDeleteSelection' })
   const left = new Set(visibleIds())
@@ -358,7 +358,7 @@ export function copyPayload(rows: Rows, ids: readonly string[], numbers?: Readon
 
 export function cmdCopySelection(): string {
   const { rows, all, slotId } = usePad.getState()
-  const { text, html } = copyPayload(rows, targets(), slotId !== null || categoryShown() !== null ? homeNumbers(all) : undefined)
+  const { text, html } = copyPayload(rows, targets(), slotId !== null ? homeNumbers(all) : undefined)
   void copyText(text, html)
   if (text.trim() !== '') useClipboard.setState({ hasText: true })
   return text
@@ -458,7 +458,7 @@ export function cmdDeleteDone(): number {
   apply((rows, ctx) => {
     const out = removeDone(rows, ctx)
     // (An open hour is left empty: a line made for it would land in Today.)
-    const anyLive = usePad.getState().slotId !== null || categoryShown() !== null || Object.values(out).some((r) => r.deletedAt === null)
+    const anyLive = usePad.getState().slotId !== null || laterShown() || Object.values(out).some((r) => r.deletedAt === null)
     return anyLive ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
   }, { label: 'cmdDeleteDone' })
   const after = countLines(Object.values(usePad.getState().rows).filter((r) => r.deletedAt === null))

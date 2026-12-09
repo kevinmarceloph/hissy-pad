@@ -12,7 +12,7 @@ import { menu } from './Menu'
 import * as Haptics from 'expo-haptics'
 import { scopePad } from '@hissypad/core'
 import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
-import { categoryPrefix, cmdPickCategory, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
+import { categoryPrefix, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
   cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
@@ -74,17 +74,16 @@ function CardText({ value, onChange, theme }: { value: string; onChange: (text: 
   )
 }
 
-// The card's line: its category in front of the text, as on a line of the pad. A press on it
-// opens the category picker.
+// The card's line: its pad's mark in front of the text, as on a line of the pad.
 // `onSub`: the small button at the right of the line that adds a sub item (the toolbar's own
 // icon; Kevin, 2026-12-01: in place of the "Add a sub item" row, so a card with none is short).
-export function CardLine({ category, onCategory, onSub, theme, children }: { category: ReturnType<typeof useLineCategory>; onCategory: () => void; onSub?: () => void; theme?: Theme; children: ReactNode }) {
+export function CardLine({ category, onSub, theme, children }: { category: ReturnType<typeof useLineCategory>; onSub?: () => void; theme?: Theme; children: ReactNode }) {
   return (
     <View style={s.line}>
       {category && (
-        <Pressable onPress={onCategory} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Category: ${category.label}, change`} style={s.badge}>
+        <View accessible accessibilityRole="image" accessibilityLabel={`Category: ${category.label}`} style={s.badge}>
           <CategoryBadge category={category} size={24} wordWhenBare />
-        </Pressable>
+        </View>
       )}
       {children}
       {onSub && theme && (
@@ -272,22 +271,13 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
                 >
                   <HoursIcon color={theme.inkSoft} />
                 </Pressable>
-                {/* The floating buttons' order: hour, category, boomerang, move; the pad icon last. */}
-                <Pressable
-                  onPress={() => cmdPickCategory([id])}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Give a category"
-                  style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
-                >
-                  <LineIcon icon="category" color={theme.inkSoft} ground={theme.paperRaised} />
-                </Pressable>
+                {/* The floating buttons' order: hour, Later, move; the pad icon last. */}
                 {/* Out of the pads until a later day: the card moves on, the line is under Later. */}
                 <Pressable
                   onPress={() => cmdPickBoomerang([id])}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel={row.due ? `Out until ${dueWords(row.due)}, change` : 'Later: send out until a later day'}
+                  accessibilityLabel={row.due ? `In Later until ${dueWords(row.due)}, change` : 'Later: remind me now or on a later day'}
                   style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
                 >
                   <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} />
@@ -315,7 +305,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
                   <PadIcon color={theme.inkSoft} />
                 </Pressable>
               </View>
-              <CardLine category={category} onCategory={() => cmdPickCategory([id])} theme={theme} onSub={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }}>
+              <CardLine category={category} theme={theme} onSub={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }}>
                 <CardText key={id} value={row.text} onChange={(t) => cmdSortSetText(id, t)} theme={theme} />
               </CardLine>
               {/* The sub items, under a rule; a line with none has neither. */}

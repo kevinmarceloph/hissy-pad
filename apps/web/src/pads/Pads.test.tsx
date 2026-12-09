@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createPad, idOf, insertAt, listPads, scopePad, setCategory, setSlot, shape, slotKey } from '@hissypad/core'
+import { createPad, idOf, insertAt, listPads, scopePad, setSlot, shape, slotKey } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { App } from '../app/App'
 import { applyAll, cmdBoomerang, dayNow, initPrefs, resetStore, usePad } from '@hissypad/state'
 import { cmdSetSlot } from '@hissypad/state/hours'
-import { adoptLineCategories } from '@hissypad/state/hours'
 
 // The Settings screen (the gear): its rows.
 const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
@@ -19,6 +18,8 @@ async function mount(outline?: string) {
 }
 
 const texts = () => shape(usePad.getState().rows)
+// The tabs of the pads: Later, a view that is always there after the Inbox, has tests of its own.
+const padTabs = () => screen.getAllByRole('tab').filter((t) => t.querySelector('.name')!.textContent !== 'Later')
 const tab = (name: string) => screen.getAllByRole('tab').find((t) => t.querySelector('.name')!.textContent === name)!
 // Today is a mode of its own, between Hours and Pad (2026-12-04; a tab of the row of pads
 // before): its button, then the day's lines drawn by the pad's own editor.
@@ -40,8 +41,8 @@ describe('pads', () => {
     resetStore('a\nb')
     render(<App />)
     await screen.findByRole('tree')
-    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
-    expect(screen.getAllByRole('tab').every((t) => t.querySelector('.glyph svg'))).toBe(true)
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
+    expect(padTabs().every((t) => t.querySelector('.glyph svg'))).toBe(true)
     expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
     expect(texts()).toBe('a\nb')
     await user.click(tab('Inbox'))
@@ -73,7 +74,7 @@ describe('pads', () => {
     const user = userEvent.setup()
     await mount('a\nb')
     expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getAllByRole('tab')).toHaveLength(1)
+    expect(padTabs()).toHaveLength(1)
     await user.click(screen.getByRole('button', { name: 'New pad' }))
     await user.type(screen.getByLabelText('Pad name'), 'Work')
     await user.click(screen.getByRole('button', { name: 'Create' }))
@@ -95,7 +96,7 @@ describe('pads', () => {
     await user.click(screen.getByRole('button', { name: 'New pad' }))
     await user.type(screen.getByLabelText('Pad name'), 'Work')
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
     await user.click(tab('Work'))
     const name = screen.getByLabelText('Pad name')
     await user.clear(name)
@@ -105,7 +106,7 @@ describe('pads', () => {
     await user.click(tab('Werk'))
     await user.click(screen.getByRole('button', { name: 'Archive pad…' }))
     await user.click(screen.getByRole('button', { name: 'Archive' }))
-    expect(screen.getAllByRole('tab')).toHaveLength(1)
+    expect(padTabs()).toHaveLength(1)
     expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('status')).toHaveTextContent(/Archived “Werk”/)
     await user.click(tab('Inbox'))
@@ -123,8 +124,12 @@ describe('pads', () => {
     await user.click(within(rowByText('b')).getByRole('button', { name: /Select line/ }))
     await user.click(screen.getByRole('button', { name: 'Move to…' }))
     await user.click(screen.getByRole('menuitem', { name: 'Work' }))
+    // The move waits for the focus to leave: the line is still here, selected, and says where it went.
+    expect(texts()).toBe('a\nb\n  b1\nc')
+    expect(document.querySelector('.row.is-selected > .slot.going')).toHaveTextContent('Moved to Work')
+    expect(screen.getAllByRole('status').map((el) => el.textContent).join(' ')).toMatch(/Moved 2 lines to “Work”/)
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(texts()).toBe('a\nc')
-    expect(screen.getByRole('status')).toHaveTextContent(/Moved 2 lines to “Work”/)
     await user.click(tab('Work'))
     expect(texts()).toBe('b\n  b1\n')
   })
@@ -161,7 +166,7 @@ describe('pads', () => {
     await user.click(tab('Inbox'))
     await user.keyboard('{Meta>}z{/Meta}')
     expect(texts()).toBe('a\nb\n  b1\nc')
-    expect(screen.getAllByRole('tab')).toHaveLength(1)
+    expect(padTabs()).toHaveLength(1)
   })
 
   it('Escape leaves Fresh start without changing anything', async () => {
@@ -174,7 +179,7 @@ describe('pads', () => {
     await user.keyboard('{Escape}')
     await screen.findByRole('tree')
     expect(texts()).toBe('a\nb')
-    expect(screen.getAllByRole('tab')).toHaveLength(1)
+    expect(padTabs()).toHaveLength(1)
   })
 
   it('the pad sheet moves a pad left and right among the tabs', async () => {
@@ -185,7 +190,7 @@ describe('pads', () => {
       await user.type(screen.getByLabelText('Pad name'), name)
       await user.click(screen.getByRole('button', { name: 'Create' }))
     }
-    const names = () => screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)
+    const names = () => padTabs().map((t) => t.querySelector('.name')!.textContent)
     await user.click(tab('Two'))
     expect(screen.getByRole('button', { name: 'Move pad right' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Move pad left' }))
@@ -198,7 +203,7 @@ describe('pads', () => {
   it('each tab shows how many open lines its pad has, and nothing at zero; blank lines are not counted', async () => {
     const user = userEvent.setup()
     await mount('keep\n\ntrip\n  flights\n  hotel')
-    const counts = () => screen.getAllByRole('tab').map((t) => t.querySelector('.n')?.textContent?.trim() ?? '')
+    const counts = () => padTabs().map((t) => t.querySelector('.n')?.textContent?.trim() ?? '')
     expect(counts()).toEqual(['2'])
     await user.click(within(rowByText('trip')).getByRole('button', { name: 'Select line' }))
     await user.click(screen.getByRole('button', { name: 'More actions' }))
@@ -213,7 +218,7 @@ describe('pads', () => {
   it('the pad sheet turns the count on its tab off and back on, for that pad only; the More menu has no count switch', async () => {
     const user = userEvent.setup()
     await mount('keep\ntrip\n  flights\nwork\n  mail')
-    const counts = () => screen.getAllByRole('tab').map((t) => t.querySelector('.n')?.textContent?.trim() ?? '')
+    const counts = () => padTabs().map((t) => t.querySelector('.n')?.textContent?.trim() ?? '')
     for (const name of ['trip', 'work']) {
       await user.click(within(rowByText(name)).getByRole('button', { name: 'Select line' }))
       await user.click(screen.getByRole('button', { name: 'More actions' }))
@@ -259,6 +264,7 @@ describe('pads', () => {
     await user.click(screen.getByRole('button', { name: 'Move to…' }))
     expect(within(screen.getByRole('menu', { name: 'Move to pad' })).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Today', 'Inbox → trip'])
     await user.click(screen.getByRole('menuitem', { name: 'Inbox → trip' }))
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(texts()).toBe('keep\n#trip\n  later\n  flights')
     // From another pad, the chevron beside Inbox lists its sub-pads and opens the Inbox at it.
     await user.click(screen.getByRole('button', { name: 'New pad' }))
@@ -281,7 +287,7 @@ describe('pads', () => {
     await user.click(tab('trip'))
     await user.selectOptions(screen.getByLabelText('Fold into'), 'main')
     await user.click(screen.getByRole('button', { name: 'Fold in' }))
-    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
     expect(texts()).toBe('trip\n  flights\n  hotel\nkeep')
     expect(screen.getByText(/“trip” is a line in Inbox now/)).toBeInTheDocument()
   })
@@ -292,7 +298,7 @@ describe('pads', () => {
     await user.click(within(rowByText('trip')).getByRole('button', { name: 'Select line' }))
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: 'Make pad' }))
-    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'trip'])
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'trip'])
     expect(texts()).toBe('keep')
     expect(screen.getByText(/“trip” is a pad now/)).toBeInTheDocument()
     await user.click(tab('trip'))
@@ -300,53 +306,17 @@ describe('pads', () => {
   })
 })
 
-describe('a category view', () => {
+describe('the modes', () => {
   beforeEach(() => {
     initPrefs({ get: () => null, set: () => {} })
     Element.prototype.scrollIntoView = () => {}
   })
 
-  it('is a mode after Pad: the category\'s lines by pad, with no icons; a pad\'s heading goes back to the Pad', async () => {
-    const user = userEvent.setup()
-    await mount('a\n  a1\n  a2\nb')
-    const work = { id: 'c-work', label: 'Work', icon: '💻', color: 'cobalt' as const, position: 0, archived: false, updatedAt: 1 }
-    act(() => {
-      adoptLineCategories([work])
-      applyAll((all, ctx) => setCategory(all, ctx, [idOf(all, 'a1')], work.id))
-    })
+  it('has no Categories mode: a pad is the category', async () => {
+    await mount('a\n  a1\nb')
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Today', 'Pad', 'Categories'])
-    await user.click(screen.getByRole('button', { name: 'Pad' }))
-    expect(rowByText('💻a1')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: 'Categories' }))
-    expect(location.hash).toBe('#categories')
-    const pick = () => screen.getByRole('button', { name: /^Category: / })
-    expect(pick()).toHaveAccessibleName('Category: Work, 1 line. Pick another')
-    expect(screen.queryByRole('tablist', { name: 'Pads' })).toBeNull()
-    expect(texts()).toBe('a\n  a1')
-    expect(document.querySelector('.cat-head')!.textContent).toBe('Inbox')
-    expect(document.querySelector('.row .category')).toBeNull()
-    expect(rowByText('a1')).toHaveClass('cat-cobalt')
-    // Hours and back: the category is closed on the way out and opened again on the way in.
-    await user.click(screen.getByRole('button', { name: 'Hours' }))
-    expect(usePad.getState().catId).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Categories' }))
-    expect(texts()).toBe('a\n  a1')
-    // The dropdown lists the categories and, last, No category: the lines that have none.
-    await user.click(pick())
-    const items = within(screen.getByRole('menu', { name: 'Categories' })).getAllByRole('menuitemradio')
-    expect(items.map((i) => i.textContent)).toEqual(['💻Work 1', 'No category 3'])
-    expect(items[0]).toHaveAttribute('aria-checked', 'true')
-    await user.click(items[1]!)
-    expect(screen.queryByRole('menu', { name: 'Categories' })).toBeNull()
-    expect(pick()).toHaveAccessibleName('Category: No category, 3 lines. Pick another')
-    expect(texts()).toBe('a\n  a1\n  a2\nb')
-    expect(document.querySelector('.row .category')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Inbox' }))
-    expect(location.hash).toBe('#pads')
-    expect(texts()).toBe('a\n  a1\n  a2\nb')
-    expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
-    act(() => adoptLineCategories([]))
+    expect(modes).toEqual(['Hours', 'Today', 'Pad'])
+    expect(screen.queryByRole('button', { name: 'Categories' })).toBeNull()
   })
 })
 
@@ -363,7 +333,7 @@ describe('Today', () => {
   // The view as drawn, top down: each line's words, and the section's heading where it sits.
   const rowWords = (el: Element) => [...(el.querySelector('.text')?.childNodes ?? [])].filter((n) => !(n instanceof HTMLElement && n.matches('.slot, .placeholder'))).map((n) => n.textContent).join('')
   const drawn = () => [...document.querySelectorAll('[role="tree"] [role="treeitem"], [role="tree"] .due-head h2')].map((el) => (el.matches('h2') ? `[${(el.querySelector('.section-name') ?? el).textContent!.trim()}]` : rowWords(el)))
-  const counts = () => screen.getAllByRole('tab').map((t) => t.querySelector('.n')?.textContent?.trim() ?? '')
+  const counts = () => padTabs().map((t) => t.querySelector('.n')?.textContent?.trim() ?? '')
   // The Inbox's own lines in the table, top down, the ones Today holds included (the view leaves those out).
   const inbox = () => shape(scopePad(all(), null))
 
@@ -390,7 +360,7 @@ describe('Today', () => {
   it('Today is no tab: it is behind Hours\' Today button, and shows the day\'s lines from every pad, the ones with an hour under "Hourly Schedule"', async () => {
     const user = userEvent.setup()
     await scene()
-    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
+    expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
     expect(listPads(all()).map((r) => r.text)).toEqual(['Work'])
     // The Inbox leaves out what the day holds, the late line too: only the line of no day is there.
     expect(drawn()).toEqual(['plain'])
@@ -602,14 +572,17 @@ describe('Today', () => {
     expect(chip('dentist')).not.toHaveClass('is-late')
   })
 
-  it('the Inbox heads its lines that are out "Later", under its own lines', async () => {
+  it('a line that waits for a later day leaves the Inbox; Later is a tab after it that lists the line under its day', async () => {
     await mount('a\nb\nc')
     const { day } = dayNow()
     act(() => void cmdBoomerang(shiftDay(day, 2), [idOf(all(), 'b')]))
-    expect(drawn()).toEqual(['a', 'c', '[Later]', 'b'])
-    expect(document.querySelector('[role="tree"] .due-head h2')!.textContent!.trim()).toBe('Later')
-    expect(document.body).not.toHaveTextContent(/boomerang/i)
-    // A line that is out is not the day's: Today stays empty and the Inbox counts its own two.
+    expect(drawn()).toEqual(['a', 'c'])
+    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Later'])
+    // A line that waits is not the day's: Today stays empty and the Inbox counts its own two.
     expect(counts()).toEqual(['2'])
+    await userEvent.click(tab('Later'))
+    expect(document.querySelector('[role="tree"] .due-head h2')!.textContent!.trim()).toBe('Later')
+    expect(screen.getAllByRole('treeitem')).toHaveLength(1)
+    expect(document.body).not.toHaveTextContent(/boomerang/i)
   })
 })

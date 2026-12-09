@@ -1,9 +1,8 @@
-// In Later, the lines that are out on a boomerang are rows of the pad, under Later's own
-// lines and in groups by the day they come back (core/boomerang.ts keeps the groups). This
-// is the heading drawn before the first row of each group; the first one also carries the
-// section's name.
-import { dueLabel, FOREVER, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
-import { cmdAddAt, cmdFoldSection, openPad, padName, usePad } from '@hissypad/state'
+// In Later (a view of every line with a reminder, core/later.ts) the lines are in groups:
+// Now, then each day ahead. This is the heading drawn before the first row of each group;
+// the first one also carries the view's name.
+import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
+import { cmdFoldSection } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from '../app/icons'
@@ -38,28 +37,6 @@ export function ArchiveHead({ label, first }: { label: string; first: boolean })
   )
 }
 
-// In a category's view: the pad a group of lines is from, before the first of them. A
-// press opens that pad.
-export function CategoryHead({ padId }: { padId: PadId }) {
-  const name = usePad((s) => padName(s.all, padId))
-  return (
-    <div className="due-head cat-head">
-      <h3><button type="button" title={`Open ${name}`} onClick={() => openPad(padId)}>{name}</button></h3>
-    </div>
-  )
-}
-
-// And under each pad's group there: a press adds a line to that pad, after the group's last
-// top-level line, in the category (the store gives it one: unscopeCategory).
-export function CategoryAdd({ afterId, padId }: { afterId: string; padId: PadId }) {
-  const name = usePad((s) => padName(s.all, padId))
-  return (
-    <button type="button" className="cat-add" aria-label={`Add a line to ${name} in this category`} title={`Add a line to ${name} in this category`} onClick={() => cmdAddAt({ parentId: null, afterId })}>
-      <span aria-hidden="true">+</span>
-    </button>
-  )
-}
-
 // The templates of the recurring items: a section of its own, under everything else in
 // Today and in Hours' Schedule.
 export function RecurringHead() {
@@ -77,7 +54,7 @@ export function DueHead({ due, first }: { due: string; first: boolean }) {
   return (
     <div className={first ? 'due-head is-first' : 'due-head'}>
       {first && <h2><LineIcon icon="boomerang" /> Later</h2>}
-      <h3>{due <= today ? 'Due back' : dueLabel(due, today)}</h3>
+      <h3>{dueLabel(due, today)}</h3>
     </div>
   )
 }

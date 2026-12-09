@@ -116,9 +116,9 @@ describe('sort', () => {
     expect(slotOf('D')).toBe(today())
     await user.click(button('Pad'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    // The Inbox leaves out what was given to today (B and D are in Today); the line that is
-    // out sits under what is left.
-    expect(shape(usePad.getState().rows)).toBe(`C\n>${tomorrow()} A`)
+    // The Inbox leaves out what was given to today (B and D are in Today) and the line that
+    // waits for its day (A is in Later).
+    expect(shape(usePad.getState().rows)).toBe('C')
   })
 
   it('the card edits before it goes: text, a new sub item, and arrows inside a field do not sort', async () => {
@@ -205,7 +205,7 @@ describe('sort', () => {
     expect(screen.queryByLabelText('Pad for a left swipe')).toBeNull()
     await user.click(button(/^Left swipe: Later, Tomorrow/))
     expect(await screen.findByRole('heading', { name: 'Until when does a left swipe send a card out?' }, { timeout: 8000 })).toBeInTheDocument()
-    await user.click(button(/, 1 line out$/))
+    await user.click(button(/, 1 line waiting$/))
     expect(screen.queryByRole('button', { name: /^Left swipe: Later, Tomorrow/ })).toBeNull()
     expect(cardText()).toBe('A') // setting it sends nothing
     await user.keyboard('{ArrowLeft}')

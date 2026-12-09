@@ -145,18 +145,6 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
         </>
       )
       break
-    // A tag with its hole, point up and to the left: give it a category. Drawn pointing
-    // left, then turned.
-    case 'category':
-      body = (
-        <View style={{ position: 'absolute', left: 0, top: 0, width: 20, height: 20, transform: [{ rotate: '45deg' }] }}>
-          <View style={{ position: 'absolute', left: 5.5, top: 4.75, width: 11.75, height: 10.5, borderWidth: W, borderLeftWidth: 0, borderTopRightRadius: 1.5, borderBottomRightRadius: 1.5, borderColor: color }} />
-          <Stroke x={0.07} y={7.75} len={6.36} deg={-45} color={color} />
-          <Stroke x={0.07} y={12.25} len={6.36} deg={45} color={color} />
-          <View style={{ position: 'absolute', left: 3.95, top: 7.95, width: 4.1, height: 4.1, borderRadius: 2.05, borderWidth: W, borderColor: color }} />
-        </View>
-      )
-      break
     // A boomerang: one thick bend, thrown to the right. Out until a later day.
     case 'boomerang':
       body = (

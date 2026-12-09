@@ -42,6 +42,17 @@ test('the Move to… menu opens above the toolbar, fully on screen, and moves th
   await page.getByRole('menuitem', { name: 'Work' }).click()
   await expect(items).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('to “Work”')
+  // The move waits for the focus to leave: the line is still here, with a chip that says
+  // where it went, at the right of its row and inside it.
+  const chip = page.locator('.row > .slot.going')
+  await expect(chip).toHaveText('→ Moved to Work')
+  const held = (await page.locator('.row.is-selected').first().boundingBox())!
+  const at = (await chip.boundingBox())!
+  expect(at.x + at.width).toBeLessThanOrEqual(held.x + held.width + 1)
+  expect(at.y).toBeGreaterThanOrEqual(held.y)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move-held-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(chip).toHaveCount(0)
   await page.getByRole('tab', { name: 'Work' }).click()
   await expect(page.locator('.row .text').first()).toHaveText('Welcome to HissyPad')
 })
@@ -67,7 +78,7 @@ test('the Move to… menu closes on Escape and on a click elsewhere', async ({ p
 })
 
 // At phone width the bar is the phone app's: two rows that do not scroll, with Hour…,
-// Category…, the open / doing / done switch and "done editing" floating above it, and a +
+// the open / doing / done switch and "done editing" floating above it, and a +
 // over the pad when nothing is open.
 test('at phone width the toolbar does not scroll, and the floating buttons are there', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'phone width only')
@@ -132,7 +143,7 @@ test('on a desktop the floating buttons sit above the bar, on screen', async ({ 
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const bar = (await page.getByRole('toolbar', { name: 'Selected lines' }).boundingBox())!
   const view = page.viewportSize()!
-  for (const el of [...['Put in an hour', 'Give a category', 'Clear selection'].map((name) => page.getByRole('button', { name, exact: true })), page.getByRole('radiogroup', { name: 'Line state' })]) {
+  for (const el of [...['Put in an hour', 'Clear selection'].map((name) => page.getByRole('button', { name, exact: true })), page.getByRole('radiogroup', { name: 'Line state' })]) {
     const box = (await el.boundingBox())!
     expect(box.y + box.height).toBeLessThanOrEqual(bar.y)
     expect(box.x + box.width).toBeLessThanOrEqual(Math.min(view.width, bar.x + bar.width + 1))

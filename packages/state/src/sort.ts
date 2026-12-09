@@ -162,7 +162,7 @@ export function cmdPickSortSetting(side: SortSide) {
 // screen zooms into the card on screen (its sub items are the pad's own rows there), so
 // `rows` in the store is then only what is under that card.
 export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState()): Rows {
-  return scopePad(state.all, state.padId)
+  return scopePad(state.all, state.padId, false, dayNow().day)
 }
 
 // What there is to sort in the pad shown: its top-level lines, top to bottom, leaving out
@@ -192,7 +192,7 @@ export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<Sor
   if (target.act === 'boomerang' && target.day) {
     // Up crosses the line out: a line that is done has nothing to come back for.
     if (dir !== 'up') {
-      out = boomerang(out, ctx, [id], target.day)
+      out = boomerang(out, ctx, [id], target.day, dayNow().day)
       moved = out !== all
     }
   } else if (target.act === 'today' && target.day) {

@@ -6,8 +6,8 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, inheritPadCategory, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleBoomerangs, settleRepeats, spawnUpcoming, settleFixedPads, settlePins,
-  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeCategory, scopeNode, scopePad, scopeSlot, unscopeCategory, unscopeRow, unscopeSlot,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, inheritPadCategory, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
@@ -45,9 +45,9 @@ export interface PadState {
   folded: readonly DaySection[] // the sections of a day's view that are folded away (Stale, Hourly Schedule, Future Dates, Recurring); follows the account, through Hours' settings
   archivedShown: boolean    // whether an hour's view lists its archived lines (a toggle, kept per device)
   dayArchivedShown: boolean // the same for Today, a toggle of its own (Kevin, 2026-12-04)
-  catId: string | null      // a category shown in place of the pad: `rows` is its lines from every pad, with what is over and under them (scopeCategory)
   archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
   archiveOlder: boolean     // whether the Archive shows the archives from before its first 30 days too
+  later: boolean            // Later shown in place of the pad: `rows` is every line with a reminder, from every pad, Now first (scopeLater)
   load: LoadState
   storageError: string | null
   editing: Editing | null
@@ -63,7 +63,6 @@ export interface PadState {
 
 export const SEED_KEY = 'seed.rows'
 export const PAD_KEY = 'pad.current' // which pad this device had open
-export const CAT_KEY = 'category.current' // which category the Categories mode had open
 
 // Sort deals the pad that is open (Kevin, 2026-12-04: its button is beside the pads'; from
 // 2026-11-27 until then Sort kept a pad of its own, picked in its title). `sortMode` says
@@ -75,13 +74,13 @@ export function setSortMode(on: boolean) {
   if (on === sortMode || get().load !== 'ready') return
   sortMode = on
   // Sort deals a pad's lines: the Archive, or a day on screen (Hours' Today), gives way to it.
-  if (on && (get().archive || get().dayId !== null)) {
+  if (on && (get().archive || get().later || get().dayId !== null)) {
     todayTab = false
-    set({ archive: false, dayId: null, partId: null, rows: view(get().all, get().padId, null, null, undefined, null, false), editing: null, selection: [], anchorId: null, focusId: null })
+    set({ archive: false, later: false, dayId: null, partId: null, rows: view(get().all, get().padId, null, null, null, false, false), editing: null, selection: [], anchorId: null, focusId: null })
   }
   // The Inbox's view differs in and out of Sort (what Today holds is left out of it outside).
   const st = get()
-  if (st.padId === null && st.dayId === null && !st.archive && st.zoomId === null && st.slotId === null && st.catId === null) set({ rows: view(st.all, null) })
+  if (st.padId === null && st.dayId === null && !st.archive && st.zoomId === null && st.slotId === null && !st.later) set({ rows: view(st.all, null) })
 }
 
 export const clock = createClock()
@@ -114,9 +113,9 @@ export const usePad = create<PadState>(() => ({
   folded: FOLDED_DEFAULT,
   archivedShown: true,
   dayArchivedShown: true,
-  catId: null,
   archive: false,
   archiveOlder: false,
+  later: false,
   load: 'loading',
   storageError: null,
   editing: null,
@@ -142,23 +141,36 @@ usePad.subscribe((s, prev) => {
     set({ rows: archiveView(s.all).rows })
     return
   }
-  if (s.load !== 'ready' || s.padId !== null || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.catId !== null || s.archive || sortMode) return
-  const rows = padView(s.all, null)
-  if (Object.keys(rows).length !== Object.keys(s.rows).length) set({ rows })
+  if (s.load !== 'ready' || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.archive || s.later) return
+  // Any pad keeps a line a move took out of it (or to another part of it) until it is let go of: `holds`.
+  if (s.padId !== null && holds.size === 0) return
+  const had = holds.size
+  const rows = padView(s.all, s.padId)
+  if (Object.keys(rows).length !== Object.keys(s.rows).length || holds.size !== had) {
+    set({ rows })
+    if (Object.keys(rows).length === 0) onEmptied?.()
+  }
 })
+// A pad the last held line just left is empty: the pads side gives it its blank first line.
+let onEmptied: (() => void) | null = null
+export function setOnEmptied(fn: (() => void) | null) {
+  onEmptied = fn
+}
 
 // What `rows` holds: the pad shown, or, while zoomed, the lines under the zoomed one, or,
 // while an hour is open, that hour's lines. One of the three at a time: a zoom and an open
-// hour each end the other. A category view stands where the pad does: a zoom or an open
+// hour each end the other.
 // hour is shown over it, and it is there again when they end.
 // A day (Today, or one of its parts from Hours) stands where the pad does too.
 // The Archive stands where the pad does as well (Kevin, 2026-12-01).
-function view(all: Rows, padId: PadId, zoomId: string | null = get().zoomId, slotId: string | null = get().slotId, catId: string | null = get().catId, dayId: string | null = get().dayId, archive: boolean = get().archive): Rows {
+// Later stands where the pad does too (Kevin, 2026-12-09).
+function view(all: Rows, padId: PadId, zoomId: string | null = get().zoomId, slotId: string | null = get().slotId, dayId: string | null = get().dayId, archive: boolean = get().archive, later: boolean = get().later): Rows {
   if (slotId !== null) return slotRows(all, slotId)
   if (zoomId !== null && isLive(all[zoomId])) return scopeNode(all, zoomId)
   if (dayId !== null) return slotRows(all, dayId)
   if (archive) return archiveView(all).rows
-  return catId !== null ? scopeCategory(all, catId).rows : padView(all, padId)
+  if (later) return laterView(all).rows
+  return padView(all, padId)
 }
 
 // The Archive as the store shows it: its first ARCHIVE_DAYS days, or all of it, and the line
@@ -172,6 +184,21 @@ function archiveView(all: Rows): ArchiveView {
   const since = archiveOlder ? null : Math.floor(Date.now() / hour) * hour - ARCHIVE_DAYS * 24 * hour
   shownArchive = scopeArchive(all, since, new Set(editing ? [...selection, editing.id] : selection))
   return shownArchive
+}
+// Later as the store shows it. `shownLater` is the view `rows` was last made from: what
+// apply hands back to unscopeLater.
+let shownLater: LaterView | null = null
+function laterView(all: Rows): LaterView {
+  shownLater = scopeLater(all, dayClock().day)
+  return shownLater
+}
+// Later's view as it is on screen (its headings); null when Later is not what is shown.
+export function laterOnScreen(s: Pick<PadState, 'later' | 'zoomId' | 'slotId' | 'dayId' | 'rows'> = get()): LaterView | null {
+  return laterShown(s) && shownLater && shownLater.rows === s.rows ? shownLater : null
+}
+// Whether Later is on screen as itself (not under a zoom, an open hour or a day).
+export function laterShown(s: Pick<PadState, 'later' | 'zoomId' | 'slotId' | 'dayId'> = get()): boolean {
+  return s.later && s.zoomId === null && s.slotId === null && s.dayId === null
 }
 // The hour's or the day's view an op's rows are written back through. With the archived
 // lines hidden, the ones at its top level are no neighbors of a new line: one made over the
@@ -273,22 +300,70 @@ export function shownSlot(s: Pick<PadState, 'slotId' | 'zoomId' | 'dayId'> = get
   return s.slotId ?? (s.zoomId === null ? s.dayId : null)
 }
 
-// The category whose view is on screen as itself (not a line zoomed into, not an open hour).
-export function categoryShown(s: Pick<PadState, 'catId' | 'zoomId' | 'slotId'> = get()): string | null {
-  return s.zoomId === null && s.slotId === null ? s.catId : null
+// A pad as the store shows it: every line, the ones with a reminder too, but not the
+// templates of the recurring items, whose place is Today (scopePad's 'shown').
+// The Inbox leaves out its lines that are away (hideAway: a line with no pad that waits for
+// a day is seen in Later until then) and the ones Today holds (hideScheduled): anything with
+// a day or an hour is seen in Today, not here. A line being typed in or selected stays
+// until it is let go of (the watcher under the store's making takes it out then).
+function padView(all: Rows, padId: PadId): Rows {
+  return withHolds(all, padId, plainPadView(all, padId))
+}
+function plainPadView(all: Rows, padId: PadId): Rows {
+  const rows = scopePad(all, padId, 'shown')
+  if (padId !== null) return rows
+  const { editing, selection } = get()
+  const keep = new Set(editing ? [...selection, editing.id] : selection)
+  const here = hideAway(rows, dayClock().day, keep)
+  // (Not while Sort deals the Inbox: a card given an hour is still the card on screen.)
+  return sortMode ? here : hideScheduled(here, dayKeyNow(), keep)
 }
 
-// A pad as the store shows it. The Inbox's holds the lines that are out on a boomerang too,
-// under its own, as rows (core/boomerang.ts); Sort and the counts read scopePad itself.
-// The Inbox leaves out its lines that Today holds (hideScheduled): anything with a day or
-// an hour is seen in Today, not here. A line being typed in or selected stays until it is
-// let go of (the watcher under the store's making takes it out then).
-function padView(all: Rows, padId: PadId): Rows {
-  const rows = scopePad(all, padId, padId === null)
-  // (Not while Sort deals the Inbox: a card given an hour is still the card on screen.)
-  if (padId !== null || sortMode) return rows
+// A move waits for the focus to leave (Kevin, 2026-12-09, as in Things): a line that Move
+// to… or a pad's emoji sent somewhere else while it was typed in or selected is written
+// there at once, and is still drawn where it was, with a chip that says where it went
+// (heldTo), until it is let go of. `holds` is those lines: the place each is drawn at, in
+// the view's terms, and the parent the move gave it (`to`: once the table says otherwise,
+// an undo or another device, the hold is over). They are of one pad, `holdsPad`.
+let holds = new Map<string, { parentId: string | null; rank: string; to: string | null }>()
+let holdsPad: PadId = null
+function withHolds(all: Rows, padId: PadId, rows: Rows): Rows {
+  if (holds.size === 0) return rows
+  if (padId !== holdsPad || sortMode) {
+    holds = new Map()
+    return rows
+  }
   const { editing, selection } = get()
-  return hideScheduled(rows, dayKeyNow(), new Set(editing ? [...selection, editing.id] : selection))
+  const focus = new Set(editing ? [...selection, editing.id] : selection)
+  let out: Record<string, NodeRow> | null = null
+  let index: ReturnType<typeof buildIndex> | null = null
+  for (const [id, at] of [...holds]) {
+    const r = all[id]
+    if (!focus.has(id) || !isLive(r) || r.parentId !== at.to || (at.parentId !== null && !(at.parentId in rows))) {
+      holds.delete(id)
+      continue
+    }
+    out ??= { ...rows }
+    out[id] = { ...r, parentId: at.parentId, rank: at.rank }
+    // What is under it went with it: drawn under it still.
+    if (!(id in rows)) for (const d of descendantIds((index ??= buildIndex(all)), id)) out[d] = all[d]!
+  }
+  return out ?? rows
+}
+// Where a held line went, for its chip: the pad's name (and the sub-pad's), then "Later"
+// when it has a reminder. null for a line that is not held.
+export function heldTo(s: Pick<PadState, 'all' | 'rows'>, id: string): string | null {
+  const at = holds.get(id)
+  const r = s.all[id]
+  if (!at || !r || !(id in s.rows) || r.parentId !== at.to) return null
+  const parent = r.parentId === null ? null : s.all[r.parentId]
+  const place = !parent ? 'Inbox' : parent.pad && parent.parentId === null ? parent.text || 'Untitled pad' : `${(parent.parentId && s.all[parent.parentId]?.text) || 'Inbox'} → ${parent.text}`
+  return r.due && !r.repeat ? `${place} · Later` : place
+}
+export const isHeld = (id: string) => holds.has(id)
+// For tests, and for anything that replaces the table: nothing is held.
+export function dropHolds() {
+  holds = new Map()
 }
 
 // Write whatever differs between two versions of the table to local storage as dirty.
@@ -319,7 +394,7 @@ export function breakCoalesce() {
   lastCoalesce = null
 }
 export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string } = {}): Rows {
-  const { rows, all, padId, zoomId, slotId, catId, dayId, archive } = get()
+  const { rows, all, padId, zoomId, slotId, dayId, archive, later } = get()
   const zoomed = zoomId !== null && isLive(all[zoomId])
   const root = zoomed ? zoomId : padId
   // An hour, or a day: both are lines from every pad.
@@ -331,15 +406,16 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
     return rows
   }
   // An hour's lines go back to the pads they came from; a pad's or a zoom's to their one root.
-  // A category's go back to their pads too, and a new one takes the category.
   const changed = key !== null
     ? unscopeSlot(all, key, slotViewFor(all, key), changedRows(rows, next), padId)
     : archive && !zoomed
       // The Archive's lines stay where they are, archived; a removed one is deleted.
       ? unscopeArchive(all, shownArchive && shownArchive.rows === rows ? shownArchive : archiveView(all), changedRows(rows, next))
-    : catId !== null && !zoomed
-      ? unscopeCategory(all, catId, scopeCategory(all, catId), changedRows(rows, next), padId)
-      : changedRows(rows, next).map((r) => unscopeRow(r, root))
+    : later && !zoomed
+      // Later's lines stay in their pads; a move among them changes Later's own order.
+      ? unscopeLater(all, shownLater && shownLater.rows === rows ? shownLater : laterView(all), changedRows(rows, next), dayClock().day, ctx.now)
+      // (A held line stays where its move put it, whatever the op did to its place here.)
+      : changedRows(rows, next).map((r) => (!zoomed && holds.has(r.id) && all[r.id] ? { ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank } : unscopeRow(r, root)))
   for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
   // (Or the Archive's: a move there is not kept.)
   // An hour's view can leave nothing to write (a move among its lines: it keeps no order).
@@ -352,7 +428,9 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
 
 // The same for an op that spans pads (move to another pad, a new pad, a fresh start): it
 // sees and returns the whole table.
-export function applyAll(fn: (all: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string } = {}): Rows {
+// `hold`: the op is a move, and the lines it takes out of their place on screen while they
+// are typed in or selected are drawn there until they are let go of (see `holds`).
+export function applyAll(fn: (all: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string; hold?: boolean } = {}): Rows {
   const { all } = get()
   const next = fn(all, ctx)
   const label = opts.label ?? 'op'
@@ -362,7 +440,7 @@ export function applyAll(fn: (all: Rows, ctx: OpCtx) => Rows, opts: { label?: st
   }
   const nextAll: Record<string, NodeRow> = { ...next }
   for (const id in all) if (!(id in next)) nextAll[id] = tombstone(all[id]!)
-  commit(all, nextAll, label, opts.coalesce)
+  commit(all, nextAll, label, opts.coalesce, opts.hold)
   return get().all
 }
 
@@ -392,7 +470,7 @@ export function setClassifier(fn: Classifier | null, key = 'emoji') {
   else classifiers.delete(key)
 }
 
-function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
+function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold = false) {
   const { past, padId } = get()
   // Pins stay first in their pad, and only a pad's top-level line stays pinned (pins.ts):
   // a drag or a paste that breaks that is put right in the same step, so one undo takes it back.
@@ -405,14 +483,18 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
   if (classifiers.size) {
     const typed = changedRows(all, nextAll).filter((r) => r.text !== all[r.id]?.text).map((r) => r.id)
     // Twice, so either one can come first: "3pm 💻 call" and "💻 3pm call" both read.
-    if (typed.length) for (let pass = 0; pass < 2; pass++) for (const fn of classifiers.values()) nextAll = fn(nextAll, ctx, typed)
+    if (typed.length) {
+      const before = nextAll
+      for (let pass = 0; pass < 2; pass++) for (const fn of classifiers.values()) nextAll = fn(nextAll, ctx, typed)
+      // A pad's emoji moves the line to that pad: it waits for the focus to leave, as a move does.
+      if (typed.some((id) => nextAll[id]?.parentId !== before[id]?.parentId)) hold = true
+    }
   }
-  // Lines out on a boomerang stay in their day's group under Later, the same way.
   const dued = changedRows(all, nextAll).filter((r) => r.due || all[r.id]?.due).map((r) => r.id)
-  // A recurring item's template first: it is out for good under Later, or it is no template (repeat.ts).
+  // A recurring item's template is out for good at the top level of its pad, or it is no template (repeat.ts).
   // (A line whose hour changed is looked at too: under a template its hours are kept with no day.)
   const houred = changedRows(all, nextAll).filter((r) => r.slot !== (all[r.id]?.slot ?? null)).map((r) => r.id)
-  if (moved.length || dued.length || houred.length) nextAll = settleBoomerangs(settleRepeats(nextAll, ctx, [...moved, ...dued, ...houred]), ctx, all, [...moved, ...dued])
+  if (moved.length || dued.length || houred.length) nextAll = settleRepeats(nextAll, ctx, [...moved, ...dued, ...houred])
   // A recurring item's instance crossed out (or archived): the next one is made now, given
   // to its day, so Today lists it under Upcoming; one undo takes both back (repeat.ts).
   const ended = changedRows(all, nextAll).filter((r) => r.origin && (r.done !== (all[r.id]?.done ?? false) || r.deletedAt !== (all[r.id]?.deletedAt ?? null))).map((r) => r.origin!)
@@ -445,6 +527,7 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
     }
   }
   const newPast = merge ? [...past.slice(0, -1), entry] : [...past.slice(-UNDO_LIMIT + 1), entry]
+  if (hold) holdMoved(all, nextAll)
   const shown = view(nextAll, padId)
   // A line an edit took out of the view (given a day in the Inbox, say) is let go of.
   const { selection, anchorId, focusId } = get()
@@ -456,6 +539,22 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string) {
     undoDepth: newPast.length,
   })
   persist(all, nextAll)
+}
+
+// The lines under the hand that a move just gave another parent, in a pad shown as itself:
+// each is held at the place it is drawn at now.
+function holdMoved(all: Rows, nextAll: Rows) {
+  const s = get()
+  if (s.load !== 'ready' || s.zoomId !== null || s.slotId !== null || s.dayId !== null || s.archive || s.later || sortMode) return
+  if (holdsPad !== s.padId) holds = new Map()
+  holdsPad = s.padId
+  for (const id of s.editing ? [...s.selection, s.editing.id] : s.selection) {
+    const at = s.rows[id]
+    const now = nextAll[id]
+    if (!at || !now || now.deletedAt !== null || (now.pad && now.parentId === null) || all[id]?.parentId === now.parentId) continue
+    const was = holds.get(id)
+    holds.set(id, { parentId: was?.parentId ?? at.parentId, rank: was?.rank ?? at.rank, to: now.parentId })
+  }
 }
 
 // Idempotent: StrictMode runs effects twice in dev, and two early callers must never both
@@ -495,7 +594,6 @@ async function loadPadOnce() {
     const remembered = await local.getMeta(PAD_KEY)
     const padId = remembered && isPadNode(state[remembered]) ? remembered : null
     sortMode = false
-    lastCat = (await local.getMeta(CAT_KEY)) || null
     const archivedShown = (await local.getMeta(ARCHIVED_KEY)) !== '0'
     // (A device that never set Today's own starts from the one it had for both.)
     const dayStored = await local.getMeta(DAY_ARCHIVED_KEY)
@@ -521,7 +619,7 @@ async function loadPadOnce() {
 export function settleFixed() {
   const { all, padId, load } = get()
   if (load !== 'ready') return
-  const next = settleBoomerangs(settleRepeats(settlePins(settleFixedPads(all, ctx, dayClock().day), ctx), ctx), ctx)
+  const next = settleRepeats(settlePins(settleFixedPads(all, ctx, dayClock().day), ctx), ctx)
   refreshDay()
   if (next === all) return afterSettle?.()
   log('pad:settle', { changed: changedRows(all, next).length })
@@ -575,7 +673,7 @@ export function openPad(padId: PadId): boolean {
   if (padId !== null && !isPadNode(all[padId])) return false
   log('pad:open', { padId: padId?.slice(0, 8) ?? 'main' })
   todayTab = false
-  set({ padId, zoomId: null, slotId: null, dayId: null, partId: null, catId: null, archive: false, rows: padView(all, padId), editing: null, selection: [], anchorId: null, focusId: null })
+  set({ padId, zoomId: null, slotId: null, dayId: null, partId: null, archive: false, later: false, rows: padView(all, padId), editing: null, selection: [], anchorId: null, focusId: null })
   void local.setMeta(PAD_KEY, padId ?? '').catch(() => {})
   return true
 }
@@ -595,7 +693,7 @@ export function openToday() {
   log('pad:open', { padId: 'today' })
   todayTab = true
   const dayId = dayKeyNow()
-  set({ dayId, partId: null, zoomId: null, slotId: null, catId: null, archive: false, rows: view(all, padId, null, null, null, dayId, false), editing: null, selection: [], anchorId: null, focusId: null })
+  set({ dayId, partId: null, zoomId: null, slotId: null, archive: false, later: false, rows: view(all, padId, null, null, dayId, false, false), editing: null, selection: [], anchorId: null, focusId: null })
 }
 // Back to the pad that was under it.
 export function closeToday() {
@@ -603,7 +701,7 @@ export function closeToday() {
   todayTab = false
   if (dayId === null || partId !== null) return
   log('pad:close', { padId: 'today' })
-  set({ dayId: null, zoomId: null, slotId: null, rows: view(all, padId, null, null, undefined, null), editing: null, selection: [], anchorId: null, focusId: null })
+  set({ dayId: null, zoomId: null, slotId: null, rows: view(all, padId, null, null, null), editing: null, selection: [], anchorId: null, focusId: null })
 }
 
 // A day's view folds its sections away one by one (core/schedule.ts). The rows on screen in
@@ -683,54 +781,45 @@ export function refreshDay() {
   const moved = now !== lastDay
   lastDay = now
   if (dayId === null) {
-    // The Inbox leaves out what the day holds: it follows the day too.
-    if (moved && padId === null) set({ rows: view(all, padId) })
+    // The Inbox leaves out what the day holds, and Later's Now takes the day's lines: they follow the day too.
+    if (moved && (padId === null || get().later)) set({ rows: view(all, padId) })
     return
   }
   const next = dayKeyNow(partId)
-  if (next !== dayId) set({ dayId: next, rows: view(all, padId, undefined, undefined, undefined, next) })
+  if (next !== dayId) set({ dayId: next, rows: view(all, padId, undefined, undefined, next) })
 }
 
 // Show the Archive in place of the pad: every archived line, the newest archive first
 // (scopeArchive in core). It is a tab of the Pads side, like Today: the pad's own editor
 // draws it and its commands edit the lines, which stay archived and stay where they are.
 // A line leaves it by being moved to a pad or given a day (unarchiveTo). Opening a pad,
-// Today or a category ends it. Not remembered: the app opens on a pad.
+// Today or Later ends it. Not remembered: the app opens on a pad.
 export function openArchive() {
   const { all, padId } = get()
   if (archiveShown()) return
   log('pad:open', { padId: 'archive' })
   todayTab = false
-  set({ archive: true, archiveOlder: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null, catId: null })
-  set({ rows: view(all, padId, null, null, null, null, true) })
+  set({ archive: true, later: false, archiveOlder: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null })
+  set({ rows: view(all, padId, null, null, null, true, false) })
+}
+
+// Show Later in place of the pad: every line with a reminder, from every pad, Now first and
+// then the days ahead (scopeLater in core). A fixed tab of the Pads side, after the Inbox:
+// the pad's own editor draws it and its commands edit the lines, which stay in their pads.
+// Opening a pad, Today or the Archive ends it. Not remembered: the app opens on a pad.
+export function openLater() {
+  const { all, padId } = get()
+  if (laterShown()) return
+  log('pad:open', { padId: 'later' })
+  todayTab = false
+  set({ later: true, archive: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null })
+  set({ rows: view(all, padId, null, null, null, false, true) })
 }
 // The archives from before the first 30 days too (or not).
 export function setArchiveOlder(on: boolean) {
   if (on === get().archiveOlder) return
   set({ archiveOlder: on })
   if (archiveShown()) set({ rows: view(get().all, get().padId) })
-}
-
-// Show a category in place of the pad: its lines from every pad, in groups by pad, with the
-// lines over and under them (scopeCategory in core). The pad's own commands then edit them.
-// It is what the Categories mode shows: each app opens one on the way into the mode and
-// closes it on the way out, and opening any pad ends it (the apps then go to the Pad mode).
-// Editing and selection belong to what was shown, so they clear. The choice is remembered
-// per device.
-let lastCat: string | null = null
-export const lastCategory = () => lastCat
-export function openCategory(catId: string) {
-  const { all, padId } = get()
-  log('category:open', { catId: catId.slice(0, 8) })
-  lastCat = catId
-  todayTab = false
-  set({ catId, zoomId: null, slotId: null, dayId: null, partId: null, archive: false, rows: view(all, padId, null, null, catId, null, false), editing: null, selection: [], anchorId: null, focusId: null })
-  void local.setMeta(CAT_KEY, catId).catch(() => {})
-}
-export function closeCategory() {
-  const { all, padId, catId } = get()
-  if (catId === null) return
-  set({ catId: null, zoomId: null, slotId: null, rows: view(all, padId, null, null, null), editing: null, selection: [], anchorId: null, focusId: null })
 }
 
 // Show the lines under one line as if it were a pad (null: back to the pad). Editing and
@@ -761,12 +850,12 @@ export const closeSlot = () => void openSlot(null)
 // screen opens them ("Unscheduled", "Schedule"). The pad's own commands edit them. An open
 // hour and a zoom end; the pad that is open in the Pads tab stays the same.
 export function openPart(part: TodayPart | null) {
-  const { all, padId, catId } = get()
+  const { all, padId } = get()
   if (part === get().partId && get().slotId === null && get().zoomId === null) return
   log('part:open', { part: part ?? 'none' })
   // Back to the whole day when the Today tab is what was under it, else to the pad.
   const dayId = part !== null ? dayKeyNow(part) : todayTab ? dayKeyNow() : null
-  set({ dayId, partId: part, zoomId: null, slotId: null, rows: view(all, padId, null, null, catId, dayId), editing: null, selection: [], anchorId: null, focusId: null })
+  set({ dayId, partId: part, zoomId: null, slotId: null, rows: view(all, padId, null, null, dayId), editing: null, selection: [], anchorId: null, focusId: null })
 }
 export const closePart = () => void openPart(null)
 
@@ -804,14 +893,13 @@ export function dayOwnShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'p
   return s.zoomId === null && s.slotId === null && s.dayId !== null && (s.partId === null || s.partId === 'own')
 }
 
-// The last of the shown pad's own top-level lines: in the Inbox, above the lines that are out
-// on a boomerang; in Today, above the Scheduled section. "At the end of the pad" means
-// after this one, or a new line there would join a day or an hour.
+// The last of the shown pad's own top-level lines: in Today, above the Scheduled section.
+// "At the end of the pad" means after this one, or a new line there would join an hour.
 export function lastOwn(rows: Rows): NodeRow | undefined {
   // (In a day, above every section, Stale too: a line added at the end is the day's, not a
   // late one's neighbor.)
   const day = parseDayKey(shownSlot())
-  return childrenOf(buildIndex(rows), null).filter((r) => !r.due && (day === null || daySection(r, day) === null)).at(-1)
+  return childrenOf(buildIndex(rows), null).filter((r) => day === null || daySection(r, day) === null).at(-1)
 }
 
 // Multi-line paste or the Import dialog: lines land after `afterId` at its depth, or at the

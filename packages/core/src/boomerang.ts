@@ -1,185 +1,166 @@
-// Boomerang: a line sent out of the pads until a later day. It carries the day in `due`
-// ('YYYY-MM-DD', no hour) and is kept, with everything under it, at the root, where the
-// Inbox's lines are (under the Later pad row until 2026-11-29). No pad's own lines count it
-// (padLines) and Sort never deals it (scopePad leaves out a row with `due`), but the Inbox's
-// view shows it (scopePad with `out`): under the Inbox's own lines, grouped by day, as rows
-// like any other, so they can be edited, nested and moved.
+// Later: a line with a reminder. It carries the day in `due` ('YYYY-MM-DD', no hour) and
+// stays where it is, in its pad, with everything under it (Kevin, 2026-12-09; from
+// 2026-11-25 until then a line sent out left its pad for the root and was delivered back).
+// The apps call it Later; the code keeps the name boomerang.
 //
-// What keeps the groups is the order of the root's lines (settleBoomerangs): the Inbox's own
-// lines first, then the lines that are out, earliest day first. A line that is out keeps its
-// day wherever it is dragged: it only moves within its day's group.
+// While the day is ahead the line is "away": its pad still shows it, with a flag that says
+// the day, but the Inbox leaves its own away lines out, and no count, Sort or widget takes
+// an away line for one that is waiting. From the day on the line is "back": underlined in
+// its pad and listed in Later's Now. Nothing is written when the day comes: whether a line
+// is away or back is read off its day and today's. "Now" is a reminder for today.
 //
-// When its day starts (at the hour a day starts at in Hours), the line comes back to the top
-// of the Inbox with `fresh` set, which the pad draws as a dot before the line, the way Things
-// marks what turned up in Today. The dot goes when the line is next touched (the store
-// clears `fresh` on any edit to the row) or the dot itself is pressed.
+// Later is a view of its own (later.ts): Now on top, then the days ahead, each in an order
+// of its own kept in `laterRank`. The ranks run against the days: a later day's lines rank
+// before an earlier day's, and those before Now's. So within a day a new line goes to the
+// end, and when a day comes its lines are at the top of Now with no write.
+//
+// A day here is Hours' day: it starts at the day start setting.
 import type { NodeRow, OpCtx, Rows } from './types'
-import { buildIndex, childrenOf, isLive, topmost, type FlatRow, type TreeIndex } from './tree'
-import { lastPinned, moveNodes } from './ops'
+import { buildIndex, isLive, topmost, type FlatRow } from './tree'
+import { between } from './rank'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-// The day of a line that is out for good: a recurring item's template (repeat.ts). It never
-// comes, and as the furthest day its group is the last at the root.
+// The day of a line that never comes back: a recurring item's template (repeat.ts).
 export const FOREVER = '9999-12-31'
 
+// What a group of Later that is not a day ahead is called: the lines whose day has come.
+export const NOW = 'now'
+
+// Whether the row has a reminder, come or not (a template has one that never comes).
 export function isBoomeranged(r: NodeRow | undefined): r is NodeRow {
   return isLive(r) && !!r.due && !r.pad
 }
 
-// Send lines (each with what is under it) out until `due`. They go to the root, to the end
-// of that day's group, out of their hour and off their pin; a line already out only changes
-// its day (and so its group). Pad rows are never sent. Returns `all` itself for a day that is not one.
-export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: string): Rows {
-  if (!DAY.test(due) || due === FOREVER) return all
-  // A template stays where it is: it is out already, for good.
-  const tops = topmost(buildIndex(all), ids).filter((id) => isLive(all[id]) && !all[id]!.pad && !all[id]!.repeat)
-  if (tops.length === 0) return all
-  let out = all
-  const index = buildIndex(out)
-  const moving = tops.filter((id) => !out[id]!.due || (index.parentOf.get(id) ?? null) !== null)
-  if (moving.length) {
-    // After everything at the root, the Inbox's own lines included: out of the way of their ranks.
-    const gone = new Set(moving)
-    const last = childrenOf(index, null).filter((r) => !gone.has(r.id)).at(-1)
-    out = moveNodes(out, ctx, moving, { parentId: null, afterId: last?.id ?? null })
-  }
-  for (const id of tops) {
-    const r = out[id]!
-    if (r.due === due && r.slot === null && !r.pinned && !r.fresh) continue
-    out = { ...out, [id]: { ...r, due, slot: null, pinned: false, fresh: false, updatedAt: ctx.now() } }
-  }
-  return settleBoomerangs(out, ctx)
+// Away: its day is still ahead (a template's always is). With no `today` every reminder
+// counts as ahead, which is the safe reading for a caller that cannot say the day.
+export function isAway(r: NodeRow | undefined, today?: string): boolean {
+  return !!r && !!r.due && !r.pad && (today === undefined || r.due > today)
 }
 
-// Keep the root's lines in their groups. The rules, over the root's lines (pad rows aside):
-//
-//   1. Only a top-level line of the root is out: a line nested under another (or moved to
-//      another pad) loses its `due` and rides with what it is under. A line that is out is
-//      never pinned.
-//   2. A line with no day that sits among the lines that are out joins the day of the line
-//      above it, if it is new or came from inside a line that was out (Enter in a group, a
-//      paste, a sub item dedented). `prev` is the table before the edit; without it (after
-//      a sync merge) nothing joins.
-//   3. the Inbox's own lines rank first, then the lines that are out, earliest day first. A line
-//      found out of place goes to the near edge of where it belongs: a line dragged out of
-//      its day's group snaps back to that group's top or bottom, and one of the Inbox's own
-//      lines dropped among the groups goes back to the end of the Inbox's own.
-//
-// The store runs it after every edit (in the same undo step) and every sync merge, as it
-// does settlePins. Returns `all` itself when nothing needed fixing.
-export function settleBoomerangs(all: Rows, ctx: OpCtx, prev?: Rows, touched?: Iterable<string>): Rows {
-  const later = null
-  let out = all
-  // Rule 1. The root is where the tree has a line, not where its row says: a line whose
-  // parent is gone is at the root too.
-  const check = touched ?? Object.keys(all)
-  let index: TreeIndex | null = null
-  const atRoot = (id: string) => ((index ??= buildIndex(all)).parentOf.get(id) ?? null) === null
-  for (const id of check) {
-    const r = out[id]
-    if (!isLive(r) || !r.due) continue
-    if (r.pad || !atRoot(id)) out = { ...out, [id]: { ...r, due: null, updatedAt: ctx.now() } }
-    else if (r.pinned) out = { ...out, [id]: { ...r, pinned: false, updatedAt: ctx.now() } }
-  }
-  let sibs = childrenOf(buildIndex(out), later).filter((s) => !s.pad)
-  if (!sibs.some((s) => s.due)) return out
-  // Rule 2.
-  if (prev) {
-    let day: string | null = null
-    for (const s of sibs) {
-      if (s.due) day = s.due
-      else if (day && day !== FOREVER && joins(prev, s.id, later)) out = { ...out, [s.id]: { ...out[s.id]!, due: day, pinned: false, slot: null, updatedAt: ctx.now() } }
-    }
-    sibs = sibs.map((s) => out[s.id]!)
-  }
-  // Rule 3.
-  return keepGroups(out, ctx, later, sibs, (r) => r.due ?? '')
+// Back: its day has come, and the reminder is still on.
+export function isBack(r: NodeRow | undefined, today: string): boolean {
+  return !!r && !!r.due && !r.pad && r.due <= today
 }
 
-// Put the top-level lines of a pad in the order of their keys ('' first), moving as few as
-// can be: the rows left where they are make a longest run already in order, and each of
-// the others goes to the near edge of where it belongs. Today's Scheduled section is kept
-// by it too (schedule.ts). Returns `all` itself when they are in order.
-export function keepGroups(all: Rows, ctx: OpCtx, parent: string | null, sibs: readonly NodeRow[], key: (r: NodeRow) => string): Rows {
-  let out = all
-  if (sibs.every((s, i) => i === 0 || key(sibs[i - 1]!) <= key(s))) return out
-  const best: number[] = []
-  const from: number[] = []
-  let end = 0
-  sibs.forEach((s, i) => {
-    best[i] = 1
-    from[i] = -1
-    for (let j = 0; j < i; j++) {
-      if (key(sibs[j]!) <= key(s) && best[j]! + 1 > best[i]!) {
-        best[i] = best[j]! + 1
-        from[i] = j
-      }
-    }
-    if (best[i]! > best[end]!) end = i
-  })
-  const kept = new Set<string>()
-  for (let i = end; i >= 0; i = from[i]!) kept.add(sibs[i]!.id)
-  const target = sibs.map((s, i) => ({ s, i })).sort((a, b) => (key(a.s) < key(b.s) ? -1 : key(a.s) > key(b.s) ? 1 : a.i - b.i))
-  target.forEach(({ s }, at) => {
-    if (!kept.has(s.id)) out = moveNodes(out, ctx, [s.id], { parentId: parent, afterId: at > 0 ? target[at - 1]!.s.id : null })
-  })
-  return out
+// The group of Later a reminder is in: NOW, or its day.
+export function laterGroup(due: string, today: string): string {
+  return due <= today ? NOW : due
 }
 
-// Rule 2's test: the row is new, or before the edit it was somewhere under a line that was
-// out (`grouped`: a top-level line of the pad that is in a group).
-export function joins(prev: Rows, id: string, later: string | null, grouped: (r: NodeRow) => boolean = (r) => !!r.due): boolean {
-  let r = prev[id]
-  if (!isLive(r)) return true
-  if (r.parentId === later) return false
-  for (let hops = 0; r && r.parentId !== null && hops < 1000; hops++) {
-    const p: NodeRow | undefined = prev[r.parentId]
-    if (!p) return false
-    if (p.parentId === later) return grouped(p)
-    r = p
-  }
-  return false
-}
-
-// Where a day's heading goes in the Inbox's view: the id of the first top-level row of each
-// group, with its day. `flat` is the rows as drawn.
-export function dueHeads(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows): Map<string, string> {
-  const out = new Map<string, string>()
-  let day: string | null = null
-  for (const f of flat) {
-    if (f.depth !== 0) continue
-    const due = rows[f.id]?.due ?? null
-    if (due && due !== day) out.set(f.id, due)
-    day = due
-  }
-  return out
-}
-
-// Bring lines back to the top of the Inbox's own lines now (under its pins), in the order given.
-// `fresh` marks them as just arrived (a delivery); a line called back by hand needs no dot.
-export function comeBack(all: Rows, ctx: OpCtx, ids: readonly string[], fresh = false): Rows {
-  const back = ids.filter((id) => isBoomeranged(all[id]))
-  if (back.length === 0) return all
-  let out = moveNodes(all, ctx, back, { parentId: null, afterId: lastPinned(all, null, new Set(back)) })
-  // A template called back is an ordinary line again: its rule goes with its day.
-  for (const id of back) out = { ...out, [id]: { ...out[id]!, due: null, repeat: null, fresh, updatedAt: ctx.now() } }
-  return out
-}
-
-// The boomeranged lines, earliest day first; within a day, as they sit at the root.
-function byDay(all: Rows): NodeRow[] {
-  const index = buildIndex(all)
-  const place = new Map<string, number>()
+// Later's lines in the order Later lists them: Now first, then the days ahead, earliest
+// first; within a group by `laterRank`, a line with none after those that have one (by
+// day, newest first, then id: what a build from before left). Templates are not Later's.
+export function laterOrder(all: Rows, today: string): NodeRow[] {
   const out: NodeRow[] = []
   for (const id in all) {
     const r = all[id]!
-    if (!isBoomeranged(r)) continue
-    const sibs = childrenOf(index, index.parentOf.get(id) ?? null)
-    place.set(id, sibs.findIndex((s) => s.id === id))
-    out.push(r)
+    if (isBoomeranged(r) && r.due !== FOREVER) out.push(r)
   }
-  return out.sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : place.get(a.id)! - place.get(b.id)! || (a.id < b.id ? -1 : 1)))
+  const group = (r: NodeRow) => (r.due! <= today ? '' : r.due!)
+  return out.sort((a, b) => {
+    const ga = group(a)
+    const gb = group(b)
+    if (ga !== gb) return ga < gb ? -1 : 1
+    if (a.laterRank !== b.laterRank) {
+      if (a.laterRank === null) return 1
+      if (b.laterRank === null) return -1
+      return a.laterRank < b.laterRank ? -1 : 1
+    }
+    if (a.due !== b.due) return a.due! > b.due! ? -1 : 1
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+  })
+}
+
+// A rank for a line that joins `due`'s group: at the top of Now, or at the end of a day
+// ahead. The ranks run against the days (see the top of the file), so it is one after every
+// rank of that day and the days after it, and before every rank of the days before it. When
+// the ranks at hand do not allow that (a drag put them out of step), the day's own end wins.
+export function laterRankFor(all: Rows, due: string, today: string, skip: ReadonlySet<string> = new Set()): string {
+  const now = due <= today
+  let lo: string | null = null // the last rank that has to stay before it
+  let hi: string | null = null // the first rank that has to stay after it
+  for (const id in all) {
+    const r = all[id]!
+    if (skip.has(id) || !isBoomeranged(r) || r.due === FOREVER || r.laterRank === null) continue
+    const before = now ? r.due! > today : r.due! >= due
+    if (before) {
+      if (lo === null || r.laterRank > lo) lo = r.laterRank
+    } else if (hi === null || r.laterRank < hi) hi = r.laterRank
+  }
+  if (lo !== null && hi !== null && lo >= hi) hi = null
+  return between(lo, hi)
+}
+
+// Give lines (each with what is under it) a reminder for `due`. They stay where they are. A
+// day ahead takes the line out of its hour, since Later is where it waits; a reminder for a
+// day that has come (Now is today) leaves the hour alone. A line that has the day already
+// is left as it is, a pad row and a template are never given one. Returns `all` itself for
+// a day that is not one, or when nothing changes.
+export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: string, today?: string): Rows {
+  if (!DAY.test(due) || due === FOREVER) return all
+  const tops = topmost(buildIndex(all), ids).filter((id) => isLive(all[id]) && !all[id]!.pad && !all[id]!.repeat)
+  let out = all
+  const at = today ?? ''
+  for (const id of tops) {
+    const r = out[id]!
+    const ahead = today === undefined || due > today
+    const same = r.due !== null && laterGroup(r.due, at) === laterGroup(due, at)
+    if (r.due === due && r.laterRank !== null && (!ahead || r.slot === null)) continue
+    const laterRank = same && r.laterRank !== null ? r.laterRank : laterRankFor(out, due, at, new Set([id]))
+    out = { ...out, [id]: { ...r, due, laterRank, slot: ahead ? null : r.slot, fresh: false, updatedAt: ctx.now() } }
+  }
+  return out
+}
+
+// Take the reminder off lines: each is only in its pad again. A template keeps its rule.
+export function clearLater(all: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
+  let out = all
+  for (const id of ids) {
+    const r = out[id]
+    if (!r || !r.due || r.due === FOREVER || r.repeat) continue
+    out = { ...out, [id]: { ...r, due: null, laterRank: null, updatedAt: ctx.now() } }
+  }
+  return out
+}
+
+// The Inbox leaves out its own top-level lines that are away, each with what is under it:
+// a line with no pad that waits for a day is seen in Later until then (Kevin, 2026-12-09).
+// `keep` is the lines that stay whatever their day: the ones typed in or selected, until
+// they are let go of. `rows` is the Inbox's view (parentId null at its top level).
+export function hideAway(rows: Rows, today: string, keep: ReadonlySet<string> = new Set()): Rows {
+  const gone = new Set<string>()
+  for (const id in rows) {
+    const r = rows[id]!
+    if (r.parentId === null && !keep.has(id) && isAway(r, today)) gone.add(id)
+  }
+  if (gone.size === 0) return rows
+  const out: Record<string, NodeRow> = {}
+  const under = (r: NodeRow): boolean => {
+    let cur: NodeRow | undefined = r
+    for (let n = 0; cur && n < 1000; n++) {
+      if (gone.has(cur.id)) return true
+      cur = cur.parentId === null ? undefined : rows[cur.parentId]
+    }
+    return false
+  }
+  for (const id in rows) if (!under(rows[id]!)) out[id] = rows[id]!
+  return out
+}
+
+// Where a group's heading goes in Later's view: the id of the first top-level row of each
+// group, with NOW or its day. `flat` is the rows as drawn.
+export function dueHeads(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows, today?: string): Map<string, string> {
+  const out = new Map<string, string>()
+  let group: string | null = null
+  for (const f of flat) {
+    if (f.depth !== 0) continue
+    const due = rows[f.id]?.due ?? null
+    const g = due === null ? null : today === undefined ? due : laterGroup(due, today)
+    if (g && g !== group) out.set(f.id, g)
+    group = g
+  }
+  return out
 }
 
 export interface BoomerangGroup {
@@ -187,11 +168,14 @@ export interface BoomerangGroup {
   lines: NodeRow[]
 }
 
-// What the Inbox shows under its own lines: the lines that are out, grouped by the day they
-// come back.
+// The lines with a reminder by day, earliest first, templates (FOREVER) last: what the
+// picker's one-tap days and the timers read.
 export function boomerangGroups(all: Rows): BoomerangGroup[] {
+  const list: NodeRow[] = []
+  for (const id in all) if (isBoomeranged(all[id])) list.push(all[id]!)
+  list.sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : (a.laterRank ?? '~') < (b.laterRank ?? '~') ? -1 : (a.laterRank ?? '~') > (b.laterRank ?? '~') ? 1 : a.id < b.id ? -1 : 1))
   const out: BoomerangGroup[] = []
-  for (const r of byDay(all)) {
+  for (const r of list) {
     const last = out.at(-1)
     if (last && last.due === r.due) last.lines.push(r)
     else out.push({ due: r.due!, lines: [r] })
@@ -205,27 +189,7 @@ export function dayStartAt(day: string, start: number): Date {
   return new Date(y, m - 1, d, start)
 }
 
-// Every line whose day has come (`today` is the day that holds this moment, by the day start)
-// goes back to the top of the Inbox's own lines, marked fresh: earlier days above later ones. Each row
-// is stamped with the moment its day started, not with now, so every device that makes the
-// delivery writes the same thing, and a device that wakes up days later never overwrites
-// what was done to the line since. A row edited after that moment (it was sent out again
-// for a day already under way) is stamped with now instead. Returns `all` itself when
-// nothing was due.
-export function deliverDue(all: Rows, ctx: OpCtx, today: string, start: number): Rows {
-  const due = byDay(all).filter((r) => r.due! <= today)
-  if (due.length === 0) return all
-  let out = all
-  // The last placed ends up on top, so the list is walked from its end.
-  for (const r of due.reverse()) {
-    const at = dayStartAt(r.due!, start).toISOString()
-    const stamp = at > r.updatedAt ? at : ctx.now()
-    out = comeBack(out, { ...ctx, now: () => stamp }, [r.id], true)
-  }
-  return out
-}
-
-// The dot goes: the line has been seen.
+// The mark on a line that just arrived (a captured line) goes: the line has been seen.
 export function clearFresh(all: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   let out = all
   for (const id of ids) {
@@ -235,10 +199,11 @@ export function clearFresh(all: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   return out
 }
 
-// A day as the section's heading and the toast say it: "Tomorrow", else "Fri, Nov 28"
-// (with the year when it is not this one).
+// A day as a heading, a flag and the toast say it: "Now", "Today", "Tomorrow", else
+// "Fri, Nov 28" (with the year when it is not this one).
 export function dueLabel(due: string, today: string): string {
   if (due === FOREVER) return 'Recurring'
+  if (due === NOW) return 'Now'
   const [y = 1970, m = 1, d = 1] = due.split('-').map(Number)
   const date = new Date(y, m - 1, d)
   const [ty = 1970, tm = 1, td = 1] = today.split('-').map(Number)

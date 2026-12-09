@@ -3,8 +3,8 @@
 // is the heading drawn before the first row of each group; the first one also carries the
 // section's name. The same as the web's (apps/web/src/pad/Boomerangs.tsx).
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { dueLabel, FOREVER, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
-import { cmdAddAt, cmdFoldSection, openPad, padName, usePad } from '@hissypad/state'
+import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
+import { cmdFoldSection } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
@@ -50,28 +50,6 @@ export function ArchiveHead({ label, first, theme }: { label: string; first: boo
   )
 }
 
-// In a category's view: the pad a group of lines is from, before the first of them. A
-// press opens that pad. The same as the web's.
-export function CategoryHead({ padId, theme }: { padId: PadId; theme: Theme }) {
-  const name = usePad((st) => padName(st.all, padId))
-  return (
-    <Pressable accessibilityRole="header" accessibilityLabel={name} accessibilityHint="Opens this pad" onPress={() => openPad(padId)} hitSlop={{ top: 6, bottom: 6 }} style={s.wrap}>
-      <Text style={[s.day, { color: theme.inkMute }]}>{name.toUpperCase()}</Text>
-    </Pressable>
-  )
-}
-
-// And under each pad's group there: a tap adds a line to that pad, after the group's last
-// top-level line, in the category (the store gives it one: unscopeCategory). The same as the web's.
-export function CategoryAdd({ afterId, padId, theme }: { afterId: string; padId: PadId; theme: Theme }) {
-  const name = usePad((st) => padName(st.all, padId))
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Add a line to ${name} in this category`} onPress={() => cmdAddAt({ parentId: null, afterId })} style={s.add}>
-      <Text style={[s.addMark, { color: theme.inkMute }]}>+</Text>
-    </Pressable>
-  )
-}
-
 // The templates of the recurring items: a section of its own, under everything else in
 // Today and in Hours' Schedule. The same as the web's.
 export function RecurringHead({ theme }: { theme: Theme }) {
@@ -96,7 +74,7 @@ export function DueHead({ due, first, theme }: { due: string; first: boolean; th
           <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>Later</Text>
         </View>
       )}
-      <Text accessibilityRole="header" style={[s.day, { color: theme.inkMute }]}>{(due <= today ? 'Due back' : dueLabel(due, today)).toUpperCase()}</Text>
+      <Text accessibilityRole="header" style={[s.day, { color: theme.inkMute }]}>{dueLabel(due, today).toUpperCase()}</Text>
     </View>
   )
 }

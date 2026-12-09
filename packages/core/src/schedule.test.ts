@@ -231,7 +231,7 @@ describe('hideScheduled', () => {
     rows = patch(rows, id('up'), { slot: '2026-11-29' })
     // Crossed out on its own day: no day holds it any more.
     rows = patch(rows, id('donepast'), { slot: '2026-11-25', done: true, doneAt: '2026-11-25T10:00:00.000Z' })
-    // Out on a boomerang: Later's, whatever its slot.
+    // A reminder changes nothing here: a line with an hour in the day is the day's.
     rows = patch(rows, id('out'), { due: '2026-12-05' })
     rows = patch(rows, id('parent'), { slot: null })
     // A sub item with an hour under a line with none stays with its line.
@@ -242,17 +242,17 @@ describe('hideScheduled', () => {
     const deep = insertAt(under.rows, ctx, { parentId: under.newId, afterId: null }, 'deep')
     rows = deep.rows
     const shown = hideScheduled(rows, KEY, id('typing'))
-    expect(texts(shown)).toBe('donepast kid out parent plain typing')
+    expect(texts(shown)).toBe('donepast kid parent plain typing')
     // The rows it keeps are the table's own, and the table is as it was.
     expect(shown[id('plain')]).toBe(rows[id('plain')])
     expect(id('today') in rows).toBe(true)
     // Without the line to keep, that one goes too. A part's key asks for the whole day.
-    expect(texts(hideScheduled(rows, KEY))).toBe('donepast kid out parent plain')
-    expect(texts(hideScheduled(rows, dayKey(DAY, 0, 'own')))).toBe('donepast kid out parent plain')
+    expect(texts(hideScheduled(rows, KEY))).toBe('donepast kid parent plain')
+    expect(texts(hideScheduled(rows, dayKey(DAY, 0, 'own')))).toBe('donepast kid parent plain')
     // A late line crossed out during the day is still the day's.
     const [y, m, d] = DAY.split('-').map(Number)
     const during = patch(rows, id('donepast'), { doneAt: new Date(y!, m! - 1, d!, 9).toISOString() })
-    expect(texts(hideScheduled(during, KEY))).toBe('kid out parent plain')
+    expect(texts(hideScheduled(during, KEY))).toBe('kid parent plain')
   })
 
   it('gives the same rows back when nothing is hidden, or the key is no day', () => {

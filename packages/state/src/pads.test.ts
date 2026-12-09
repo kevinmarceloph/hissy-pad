@@ -1,12 +1,13 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shape, idOf, listPads, setSlot } from '@hissypad/core'
-import { applyAll, dayNow, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
+import { shape, idOf, listPads, setDone, setSlot } from '@hissypad/core'
+import { apply, applyAll, dayNow, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
 import { redo, undo } from './history'
-import { select } from './selection'
+import { clearSelection, edit, select, stopEditing } from './selection'
+import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetPadCount, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -27,7 +28,7 @@ describe('pads in the store', () => {
     expect(shown()).toBe('') // one blank line, being edited
     expect(Object.keys(usePad.getState().rows)).toHaveLength(1)
     expect(usePad.getState().editing?.id).toBe(Object.keys(usePad.getState().rows)[0])
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Work'])
+    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Work'])
     const ids = importOutline('one\n\ttwo', 'top')
     expect(shown()).toBe('one\n  two\n')
     // In table terms the top line hangs under the pad node.
@@ -69,8 +70,8 @@ describe('pads in the store', () => {
     const w = cmdNewPad('Work')
     importOutline('w1\nw2', 'top')
     cmdRenamePad(w, 'Werk')
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Werk'])
-    expect(padList(usePad.getState().all).map((p) => p.count)).toEqual([0, 3, 2]) // Today; A, B, C; w1, w2 (B1 is nested, the blank line is not counted)
+    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Werk'])
+    expect(padList(usePad.getState().all).map((p) => p.count)).toEqual([0, 3, 0, 2]) // Today; A, B, C; w1, w2 (B1 is nested, the blank line is not counted)
     expect(cmdDeletePad(w)).toBe(2) // w1 and w2; the blank first line is not counted
     expect(usePad.getState().padId).toBeNull()
     expect(listPads(usePad.getState().all).map((p) => p.text)).toEqual([])
@@ -82,6 +83,33 @@ describe('pads in the store', () => {
     expect(usePad.getState().padId).toBeNull() // setAll via undo keeps us on main
   })
 
+  it('a pad\'s emoji typed in front of a line moves it there with a reminder for now, once the line is let go of', () => {
+    const cook = cmdNewPad('Cook')
+    cmdSetLook(cook, { icon: '🍳' })
+    openPad(null)
+    const b = idOf(usePad.getState().rows, 'B')
+    edit(b)
+    cmdSetText(b, '🍳 B')
+    const st = usePad.getState()
+    expect(st.all[b]).toMatchObject({ text: 'B', parentId: cook, due: dayNow().day })
+    // Still under the caret, with what is under it, and a chip that says where it went.
+    const due = `>${dayNow().day} `
+    expect(shown()).toBe(`A\n${due}B\n  B1\nC`)
+    expect(heldTo(st, b)).toBe('Cook · Later')
+    // More typing is an edit to the line in Cook.
+    cmdSetText(b, 'Bee')
+    expect(usePad.getState().all[b]).toMatchObject({ text: 'Bee', parentId: cook })
+    expect(shown()).toBe(`A\n${due}Bee\n  B1\nC`)
+    stopEditing()
+    expect(shown()).toBe('A\nC')
+    openPad(cook)
+    expect(shown()).toBe(`${due}Bee\n  B1\n`)
+    // One undo per step: the typing, then the move with its emoji.
+    undo()
+    undo()
+    expect(usePad.getState().all[b]).toMatchObject({ text: 'B', parentId: null, due: null })
+  })
+
   it('move to pad takes the selection with subtrees to the top of the other pad', () => {
     const w = cmdNewPad('Work')
     importOutline('w1', 'top')
@@ -89,8 +117,20 @@ describe('pads in the store', () => {
     const b = idOf(usePad.getState().rows, 'B')
     select([b], b)
     expect(cmdMoveToPad(w)).toBe(2)
+    // The move waits for the focus to leave: the row is in Work already, and still drawn
+    // here, selected, with a chip that says where it went.
+    expect(usePad.getState().all[b]!.parentId).toBe(w)
+    expect(shown()).toBe('A\nB\n  B1\nC')
+    expect(usePad.getState().selection).toEqual([b])
+    expect(heldTo(usePad.getState(), b)).toBe('Work')
+    expect(heldTo(usePad.getState(), idOf(usePad.getState().rows, 'A'))).toBeNull()
+    // An edit to it meanwhile stays an edit to the line in Work.
+    apply((rows, ctx) => setDone(rows, ctx, [b], true))
+    expect(usePad.getState().all[b]).toMatchObject({ parentId: w, done: true })
+    apply((rows, ctx) => setDone(rows, ctx, [b], false))
+    clearSelection()
     expect(main()).toBe('A\nC')
-    expect(usePad.getState().selection).toEqual([])
+    expect(heldTo(usePad.getState(), b)).toBeNull()
     openPad(w)
     expect(shown()).toBe('B\n  B1\nw1\n')
     // Back to main, at the top.
@@ -106,6 +146,7 @@ describe('pads in the store', () => {
     const vis = Object.keys(usePad.getState().rows)
     select(vis, vis[0]!, vis.at(-1)!)
     expect(cmdMoveToPad(w)).toBe(3)
+    clearSelection()
     expect(Object.values(usePad.getState().rows).map((r) => r.text)).toEqual([''])
   })
 
@@ -117,7 +158,7 @@ describe('pads in the store', () => {
     const res = cmdFreshStart(sides, name)
     expect(res.moved).toBe(2)
     expect(main()).toBe('B\n  B1')
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Before 2 Nov 2026'])
+    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Before 2 Nov 2026'])
     openPad(res.archiveId)
     expect(shown()).toBe('A\nC')
     openPad(null)
@@ -145,12 +186,12 @@ describe('pads in the store', () => {
     const b = cmdNewPad('Two')
     const names = () => padList(usePad.getState().all).map((p) => p.name)
     expect(cmdMovePad(b, -1)).toBe(true)
-    expect(names()).toEqual(['Today', 'Inbox', 'Two', 'One'])
+    expect(names()).toEqual(['Today', 'Inbox', 'Later', 'Two', 'One'])
     expect(usePad.getState().padId).toBe(b)
     expect(cmdMovePad(b, -1)).toBe(false)
     expect(cmdMovePad(a, 1)).toBe(false)
     undo()
-    expect(names()).toEqual(['Today', 'Inbox', 'One', 'Two'])
+    expect(names()).toEqual(['Today', 'Inbox', 'Later', 'One', 'Two'])
   })
 
   it('Fold into turns a pad back into a line of another pad, opens that pad if the folded one was shown, and undoes', () => {
@@ -160,10 +201,10 @@ describe('pads in the store', () => {
     expect(cmdPadToLine(w, { padId: 'nope', subId: null })).toBeNull()
     expect(cmdPadToLine(w, { padId: null, subId: null })).toBe('Work')
     expect(usePad.getState().padId).toBeNull()
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox'])
+    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later'])
     expect(main()).toBe('Work\n  one\n    two\n  \nA\nB\n  B1\nC')
     undo()
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Work'])
+    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Work'])
     expect(main()).toBe('A\nB\n  B1\nC')
     // From another pad: the pad shown stays.
     const x = cmdNewPad('X')
@@ -195,12 +236,14 @@ describe('pads in the store', () => {
     const all = () => usePad.getState().all
     // Today is a view, not a place a line is moved to.
     expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Inbox → B', 'Work', 'Work → w2'])
-    expect(padList(all()).map((p) => p.subs.map((s) => `${s.name}:${s.count}`))).toEqual([[], ['B:1'], ['w2:0']])
+    expect(padList(all()).map((p) => p.subs.map((s) => `${s.name}:${s.count}`))).toEqual([[], ['B:1'], [], ['w2:0']])
     expect(placeFromKey(all(), 'main')).toEqual({ padId: null, subId: null })
     expect(placeFromKey(all(), id('B'))).toEqual({ padId: null, subId: id('B') })
     // From Work, send w1 to Main → B: it lands at the top of B's lines.
     select([id('w1')], id('w1'))
     expect(cmdMoveTo({ padId: null, subId: id('B') })).toBe(1)
+    expect(heldTo(usePad.getState(), id('w1'))).toBe('Inbox → B')
+    clearSelection()
     expect(shown()).toBe('#w2\n')
     // A sub-pad of the pad shown is a target too; the pad itself is not.
     openPad(null)
@@ -208,6 +251,10 @@ describe('pads in the store', () => {
     select([id('A'), id('C')], id('A'))
     expect(cmdMoveTo({ padId: null, subId: null })).toBe(0)
     expect(cmdMoveTo({ padId: null, subId: id('B') })).toBe(2)
+    // Held where they were until they are let go of, in the same pad too; an undo ends the hold.
+    expect(main()).toBe('A\n#B\n  w1\n  B1\nC')
+    expect(heldTo(usePad.getState(), id('A'))).toBe('Inbox → B')
+    clearSelection()
     expect(main()).toBe('#B\n  A\n  C\n  w1\n  B1')
     undo()
     expect(main()).toBe('A\n#B\n  w1\n  B1\nC')
@@ -226,7 +273,7 @@ describe('pads in the store', () => {
     select([idOf(rows, 'B'), idOf(rows, 'B1')], idOf(rows, 'B')) // a line and its own child: still one line
     const res = cmdLineToPad()!
     expect(res.name).toBe('B')
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'B'])
+    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'B'])
     expect(usePad.getState().padId).toBeNull()
     expect(main()).toBe('A\nC')
     openPad(res.padId)
@@ -234,7 +281,7 @@ describe('pads in the store', () => {
     openPad(null)
     undo()
     expect(main()).toBe('A\nB\n  B1\nC')
-    expect(padList(usePad.getState().all)).toHaveLength(2)
+    expect(padList(usePad.getState().all)).toHaveLength(3)
   })
 })
 
@@ -252,17 +299,17 @@ describe('the Today tab in the list of pads', () => {
     const ids = importOutline('w1\nw2', 'top')
     const today = () => padList(all())[0]!
     expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null })
-    expect(padList(all()).map((p) => [p.name, p.fixed, p.id])).toEqual([['Today', 'Today', null], ['Inbox', 'Inbox', null], ['Work', null, work]])
+    expect(padList(all()).map((p) => [p.name, p.fixed, p.id])).toEqual([['Today', 'Today', null], ['Inbox', 'Inbox', null], ['Later', 'Later', null], ['Work', null, work]])
     // A from the Inbox and w1 from Work are given to the day, and so is B1, a line under one
     // that is not: it is one of the day's own lines there. w2 has an hour in it.
     applyAll((rows, ctx) => setSlot(setSlot(rows, ctx, [id('A'), ids[0]!, id('B1')], day()), ctx, [ids[1]!], `${day()}T10`))
     expect(today().count).toBe(3)
     // Work counts its lines as before, given to a day or not. The Inbox leaves out the ones
     // the day holds (A), as its view does; B stays, with B1 under it.
-    expect(padList(all()).map((p) => p.count)).toEqual([3, 2, 2])
+    expect(padList(all()).map((p) => p.count)).toEqual([3, 2, 0, 2])
     // A pinned line is kept, not waiting: the Inbox and a pad leave it out of their counts.
     applyAll((rows) => ({ ...rows, [id('C')]: { ...rows[id('C')]!, pinned: true }, [ids[1]!]: { ...rows[ids[1]!]!, pinned: true } }))
-    expect(padList(all()).map((p) => p.count)).toEqual([3, 1, 1])
+    expect(padList(all()).map((p) => p.count)).toEqual([3, 1, 0, 1])
     applyAll((rows) => ({ ...rows, [id('C')]: { ...rows[id('C')]!, pinned: false }, [ids[1]!]: { ...rows[ids[1]!]!, pinned: false } }))
     // A header given to the day is no sub-pad of Today.
     select([id('B')], id('B'))
@@ -275,7 +322,7 @@ describe('the Today tab in the list of pads', () => {
 
   it('has a key of its own, is the open tab while the view is shown, and opens the view', () => {
     const work = cmdNewPad('Work')
-    const [today, inbox, pad] = padList(all())
+    const [today, inbox, , pad] = padList(all())
     expect([today!, inbox!, pad!].map(padKey)).toEqual(['today', 'main', work])
     expect([today!, inbox!, pad!].map((p) => isPadItemOpen(p))).toEqual([false, false, true])
     openPadItem(today!)
@@ -305,7 +352,7 @@ describe('the Today tab in the list of pads', () => {
     cmdRenamePad(work, 'Today')
     cmdRenamePad(work, ' today ')
     expect(all()[work]!.text).toBe('Work')
-    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Work'])
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'Work'])
   })
 })
 
@@ -325,7 +372,7 @@ describe('a pad count on and off', () => {
     expect(row.updatedAt > before).toBe(true)
     await Promise.resolve()
     expect(await getLocalStore().dirtyIds()).toContain(w)
-    expect(padList(usePad.getState().all).map((p) => [p.name, p.countShown])).toEqual([['Today', true], ['Inbox', true], ['Work', false]])
+    expect(padList(usePad.getState().all).map((p) => [p.name, p.countShown])).toEqual([['Today', true], ['Inbox', true], ['Later', true], ['Work', false]])
     undo()
     expect(usePad.getState().all[w]!.countHidden).toBe(false)
     // Today and the Inbox are no rows: there is nothing to hide a count on.
@@ -343,7 +390,7 @@ describe('a pad count on and off', () => {
     expect(usePad.getState().all[w]!.countHidden).toBe(true)
     // What is no pad row is skipped: nothing is made for it, and the fixed tabs show theirs.
     expect(Object.keys(usePad.getState().all)).toHaveLength(rows)
-    expect(padList(usePad.getState().all).map((p) => [p.name, p.countShown])).toEqual([['Today', true], ['Inbox', true], ['Work', false]])
+    expect(padList(usePad.getState().all).map((p) => [p.name, p.countShown])).toEqual([['Today', true], ['Inbox', true], ['Later', true], ['Work', false]])
     expect(await getLocalStore().dirtyIds()).toContain(w)
     expect(usePad.getState().past).toHaveLength(0)
     expect(JSON.parse(saved['hissypad.prefs']!)).toEqual({})

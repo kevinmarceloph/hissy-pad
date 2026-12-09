@@ -1,14 +1,14 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, categoryTails, dueHeads, homeNumbers, listNumbers, pinDivider, scopeCategory, slotShown } from '@hissypad/core'
-import { archiveOnScreen, dayLabel, categoryShown, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
+import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, dueHeads, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
+import { archiveOnScreen, dayLabel, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   dayHeads, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
-import { ArchiveHead, CategoryAdd, CategoryHead, DueHead, SectionHead } from './Boomerangs'
+import { ArchiveHead, DueHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
-import { forceSync } from '@hissypad/state'
+import { forceSync, dayNow, laterShown } from '@hissypad/state'
 import { MOD } from '../platform/os'
 
 // The placeholder row of a + drag, in the displayed list.
@@ -21,14 +21,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const rows = usePad((s) => s.rows)
   // In an hour the lines are lifted out of their lists: their numbers are the ones they have at home.
   // (The table as the hour reads it: its archived lines alive, so they keep their numbers too.)
-  // The same in a category's view, where the lines over a line may have siblings left out.
-  const home = usePad((s) => { const slot = shownSlot(s); return slot !== null ? slotShown(s.all, slot).table : categoryShown(s) !== null ? s.all : null })
-  // A category's view: the first line of each pad's group, where the pad's name is drawn.
-  const catView = usePad((s) => {
-    const cat = categoryShown(s)
-    return cat === null ? null : scopeCategory(s.all, cat)
-  })
-  const catHeads = catView?.heads ?? null
+  // The same in Later, whose lines are lifted out of their pads.
+  const home = usePad((s) => { const slot = shownSlot(s); return slot !== null ? slotShown(s.all, slot).table : laterShown(s) ? s.all : null })
   // The Archive in place of the pad: a heading where the day of archiving changes, no way
   // to add a line from nothing, and no drag (its order is the order things were archived in).
   const arch = usePad(archiveOnScreen)
@@ -246,15 +240,13 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   }, [])
 
   // The rule under the pinned lines, in a pad as itself (not in a card or an open hour).
-  // And where each pad's group ends: under it, an area that adds a line to that pad, in the category.
-  const catTails = useMemo(() => (catView ? categoryTails(displayed, catView) : null), [catView, displayed])
   // In a day's view (Today, in Hours): its headings, each before the row it goes over, or
   // after the last row (a folded section with nothing shown under it). A press folds or opens.
   const sections = useMemo(() => (dayShown === null ? null : dayHeads({ ...usePad.getState(), rows })), [dayShown, rows, folded, held])
-  const pinEnd = useMemo(() => ((embedded && !sections) || catHeads || arch ? null : pinDivider(displayed, rows)), [embedded, sections, catHeads, arch, displayed, rows])
-
-  // In Later: a heading before each day's group of lines out on a boomerang.
-  const heads = useMemo(() => (embedded || sections || catHeads || arch ? new Map<string, string>() : dueHeads(displayed, rows)), [embedded, sections, catHeads, arch, displayed, rows])
+  // In Later: a heading before each group of lines, Now and then each day ahead.
+  const laterOn = usePad((s) => laterShown(s))
+  const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, displayed, rows])
+  const heads = useMemo(() => (!laterOn || embedded ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, embedded, displayed, rows])
   const firstHead = heads.keys().next().value
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
@@ -272,7 +264,6 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           <Fragment key={id}>
           {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} />}
           {sections?.get(id)?.map((h) => <SectionHead key={h.section} head={h} />)}
-          {catHeads?.has(id) && <CategoryHead padId={catHeads.get(id)!} />}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {id === NEW_ROW ? (
             <div className="new-row" style={{ '--depth': depth } as React.CSSProperties} aria-hidden="true">+</div>
@@ -294,7 +285,6 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           />
           )}
           {id === pinEnd && <div className="pin-divider" role="separator" aria-label="Pinned lines end here" />}
-          {catTails?.has(id) && !drag && <CategoryAdd afterId={catTails.get(id)!} padId={catView!.homes.get(catTails.get(id)!)?.parentId ?? null} />}
           </Fragment>
         ))}
         {sections?.get(null)?.map((h) => <SectionHead key={h.section} head={h} />)}
@@ -304,10 +294,10 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {drag.count > 1 ? `${drag.count} lines` : drag.label}
         </div>
       )}
-      {catHeads && visible.length === 0 && <p className="hint">Nothing in this category yet. A line typed here goes in it; so does one given it from the toolbar's Category….</p>}
+      {laterOn && !embedded && visible.length === 0 && <p className="hint">Nothing has a reminder. Later on the toolbar gives a line one: now, or on a day ahead. The line stays in its pad and is listed here too.</p>}
       {arch && visible.length === 0 && <p className="hint">{arch.older ? 'Nothing was archived in the last 30 days. The older lines are behind “Show older lines”.' : 'Nothing is archived. A line you archive is kept here: still found by Search, still yours to edit, and moved back to a pad whenever you like.'}</p>}
       {arch && visible.length > 0 && <p className="hint">Archived lines, the newest first. Edit one where it is; Move to… or Hour… takes it out of the Archive.</p>}
-      {lone && !embedded && !catHeads && !arch && (
+      {lone && !embedded && !arch && (
         <p className="hint">
           Type anything. <kbd>Enter</kbd> for a new line, <kbd>Tab</kbd> to nest, <kbd>Esc</kbd> to select a line,
           {' '}<kbd>{MOD}</kbd>+<kbd>Enter</kbd> to cross it out, <kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd> to number it. Paste an outline and it keeps its shape.

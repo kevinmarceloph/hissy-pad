@@ -1,6 +1,6 @@
 // The line toolbar above the keyboard. Its buttons come from LINE_ACTIONS in the state
 // package, the same list the web's SelectionBar draws. On the phone it is two rows
-// (as it is on the web at phone width), and Hour…, Category…, the open / doing / done
+// (as it is on the web at phone width), and Hour…, the open / doing / done
 // switch and "done editing" are the floating buttons at the bottom right (FloatingButtons.tsx), and so is
 // Move to… (the tray icon). The three dots open the less used actions (those marked `more`).
 import { useEffect, useMemo } from 'react'
@@ -11,7 +11,7 @@ import {
   actionFace, cmdSetKind, cmdTrashSelection, cmdToggleCancelled, cmdTogglePin, countOf, lineAbilities, lineActions, lineCount, refreshClipboard, useClipboard, usePad,
   LINE_ACTIONS, LINE_KINDS, type LineActionGroup, type LineIcon as LineIconId,
 } from '@hissypad/state'
-import { cmdPickCategory, cmdPickSlot } from '@hissypad/state/hours'
+import { cmdPickSlot } from '@hissypad/state/hours'
 import { serif, type Theme } from '../theme'
 import { LineIcon } from './LineIcons'
 
@@ -38,7 +38,7 @@ export function Toolbar({ theme }: { theme: Theme }) {
   const showing = ids.length > 0
   useEffect(() => { if (showing) void refreshClipboard() }, [showing])
   if (!showing) return null
-  // Done, Hour…, Category… and Move to… float above the bar (FloatingButtons.tsx).
+  // Done, Hour… and Move to… float above the bar (FloatingButtons.tsx).
   const offered = lineActions(can)
   const shown = offered.filter((a) => !a.floats && !a.more)
   const tucked = offered.filter((a) => a.more && (a.enabled ? a.enabled(can) : true))
@@ -52,8 +52,8 @@ export function Toolbar({ theme }: { theme: Theme }) {
   function more() {
     const held = ids
     menu('More', undefined, [
-      // The alert can end the edit before an option is tapped; "Hour…" and "Category…" keep the lines it had.
-      ...tucked.map((a) => ({ text: actionFace(a, can).label, onPress: () => void (a.id === 'slot' ? cmdPickSlot(held) : a.id === 'category' ? cmdPickCategory(held) : a.id === 'pin' ? cmdTogglePin(held) : a.id === 'cancel' ? cmdToggleCancelled(held) : a.id === 'trash' ? cmdTrashSelection(held) : a.run()) })),
+      // The alert can end the edit before an option is tapped; "Hour…" keeps the lines it had.
+      ...tucked.map((a) => ({ text: actionFace(a, can).label, onPress: () => void (a.id === 'slot' ? cmdPickSlot(held) : a.id === 'pin' ? cmdTogglePin(held) : a.id === 'cancel' ? cmdToggleCancelled(held) : a.id === 'trash' ? cmdTrashSelection(held) : a.run()) })),
       { text: 'Cancel', style: 'cancel' as const },
     ])
   }

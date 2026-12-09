@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
 import { createPortal } from 'react-dom'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCategory, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type PadItem } from '@hissypad/state'
-import { categoryPrefix, useCategoryChoices } from '@hissypad/state/hours'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { categoryPrefix } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
-import { categoryName } from '@hissypad/core/hours'
-import type { FixedPad } from '@hissypad/core'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { HoursIcon, LineIcon, SortIcon } from '../app/icons'
 
-// The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort.
-const FIXED_ICON: Record<FixedPad, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon }
+// The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort,
+// Later the lines with a reminder.
+const LaterIcon = () => <LineIcon icon="boomerang" />
+const FIXED_ICON: Record<FixedTab, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon, Later: LaterIcon }
 
 
 type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }
@@ -33,7 +33,8 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
   // Today is a view, not a pad: which tab is open goes by the day on screen first.
   // The Archive stands where the pad does: no pad's tab is the open one then.
   const inArchive = usePad(archiveShown)
-  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId })
+  const later = usePad((s) => s.later)
+  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId, later })
   // The day's key is in the list's count, so the list follows the day too.
   const pads = useMemo(() => tabList(all), [all, dayId])
   const dialog = useRef<HTMLDialogElement>(null)
@@ -48,7 +49,6 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
   const [jump, setJump] = useState<{ right: number; top: number } | null>(null)
   const tablist = useRef<HTMLDivElement>(null)
   const places = useMemo(() => placeList(all), [all])
-  const categories = useCategoryChoices()
 
   useEffect(() => {
     if (!sheet) return
@@ -188,17 +188,6 @@ export function PadTabs({ side, onSort }: { side?: SidePads; onSort?: () => void
           })()}
           {sheet?.mode === 'edit' && <LookFields id={sheet.padId} label="Icon and color, for this pad's lines in an hour or a day" />}
           {sheet?.mode === 'edit' && pads.find((p) => p.id === sheet.padId)?.subs.map((sp) => <LookFields key={sp.id} id={sp.id} label={`Sub-pad: ${sp.name}`} />)}
-          {sheet?.mode === 'edit' && (categories.length > 0 || all[sheet.padId]?.category) && (
-            <label className="field">
-              <span>Old category, for every line moved into this pad</span>
-              <select value={all[sheet.padId]?.category ?? ''} onChange={(e) => cmdSetPadCategory(sheet.padId, e.target.value || null)} aria-label="Pad category">
-                <option value="">None</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{categoryName(c)}</option>)}
-                {/* An archived category the pad still has. */}
-                {all[sheet.padId]?.category && !categories.some((c) => c.id === all[sheet.padId]!.category) && <option value={all[sheet.padId]!.category!}>(archived)</option>}
-              </select>
-            </label>
-          )}
           {sheet?.mode === 'edit' && (
             <label className="field check-field">
               <input type="checkbox" checked={all[sheet.padId]?.countHidden !== true} onChange={(e) => cmdSetPadCount(sheet.padId, e.target.checked)} />

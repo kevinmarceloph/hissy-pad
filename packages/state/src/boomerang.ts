@@ -1,14 +1,14 @@
 import { create } from 'zustand'
-// Boomerang: send lines out of the pads until a later day (core/boomerang.ts). The commands
-// the toolbar and Later's section run, the picker's opener, and the delivery: when a day
-// starts (the hour set in Hours), what is due comes back to the top of Later with a dot.
+// Later: give lines a reminder for a day (core/boomerang.ts). The commands the toolbar and
+// Later's view run, the picker's opener, and the day's turn: when a day starts (the hour
+// set in Hours) the views follow it and the recurring items' instances are made.
 import {
   unarchiveTo,
-  boomerang, boomerangGroups, clearFresh, comeBack, dayStartAt, deliverDue, deliverRepeats, dueLabel, FOREVER, isBoomeranged, nextRepeatDay, type BoomerangGroup, type Rows,
+  boomerang, boomerangGroups, clearFresh, clearLater, dayStartAt, deliverRepeats, dueLabel, FOREVER, NOW, isBoomeranged, nextRepeatDay, type BoomerangGroup, type Rows,
 } from '@hissypad/core'
 import { dayOf, shiftDay } from '@hissypad/core/hours'
 
-import { applyAll, applyQuiet, archiveShown, getLocalStore, refreshDay, setAfterSettle, setDayClock, usePad } from './store'
+import { applyAll, applyQuiet, archiveShown, dayNow, getLocalStore, refreshDay, setAfterSettle, setDayClock, usePad } from './store'
 import { clearSelection, holdEditing, stopEditing, targets } from './selection'
 import { hoursIfOpen, openHours } from './hours'
 
@@ -22,17 +22,17 @@ export function boomerangToday(start: number, now: Date = new Date()): string {
   return dayOf(now, start)
 }
 
-// Send the targets out until `due`. They leave the view, so the selection and the caret go.
-// Returns how many lines it was asked about.
+// Give the targets a reminder for `due`: they stay where they are, in their pads, and are
+// listed in Later (core/boomerang.ts). They are let go of, so an Inbox line that now waits
+// for a day leaves the Inbox. Returns how many lines it was asked about.
 export function cmdBoomerang(due: string, ids: readonly string[] = targets()): number {
   if (ids.length === 0) return 0
   const before = usePad.getState().all
-  // From the Archive, a line sent out comes back alive first: Later is a way out of it.
+  const today = dayNow().day
+  // From the Archive, a line given a reminder comes back alive first: Later is a way out of it.
   const leaving = archiveShown()
-  const after = applyAll((all, ctx) => boomerang(leaving ? unarchiveTo(all, ctx, ids) : all, ctx, ids, due), { label: 'cmdBoomerang' })
+  const after = applyAll((all, ctx) => boomerang(leaving ? unarchiveTo(all, ctx, ids) : all, ctx, ids, due, today), { label: 'cmdBoomerang' })
   if (after === before) return 0
-  // A line sent out from the Inbox is still a row of the pad shown, under its day: it is let
-  // go of all the same, or the next line picked would be sent out with it.
   const sent = new Set(ids.filter((id) => after[id]?.due === due))
   const { rows, selection, editing } = usePad.getState()
   if (selection.some((id) => !(id in rows) || sent.has(id))) clearSelection()
@@ -40,10 +40,22 @@ export function cmdBoomerang(due: string, ids: readonly string[] = targets()): n
   return sent.size
 }
 
-// From the Inbox's Boomerang section: back to the top of the Inbox now.
-export function cmdComeBack(ids: readonly string[]): number {
-  const n = ids.filter((id) => isBoomeranged(usePad.getState().all[id])).length
-  if (n) applyAll((all, ctx) => comeBack(all, ctx, ids), { label: 'cmdComeBack' })
+// A reminder for now: the lines are in Later's Now, and underlined where they are (Kevin,
+// 2026-12-09; until then "Back now" took a line that was out back to the Inbox).
+export function cmdRemindNow(ids: readonly string[] = targets()): number {
+  const today = dayNow().day
+  const { all } = usePad.getState()
+  const n = ids.filter((id) => all[id] && !all[id]!.pad && all[id]!.due !== FOREVER).length
+  if (n) applyAll((rows, ctx) => boomerang(rows, ctx, ids, today, today), { label: 'cmdRemindNow' })
+  return n
+}
+// The old name, for the callers of before.
+export const cmdComeBack = cmdRemindNow
+
+// No reminder: the lines are only in their pads again.
+export function cmdClearLater(ids: readonly string[] = targets()): number {
+  const n = ids.filter((id) => isBoomeranged(usePad.getState().all[id]) && usePad.getState().all[id]!.due !== FOREVER).length
+  if (n) applyAll((all, ctx) => clearLater(all, ctx, ids), { label: 'cmdClearLater' })
   return n
 }
 
@@ -108,7 +120,8 @@ export function dueWords(due: string, now: Date = new Date()): string {
 }
 
 // What the picker's answer does, with the line the app shows afterwards. `today` is the day
-// the picker counted from. null is the picker's "Back now", offered for lines already out.
+// the picker counted from. NOW is the picker's "Now"; null is its "No reminder", offered
+// for lines that have one.
 export function cmdApplyBoomerang(due: string | null, today: string): string {
   if (forSetting) {
     forSetting = false
@@ -117,14 +130,18 @@ export function cmdApplyBoomerang(due: string | null, today: string): string {
   }
   const ids = picked.length ? picked : targets()
   picked = []
-  // Back now calls back the lines that are out; a template picked with them keeps its rule.
-  if (due === null) return cmdComeBack(ids.filter((id) => usePad.getState().all[id]?.due !== FOREVER)) ? 'Back in the Inbox.' : ''
+  // A template picked with them keeps its rule.
+  if (due === null) return cmdClearLater(ids) ? 'No reminder.' : ''
+  if (due === NOW) {
+    const n = cmdRemindNow(ids)
+    return n ? `${n} ${n === 1 ? 'line is' : 'lines are'} in Later, under Now.` : ''
+  }
   rememberDistance(today, due)
   const n = cmdBoomerang(due, ids)
   void armDelivery()
   if (n === 0) return ''
   const label = dueLabel(due, today)
-  return `${n} ${n === 1 ? 'line is' : 'lines are'} out until ${label === 'Tomorrow' ? 'tomorrow' : label}.`
+  return `${n} ${n === 1 ? 'line is' : 'lines are'} in Later until ${label === 'Tomorrow' ? 'tomorrow' : label}.`
 }
 
 // The picker's one-tap days (Kevin, 2026-12-04; four fixed distances before): the days lines
@@ -172,22 +189,21 @@ export const lastBoomerangDays = () => distance
 
 // ---- delivery ---------------------------------------------------------------------------------
 
-// Bring back every line whose day has started, and make the instances of the recurring
-// items whose day has come (core/repeat.ts). Run after load, after every sync merge, when
-// the app comes to the front (refresh) and by a timer set for the next day start that has
-// something due. Left out of undo: it is not an edit. Returns how many came back.
+// When a day starts: the views that go by the day follow it (a reminder whose day has come
+// is in Later's Now with nothing written), and the instances of the recurring items whose
+// day has come are made (core/repeat.ts). Run after load, after every sync merge, when the
+// app comes to the front (refresh) and by a timer set for the next day start that has
+// something due. Left out of undo: it is not an edit. Returns 0: no line "comes back" any
+// more (until 2026-12-09 this moved the lines that were out back to the Inbox).
 export async function deliverBoomerangs(now: Date = new Date()): Promise<number> {
-  // The day on screen (Today) follows the day start, whether or not anything is out.
   refreshDay()
   if (boomerangGroups(usePad.getState().all).length === 0) return 0
   const start = await dayStart()
-  const out = () => boomerangGroups(usePad.getState().all).reduce((n, g) => n + (g.due === FOREVER ? 0 : g.lines.length), 0)
-  const before = out()
   const today = boomerangToday(start, now)
-  applyQuiet((all, ctx) => deliverDue(all, ctx, today, start), 'boomerang:deliver')
   applyQuiet((all, ctx) => deliverRepeats(all, ctx, today, start), 'repeat:deliver')
+  refreshDay()
   arm(start, now)
-  return before - out()
+  return 0
 }
 
 // One timer, for the moment the earliest day still out starts: a boomerang's day, or the
@@ -201,7 +217,7 @@ function arm(start: number, now: Date = new Date()) {
   timer = null
   const { all } = usePad.getState()
   const groups = boomerangGroups(all)
-  const days = [groups.find((g) => g.due !== FOREVER)?.due, nextRepeatDay(all, start), groups.some((g) => g.due === FOREVER) ? shiftDay(boomerangToday(start, now), 1) : null]
+  const days = [groups.find((g) => g.due !== FOREVER && g.due > boomerangToday(start, now))?.due, nextRepeatDay(all, start), groups.some((g) => g.due === FOREVER) ? shiftDay(boomerangToday(start, now), 1) : null]
   // Only a day still ahead: what is due already was just delivered, or cannot be.
   const today = boomerangToday(start, now)
   const first = days.filter((d): d is string => !!d && d > today).sort()[0]

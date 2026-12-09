@@ -10,6 +10,7 @@
 import type { NodeRow, OpCtx, Rows } from './types'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, isBlank, isLive, topmost, type TreeIndex } from './tree'
 import { insertAt, moveNodes, remove, type Placement } from './ops'
+import { FOREVER, isAway } from './boomerang'
 
 // null is the main pad (the root level).
 export type PadId = string | null
@@ -77,10 +78,11 @@ export function isLegacyPad(r: NodeRow | undefined): r is NodeRow {
 // A pad's top-level lines that hold something: text, or sub items under a blank line.
 // Blank spacers are left out (the counting rule, see isBlank). `open` also leaves out
 // crossed-out lines: that is the list the Sort queue, the widgets and the watch show.
-// A boomeranged line (`due`) is out of the pads until its day: never one of a pad's lines.
-// A section divider is not an item: never one either.
-export function padLines(index: TreeIndex, padId: PadId, open = false): NodeRow[] {
-  return childrenOf(index, padId).filter((r) => !r.pad && !r.due && !r.divider && !(open && r.done) && (!isBlank(r) || childrenOf(index, r.id).length > 0))
+// A line that is away (a reminder for a day still ahead, boomerang.ts) is not waiting: never
+// one of these, nor is a recurring item's template. With no `today` every reminder counts
+// as ahead. A section divider is not an item: never one either.
+export function padLines(index: TreeIndex, padId: PadId, open = false, today?: string): NodeRow[] {
+  return childrenOf(index, padId).filter((r) => !r.pad && !isAway(r, today) && !r.divider && !(open && r.done) && (!isBlank(r) || childrenOf(index, r.id).length > 0))
 }
 
 // The number each pad shows: its open top-level lines, pinned ones left out (Kevin,
@@ -88,9 +90,9 @@ export function padLines(index: TreeIndex, padId: PadId, open = false): NodeRow[
 // Today's is its unscheduled lines only (unscheduledCount in schedule.ts, the number Hours
 // shows too): a line with an hour has its place already and a pin is kept, not waiting, so
 // the number is what is still waiting for an hour (Kevin, 2026-11-29).
-export function padCounts(all: Rows): Map<PadId, number> {
+export function padCounts(all: Rows, today?: string): Map<PadId, number> {
   const index = buildIndex(all)
-  const count = (id: PadId) => padLines(index, id, true).filter((r) => !r.pinned).length
+  const count = (id: PadId) => padLines(index, id, true, today).filter((r) => !r.pinned).length
   const out = new Map<PadId, number>([[null, count(null)]])
   for (const p of listPads(all)) out.set(p.id, count(p.id))
   return out
@@ -108,35 +110,40 @@ function lift(r: NodeRow): NodeRow {
 // The live rows of one pad as a pad of their own. For the main pad: every root row that
 // is not a pad, with its subtree. For another pad: its subtree, children lifted to the
 // root. Orphans (a parent missing or deleted, including a deleted pad) sit at the root of
-// the main pad, as buildIndex already places them. A boomeranged line (`due` set, kept
-// at the root until its day) is left out, so Sort and the cards never see it; with `withOut`
-// it is kept: the Inbox's own view, where those lines are rows under its own (boomerang.ts).
-export function scopePad(all: Rows, padId: PadId, withOut = false): Rows {
+// the main pad, as buildIndex already places them.
+// `out` says what becomes of the top-level lines with a reminder (boomerang.ts):
+//   false    the ones that are away are left out, templates too: what Sort, the cards and
+//            the counts read (with no `today`, every reminder counts as away);
+//   'shown'  a pad as it is on screen: every line but the templates, whose place is Today's
+//            Recurring section. (The Inbox then leaves its away lines out: hideAway.)
+//   true     every row.
+export function scopePad(all: Rows, padId: PadId, out: boolean | 'shown' = false, today?: string): Rows {
   const index = buildIndex(all)
-  const out: Record<string, NodeRow> = {}
+  const res: Record<string, NodeRow> = {}
+  const skip = (r: NodeRow) => (out === true ? false : out === 'shown' ? r.due === FOREVER : isAway(r, today))
   const take = (r: NodeRow) => {
     for (const id of descendantIds(index, r.id)) {
       const d = all[id]!
       // A row whose stored parent was repaired by buildIndex keeps its effective parent.
       const p = index.parentOf.get(id) ?? null
-      out[id] = d.parentId === p ? d : { ...d, parentId: p }
+      res[id] = d.parentId === p ? d : { ...d, parentId: p }
     }
   }
   if (padId === null) {
     for (const r of childrenOf(index, null)) {
-      if (r.pad || (r.due && !withOut)) continue
-      out[r.id] = r.parentId === null ? r : lift(r)
+      if (r.pad || skip(r)) continue
+      res[r.id] = r.parentId === null ? r : lift(r)
       take(r)
     }
   } else {
     if (!isPadNode(all[padId])) return {}
     for (const r of childrenOf(index, padId)) {
-      if (r.due && !withOut) continue
-      out[r.id] = lift(r)
+      if (skip(r)) continue
+      res[r.id] = lift(r)
       take(r)
     }
   }
-  return out
+  return res
 }
 
 // The live rows under any one line as a pad of their own, its children lifted to the root:
@@ -266,7 +273,6 @@ function drainToday(all: Rows, ctx: OpCtx, today?: string): Rows {
 // What is still under a Later pad row goes to the Inbox: a line that is out keeps its day
 // (a template its rule), and one of Later's own lines, which has none, is sent out for a
 // week from now, so it comes back to be looked at instead of landing in the Inbox today.
-// settleBoomerangs, run after this, puts them in their groups.
 function drainLater(all: Rows, ctx: OpCtx): Rows {
   let out = all
   const index = buildIndex(all)
@@ -446,7 +452,7 @@ export function inheritPadCategory(before: Rows, after: Rows, ctx: OpCtx, ids: I
   for (const id of ids) {
     const r = out[id]
     const b = before[id]
-    if (!r || r.deletedAt !== null || (r.pad && r.parentId === null) || r.due) continue
+    if (!r || r.deletedAt !== null || (r.pad && r.parentId === null)) continue
     if (b && b.parentId === r.parentId) continue
     const to = padRowOf(out, id)
     if (to === null) continue

@@ -20,11 +20,12 @@
 // come from the template's ids and the day (derivedId), and its rows are stamped with the
 // moment that day started, as a boomerang's delivery is.
 import type { NodeRow, OpCtx, Rows } from './types'
-import { buildIndex, childrenOf, descendantIds, isLive } from './tree'
-import { insertAt, lastPinned, moveNodes, remove } from './ops'
+import { buildIndex, descendantIds, isLive } from './tree'
+import { insertAt, lastPinned, remove } from './ops'
 import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
 import { dayOf, shiftDay } from './hours/day'
+import { isPadNode, isSubPad } from './pads'
 
 export type RepeatMode = 'every' | 'after'
 export type RepeatUnit = 'd' | 'w' | 'm' | 'y'
@@ -253,7 +254,7 @@ function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' |
       id: copyId,
       parentId: id === src ? top.parentId : (ids.get(index.parentOf.get(id) ?? '') ?? top.id),
       rank: id === src ? top.rank : s.rank,
-      done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false, icon: null, color: null, hidden: false,
+      done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null,
       due: null, fresh: false, repeat: null, origin: null,
       updatedAt: stamp, deletedAt: null, trashed: false,
     })
@@ -261,21 +262,39 @@ function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' |
   return out
 }
 
-// Make a line recurring: its template goes to the root, at the end, and the line itself is
-// the first instance. A line with an hour starts the count on that hour's day and gives
+// Where a template can be: a top-level line of the Inbox, of a pad or of a sub-pad, so it
+// has a pad like any line (Kevin, 2026-12-09; at the root only before).
+function atPlace(all: Rows, parentId: string | null): boolean {
+  if (parentId === null) return true
+  const p = all[parentId]
+  return isPadNode(p) || isSubPad(all, p)
+}
+// The line at the top level of its place that `id` is, or is under.
+function placeTop(all: Rows, id: string): NodeRow {
+  let r = all[id]!
+  for (let hops = 0; hops < 1000 && !atPlace(all, r.parentId); hops++) {
+    const p = all[r.parentId!]
+    if (!isLive(p)) break
+    r = p
+  }
+  return r
+}
+
+// Make a line recurring: its template goes right after it in its pad (after the top-level
+// line it is under, when it is a sub item), and the line itself is the first instance. A line with an hour starts the count on that hour's day and gives
 // every instance the same hours; any other starts today. Pad rows and templates are left
 // alone. Returns the template's id, '' when nothing was made.
 export function makeRepeat(all: Rows, ctx: OpCtx, id: string, choice: RepeatChoice, today: string, start: number): { rows: Rows; templateId: string } {
   const row = all[id]
   if (!isLive(row) || row.pad || row.repeat) return { rows: all, templateId: '' }
   let out = all
-  const later = null // the root: a template is out for good, among the Inbox's boomerangs
+  const spot = placeTop(all, id)
+  const later = atPlace(all, spot.parentId) ? spot.parentId : null
   const day = slotStartDay(row.slot, start)
   const from = day && day > today ? day : today
   const base = { ...clean(choice), from }
   const rule: Repeat = { ...base, next: choice.mode === 'every' ? nextAfter(base, from) : from, slot: day ? shiftSlot(row.slot, daysBetween(day, from)) : null, at: from }
-  const last = childrenOf(buildIndex(out), later).at(-1)
-  const placed = insertAt(out, ctx, { parentId: later, afterId: last?.id ?? null }, row.text)
+  const placed = insertAt(out, ctx, { parentId: later, afterId: later === spot.parentId ? spot.id : null }, row.text)
   out = placed.rows
   const top = out[placed.newId]!
   const stamp = ctx.now()
@@ -356,19 +375,18 @@ export function unlinkRepeat(all: Rows, ctx: OpCtx, ids: Iterable<string>, today
 }
 
 // Keep the templates where they belong. Over the rows given (all of them when none are):
-//   1. A template is a top-level line of the root, out for good: `due` is FOREVER, it is in
-//      no hour and on no pin. One that is anywhere else (nested, moved to another pad, made
+//   1. A template is a top-level line of the Inbox, a pad or a sub-pad, out for good: `due`
+//      is FOREVER, it is in no hour and on no pin. One that is anywhere else (nested, made
 //      a pad) is no template any more: it loses its rule.
 //   2. A line out for good with no rule is not out.
 //   3. A line under a template that is put in an hour keeps the hours and not the day
 //      (REPEAT_DAY in slot.ts); taken out from under it, it is in no hour.
-// settleBoomerangs then keeps them last at the root, as the group of the furthest day.
-// The store runs it before that, after every edit and every sync merge.
+// The store runs it after every edit and every sync merge.
 export function settleRepeats(all: Rows, ctx: OpCtx, touched?: Iterable<string>): Rows {
   let out = all
   const ids = touched ? [...touched] : Object.keys(all)
   let tree: ReturnType<typeof buildIndex> | null = null
-  const atRoot = (id: string) => ((tree ??= buildIndex(all)).parentOf.get(id) ?? null) === null
+  const atRoot = (id: string) => atPlace(all, (tree ??= buildIndex(all)).parentOf.get(id) ?? null)
   for (const id of ids) {
     const r = out[id]
     if (!r || r.deletedAt !== null) continue
@@ -510,13 +528,11 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
         // stays where it is, late (2026-12-09: each was moved into the day's hours, beside
         // the one made ahead, so an instance crossed out and reopened gave the hour two).
         if (out[own] && out[own]!.deletedAt === null) continue
-        const today_ = todayPad(out)
         const latest = open.reduce((a, r) => ((r.slot ?? '') > (a.slot ?? '') || ((r.slot ?? '') === (a.slot ?? '') && r.id > a.id) ? r : a))
         for (const r of [latest]) {
           const stamp = at > r.updatedAt ? at : ctx.now()
-          const stamped = { ...ctx, now: () => stamp }
-          out = moveNodes(out, stamped, [r.id], { parentId: today_, afterId: lastPinned(out, today_, new Set([r.id])) })
-          out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, slot: repeatSlot(rule, day) ?? day, updatedAt: stamp } }
+          // It stays where it is, in its pad (2026-12-09; moved to the top of the Inbox before).
+          out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, laterRank: null, slot: repeatSlot(rule, day) ?? day, updatedAt: stamp } }
           // The lines under it that are in an hour move to the same hours of the new day.
           for (const id of descendantIds(buildIndex(out), r.id)) {
             const d = out[id]!
@@ -564,11 +580,10 @@ export function spawnUpcoming(all: Rows, ctx: OpCtx, today: string, start: numbe
 function stampFor(day: string, start: number): string {
   return dayStartAt(day, start).toISOString()
 }
-// An instance lands at the top of the Inbox (the root), given to its day: Today is a view
-// of the lines given to the day, not a pad (2026-11-29).
-function todayPad(all: Rows): string | null {
-  void all
-  return null
+// An instance lands at the top of its template's place (the Inbox, a pad or a sub-pad),
+// under the pins, given to its day (2026-12-09; at the top of the Inbox before).
+function todayPad(all: Rows, t: NodeRow): string | null {
+  return t.parentId !== null && isLive(all[t.parentId]) && atPlace(all, t.parentId) ? t.parentId : null
 }
 
 // One instance of a template for a day. A row of that name already in the table (another
@@ -580,7 +595,7 @@ function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number, 
   const gone = (r: NodeRow | undefined) => revive && !!r?.trashed
   if (all[id] && !gone(all[id])) return all
   const at = stamp ?? stampFor(day, start)
-  const pad = todayPad(all)
+  const pad = todayPad(all, t)
   const placed = insertAt(all, { now: () => at, newId: () => id }, { parentId: pad, afterId: lastPinned(all, pad) }, t.text)
   const top = placed.rows[id]!
   const next: Record<string, NodeRow> = { ...placed.rows }

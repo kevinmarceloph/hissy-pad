@@ -1,9 +1,10 @@
 // Pad commands: switch, create, rename, delete, move lines across, and the fresh start.
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { create } from 'zustand'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, boomerang, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setCategory, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon } from '@hissypad/core/hours'
-import { apply, applyAll, archiveShown, categoryShown, dayNow, openPad, openToday, revealRow, shownSlot, usePad } from './store'
+import { apply, applyAll, archiveShown, laterShown, getLocalStore, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -25,7 +26,9 @@ export function padName(all: Rows, padId: PadId): string {
 // (`countHidden` on its row); a fixed pad has no sheet and always shows it.
 // `category`: the sub-pad's (its header line's) or the pad's own, for the lists to show (Kevin, 2026-11-27).
 export interface SubPadItem { id: string; name: string; count: number; category: string | null }
-export interface PadItem { id: PadId; name: string; count: number; subs: SubPadItem[]; fixed: FixedPad | null; countShown: boolean; category: string | null }
+// `fixed`: Today and Later are views, not pads: their id is null like the Inbox's.
+export type FixedTab = FixedPad | 'Later'
+export interface PadItem { id: PadId; name: string; count: number; subs: SubPadItem[]; fixed: FixedTab | null; countShown: boolean; category: string | null }
 
 // A sub-pad's name in a list is its first line up to an em dash: what follows the dash is
 // a description, shown on the pad itself only. A line that starts with the dash keeps it all.
@@ -35,18 +38,22 @@ export function subName(text: string): string {
 }
 
 export function padList(all: Rows): PadItem[] {
-  const counts = padCounts(all)
+  const { day, start } = dayNow()
+  const counts = padCounts(all, day)
   const index = buildIndex(all)
-  const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true).length, category: hasLook(r) ? r.id : r.category }))
+  const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true, day).length, category: hasLook(r) ? r.id : r.category }))
   const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id === null ? null : hasLook(all[id]) ? id : (all[id]?.category ?? null) })
   // Today is a view, not a pad: its id is null like the Inbox's, and `fixed` tells them
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
   // hour yet.
-  const { day, start } = dayNow()
   // The Inbox's count leaves out what Today holds, as its view does, and its pinned lines.
   const key = dayKey(day, start)
-  const inbox = () => ({ ...item(null, 'Inbox', 'Inbox'), count: padLines(index, null, true).filter((r) => !r.pinned && !slotHolds(r, key)).length })
-  const fixed = FIXED_PADS.map((name) => (name === 'Inbox' ? inbox() : { ...item(null, name, name), count: unscheduledCount(all, key), subs: [] }))
+  const inbox = () => ({ ...item(null, 'Inbox', 'Inbox'), count: padLines(index, null, true, day).filter((r) => !r.pinned && !slotHolds(r, key)).length })
+  const fixed: PadItem[] = FIXED_PADS.map((name) => (name === 'Inbox' ? inbox() : { ...item(null, name, name), count: unscheduledCount(all, key), subs: [] }))
+  // Later is a view too (core/later.ts), after the Inbox: its count is its Now, the open
+  // lines whose day has come.
+  const now = laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length
+  fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null })
   return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
 }
 
@@ -59,13 +66,16 @@ export function tabList(all: Rows): PadItem[] {
 // A tab of the list above: its key, whether it is the one on screen, and opening it. Today
 // is no pad (its id is null like the Inbox's), so the apps go through these three.
 export function padKey(p: Pick<PadItem, 'id' | 'fixed'>): string {
-  return p.fixed === 'Today' ? 'today' : (p.id ?? 'main')
+  return p.fixed === 'Today' ? 'today' : p.fixed === 'Later' ? 'later' : (p.id ?? 'main')
 }
-export function isPadItemOpen(p: Pick<PadItem, 'id' | 'fixed'>, s: Pick<ReturnType<typeof usePad.getState>, 'padId' | 'dayId'> = usePad.getState()): boolean {
-  return p.fixed === 'Today' ? s.dayId !== null : s.dayId === null && p.id === s.padId
+export function isPadItemOpen(p: Pick<PadItem, 'id' | 'fixed'>, s: Pick<ReturnType<typeof usePad.getState>, 'padId' | 'dayId'> & { later?: boolean } = usePad.getState()): boolean {
+  const later = s.later ?? usePad.getState().later
+  if (p.fixed === 'Later') return later && s.dayId === null
+  return p.fixed === 'Today' ? s.dayId !== null : s.dayId === null && !later && p.id === s.padId
 }
 export function openPadItem(p: Pick<PadItem, 'id' | 'fixed'>) {
   if (p.fixed === 'Today') openToday()
+  else if (p.fixed === 'Later') openLater()
   else openPad(p.id)
 }
 
@@ -94,7 +104,7 @@ export function placeName(all: Rows, place: Place): string {
 }
 
 export function placeList(all: Rows): PlaceItem[] {
-  return padList(all).filter((p) => p.fixed !== 'Today').flatMap((p) => [
+  return padList(all).filter((p) => p.fixed !== 'Today' && p.fixed !== 'Later').flatMap((p) => [
     { padId: p.id, subId: null, key: placeKey({ padId: p.id, subId: null }), label: p.name, count: p.count, category: p.category },
     ...p.subs.map((s) => ({ padId: p.id, subId: s.id, key: s.id, label: `${p.name} ${PLACE_ARROW} ${s.name}`, count: s.count, category: s.category })),
   ])
@@ -124,10 +134,11 @@ export function countOf(ids: Iterable<string>, rows: Rows = usePad.getState().ro
 
 // A pad shown with nothing in it gets one blank line to type into (the same rule as
 // deleting the last line). Returns that line's id, or null when the pad has lines.
+setOnEmptied(() => void ensureLine())
 export function ensureLine(): string | null {
   // An open hour may be empty: a line made for it would land in Today, in the hour.
   // (Nor is the Archive given one: nothing is made there from nothing.)
-  if (usePad.getState().slotId !== null || usePad.getState().catId !== null || usePad.getState().archive) return null
+  if (usePad.getState().slotId !== null || usePad.getState().archive || usePad.getState().later) return null
   if (Object.keys(usePad.getState().rows).length > 0) return null
   let id = ''
   apply((rows, ctx) => {
@@ -145,6 +156,11 @@ export function cmdNewPad(name: string): string {
   // Later was a pad once and its name is still taken: what it held is in the Inbox now.
   if (hit === 'Today' || name.trim().toLowerCase() === 'today') {
     openToday()
+    return ''
+  }
+  // Later is a view (2026-12-09): its name opens it.
+  if (name.trim().toLowerCase() === 'later') {
+    openLater()
     return ''
   }
   if (hit === 'Inbox' || isLegacyName(name)) {
@@ -237,8 +253,8 @@ export const TODAY_PLACE_KEY = 'today'
 export function isTodayPlace(place: Place): boolean {
   return (place as Partial<PlaceItem>).key === TODAY_PLACE_KEY
 }
-export function moveList(s: Pick<ReturnType<typeof usePad.getState>, 'all' | 'padId' | 'slotId' | 'zoomId' | 'dayId' | 'partId' | 'archive'> = usePad.getState()): PlaceItem[] {
-  const any = shownSlot(s) !== null || s.archive
+export function moveList(s: Pick<ReturnType<typeof usePad.getState>, 'all' | 'padId' | 'slotId' | 'zoomId' | 'dayId' | 'partId' | 'archive'> & { later?: boolean } = usePad.getState()): PlaceItem[] {
+  const any = shownSlot(s) !== null || s.archive || (s.later ?? usePad.getState().later)
   const places = placeList(s.all).filter((p) => any || p.subId !== null || p.padId !== s.padId)
   if (s.zoomId !== null || (s.slotId === null && s.dayId !== null)) return places
   return [{ padId: null, subId: null, key: TODAY_PLACE_KEY, label: 'Today', count: 0, category: null }, ...places]
@@ -260,19 +276,39 @@ export function cmdMoveToToday(): number {
   return countOf(ids, usePad.getState().all)
 }
 
+// "Also remind me" on Move to… (Kevin, 2026-12-09): the lines moved are given a reminder
+// for now too, so they are in Later's Now as well as in their new pad. Unticked to start
+// with; the last answer is kept per device.
+const REMIND_KEY = 'move.remind'
+export const useMoveRemind = create<{ on: boolean }>(() => ({ on: false }))
+export function setMoveRemind(on: boolean) {
+  if (on === useMoveRemind.getState().on) return
+  useMoveRemind.setState({ on })
+  void getLocalStore().setMeta(REMIND_KEY, on ? '1' : '0').catch(() => {})
+}
+export async function loadMoveRemind(): Promise<void> {
+  const on = (await getLocalStore().getMeta(REMIND_KEY).catch(() => null)) === '1'
+  useMoveRemind.setState({ on })
+}
+
 // The same for any place: a pad, or a sub-pad (one of the pad shown included). Returns how
 // many lines moved, subtrees included and blank ones not counted; 0 when nothing moved.
-export function cmdMoveTo(place: Place): number {
+// `remind`: the lines are given a reminder for now as well ("Also remind me"); left out, the
+// device's last answer is not read: the toolbars pass it.
+export function cmdMoveTo(place: Place, remind = false): number {
   if (isTodayPlace(place)) return cmdMoveToToday()
   const { padId: current, all, rows } = usePad.getState()
   // In an open hour, a day or a category's view the lines come from any pad, the open one included.
   // In the Archive a move is the way out: the lines come back alive, at the top of the place.
   const archived = archiveShown()
-  if (!isPlace(all, place) || (shownSlot() === null && categoryShown() === null && !archived && place.subId === null && place.padId === current)) return 0
+  if (!isPlace(all, place) || (shownSlot() === null && !archived && !laterShown() && place.subId === null && place.padId === current)) return 0
   const index = buildIndex(rows)
   const ids = topmost(index, targets()).filter((id) => place.subId === null || (id !== place.subId && rows[id]?.parentId !== place.subId))
   if (ids.length === 0) return 0
-  stopEditing()
+  // In a pad as itself the move waits for the focus to leave: the lines stay under the hand,
+  // drawn where they were with a chip that says where they went (the store's `holds`).
+  const waits = shownSlot() === null && !archived && !laterShown() && usePad.getState().zoomId === null
+  if (!waits) stopEditing()
   const n = countOf(ids.flatMap((id) => [id, ...descendantIds(index, id)]), rows)
   // Out of an hour or a day, the lines stop being scheduled: they and what is under them
   // lose their day and hour, so they are in the place and nowhere else (Kevin, 2026-12-09).
@@ -280,9 +316,13 @@ export function cmdMoveTo(place: Place): number {
   const unslot = shownSlot() === null ? [] : ids.flatMap((id) => [id, ...descendantIds(index, id)]).filter((id) => rows[id]?.slot && !onRepeatDay(rows[id]!.slot))
   applyAll((table, ctx) => {
     const moved = archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)
-    return unslot.length ? setSlot(moved, ctx, unslot, null, true) : moved
-  }, { label: 'cmdMoveTo' })
-  usePad.setState({ selection: [], anchorId: null, focusId: null })
+    const out = unslot.length ? setSlot(moved, ctx, unslot, null, true) : moved
+    return remind ? boomerang(out, ctx, ids, dayNow().day, dayNow().day) : out
+  }, { label: 'cmdMoveTo', hold: waits })
+  if (!waits) usePad.setState({ selection: [], anchorId: null, focusId: null })
+  // The menu took the focus: the caret goes back in the line that was being typed in.
+  const typing = usePad.getState().editing
+  if (waits && typing) usePad.setState({ editing: { ...typing, caret: 'end', rev: typing.rev + 1 } })
   ensureLine()
   log('pad:move', { n, to: placeKey(place).slice(0, 8) })
   return n

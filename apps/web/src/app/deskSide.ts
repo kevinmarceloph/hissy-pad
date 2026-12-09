@@ -6,9 +6,9 @@ export const SIDE = { min: 224, max: 448, base: 240, rail: 48, step: 16 }
 const KEY = 'hissypad.side'
 
 // The sidebar's lists that fold away under their heading.
-export type SideList = 'pads' | 'categories'
+export type SideList = 'pads'
 type DeskSide = { width: number; closed: boolean; folded: SideList[] }
-const LISTS: SideList[] = ['pads', 'categories']
+const LISTS: SideList[] = ['pads']
 
 const clamp = (w: number) => Math.round(Math.min(SIDE.max, Math.max(SIDE.min, w)))
 

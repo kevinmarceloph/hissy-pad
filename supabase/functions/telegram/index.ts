@@ -58,10 +58,12 @@ async function load(admin: SupabaseClient, user: string): Promise<Table> {
   const rows: Line[] = []
   for (let from = 0; from < MAX_ROWS; from += 1000) {
     const { data, error } = await admin.from('nodes')
-      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, pad, slot, category, pinned, out_until, repeat_rule, trashed, deleted_at')
+      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, pad, slot, category, pinned, out_until, repeat_rule, later_until, repeat_plan, trashed, deleted_at')
       .eq('user_id', user).order('id').range(from, from + 999)
     if (error) throw error
-    rows.push(...(data as Line[]))
+    // The day and the rule are in later_until and repeat_plan since 2026-12-09; the tools still
+    // read them by their old names.
+    rows.push(...(data as (Line & { later_until: string | null; repeat_plan: string | null })[]).map((r) => ({ ...r, out_until: r.later_until ?? r.out_until, repeat_rule: r.repeat_plan ?? r.repeat_rule })))
     if (data.length < 1000) break
   }
   const { data: cats, error } = await admin.from('hour_categories').select('id, label').eq('user_id', user).eq('archived', false)

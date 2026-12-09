@@ -389,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     return bar
   }
 
-  private let modes: [(title: String, hash: String)] = [("Hours", "#hours"), ("Pad", "#pads"), ("Categories", "#categories"), ("Sort", "#sort")]
+  private let modes: [(title: String, hash: String)] = [("Hours", "#hours"), ("Pad", "#pads"), ("Sort", "#sort")]
 
   @objc private func showMode(_ sender: NSMenuItem) {
     window.makeKeyAndOrderFront(nil)

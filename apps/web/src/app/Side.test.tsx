@@ -47,18 +47,17 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.getByRole('button', { name: 'Sort' })).toBeTruthy()
   })
 
-  it('folds the Pads and Categories lists under their headings, and keeps the fold on the device', async () => {
+  it('folds the Pads list under its heading, and keeps the fold on the device', async () => {
     await mount('a\nb')
-    const head = (name: string) => screen.getByRole('button', { name, expanded: true })
     expect(screen.getByRole('navigation', { name: 'Pads' })).toBeTruthy()
-    await userEvent.click(head('Pads'))
+    await userEvent.click(screen.getByRole('button', { name: 'Pads', expanded: true }))
     expect(screen.queryByRole('navigation', { name: 'Pads' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Pads', expanded: false })).toBeTruthy()
     expect(useDeskSide.getState().folded).toEqual(['pads'])
-    await userEvent.click(head('Categories'))
-    expect(JSON.parse(localStorage.getItem('hissypad.side')!).folded).toEqual(['pads', 'categories'])
+    expect(screen.queryByRole('button', { name: 'Categories' })).toBeNull()
+    expect(JSON.parse(localStorage.getItem('hissypad.side')!).folded).toEqual(['pads'])
     resetDeskSide()
-    expect(useDeskSide.getState().folded).toEqual(['pads', 'categories'])
+    expect(useDeskSide.getState().folded).toEqual(['pads'])
     await userEvent.click(screen.getByRole('button', { name: 'Pads', expanded: false }))
     expect(screen.getByRole('navigation', { name: 'Pads' })).toBeTruthy()
   })

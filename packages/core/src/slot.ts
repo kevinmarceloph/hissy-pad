@@ -179,8 +179,8 @@ export interface DayPlace {
 // Where a line sits in a day's view; null when it is not in it.
 export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
   if (!r || r.pad) return null
-  // A template (repeat.ts keeps it at the root, in no hour): the same in every day.
-  if (r.repeat) return r.parentId === null && r.deletedAt === null ? { part: 'recurring', late: 0, first: '~~' } : null
+  // A template (repeat.ts keeps it at the top level of its pad, in no hour): the same in every day.
+  if (r.repeat) return r.deletedAt === null ? { part: 'recurring', late: 0, first: '~~' } : null
   if (!r.slot) return null
   const only = daySlot(r.slot)
   let was: string

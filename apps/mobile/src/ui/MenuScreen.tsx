@@ -13,7 +13,6 @@ export interface MenuActions {
   onSearch(): void
   onDone(): void
   onDeleted(): void
-  onCategories(): void
   onSettings(): void
   onLog?: (() => void) | undefined // only where the debug log is on
 }
@@ -44,14 +43,13 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
   return (
     <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <View style={s.tiles}>
-        {tile('New item', 'A line with its pad, hour and category', <PlusIcon color={theme.ink} />, actions.onNew)}
+        {tile('New item', 'A line with its pad and hour', <PlusIcon color={theme.ink} />, actions.onNew)}
         {tile('Search', 'Every pad, and the Archive if you ask', <SearchIcon color={theme.ink} />, actions.onSearch)}
       </View>
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', actions.onDone, true)}
       </>)}
       {group('Set up', <>
-        {row('Categories', 'Names, icons and colors', actions.onCategories)}
         {row('Hours settings', 'When a day starts, and the chimes', actions.onSettings)}
         {/* What Delete took: in no pad, not in the Archive, not in Search. Restored from here. */}
         {row('Deleted', 'Lines you deleted: restore one from here', actions.onDeleted, !actions.onLog)}

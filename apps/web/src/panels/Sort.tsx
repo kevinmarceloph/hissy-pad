@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { scopePad } from '@hissypad/core'
 import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
-import { cmdPickCategory, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
+import { cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
 import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
@@ -34,17 +34,16 @@ interface Ghost { key: number; text: string; dir: SortDir; dx: number; dy: numbe
 export const oneLine = (t: string) => t.replace(/\r?\n/g, ' ')
 
 // A textarea as tall as its text, snapped to whole lines (a line is 25.5px, see CLAUDE.md).
-// The card's line: its category in front of the text, as on a line of the pad. A press on it
-// opens the category picker.
+// The card's line: its pad's icon in front of the text, as on a line of the pad.
 // `onSub`: the small button at the right of the line that adds a sub item (the toolbar's own
 // icon; Kevin, 2026-12-01: in place of the "Add a sub item" row, so a card with none is short).
-export function CardLine({ category, onCategory, onSub, children }: { category: ReturnType<typeof useLineCategory>; onCategory: () => void; onSub?: () => void; children: React.ReactNode }) {
+export function CardLine({ category, onSub, children }: { category: ReturnType<typeof useLineCategory>; onSub?: () => void; children: React.ReactNode }) {
   return (
     <div className="sort-line">
       {category && (
-        <button type="button" className={`category ${markClass(category)}`} title={category.label} aria-label={`Category: ${category.label}, change`} onClick={onCategory}>
+        <span className={`category ${markClass(category)}`} title={category.label} role="img" aria-label={category.label}>
           {category.icon || category.label}
-        </button>
+        </span>
       )}
       {children}
       {onSub && <button type="button" className="card-sub" title="Add a sub item" aria-label="Add a sub item" onClick={onSub}><LineIcon icon="addChild" /></button>}
@@ -52,17 +51,16 @@ export function CardLine({ category, onCategory, onSub, children }: { category: 
   )
 }
 
-// The card's own round buttons: hour, category, boomerang, move. On the new item's card they
+// The card's own round buttons: hour, Later, move. On the new item's card they
 // float at the bottom right like the pad toolbar's, and are away while a sub item is edited
 // or selected: the toolbar's floating buttons sit there then. With `inline` (Sort; Kevin,
 // 2026-12-08) they are a row in the page where they are put, Sort's title's right end, over
 // the card and never on it, so they stay whatever is edited and Move to… opens under its
 // button. The pad icon stays at the top of the card.
-export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, onMove, inline = false }: {
+export function CardFab({ slot, due, onHour, onBoomerang, places, onMove, inline = false }: {
   slot: string | null | undefined
   due: string | null | undefined
   onHour: () => void
-  onCategory: () => void
   onBoomerang: () => void
   places: PlaceItem[]
   onMove: (place: PlaceItem) => void
@@ -73,8 +71,7 @@ export function CardFab({ slot, due, onHour, onCategory, onBoomerang, places, on
   return (
     <div className={inline ? 'fab card-fab is-inline' : 'fab card-fab'}>
       <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotWords(slot)}, change` : 'Put in an hour'}><HoursIcon /></button>
-      <button type="button" className="round" onClick={onCategory} title="Give a category" aria-label="Give a category"><LineIcon icon="category" /></button>
-      <button type="button" className="round" onClick={onBoomerang} title="Later: out of the pads until a later day" aria-label={due ? `Out until ${dueWords(due)}, change` : 'Later: send out until a later day'}><LineIcon icon="boomerang" /></button>
+      <button type="button" className="round" onClick={onBoomerang} title="Later: remind me now or on a later day" aria-label={due ? `In Later until ${dueWords(due)}, change` : 'Later: remind me now or on a later day'}><LineIcon icon="boomerang" /></button>
       {places.length > 0 && (
         <BarMenu className="fab-menu" below={inline} buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
           <LineIcon icon="move" />
@@ -326,7 +323,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             slot={row.slot}
             due={row.due}
             onHour={() => cmdPickSlot([id])}
-            onCategory={() => cmdPickCategory([id])}
             onBoomerang={() => cmdPickBoomerang([id])}
             places={placeList(all).filter((p) => p.subId !== null || p.padId !== padId)}
             onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
@@ -366,7 +362,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
               {row.slot && <span className="slot" title="The hour this line is in">{slotWords(row.slot)}</span>}
               <button type="button" className="sort-hour" onClick={() => { if (cmdOpenHit(id)) onClose() }} title="See it in the pad" aria-label="See it in the pad"><PadIcon /></button>
             </div>
-            <CardLine category={category} onCategory={() => cmdPickCategory([id])} onSub={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }}>
+            <CardLine category={category} onSub={() => { if (usePad.getState().zoomId !== id) zoomTo(id); cmdAppendAtEnd() }}>
               <CardText key={id} value={row.text} onChange={(text) => cmdSortSetText(id, text)} blocked={() => swiped.current} />
             </CardLine>
             {/* The sub items, under a rule; a line with none has neither. */}
