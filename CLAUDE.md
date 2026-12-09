@@ -57,7 +57,7 @@ Since 2026-12-09 a reminder is a day on a line that stays in its pad, and Later 
 - On the server the day is `later_until`, the rule `repeat_plan` and the order `later_rank` (`core/sync/wire.ts`): a build from before takes the day off a line that is not at the root, so it must not see one. The row in the app still calls them `due` and `repeat`. The trigger moves what an old build writes to `out_until`, `repeat_rule`, `due` or `repeat` into the new columns.
 - Nothing is delivered. `deliverBoomerangs` moves the views on when the day starts and makes the recurring items' instances (`applyQuiet`, no undo step).
 - `fresh` (the underline on a line that just arrived: a recurring item's instance) is cleared by `commit` on any edit to the row. A line whose reminder has come is underlined the same way for as long as the reminder is on, from `due`, not from `fresh`.
-- The watch knows `out_until` only: a line with a reminder is an ordinary line there until its next build.
+- The watch reads `later_until` since 2026-12-09 (`Rows.swift`, `columnsEpoch` 2) and leaves out the lines whose day is still ahead, by the calendar's day; until its next build it knows `out_until` only, and a line with a reminder is an ordinary line there.
 
 ## Recurring items
 
@@ -166,7 +166,7 @@ Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claud
 
 - It only reads. A tool that writes is a decision for Kevin, not a change to slip in; capture from the chat is to go through the capture endpoint.
 - The function reads with the service role, so every query in it names the user. A chat linked to nobody is the demo account (`TELEGRAM_DEMO_USER`), never anyone else's.
-- The tools (`lines.ts`) hand the agent a line's words and where it is, never the row, never a deleted line, and an archived one only when asked. A new column that should show in an answer goes in the function's `select`, in `Line` and in `show`.
+- The tools (`lines.ts`) hand the agent a line's words and where it is, never the row, never a deleted line, and an archived one only when asked. A line's category is its pad's (`categoryOf`), not its own column. A new column that should show in an answer goes in the function's `select`, in `Line` and in `show`.
 - `lines.ts`, `demo.ts`, `shape.ts` and `agent.ts` have no Deno API and no import, so `apps/web/src/telegram.test.ts` can run them; `index.ts` has no test of its own and is checked on the local stack with a stand-in for Telegram (`TELEGRAM_API` points the function at one).
 - The agent lives on Anthropic's side. A change to `agent.ts` does nothing until `node scripts/telegram.mjs agent` is run with `TELEGRAM_AGENT_ID` set; never make a new agent for a change.
 - The demo pad's rows (`demo.ts`) are written as whole rows, like capture's `line`: a new column on `nodes` goes there too. Its tests hold it to core's ranks, slots and repeat rule.

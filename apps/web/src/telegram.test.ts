@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { compareRank, isValidRank, parseRepeat, ranksBetween, slotRuns } from '@hissypad/core'
 import { AGENT } from '../../../supabase/functions/telegram/agent'
 import { addDays, DEMO_CATEGORIES, DEMO_MARKER, demoId, demoRows, type DemoRow } from '../../../supabase/functions/telegram/demo'
-import { getLine, listLines, listPads, onDay, placeOf, runTool, search, slotWords, table, wordsOf, type Table } from '../../../supabase/functions/telegram/lines'
+import { categoryOf, getLine, listLines, listPads, onDay, placeOf, runTool, search, slotWords, table, wordsOf, type Line, type Table } from '../../../supabase/functions/telegram/lines'
 import { chunks, command, nowLine, readUpdate, todayIn } from '../../../supabase/functions/telegram/shape'
 
 // The Telegram bot (supabase/functions/telegram) runs on Deno and has no test runner of
@@ -83,6 +83,25 @@ describe('telegram: the tools', () => {
     expect(texts(search(t, { pad: 'Reading list', state: 'open' }))).toHaveLength(3)
     expect(search(t, { category: 'errands' }).lines.every((l) => l.category === 'Errands')).toBe(true)
     expect(search(t, { query: 'gym' }).lines[0]).toMatchObject({ state: 'cancelled' })
+  })
+
+  it('says a line\'s category from its pad: the nearest sub-pad with a look, else the pad, else the old column', () => {
+    const row = (id: string, parent_id: string | null, text: string, more: Partial<Line> = {}): Line => ({ id, parent_id, rank: id, text, done: false, deleted_at: null, ...more })
+    const mine = table([
+      row('p', null, 'IGS', { pad: true, icon: '🥪', color: 'brown' }),
+      row('s', 'p', 'Weekly Prep — every Friday', { header: true, color: 'magenta' }),
+      row('a', 's', 'Market list'),
+      row('b', 'p', 'Rethink the intake'),
+      row('h', 'p', 'A plain header', { header: true }),
+      row('c', 'h', 'Under a header with no look'),
+      row('q', null, 'Plain pad', { pad: true }),
+      row('d', 'q', 'In a pad with no look', { category: 'home' }),
+      row('e', null, 'In the Inbox'),
+    ], [{ id: 'home', label: 'Home' }])
+    const of = (id: string) => categoryOf(mine, mine.byId.get(id)!)
+    expect([of('a'), of('b'), of('c'), of('d'), of('e')]).toEqual(['Weekly Prep', 'IGS', 'IGS', 'Home', ''])
+    expect(search(mine, { category: 'weekly prep' }).lines.map((l) => l.text).sort()).toEqual(['Market list', 'Weekly Prep — every Friday'])
+    expect(search(mine, { query: 'rethink' }).lines[0]).toMatchObject({ pad: 'IGS', category: 'IGS' })
   })
 
   it('leaves archived lines out unless asked', () => {

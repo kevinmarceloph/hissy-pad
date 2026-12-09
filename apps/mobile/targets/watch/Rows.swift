@@ -46,10 +46,11 @@ enum Stamp {
   static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 }
 
-// A row as PostgREST sends it. Only the columns the watch reads. `out_until` is the day a
-// line is out until (Later, or forever for a recurring item's template; `due` in the apps).
+// A row as PostgREST sends it. Only the columns the watch reads. `later_until` is a line's
+// reminder day (Later, or forever for a recurring item's template; `due` in the apps) since
+// 2026-12-09; `out_until` had it before, and is still read for a row an old build wrote.
 struct WireRow: Decodable {
-  static let columns = "id,parent_id,rank,text,done,pad,out_until,updated_at,deleted_at,synced_at"
+  static let columns = "id,parent_id,rank,text,done,pad,out_until,later_until,updated_at,deleted_at,synced_at"
   let id: String
   let parent_id: String?
   let rank: String
@@ -57,6 +58,7 @@ struct WireRow: Decodable {
   let done: Bool
   let pad: Bool?
   let out_until: String?
+  let later_until: String?
   let updated_at: String
   let deleted_at: String?
   let synced_at: String
@@ -72,16 +74,29 @@ struct Row: Codable, Equatable {
   var pad: Bool
   var deleted: Bool
   var updated: Int64
-  var out: String? // out of the pads until this day; optional, so a file from before reads
+  var out: String? // the reminder's day; optional, so a file from before reads
 
   init(id: String, parent: String? = nil, rank: String, text: String, done: Bool = false, pad: Bool = false, deleted: Bool = false, updated: Int64, out: String? = nil) {
     self.id = id; self.parent = parent; self.rank = rank; self.text = text
     self.done = done; self.pad = pad; self.deleted = deleted; self.updated = updated; self.out = out
   }
 
+  // Whether the line is away: its reminder's day is still ahead (a recurring item's template
+  // is away forever). A line whose day has come is listed like any other (2026-12-09: a
+  // reminder stays in its pad; the watch leaves out the ones still ahead, in every pad).
+  // The day is the calendar's here: the watch does not know the hour a day starts at.
+  func away(today: String = Row.today()) -> Bool {
+    guard let out = out else { return false }
+    return out > today
+  }
+  static func today() -> String {
+    let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+  }
+
   init?(_ w: WireRow) {
     guard let updated = Stamp.ms(w.updated_at) else { return nil }
-    self.init(id: w.id, parent: w.parent_id, rank: w.rank, text: w.text, done: w.done, pad: w.pad == true, deleted: w.deleted_at != nil, updated: updated, out: w.out_until)
+    self.init(id: w.id, parent: w.parent_id, rank: w.rank, text: w.text, done: w.done, pad: w.pad == true, deleted: w.deleted_at != nil, updated: updated, out: w.later_until ?? w.out_until)
   }
 }
 
@@ -156,7 +171,7 @@ struct PadCopy: Codable {
 
   // Raised when WireRow learns a column: every row is fetched once more, so the rows kept
   // from before get it (PULL_EPOCH in core's sync engine, for the watch).
-  static let columnsEpoch = 1
+  static let columnsEpoch = 2
 
   init(user: String) { self.user = user }
 
@@ -324,7 +339,7 @@ enum Outline {
       (children[id] ?? []).reduce(0) { $0 + (trimmed($1.text).isEmpty ? 0 : 1) + under($1.id) }
     }
     func pad(_ id: String?, _ name: String) -> WidgetPad {
-      let open = (children[id] ?? []).filter { !$0.pad && !$0.done && $0.out == nil && (!trimmed($0.text).isEmpty || children[$0.id] != nil) }
+      let open = (children[id] ?? []).filter { !$0.pad && !$0.done && !$0.away() && (!trimmed($0.text).isEmpty || children[$0.id] != nil) }
       let items = open.map { r -> WidgetItem in
         let line = trimmed(String(r.text.split(separator: "\n", omittingEmptySubsequences: false).first ?? ""))
         return WidgetItem(id: r.id, text: line.count > 140 ? line.prefix(139) + "…" : line, subs: under(r.id))

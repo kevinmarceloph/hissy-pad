@@ -20,6 +20,8 @@ export interface Line {
   pad?: boolean
   slot?: string | null
   category?: string | null
+  icon?: string | null  // a pad's or a sub-pad's look (2026-12-09): the pad is the category
+  color?: string | null
   pinned?: boolean
   out_until?: string | null
   repeat_rule?: string | null
@@ -83,6 +85,24 @@ export function placeOf(t: Table, r: Line): { pad: string; under: string[] } {
   return { pad, under }
 }
 
+// A line's category (2026-12-09: the pad is the category): the name of the nearest sub-pad
+// over it that has an icon or a color (a header line at the top level of a pad; its name is
+// its first line up to an em dash, as the apps list it), else its pad's when the pad has a
+// look, else the label of the line's old category, for an account whose lines have not been
+// moved to their pads. A pad row or a sub-pad itself says its own.
+export function categoryOf(t: Table, r: Line): string {
+  const look = (x: Line) => !!x.icon || !!x.color
+  const subName = (text: string) => { const line = text.split('\n')[0]!.trim(); return line.split('\u2014')[0]!.trim() || line }
+  const seen = new Set<string>()
+  for (let x: Line | undefined = r; x && !seen.has(x.id); x = parentOf(t, x)) {
+    seen.add(x.id)
+    const up = parentOf(t, x)
+    const top = up === undefined || (up.pad === true && parentOf(t, up) === undefined)
+    if (look(x) && !archived(x) && ((x.pad && up === undefined && !isLegacy(x)) || (x.header && top))) return x.pad ? x.text : subName(x.text)
+  }
+  return r.category ? t.categories.get(r.category) ?? '' : ''
+}
+
 // "2026-12-08", "2026-12-08 14:00-16:00", or hours alone for a template's sub item. A
 // slot is 'YYYY-MM-DD' or 'YYYY-MM-DDTHH' with '+N' for a run, runs apart by commas.
 export function slotWords(slot: string | null | undefined): string | null {
@@ -130,7 +150,7 @@ export function show(t: Table, r: Line): Shown {
   if (when) out.scheduled = when
   if (r.out_until === FOREVER) out.recurring = true
   else if (r.out_until) out.later_until = r.out_until
-  const cat = r.category ? t.categories.get(r.category) : undefined
+  const cat = categoryOf(t, r)
   if (cat) out.category = cat
   if (r.pinned) out.pinned = true
   if (archived(r)) out.archived = true
@@ -174,7 +194,7 @@ export function search(t: Table, input: SearchInput): Found {
     if (state === 'done' && !r.done) continue
     const place = placeOf(t, r)
     if (input.pad && !samePad(place.pad, input.pad)) continue
-    const cat = r.category ? t.categories.get(r.category) ?? '' : ''
+    const cat = categoryOf(t, r)
     if (input.category && !samePad(cat, input.category)) continue
     const own = fold(r.text)
     const around = fold([...place.under, place.pad, cat].join(' '))
