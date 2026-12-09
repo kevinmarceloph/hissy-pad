@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(61);
+select plan(68);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -181,6 +181,21 @@ update public.nodes set out_until = null, text = 'edited by an old build', updat
 select is((select later_until from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-20', 'a build from before cannot take the reminder off');
 update public.nodes set later_until = null, updated_at = '2026-12-09T05:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select later_rank from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'a line with no reminder has no place in Later');
+
+-- The days and rules left in the old columns are moved by nodes_move_later() (2026-12-09: the
+-- updates in the migration before it raised no updated_at, so the trigger dropped them all).
+alter table public.nodes disable trigger nodes_before_write;
+update public.nodes set out_until = '2026-12-24', later_until = null, repeat_rule = '{"mode":"every","n":3,"unit":"d"}', repeat_plan = null where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+alter table public.nodes enable trigger nodes_before_write;
+update public.nodes set later_until = out_until, out_until = null where out_until is not null;
+select is((select out_until from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-24', 'an update with no newer stamp moves nothing: what the first migration did');
+select is(public.nodes_move_later(), 1, 'the move takes the one row that has a day or a rule in an old column');
+select is((select later_until || ' ' || coalesce(out_until, '-') from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-24 -', 'the day is in later_until, and out_until is empty');
+select is((select repeat_plan || ' ' || coalesce(repeat_rule, '-') from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '{"mode":"every","n":3,"unit":"d"} -', 'the rule is in repeat_plan, and repeat_rule is empty');
+select is((select updated_at from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-09T05:00:00Z', 'the move leaves updated_at alone: it must not win over an edit not sent yet');
+update public.nodes set text = 'older', updated_at = '2026-12-09T04:30:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select isnt((select text from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'older', 'last write wins again after the move');
+select is(has_function_privilege('authenticated', 'public.nodes_move_later()', 'execute'), false, 'a signed-in user cannot run the move');
 
 select * from finish();
 rollback;
