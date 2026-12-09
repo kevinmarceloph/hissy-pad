@@ -85,18 +85,18 @@ select throws_ok($$ delete from public.hour_flags $$, '42501', null, 'clients ca
 -- columns are gone (2026-11-27).
 select hasnt_column('public', 'hour_entries', 'planned', 'the plan column is dropped');
 select hasnt_column('public', 'hour_entries', 'planned_note', 'the plan words column is dropped');
-insert into public.hour_entries (day, hour, note, category, updated_at) values ('2026-11-20', 8, 'email', 'admin', 1);
+insert into public.hour_entries (day, hour, note, updated_at) values ('2026-11-20', 8, 'email', 1);
 select is((select cardinality(flags) from public.hour_entries where hour = 8), 0, 'an older client''s row has no flags');
 
-insert into public.hour_entries (day, hour, note, category, flags, updated_at)
-values ('2026-11-20', 9, 'scrolled', 'drift', '{distracted,halts}', 1);
+insert into public.hour_entries (day, hour, note, flags, updated_at)
+values ('2026-11-20', 9, 'scrolled', '{distracted,halts}', 1);
 select is((select array_to_string(flags, ',') from public.hour_entries where hour = 9),
   'distracted,halts', 'the flags are stored');
 
 -- An older client edits the hour without sending the flags: they are kept.
-insert into public.hour_entries (day, hour, note, category, updated_at) values ('2026-11-20', 9, 'scrolled a lot', 'drift', 2)
+insert into public.hour_entries (day, hour, note, updated_at) values ('2026-11-20', 9, 'scrolled a lot', 2)
 on conflict (user_id, day, hour) do update
-  set note = excluded.note, category = excluded.category, updated_at = excluded.updated_at;
+  set note = excluded.note, updated_at = excluded.updated_at;
 select is((select note || '|' || array_to_string(flags, ',') from public.hour_entries where hour = 9),
   'scrolled a lot|distracted,halts', 'an upsert that leaves the flags out keeps them');
 
