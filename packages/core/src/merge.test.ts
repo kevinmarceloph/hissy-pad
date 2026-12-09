@@ -104,7 +104,24 @@ describe('the move from categories to pads', () => {
     expect(rows[ids.plain!]).toMatchObject({ parentId: watch.id, due: null })
     expect(report.warnings).toEqual(['The mapping names a line "not there" that is not there.'])
     expect(report.renamed).toEqual(['Q → Queue'])
+    expect(report.categories.map((c) => `${c.label} ${c.lines} ${c.to}`)).toEqual(['Cook 6 Office → Kitchen', 'Work 2 Office', 'Watch 0 Queue → Watch', 'Sleep 1 Sleep'])
     // "plain" left the Inbox with no reminder, by name: the check says so.
     expect(lostFromInbox(all, rows).map((r) => r.text)).toEqual(['plain'])
+  })
+
+  it('a line named loosely becomes a sub-pad or a pad: a dash in front, or a longer name after a dash', () => {
+    const { all, ids, ctx } = scene()
+    let rows = insertAt(all, ctx, { parentId: ids.Office!, afterId: null }, '— Meals').rows
+    rows = insertAt(rows, ctx, { parentId: ids.Q!, afterId: null }, 'WC — House & Errands').rows
+    const out = planMerge(rows, CATS, {
+      categories: { Cook: { pad: 'Office', sub: 'Kitchen', from: 'Meals' } },
+      promote: [{ pad: 'Q', line: 'WC', name: 'WC Housework' }],
+    }, ctx, TODAY, MOMENT)
+    const kitchen = childrenOf(buildIndex(out.rows), ids.Office!).find((r) => r.header)!
+    expect(kitchen).toMatchObject({ text: 'Kitchen', icon: '🍳' })
+    expect(out.report.subsMade).toEqual([])
+    expect(under(out.rows, kitchen.id)).toEqual(['adobo', 'sinigang', 'dinner at 7', 'buy rice', 'a book'])
+    expect(listPads(out.rows).map((p) => p.text)).toContain('WC Housework')
+    expect(out.report.warnings).toEqual([])
   })
 })
