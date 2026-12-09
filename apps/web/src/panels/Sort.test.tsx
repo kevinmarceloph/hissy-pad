@@ -114,7 +114,7 @@ describe('sort', () => {
     expect(screen.getByText('All sorted.')).toBeInTheDocument()
     expect(screen.getByText('2 to Today, 1 to Later, 1 skipped')).toBeInTheDocument()
     expect(slotOf('D')).toBe(today())
-    await user.click(button('Pad'))
+    await user.click(button('Pads'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
     // The Inbox leaves out what was given to today (B and D are in Today) and the line that
     // waits for its day (A is in Later).

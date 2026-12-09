@@ -79,7 +79,7 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await expect(page.getByText(/^\d+\/\d+$/)).toHaveCount(0)
   await expect(page.getByText(/^✕\d+$/)).toHaveCount(0)
   // The lines are the Inbox's, but it leaves out what has an hour.
-  await page.getByRole('button', { name: 'Pad', exact: true }).click()
+  await page.getByRole('button', { name: 'Pads', exact: true }).click()
   await page.getByRole('tab', { name: /^Inbox/ }).click()
   await expect(page.locator('.pad .row').filter({ hasText: 'Write the proposal' })).toHaveCount(0)
   // Today is the view of the day, behind Hours' Today button: it shows them, under Hourly

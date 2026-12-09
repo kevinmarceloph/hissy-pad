@@ -64,7 +64,7 @@ describe('the Deleted screen', () => {
     expect(screen.getByText('Today')).toBeInTheDocument()
     // Not the pad: no tabs, no mode lit, nothing to type in.
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Pad', pressed: true })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Pads', pressed: true })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Back to the pad' }))
     expect(location.hash).toBe('#pads')
   })

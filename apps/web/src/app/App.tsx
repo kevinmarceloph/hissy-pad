@@ -207,7 +207,7 @@ export function App() {
         }}
         {...(desk ? { side: { go } } : {})}
       />
-      {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} />}{body}</div> : body}
+      {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} onSearch={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'search' }))} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && <footer className="foot"><Account /></footer>}
     </main>
   )

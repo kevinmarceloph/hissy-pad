@@ -5,6 +5,7 @@
 import { boomerangGroups, createMemoryStore, listPads, pad, scopePad, shape, type Rows } from '@hissypad/core'
 import { configureLocalStore, usePad, dropHolds } from './store'
 import { useSort } from './sort'
+import { useHiddenPads } from './pads'
 
 // The whole table as one outline, for tests: the Inbox's lines, then each pad in root order
 // as "@Name" with its lines indented under it, then what is out on a boomerang (lines at the root with a day, which the Inbox's own lines leave out).
@@ -32,5 +33,6 @@ export function resetStore(outline?: string) {
     selection: [], anchorId: null, focusId: null, past: [], future: [], session: null, sync: null,
   })
   useSort.setState({ left: null, right: null }, true)
+  useHiddenPads.setState({ shown: false })
   return mem
 }

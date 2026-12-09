@@ -7,7 +7,7 @@ import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -298,7 +298,7 @@ describe('the Today tab in the list of pads', () => {
     const work = cmdNewPad('Work')
     const ids = importOutline('w1\nw2', 'top')
     const today = () => padList(all())[0]!
-    expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null })
+    expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null, hidden: false })
     expect(padList(all()).map((p) => [p.name, p.fixed, p.id])).toEqual([['Today', 'Today', null], ['Inbox', 'Inbox', null], ['Later', 'Later', null], ['Work', null, work]])
     // A from the Inbox and w1 from Work are given to the day, and so is B1, a line under one
     // that is not: it is one of the day's own lines there. w2 has an hour in it.
@@ -394,5 +394,43 @@ describe('a pad count on and off', () => {
     expect(await getLocalStore().dirtyIds()).toContain(w)
     expect(usePad.getState().past).toHaveLength(0)
     expect(JSON.parse(saved['hissypad.prefs']!)).toEqual({})
+  })
+})
+
+describe('a hidden pad', () => {
+  beforeEach(async () => {
+    initPrefs({ get: () => null, set: () => {} })
+    reset('A')
+    await loadPad()
+  })
+
+  it('is left out of the tabs and the jump list until the hidden ones are shown, stays while it is open, and is still a place to move to', () => {
+    const sleep = cmdNewPad('Sleep')
+    const work = cmdNewPad('Work')
+    cmdSetPadHidden(sleep, true)
+    const all = () => usePad.getState().all
+    const names = () => tabList(all()).map((p) => p.name)
+    expect(all()[sleep]!.hidden).toBe(true)
+    expect(hiddenPadCount(all())).toBe(1)
+    // Work is open: Sleep is out of the lists.
+    expect(usePad.getState().padId).toBe(work)
+    expect(names()).toEqual(['Inbox', 'Later', 'Work'])
+    expect(jumpList(all()).map((p) => p.label)).toEqual(['Inbox', 'Work'])
+    // Move to… still offers it.
+    expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Sleep', 'Work'])
+    // Open, it has its tab, so its sheet can be reached.
+    openPad(sleep)
+    expect(names()).toEqual(['Inbox', 'Later', 'Sleep', 'Work'])
+    expect(tabList(all()).find((p) => p.name === 'Sleep')!.hidden).toBe(true)
+    openPad(null)
+    expect(names()).toEqual(['Inbox', 'Later', 'Work'])
+    // The lists' "Hidden pads" entry shows them all.
+    setHiddenPadsShown(true)
+    expect(names()).toEqual(['Inbox', 'Later', 'Sleep', 'Work'])
+    expect(jumpList(all()).map((p) => p.label)).toEqual(['Inbox', 'Sleep', 'Work'])
+    setHiddenPadsShown(false)
+    cmdSetPadHidden(sleep, false)
+    expect(hiddenPadCount(all())).toBe(0)
+    expect(names()).toEqual(['Inbox', 'Later', 'Sleep', 'Work'])
   })
 })

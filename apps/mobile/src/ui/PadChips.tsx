@@ -6,7 +6,7 @@
 import { useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, jumpList, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import { COLORS } from '@hissypad/core/hours'
@@ -37,7 +37,9 @@ export function PadChips({ theme }: { theme: Theme }) {
   const inArchive = usePad(archiveShown)
   const later = usePad((s) => s.later)
   const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId, later })
-  const pads = useMemo(() => tabList(all), [all, dayId])
+  // A hidden pad is left out until Jump to's "Hidden pads" shows them, or while it is open.
+  const hiddenShown = useHiddenPads((h) => h.shown)
+  const pads = useMemo(() => tabList(all, hiddenShown, padId), [all, dayId, hiddenShown, padId])
 
   // A pad's or a sub-pad's look: the icon is typed (one emoji, or a short code), the color is
   // picked by name. Each can be taken away.
@@ -78,6 +80,9 @@ export function PadChips({ theme }: { theme: Theme }) {
       }] : []),
       // The count of open lines on this pad's tab, on or off for this pad only.
       { text: all[id]?.countHidden ? 'Show the count on this tab' : 'Hide the count on this tab', onPress: () => cmdSetPadCount(id, all[id]?.countHidden === true) },
+      // Out of the chips and the jump list (Kevin, 2026-12-09: Sleep). Its lines still show in
+      // Today, Hours and Later, and Move to… still offers it.
+      { text: all[id]?.hidden ? 'Show this pad in the list of pads' : 'Hide this pad from the list of pads', onPress: () => cmdSetPadHidden(id, all[id]?.hidden !== true) },
       {
         // The opposite of Make pad: the pad becomes a line at the top of the pad picked.
         text: 'Fold into…',
@@ -160,16 +165,20 @@ const newPad = () => ask('New pad', 'A name for it', '', (n) => cmdNewPad(n))
 // Search (every pad; opened from the Archive it starts with the archived lines in), Sort
 // (the open pad, one line at a time: a mode of its own until then), the Archive (every
 // archived line in place of the pad), and the jump to any pad or sub-pad (for when the chips
-// run past the edge), with a new pad as its last choice.
+// run past the edge), with the hidden pads' entry and a new pad as its last choices.
 export function PadTools({ theme, onSearch, onSort }: { theme: Theme; onSearch: () => void; onSort: () => void }) {
   const all = usePad((st) => st.all)
   const inArchive = usePad(archiveShown)
+  const padId = usePad((st) => st.padId)
+  const hiddenShown = useHiddenPads((h) => h.shown)
+  const hidden = hiddenPadCount(all)
   const jump = () =>
     menu('Jump to', undefined, [
-      ...placeList(all).map((p) => ({
+      ...jumpList(all, hiddenShown, padId).map((p) => ({
         text: categoryPrefix(p.category) + (p.count > 0 ? `${p.label}  ${p.count}` : p.label),
         onPress: () => { if (p.subId) openSubPad(p.subId); else openPad(p.padId) },
       })),
+      ...(hidden > 0 ? [{ text: hiddenShown ? 'Hide the hidden pads' : `Hidden pads (${hidden})`, onPress: () => setHiddenPadsShown(!hiddenShown) }] : []),
       { text: 'New pad…', onPress: newPad },
       { text: 'Cancel', style: 'cancel' as const },
     ])

@@ -28,7 +28,8 @@ export function padName(all: Rows, padId: PadId): string {
 export interface SubPadItem { id: string; name: string; count: number; category: string | null }
 // `fixed`: Today and Later are views, not pads: their id is null like the Inbox's.
 export type FixedTab = FixedPad | 'Later'
-export interface PadItem { id: PadId; name: string; count: number; subs: SubPadItem[]; fixed: FixedTab | null; countShown: boolean; category: string | null }
+// `hidden`: the pad is left out of the lists of pads (its sheet's box; `tabList`).
+export interface PadItem { id: PadId; name: string; count: number; subs: SubPadItem[]; fixed: FixedTab | null; countShown: boolean; category: string | null; hidden: boolean }
 
 // A sub-pad's name in a list is its first line up to an em dash: what follows the dash is
 // a description, shown on the pad itself only. A line that starts with the dash keeps it all.
@@ -42,7 +43,7 @@ export function padList(all: Rows): PadItem[] {
   const counts = padCounts(all, day)
   const index = buildIndex(all)
   const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true, day).length, category: hasLook(r) ? r.id : r.category }))
-  const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id === null ? null : hasLook(all[id]) ? id : (all[id]?.category ?? null) })
+  const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id === null ? null : hasLook(all[id]) ? id : (all[id]?.category ?? null), hidden: id !== null && all[id]?.hidden === true })
   // Today is a view, not a pad: its id is null like the Inbox's, and `fixed` tells them
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
   // hour yet.
@@ -53,14 +54,32 @@ export function padList(all: Rows): PadItem[] {
   // Later is a view too (core/later.ts), after the Inbox: its count is its Now, the open
   // lines whose day has come.
   const now = laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length
-  fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null })
+  fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null, hidden: false })
   return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
 }
 
 // The tabs of the Pads side: the Inbox and the user's pads. Today is not one of them since
 // 2026-12-04: it is behind Hours' Today button.
-export function tabList(all: Rows): PadItem[] {
-  return padList(all).filter((p) => p.fixed !== 'Today')
+// A hidden pad (Kevin, 2026-12-09: Sleep) is left out, unless the hidden ones are being
+// shown (`useHiddenPads`, the lists' "Hidden pads" entry) or it is the pad that is open:
+// its lines are still in Today, Hours and Later, and Move to… still offers it.
+export function tabList(all: Rows, hidden: boolean = useHiddenPads.getState().shown, open: PadId = usePad.getState().padId): PadItem[] {
+  return padList(all).filter((p) => p.fixed !== 'Today' && (!p.hidden || hidden || p.id === open))
+}
+
+// Whether the lists of pads show the hidden ones too. Per session: a reload hides them again.
+export const useHiddenPads = create<{ shown: boolean }>(() => ({ shown: false }))
+export function setHiddenPadsShown(shown: boolean) {
+  useHiddenPads.setState({ shown })
+}
+// How many pads are hidden: what the "Hidden pads" entry says. 0 means no entry.
+export function hiddenPadCount(all: Rows): number {
+  return listPads(all).filter((r) => r.hidden === true).length
+}
+// The places of the jump list: every pad and sub-pad but the hidden ones, unless those are
+// shown or one is open. Move to… draws `placeList` itself, hidden pads included.
+export function jumpList(all: Rows, hidden: boolean = useHiddenPads.getState().shown, open: PadId = usePad.getState().padId): PlaceItem[] {
+  return placeList(all).filter((p) => p.padId === null || all[p.padId]?.hidden !== true || hidden || p.padId === open)
 }
 
 // A tab of the list above: its key, whether it is the one on screen, and opening it. Today

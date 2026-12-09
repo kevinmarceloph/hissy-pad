@@ -53,7 +53,7 @@ async function padLines(page: Page, name: string): Promise<string> {
     await page.getByRole('button', { name: /^Today: / }).click()
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   } else {
-    await page.getByRole('button', { name: 'Pad', exact: true }).click()
+    await page.getByRole('button', { name: 'Pads', exact: true }).click()
     await page.getByRole('tab', { name }).click()
   }
   return page.evaluate(() =>
@@ -99,7 +99,7 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await page.getByRole('button', { name: /^Skip/ }).click()
   await expect(page.getByText('All sorted.')).toBeVisible()
   await shot('5-all-sorted')
-  await page.getByRole('button', { name: 'Pad', exact: true }).click()
+  await page.getByRole('button', { name: 'Pads', exact: true }).click()
 
   // No pad was made: right gives a line to today and left gives it a reminder (Later is a view).
   expect(await tabs(page)).toEqual(['Inbox', 'Later'])
