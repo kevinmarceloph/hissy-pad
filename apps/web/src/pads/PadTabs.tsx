@@ -244,7 +244,9 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
           const here = side.active && isOpen(p)
           return (
             <div key={padKey(p)} className="side-group">
-              <div className="side-row">
+              {/* The row carries the look of one item; in it, the pad's button, then its menu,
+                  then the count, which stays at the right edge whether the menu is there or not. */}
+              <div className={here ? 'side-row is-here' : 'side-row'}>
                 <button
                   type="button"
                   className="side-item"
@@ -252,21 +254,27 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
                   title={`Open ${p.name}` + (p.count > 0 ? `: ${p.count} open ${p.count === 1 ? 'line' : 'lines'}` : '')}
                   onClick={() => side.go(() => openPadItem(p))}
                 >
-                  {Glyph ? <span className="glyph"><Glyph /></span> : p.category ? <CatMark id={p.category} /> : <span className="glyph" aria-hidden="true" />}
+                  <span className="glyph" aria-hidden="true">{Glyph ? <Glyph /> : <CatMark id={p.category} />}</span>
                   <span className="name">{p.name}</span>
-                  {p.countShown && p.count > 0 && <span className="n" aria-hidden="true">{p.count}</span>}
                 </button>
                 {here && p.id !== null && !p.fixed && (
                   <button type="button" className="edit" aria-label={`Rename, fold in or delete ${p.name}`} title="Rename, fold in or delete this pad" onClick={() => setSheet({ mode: 'edit', padId: p.id! })}>…</button>
                 )}
+                {p.countShown && p.count > 0 && <span className="n" aria-hidden="true" onClick={() => side.go(() => openPadItem(p))}>{p.count}</span>}
               </div>
-              {p.subs.map((sp) => (
-                <button key={sp.id} type="button" className="side-item is-sub" title={`${p.name}: ${sp.name}`} onClick={() => side.go(() => { openPad(p.id); openSubPad(sp.id) })}>
-                  <CatMark id={sp.category} />
-                  <span className="name">{sp.name}</span>
-                  {p.countShown && sp.count > 0 && <span className="n" aria-hidden="true">{sp.count}</span>}
-                </button>
-              ))}
+              {/* The sub-pads hang from a rule under the pad's icon. Each has the icon's place
+                  when any of them has an icon, so their names line up; none has it otherwise. */}
+              {p.subs.length > 0 && (
+                <div className={p.subs.some((sp) => sp.category) ? 'side-subs has-marks' : 'side-subs'}>
+                  {p.subs.map((sp) => (
+                    <button key={sp.id} type="button" className="side-item is-sub" title={`${p.name}: ${sp.name}`} onClick={() => side.go(() => { openPad(p.id); openSubPad(sp.id) })}>
+                      <span className="glyph" aria-hidden="true"><CatMark id={sp.category} /></span>
+                      <span className="name">{sp.name}</span>
+                      {p.countShown && sp.count > 0 && <span className="n" aria-hidden="true">{sp.count}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )
         })}
