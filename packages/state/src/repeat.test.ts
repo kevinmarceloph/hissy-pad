@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FOREVER, idOf, moveNodes, parseRepeat, shape } from '@hissypad/core'
 import { cmdComeBack, cmdPickBoomerang, deliverBoomerangs, setBoomerangPickerOpener, stopBoomerangTimer, targetDue } from './boomerang'
 import { cmdMoveToPad, cmdNewPad } from './pads'
@@ -23,6 +23,7 @@ beforeEach(async () => {
   await loadPad()
 })
 afterEach(() => {
+  vi.useRealTimers()
   stopBoomerangTimer()
   setBoomerangPickerOpener(null)
   setSlotPickerOpener(null)
@@ -139,6 +140,9 @@ describe('recurring items', () => {
   })
 
   it('the hour picker on a template sets the hours of its instances, and the day picker opens on no day', () => {
+    // The picker reads the day off the clock, so the clock is the day the item was made on:
+    // run on a day past the rule's next one, it would open on that day instead.
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(NOW)
     const a = id('A')
     const t = cmdMakeRepeat(a, weekly, NOW)
     cmdSetSlot('2020-01-01T09', [t])
