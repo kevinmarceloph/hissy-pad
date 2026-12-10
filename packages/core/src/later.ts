@@ -11,6 +11,7 @@ import { sameRow, type NodeRow, type Rows } from './types'
 import { buildIndex, childrenOf, compareSiblings, descendantIds } from './tree'
 import { between, ranksBetween } from './rank'
 import { FOREVER, NOW, isBoomeranged, laterGroup, laterOrder } from './boomerang'
+import { dayKey, parseDayKey, scopeSlot } from './slot'
 
 export interface LaterView {
   rows: Rows
@@ -18,7 +19,13 @@ export interface LaterView {
   tops: readonly string[]
   // The first top-level line of each group, with NOW or the day: where a heading is drawn.
   heads: ReadonlyMap<string, string>
+  // Under Later's own lines, what else is ahead (Kevin, 2026-12-10: Later is a tab of Today,
+  // and Future Dates and Recurring are there with it): the top-level lines given to a later
+  // day, earliest first, then the templates of the recurring items; each with its section.
+  // They are in the view to be read and edited where they are: nothing here moves one.
+  extra: ReadonlyMap<string, LaterExtra>
 }
+export type LaterExtra = 'upcoming' | 'recurring'
 
 // A lifted line is the same object for as long as its row and its place in the view are.
 const raised = new WeakMap<NodeRow, NodeRow>()
@@ -29,10 +36,13 @@ function raise(r: NodeRow, rank: string): NodeRow {
 }
 
 const views = new WeakMap<Rows, Map<string, LaterView>>()
-export function scopeLater(all: Rows, today: string): LaterView {
+// `key` is the day's key (its day and the hour it starts at): with it the view also holds
+// the lines given to a later day and the templates (`extra`); without, Later's own only.
+export function scopeLater(all: Rows, today: string, key: string | null = null): LaterView {
   let byDay = views.get(all)
   if (!byDay) views.set(all, (byDay = new Map()))
-  const had = byDay.get(today)
+  const cached = `${today}|${key ?? ''}`
+  const had = byDay.get(cached)
   if (had) return had
   const index = buildIndex(all)
   // A line under one that is in Later is listed under it, not on its own; a line under a
@@ -47,7 +57,24 @@ export function scopeLater(all: Rows, today: string): LaterView {
     return false
   }
   const tops = laterOrder(all, today).filter((r) => !covered(r.id))
-  const ranks = ranksBetween(null, null, tops.length)
+  // What else is ahead, as the day's view lists it; a line Later already holds is left out.
+  const extra = new Map<string, LaterExtra>()
+  const more: NodeRow[] = []
+  const day = parseDayKey(key)
+  if (day) {
+    const mine = new Set(tops.map((r) => r.id))
+    for (const part of ['upcoming', 'recurring'] as const) {
+      const shown = scopeSlot(all, dayKey(day.day, day.start, part))
+      const list = [...shown.homes.keys()].map((id) => shown.rows[id]!).sort(compareSiblings)
+      for (const v of list) {
+        const r = all[v.id]
+        if (!r || r.deletedAt !== null || mine.has(r.id) || covered(r.id)) continue
+        extra.set(r.id, part)
+        more.push(r)
+      }
+    }
+  }
+  const ranks = ranksBetween(null, null, tops.length + more.length)
   const rows: Record<string, NodeRow> = {}
   const heads = new Map<string, string>()
   let group = ''
@@ -62,17 +89,27 @@ export function scopeLater(all: Rows, today: string): LaterView {
       rows[id] = d.parentId === p ? d : { ...d, parentId: p }
     }
   })
-  const view: LaterView = { rows, tops: tops.map((r) => r.id), heads }
-  byDay.set(today, view)
+  more.forEach((r, i) => {
+    rows[r.id] = raise(r, ranks[tops.length + i]!)
+    for (const id of descendantIds(index, r.id)) {
+      const d = all[id]!
+      if (d.deletedAt !== null) continue
+      const p = index.parentOf.get(id) ?? null
+      rows[id] = d.parentId === p ? d : { ...d, parentId: p }
+    }
+  })
+  const view: LaterView = { rows, tops: tops.map((r) => r.id), heads, extra }
+  byDay.set(cached, view)
   return view
 }
 
 // The rows an op changed in Later's view, back in table terms:
 //   - a top-level line of the view stays where it is in its pad. Moved among the top-level
 //     lines, it takes a new place in Later's order, within its own group.
-//   - a line made at the top level (Enter, a paste), or brought up to it, goes beside the
-//     top-level line above it in that line's pad (the one below, with none above), with
-//     that line's day; with no line in the view at all, to the top of the Inbox, for today.
+//   - a line made at the top level (Enter, a paste) goes to the top of the Inbox, with the
+//     day of the top-level line above it (the one below, with none above; today, with no
+//     line in the view at all): a new line has no pad (Kevin, 2026-12-10). One brought up to
+//     the top level goes beside that line, in its pad, with its day.
 //   - everything else (a line's words and state, a line under another, a line put under
 //     another) is stored as the op left it.
 // A row that ends up as the table has it is left out. `now` stamps the rows that only take
@@ -82,10 +119,12 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
   const cur = (id: string): NodeRow | undefined => byId.get(id) ?? view.rows[id]
   const wasTop = new Set(view.tops)
   const ids = new Set([...Object.keys(view.rows), ...byId.keys()])
+  // (What else is ahead is no line of Later's order: each stays where it is, see below.)
+  const aside = (id: string) => view.extra.has(id) && cur(id)?.parentId === null
   const tops: NodeRow[] = []
   for (const id of ids) {
     const r = cur(id)
-    if (r && r.parentId === null && r.deletedAt === null) tops.push(r)
+    if (r && r.parentId === null && r.deletedAt === null && !aside(id)) tops.push(r)
   }
   tops.sort(compareSiblings)
   // A line that is a top-level line of the view before and after is "kept": it has a place
@@ -95,18 +134,31 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
   const placed = new Map<string, NodeRow>()
   const last = new Map<string, string>() // per anchor, the rank the last line placed after it took
   const firstKept = tops.find(kept)
+  const asides = [...view.extra.keys()].map((id) => cur(id)).filter((r): r is NodeRow => !!r && r.parentId === null).sort(compareSiblings)
   let anchor: NodeRow | undefined
   for (const r of tops) {
     if (kept(r)) {
       anchor = r
       continue
     }
-    const by = anchor ?? firstKept
-    if (!by) {
+    // Made under a line given to a later day: the Inbox's, for that line's day and hours.
+    // (Under a template it is for now: a template has no day to share.)
+    const over = asides.filter((a) => a.rank < r.rank).pop()
+    if (over && !all[r.id]) {
       const first = childrenOf(index, null)[0]
       const rank = between(last.get('') ?? null, first?.rank ?? null)
       last.set('', rank)
-      placed.set(r.id, { ...r, parentId: null, rank, due: today, laterRank: null })
+      const shares = view.extra.get(over.id) === 'upcoming' && !!over.slot
+      placed.set(r.id, { ...r, parentId: null, rank, due: shares ? null : today, slot: shares ? over.slot : r.slot, laterRank: null })
+      continue
+    }
+    const by = anchor ?? firstKept
+    // (A new line has no pad: it is the Inbox's, with the day of the line it was made beside.)
+    if (!by || !all[r.id]) {
+      const first = childrenOf(index, null)[0]
+      const rank = between(last.get('') ?? null, first?.rank ?? null)
+      last.set('', rank)
+      placed.set(r.id, { ...r, parentId: null, rank, due: by?.due ?? today, laterRank: null })
       continue
     }
     const home = all[by.id]!
@@ -178,7 +230,10 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
   }
   for (const r of changed) {
     const put = placed.get(r.id)
-    if (put) push({ ...put, laterRank: ranked.get(r.id) ?? put.laterRank })
+    // A line given to a later day, or a template: its words and state as the op left them,
+    // its place in its pad as it was.
+    if (aside(r.id) && all[r.id]) push({ ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank })
+    else if (put) push({ ...put, laterRank: ranked.get(r.id) ?? put.laterRank })
     else if (wasTop.has(r.id) && r.parentId === null && all[r.id]) {
       const was = all[r.id]!
       // (A line whose reminder an op took off has no place in the order.)

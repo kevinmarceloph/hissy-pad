@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { boomerang, boomerangGroups, clearFresh, clearLater, dayStartAt, dueHeads, dueLabel, hideAway, isAway, isBack, laterOrder, NOW } from './boomerang'
 import { scopeLater, unscopeLater } from './later'
-import { insertAt, moveNodes, setText } from './ops'
+import { dayKey, scopeSlot } from './slot'
+import { insertAt, moveNodes, setSlot, setText } from './ops'
 import { buildIndex, flatten } from './tree'
 import { changedRows } from './sync/store'
 import { createPad, padCounts, scopePad, settleFixedPads } from './pads'
@@ -125,6 +126,38 @@ describe('Later as a view', () => {
     return { ctx, rows, id: (text: string) => idOf(rows, text) }
   }
 
+  it('with the day, lists what else is ahead under its own lines: the later days, then the templates; an edit leaves each where it is', () => {
+    const { ctx, rows: base } = table('A\nB\nC\n  c1\nD\nE')
+    const key = dayKey(TODAY, 0)
+    let rows = boomerang(base, ctx, [idOf(base, 'A')], '2026-12-12', TODAY)
+    rows = setSlot(rows, ctx, [idOf(base, 'C')], '2026-12-11')
+    rows = setSlot(rows, ctx, [idOf(base, 'B')], '2026-12-10T09')
+    rows = setSlot(rows, ctx, [idOf(base, 'D')], TODAY)
+    // Without the day's key it is Later's own lines only.
+    expect(scopeLater(rows, TODAY).extra.size).toBe(0)
+    const view = scopeLater(rows, TODAY, key)
+    expect(Object.values(view.rows).filter((r) => r.parentId === null).sort((x, y) => (x.rank < y.rank ? -1 : 1)).map((r) => r.text)).toEqual(['A', 'B', 'C'])
+    expect([...view.extra].map(([id, part]) => `${rows[id]!.text}:${part}`)).toEqual(['B:upcoming', 'C:upcoming'])
+    expect(view.rows[idOf(rows, 'c1')]).toBeDefined()
+    expect(view.tops).toEqual([idOf(rows, 'A')])
+    expect(scopeLater(rows, TODAY, key)).toBe(view)
+    // Today, asked for as the screen asks, has neither: the day and nothing after it.
+    expect(Object.keys(scopeSlot(rows, dayKey(TODAY, 0, 'today')).rows).map((id) => rows[id]!.text)).toEqual(['D'])
+    expect(Object.keys(scopeSlot(rows, key).rows)).toHaveLength(4)
+    // Words change; the place in the pad and the slot stay, and Later's order is not touched.
+    const b = rows[idOf(rows, 'B')]!
+    const next = setText(view.rows, ctx, b.id, 'B2')
+    const back = unscopeLater(rows, view, changedRows(view.rows, next), TODAY, ctx.now)
+    expect(back).toHaveLength(1)
+    expect(back[0]).toMatchObject({ id: b.id, text: 'B2', parentId: b.parentId, rank: b.rank, slot: b.slot, laterRank: null })
+    // A line made under one given to a later day is the Inbox's, for that day.
+    const made = insertAt(view.rows, ctx, { parentId: null, afterId: b.id }, 'new')
+    const put = unscopeLater(rows, view, changedRows(view.rows, made.rows), TODAY, ctx.now)
+    expect(put).toHaveLength(1)
+    expect(put[0]).toMatchObject({ id: made.newId, parentId: null, slot: b.slot, due: null })
+    expect(put[0]!.rank < rows[idOf(rows, 'A')]!.rank).toBe(true)
+  })
+
   it('lists lines of every pad with what is under them, with a heading per group', () => {
     const { rows, id } = sample()
     expect(later(rows)).toBe(`>${TODAY} T\n>${TODAY} A\n  a1\n>2026-12-12 B\n>2026-12-12 C`)
@@ -177,7 +210,7 @@ describe('Later as a view', () => {
     expect(texts(out, '2026-12-12')).toBe('B A C')
   })
 
-  it('a new line goes beside the line above it, in that line\'s pad, with its day', () => {
+  it('a new line is the Inbox\'s, with the day of the line above it, shown right under that line', () => {
     const { ctx, rows, id } = sample()
     let made = ''
     const out = edit(rows, ctx, (v) => {
@@ -185,10 +218,10 @@ describe('Later as a view', () => {
       made = res.newId
       return res.rows
     })
-    expect(out[made]!.parentId).toBe(work(rows))
+    expect(out[made]!.parentId).toBeNull()
     expect(out[made]!.due).toBe(TODAY)
     expect(later(out)).toBe(`>${TODAY} T\n>${TODAY} N\n>${TODAY} A\n  a1\n>2026-12-12 B\n>2026-12-12 C`)
-    expect(shape(scopePad(out, work(rows), 'shown'))).toBe(`>${TODAY} T\n>${TODAY} N`)
+    expect(shape(scopePad(out, work(rows), 'shown'))).toBe(`>${TODAY} T`)
   })
 
   it('with nothing in Later, a new line is the Inbox\'s, for today', () => {

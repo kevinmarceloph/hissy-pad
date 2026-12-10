@@ -5,7 +5,7 @@
 // live lines). Plain selectors plus the one command that jumps to a hit; both platforms
 // draw from this, and nothing here knows about the DOM or React Native.
 import { lookKey, buildIndex, childrenOf, compareSiblings, countLines, isLive, isPadNode, kindOf, listNumbers, repeatLabel, repeatLink, setCollapsed, slotChip, slotPast, stateOf, type LineState, type NodeKind, type NodeRow, type PadId, type Rows } from '@hissypad/core'
-import { apply, applyAll, dayNow, openArchive, openPad, openToday, unfoldFor, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
+import { apply, applyAll, dayNow, openArchive, openLater, openPad, openToday, unfoldFor, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
 import { select, stopEditing } from './selection'
 import { foldedAncestors, padOf } from './lists'
 import { MAIN_PAD_NAME } from './pads'
@@ -353,7 +353,9 @@ export function cmdOpenHit(id: string): boolean {
   const target = padOf(after.all, id)
   // (A day on screen in place of the pad gives way too.)
   if (target !== after.padId || after.dayId !== null) openPad(target)
-  // A line the pad does not draw (a recurring item's template) is in Today.
+  // A line the pad does not draw (a recurring item's template) is in Later, the Today
+  // screen's other tab; Today has whatever else that could be.
+  if (!(id in usePad.getState().rows)) openLater()
   if (!(id in usePad.getState().rows)) openToday()
   // (A folded section it is in opens: Today's, or the Inbox's bottom one.)
   unfoldFor(id)

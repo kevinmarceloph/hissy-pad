@@ -8,8 +8,8 @@ import { cmdEnter, cmdMoveToBottom, cmdMoveToTop, cmdSetText, cmdToggleDone } fr
 import { undo } from './history'
 import { resetHours } from './hours'
 import { edit, select, clearSelection } from './selection'
-import { dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, usePad } from './store'
-import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, placeList, tabList } from './pads'
+import { dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, todayScreenShown, usePad } from './store'
+import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, padList, placeList, tabList } from './pads'
 import { resetStore, tableShape } from './testing'
 import { LINE_ACTIONS } from './actions'
 
@@ -38,7 +38,7 @@ describe('reminder commands', () => {
     expect(usePad.getState().all[id('A')]!.parentId).toBeNull()
     expect(usePad.getState().selection).toEqual([])
     expect(view()).toBe(`B\nC\n>${D1} A\n  a1`)
-    expect([...inboxShelf()!]).toEqual([id('A')])
+    expect([...inboxShelf()!.keys()]).toEqual([id('A')])
     undo()
     expect(view()).toBe('A\n  a1\nB\nC')
   })
@@ -148,13 +148,13 @@ describe('Later\'s view', () => {
     openLater()
   })
 
-  it('is a fixed tab after the Inbox, no place to move a line to, and holds the lines by day', async () => {
-    expect(tabList(usePad.getState().all).map((p) => padKey(p))).toEqual(['main', 'later'])
-    const tab = tabList(usePad.getState().all)[1]!
-    expect([isPadItemOpen(tab), laterShown()]).toEqual([true, true])
+  it('is no tab of the pads (it is a tab of the Today screen), no place to move a line to, and holds the lines by day', async () => {
+    expect(tabList(usePad.getState().all).map((p) => padKey(p))).toEqual(['main'])
+    const tab = padList(usePad.getState().all).find((p) => p.fixed === 'Later')!
+    expect([isPadItemOpen(tab), laterShown(), todayScreenShown()]).toEqual([true, true, true])
     expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
     // Lines from any pad: the Inbox is a place to move one to.
-    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox'])
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox'])
     expect(view()).toBe(`>${D1} A\n  a1\n>${D1} B\n>${D2} C`)
     expect([...laterOnScreen()!.heads.values()]).toEqual([D1, D2])
     const { sortRows } = await import('./sort')
@@ -192,20 +192,7 @@ describe('Later\'s view', () => {
     cmdRemindNow([id('C')])
     expect(view()).toBe(`>${today()} C\n>${D1} A\n  a1\n>${D1} B`)
     expect([...laterOnScreen()!.heads.values()]).toEqual([NOW, D1])
-    expect(tabList(usePad.getState().all)[1]!.count).toBe(1)
+    expect(padList(usePad.getState().all).find((p) => p.fixed === 'Later')!.count).toBe(1)
   })
 })
 
-describe('Also remind me', () => {
-  it('a move with it puts the lines in the pad and in Later\'s Now', () => {
-    select([id('B')], id('B'))
-    const work = cmdNewPad('Work')!
-    openPad(null)
-    select([id('C')], id('C'))
-    expect(cmdMoveTo({ padId: work, subId: null }, true)).toBe(1)
-    const c = usePad.getState().all[id('C')]!
-    expect([c.parentId, c.due]).toEqual([work, today()])
-    openLater()
-    expect(view()).toBe(`>${today()} C`)
-  })
-})

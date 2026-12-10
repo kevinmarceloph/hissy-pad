@@ -248,7 +248,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // In Later: a heading before each group of lines, Now and then each day ahead.
   const laterOn = usePad((s) => laterShown(s))
   const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, displayed, rows])
-  const heads = useMemo(() => (!laterOn || embedded ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, embedded, displayed, rows])
+  const heads = useMemo(() => (!laterOn ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, displayed, rows])
   const firstHead = heads.keys().next().value
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
@@ -296,7 +296,6 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {drag.count > 1 ? `${drag.count} lines` : drag.label}
         </div>
       )}
-      {laterOn && !embedded && visible.length === 0 && <p className="hint">Nothing has a reminder. Later on the toolbar gives a line one: now, or on a day ahead. The line stays in its pad and is listed here too.</p>}
       {arch && visible.length === 0 && <p className="hint">{arch.older ? 'Nothing was archived in the last 30 days. The older lines are behind “Show older lines”.' : 'Nothing is archived. A line you archive is kept here: still found by Search, still yours to edit, and moved back to a pad whenever you like.'}</p>}
       {arch && visible.length > 0 && <p className="hint">Archived lines, the newest first. Edit one where it is; Move to… or Hour… takes it out of the Archive.</p>}
       {lone && !embedded && !arch && (

@@ -118,7 +118,7 @@ describe('fixed tabs', () => {
     expect(await mem.getMeta(PAD_KEY)).toBe(work)
     openToday()
     expect(todayShown()).toBe(true)
-    expect(usePad.getState().dayId).toBe(`${dayNow().day}@${dayNow().start}`)
+    expect(usePad.getState().dayId).toBe(`${dayNow().day}@${dayNow().start}:today`)
     expect(await mem.getMeta(PAD_KEY)).toBe(work)
     closeToday()
     expect(todayShown()).toBe(false)

@@ -24,3 +24,9 @@ export const expectMode = (page: Page, name: string) =>
 // that folds the list): there a pad's item goes to it, and these tests' pad is the Inbox.
 export const goPads = (page: Page) =>
   isDesk(page) ? padTab(page, /^Inbox/).click() : page.getByRole('button', { name: 'Pads', exact: true }).click()
+
+// To Later: the Today screen's other tab (2026-12-10; one of the pads' tabs before).
+export const goLater = async (page: Page) => {
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await page.getByRole('tab', { name: /^Later/ }).click()
+}

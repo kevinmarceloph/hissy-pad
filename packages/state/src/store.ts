@@ -6,9 +6,9 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
-  type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
+  type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -147,7 +147,7 @@ usePad.subscribe((s, prev) => {
   const had = holds.size
   const was = shelf
   const rows = padView(s.all, s.padId)
-  const shelved = s.padId === null && (shelf.size !== was.size || [...shelf].some((id) => !was.has(id)))
+  const shelved = s.padId === null && (shelf.size !== was.size || [...shelf].some(([id, sec]) => was.get(id) !== sec))
   if (Object.keys(rows).length !== Object.keys(s.rows).length || holds.size !== had || shelved) {
     set({ rows })
     if (Object.keys(rows).length === 0) onEmptied?.()
@@ -191,7 +191,8 @@ function archiveView(all: Rows): ArchiveView {
 // apply hands back to unscopeLater.
 let shownLater: LaterView | null = null
 function laterView(all: Rows): LaterView {
-  shownLater = scopeLater(all, dayClock().day)
+  // (With the day's key: the lines given to a later day and the templates are under Later's own.)
+  shownLater = scopeLater(all, dayClock().day, dayKeyNow())
   return shownLater
 }
 // Later's view as it is on screen (its headings); null when Later is not what is shown.
@@ -288,7 +289,7 @@ export function slotWords(slot: string): string {
   const { day, start } = dayClock()
   return slotChip(slot, day, new Date(), start)
 }
-const dayKeyNow = (part: TodayPart | null = null) => {
+const dayKeyNow = (part: DayAsk | null = null) => {
   const { day, start } = dayClock()
   return dayKey(day, start, part)
 }
@@ -321,18 +322,26 @@ function plainPadView(all: Rows, padId: PadId): Rows {
   // (Not while Sort deals the Inbox: a card given an hour is still the card on screen, and
   // the lines that are away are no cards.)
   if (sortMode) {
-    shelf = new Set()
+    shelf = new Map()
     return hideAway(rows, dayClock().day, keep)
   }
-  for (const id of shelf) keep.delete(id)
+  for (const id of shelf.keys()) keep.delete(id)
   const out = shelveTimed(rows, dayKeyNow(), dayClock().day, keep)
   shelf = out.shelved
   return out.rows
 }
-let shelf: ReadonlySet<string> = new Set()
+let shelf: ReadonlyMap<string, InboxSection> = new Map()
 // The lines of the Inbox's bottom section; null when what is on screen is not the Inbox as itself.
 type Shelf = Pick<PadState, 'padId' | 'zoomId' | 'slotId' | 'dayId' | 'archive' | 'later'>
-export function inboxShelf(s: Shelf = get()): ReadonlySet<string> | null {
+// The sections under a view that is not a day: the Inbox's two (inboxShelf), or under
+// Later's own lines the ones given to a later day and the templates (Future Dates and
+// Recurring, which Later lists since 2026-12-10). By top-level row; null with none.
+function underSections(s: Shelf & Pick<PadState, 'rows'>): ReadonlyMap<string, DaySection> | null {
+  if (s.later) return laterShown(s) && shownLater && shownLater.rows === s.rows && shownLater.extra.size > 0 ? shownLater.extra : null
+  const down = inboxShelf(s)
+  return down && down.size > 0 ? down : null
+}
+export function inboxShelf(s: Shelf = get()): ReadonlyMap<string, InboxSection> | null {
   return s.padId !== null || s.zoomId !== null || s.slotId !== null || s.dayId !== null || s.archive || s.later || sortMode ? null : shelf
 }
 
@@ -711,7 +720,8 @@ export function openToday() {
   if (todayTab && todayShown()) return
   log('pad:open', { padId: 'today' })
   todayTab = true
-  const dayId = dayKeyNow()
+  // (The day and nothing after it: the later days and the templates are Later's, its tab.)
+  const dayId = dayKeyNow('today')
   set({ dayId, partId: null, zoomId: null, slotId: null, archive: false, later: false, rows: view(all, padId, null, null, dayId, false, false), editing: null, selection: [], anchorId: null, focusId: null })
 }
 // Back to the pad that was under it.
@@ -744,8 +754,8 @@ export function unfoldedIds(s: Folds = get(), hold = true): string[] {
   if (s.zoomId !== null || s.slotId !== null || s.folded.length === 0) return flat.map((r) => r.id)
   if (s.dayId === null) {
     // (The Inbox's bottom section folds the same way.)
-    const down = inboxShelf(s)
-    return down && down.size > 0 ? shelfSections(flat, down, s.folded, hold ? held(s) : null).shown.map((r) => r.id) : flat.map((r) => r.id)
+    const down = underSections(s)
+    return down ? shelfSections(flat, down, s.folded, hold ? held(s) : null).shown.map((r) => r.id) : flat.map((r) => r.id)
   }
   return daySections(flat, s.rows, s.dayId, s.folded, hold ? held(s) : null).shown.map((r) => r.id)
 }
@@ -755,15 +765,15 @@ export function dayHeads(s: Folds = get()): Map<string | null, SectionHead[]> | 
   if (s.zoomId !== null || s.slotId !== null) return null
   if (s.dayId === null) {
     // The Inbox as itself: the heading of its bottom section, when it has one.
-    const down = inboxShelf(s)
-    return down && down.size > 0 ? shelfSections(flatten(buildIndex(s.rows), true), down, s.folded, held(s)).heads : null
+    const down = underSections(s)
+    return down ? shelfSections(flatten(buildIndex(s.rows), true), down, s.folded, held(s)).heads : null
   }
   return daySections(flatten(buildIndex(s.rows), true), s.rows, s.dayId, s.folded, held(s)).heads
 }
 // A section folded by hand takes its lines off the screen, the one under the hand too: it is let go of.
 function letGoOfFolded() {
   const s = get()
-  if ((s.dayId === null && !inboxShelf(s)?.size) || s.folded.length === 0 || (s.editing === null && s.selection.length === 0)) return
+  if ((s.dayId === null && !underSections(s)) || s.folded.length === 0 || (s.editing === null && s.selection.length === 0)) return
   const seen = new Set(unfoldedIds(s, false))
   const live = (id: string | null) => (id !== null && seen.has(id) ? id : null)
   if ((s.editing === null || seen.has(s.editing.id)) && s.selection.every((id) => seen.has(id))) return
@@ -798,7 +808,8 @@ export function unfoldFor(id: string) {
   let r = rows[id]
   for (let n = 0; r && r.parentId !== null && n < 1000; n++) r = rows[r.parentId]
   if (!day) {
-    if (r && inboxShelf()?.has(r.id)) cmdFoldSection('timed', false)
+    const sec = r && underSections(get())?.get(r.id)
+    if (sec) cmdFoldSection(sec, false)
     return
   }
   const section = daySection(r, day)
@@ -817,7 +828,7 @@ export function refreshDay() {
     if (moved && (padId === null || get().later)) set({ rows: view(all, padId) })
     return
   }
-  const next = dayKeyNow(partId)
+  const next = dayKeyNow(partId ?? 'today')
   if (next !== dayId) set({ dayId: next, rows: view(all, padId, undefined, undefined, next) })
 }
 
@@ -846,6 +857,14 @@ export function openLater() {
   todayTab = false
   set({ later: true, archive: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null })
   set({ rows: view(all, padId, null, null, null, false, true) })
+}
+// Back from Later to the pad that was under it (Later is a tab of the Today screen, which
+// asks for it and gives it back).
+export function closeLater() {
+  if (!get().later) return
+  log('pad:close', { padId: 'later' })
+  set({ later: false, editing: null, selection: [], anchorId: null, focusId: null })
+  set({ rows: view(get().all, get().padId) })
 }
 // The archives from before the first 30 days too (or not).
 export function setArchiveOlder(on: boolean) {
@@ -886,7 +905,7 @@ export function openPart(part: TodayPart | null) {
   if (part === get().partId && get().slotId === null && get().zoomId === null) return
   log('part:open', { part: part ?? 'none' })
   // Back to the whole day when the Today tab is what was under it, else to the pad.
-  const dayId = part !== null ? dayKeyNow(part) : todayTab ? dayKeyNow() : null
+  const dayId = part !== null ? dayKeyNow(part) : todayTab ? dayKeyNow('today') : null
   set({ dayId, partId: part, zoomId: null, slotId: null, rows: view(all, padId, null, null, dayId), editing: null, selection: [], anchorId: null, focusId: null })
 }
 export const closePart = () => void openPart(null)
@@ -915,6 +934,11 @@ export function setAll(all: Rows, extra: Partial<PadState> = {}) {
 
 // Whether the pad on screen is Today as itself (not a line zoomed into, not an open hour):
 // the view that has the Scheduled section.
+// Whether what is on screen is the Today screen's to draw: the whole day, or Later, its
+// other tab since 2026-12-10. The apps go to the Today mode when this turns true.
+export function todayScreenShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'partId' | 'later'> = get()): boolean {
+  return todayShown(s) || laterShown(s)
+}
 export function todayShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'partId'> = get()): boolean {
   return s.zoomId === null && s.slotId === null && s.dayId !== null && s.partId === null
 }

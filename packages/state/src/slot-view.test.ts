@@ -6,7 +6,7 @@ import { apply, applyAll, closeSlot, dayNow, loadPad, openPad, openSlot, openTod
 import { redo, undo } from './history'
 import { LINE_ACTIONS, lineAbilities, lineActions } from './actions'
 import { cmdAddAbove, cmdAddBelow, cmdDeleteSelection, cmdPasteAfterSelection, cmdSetState, cmdSetText } from './commands'
-import { cmdMoveTo, cmdMoveToPad, moveList } from './pads'
+import { cmdMoveToPad, moveList } from './pads'
 import { edit, select } from './selection'
 
 const H = slotKey('2026-11-25', 9)
@@ -128,7 +128,7 @@ describe('an hour as a view of the store', () => {
     expect(view()).toBe('U\n  A\n    A1\n    A2')
   })
 
-  it('opens the line after one of the hour\'s own right under it, in that line\'s pad and in the hour', () => {
+  it('opens the line after one of the hour\'s own right under it in the hour; it is the Inbox\'s, at its top', () => {
     openSlot(H)
     // U has nothing under it, so a line after it is at the root of the view.
     const made = apply((rows, ctx) => insertAfter(rows, ctx, id('U')).rows)
@@ -136,7 +136,7 @@ describe('an hour as a view of the store', () => {
     expect(all()[fresh.id]).toMatchObject({ parentId: null, slot: H })
     // An empty line stays in the view, so it can be typed in.
     apply((rows, ctx) => setText(rows, ctx, fresh.id, 'new'))
-    expect(tableShape().startsWith('T\nU\nnew\n@Work')).toBe(true)
+    expect(tableShape().startsWith('new\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('U\nnew\nA\n  A1\n  A2')
     undo()
     undo()
@@ -144,11 +144,11 @@ describe('an hour as a view of the store', () => {
     expect(view()).toBe('U\nA\n  A1\n  A2')
   })
 
-  it('puts a line made above every line of the hour before the first one, in that line\'s pad', () => {
+  it('puts a line made above every line of the hour before the first one there, at the top of the Inbox', () => {
     openSlot(H)
     const made = apply((rows, ctx) => insertAt(rows, ctx, { parentId: null, afterId: null }, 'first').rows)
     expect(all()[idOf(made, 'first')]).toMatchObject({ parentId: null, slot: H })
-    expect(tableShape().startsWith('T\nfirst\nU\n@Work')).toBe(true)
+    expect(tableShape().startsWith('first\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('first\nU\nA\n  A1\n  A2')
   })
 
@@ -231,7 +231,7 @@ describe('the toolbar in an open hour', () => {
     expect(Object.keys(all()).length).toBe(before)
   })
 
-  it('puts a line added above the hour\'s first line before it in its pad, and one added below after it', () => {
+  it('puts a line added above the hour\'s first line before it in the hour, and one added below after it; both are the Inbox\'s', () => {
     openSlot(H)
     edit(id('U'), 'end')
     cmdAddAbove()
@@ -239,7 +239,7 @@ describe('the toolbar in an open hour', () => {
     edit(id('U'), 'end')
     cmdAddBelow()
     cmdSetText(usePad.getState().editing!.id, 'below U')
-    expect(tableShape().startsWith('T\nabove U\nU\nbelow U\n@Work')).toBe(true)
+    expect(tableShape().startsWith('below U\nabove U\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('above U\nU\nbelow U\nA\n  A1\n  A2')
   })
 
@@ -267,23 +267,15 @@ describe('the toolbar in an open hour', () => {
     expect(all()[id('A')]).toMatchObject({ parentId: null, slot: H })
   })
 
-  it('Move to lists Today first, and it gives the lines today with no hour, where they are', () => {
+  it('Move to lists places only: no Today, since when a line is for is not where it lives', () => {
     const { day } = dayNow()
-    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox'])
-    select([id('B')], id('B'))
-    expect(cmdMoveTo(moveList()[0]!)).toBe(1)
-    expect(all()[id('B')]).toMatchObject({ parentId: work, slot: day })
-    // Asked again it has nothing to do.
-    select([id('B')], id('B'))
-    expect(cmdMoveTo(moveList()[0]!)).toBe(0)
-    // From an open hour it takes the line out of the hour, and every pad is offered.
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox'])
+    // From an open hour every pad is offered.
     openSlot(H)
-    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox', 'Work'])
-    select([id('U')], id('U'))
-    expect(cmdMoveTo(moveList()[0]!)).toBe(1)
-    expect(all()[id('U')]).toMatchObject({ parentId: null, slot: day })
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
     closeSlot()
-    // With the day on screen Today is not offered, and every pad is.
+    // And with the day on screen; a move there leaves the day on the line.
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('B')], day))
     openToday()
     expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
     select([id('B')], id('B'))
@@ -291,11 +283,11 @@ describe('the toolbar in an open hour', () => {
     expect(all()[id('B')]).toMatchObject({ parentId: null, slot: day })
   })
 
-  it('pastes an outline below a line of the hour as lines of the hour, after it in its pad', () => {
+  it('pastes an outline below a line of the hour as lines of the hour, after it there, at the top of the Inbox', () => {
     openSlot(H)
     select([id('U')], id('U'))
     cmdPasteAfterSelection('one\n  under one\ntwo')
-    expect(tableShape().startsWith('T\nU\none\n  under one\ntwo\n@Work')).toBe(true)
+    expect(tableShape().startsWith('one\n  under one\ntwo\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('U\none\n  under one\ntwo\nA\n  A1\n  A2')
   })
 })

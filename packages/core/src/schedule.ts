@@ -149,22 +149,27 @@ export function overdueHours(all: Rows, day: string, start: number, now: string)
 // the hours side); Recurring starts folded.
 // (Until 2026-12-10 the lines with an hour had a section too, 'scheduled', "Hourly Schedule":
 // a kept setting that names it is read as if it did not.)
-// ('timed' is no section of a day: it is the Inbox's, see shelveTimed. It folds and is kept
-// the same way, so it is named here.)
-export type DaySection = 'tonight' | 'stale' | 'upcoming' | 'recurring' | 'timed'
-export const DAY_SECTIONS: readonly DaySection[] = ['tonight', 'stale', 'upcoming', 'recurring', 'timed']
-export const SECTION_TITLE: Record<DaySection, string> = { tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled and Later' }
-export const FOLDED_DEFAULT: readonly DaySection[] = ['recurring']
+// ('timed' and 'away' are no sections of a day: they are the Inbox's two, Scheduled and
+// Later, see shelveTimed. They fold and are kept the same way, so they are named here.)
+export type DaySection = 'tonight' | 'stale' | 'upcoming' | 'recurring' | 'timed' | 'away'
+export const DAY_SECTIONS: readonly DaySection[] = ['tonight', 'stale', 'upcoming', 'recurring', 'timed', 'away']
+export const SECTION_TITLE: Record<DaySection, string> = { tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled', away: 'Later' }
+// (The Inbox's two start folded: Kevin, 2026-12-10.)
+export const INBOX_SECTIONS: readonly DaySection[] = ['timed', 'away']
+export const FOLDED_DEFAULT: readonly DaySection[] = ['recurring', 'timed', 'away']
+// A setting kept since the Inbox has sections says so with this word; one kept before
+// knows nothing of them, and they are folded for it as they are to start with.
+const KNOWS_INBOX = 'inbox'
 
 // The setting as it is kept: the folded sections' names with commas between them ('' for
 // none). Nothing kept yet is the default.
 export function parseFolded(value: string | null | undefined): DaySection[] {
   if (value === null || value === undefined) return [...FOLDED_DEFAULT]
   const names = value.split(',').map((n) => n.trim())
-  return DAY_SECTIONS.filter((s) => names.includes(s))
+  return DAY_SECTIONS.filter((s) => names.includes(s) || (INBOX_SECTIONS.includes(s) && !names.includes(KNOWS_INBOX)))
 }
 export function formatFolded(folded: readonly DaySection[]): string {
-  return DAY_SECTIONS.filter((s) => folded.includes(s)).join(',')
+  return [...DAY_SECTIONS.filter((s) => folded.includes(s)), KNOWS_INBOX].join(',')
 }
 
 // The section a top-level row of a day's view is in; null for one of the day's own.
@@ -243,21 +248,24 @@ function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
 // The Inbox with its lines that have a time at the bottom (Kevin, 2026-12-10: "a bottom
 // section for scheduled or boomeranged Inbox items (not hidden anymore)"; hidden from
 // 2026-11-30 until then, hideScheduled and hideAway). The Inbox's top is what has no pad and
-// no time; under it, one section that folds holds its top-level lines that Today holds (a
-// day, an hour, a night, late ones too) or that wait for a reminder's day, each with what is
-// under it, in the order the Inbox has them. The rows stay where they are: in the view such
-// a line only takes a rank after the last of the others (`shelved` says which, so what
-// writes an op's rows back can leave their real rank alone). `keep` is the lines that stay
-// in place whatever their time: the ones typed in or selected, until they are let go of.
+// no time; under it, two sections that fold: Scheduled, its top-level lines that Today holds
+// (a day, an hour, a night, late ones too), then Later, the ones that wait for a reminder's
+// day; each line with what is under it, each section in the order the Inbox has its lines.
+// The rows stay where they are: in the view such a line only takes a rank after the last of
+// the others (`shelved` says which and in which section, so what writes an op's rows back
+// can leave their real rank alone). `keep` is the lines that stay in place whatever their
+// time: the ones typed in or selected, until they are let go of.
+export type InboxSection = 'timed' | 'away'
 const shelvedRow = new WeakMap<NodeRow, NodeRow>()
-export function shelveTimed(rows: Rows, key: string, today: string, keep: ReadonlySet<string> = new Set()): { rows: Rows; shelved: ReadonlySet<string> } {
+export function shelveTimed(rows: Rows, key: string, today: string, keep: ReadonlySet<string> = new Set()): { rows: Rows; shelved: ReadonlyMap<string, InboxSection> } {
   const day = parseDayKey(key)
   const tops: NodeRow[] = []
   for (const id in rows) if (rows[id]!.parentId === null) tops.push(rows[id]!)
   tops.sort(compareSiblings)
-  const timed = tops.filter((r) => !keep.has(r.id) && ((day !== null && dayPlace(r, day) !== null) || isAway(r, today)))
-  if (timed.length === 0) return { rows, shelved: new Set() }
-  const gone = new Set(timed.map((r) => r.id))
+  const sectionOf = (r: NodeRow): InboxSection | null => (keep.has(r.id) ? null : isAway(r, today) ? 'away' : day !== null && dayPlace(r, day) !== null ? 'timed' : null)
+  const timed = [...tops.filter((r) => sectionOf(r) === 'timed'), ...tops.filter((r) => sectionOf(r) === 'away')]
+  if (timed.length === 0) return { rows, shelved: new Map() }
+  const gone = new Map(timed.map((r) => [r.id, sectionOf(r)!]))
   const free = tops.filter((r) => !gone.has(r.id))
   const ranks = ranksBetween(free[free.length - 1]?.rank ?? null, null, timed.length)
   const out: Record<string, NodeRow> = { ...rows }
@@ -268,16 +276,17 @@ export function shelveTimed(rows: Rows, key: string, today: string, keep: Readon
   })
   return { rows: out, shelved: gone }
 }
-// The Inbox's view in sections: the heading of its bottom section before the first shelved
-// row, and `shown` without that section's rows when it is folded (daySections' shape).
+// (Later's view too, with what else is ahead under its own lines: later.ts.)
+// The Inbox's view in sections: each heading before the first row of its section, and
+// `shown` without the rows of a folded one (daySections' shape).
 export function shelfSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
   flat: readonly T[],
-  shelved: ReadonlySet<string>,
+  shelved: ReadonlyMap<string, DaySection>,
   folded: readonly DaySection[],
   keep: ReadonlySet<string> | null = null,
 ): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
   if (shelved.size === 0) return { shown: [...flat], heads: new Map() }
-  return sectionsBy(flat, (id) => (shelved.has(id) ? 'timed' : null), folded, keep)
+  return sectionsBy(flat, (id) => shelved.get(id) ?? null, folded, keep)
 }
 
 // How much of what is left of a day has something in it (Kevin, 2026-12-04: Hours' Today

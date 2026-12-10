@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { pickLater } from './later'
-import { padTab } from './nav'
+import { goLater, goPads } from './nav'
 
 // Fresh IndexedDB per test (each Playwright context is a clean profile). Lines are typed
 // through the real editor, then dragged by their bullets with real pointer coordinates.
@@ -171,7 +171,7 @@ test('lines in Later drag within their day', async ({ page }, info) => {
   await send('two', 1)
   await send('three', 1)
   await send('four', 3)
-  await padTab(page, /^Later/).click()
+  await goLater(page)
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   // Each top-level line of Later says its pad after its words.
   const lines = async () => (await outline(page)).split('\n').filter((l) => l !== '').map((l) => l.replace(/Inbox$/, '')).join('\n')
@@ -190,6 +190,6 @@ test('lines in Later drag within their day', async ({ page }, info) => {
   expect(await lines()).toBe('three\none\ntwo\nfour')
   await expect(page.getByRole('heading', { level: 3 })).toHaveCount(2)
   // The Inbox's own order is as it was typed: a move in Later is Later's alone.
-  await padTab(page, /^Inbox/).click()
+  await goPads(page)
   await expect(page.locator('.row .text', { hasText: /^(one|two|three|four)$/ })).toHaveCount(0)
 })

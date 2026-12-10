@@ -37,6 +37,13 @@ describe('a line takes its look from its pad', () => {
     expect(lookRow(all, 'link')).toBeNull()
     expect(lookRow(all, 'inbox')).toBeNull()
   })
+  it('a header of the Inbox carries no look, even one it was given before, and takes none', () => {
+    const more = { ...all, head: row({ id: 'head', header: true, icon: '🏷️', color: 'moss', rank: 'a000' }), under: row({ id: 'under', parentId: 'head', rank: 'a1' }), plain: row({ id: 'plain', header: true, rank: 'a0000' }) }
+    expect(lookRow(more, 'head')).toBeNull()
+    expect(lookKey(more, 'under')).toBeNull()
+    expect(padLooks(more).map((l) => l.id)).not.toContain('head')
+    expect(setLook(more, ctx, 'plain', { icon: '🧪' })).toBe(more)
+  })
   it('a line that finds none has no category', () => {
     expect(lookKey(all, 'link')).toBeNull()
     expect(lookKey(all, 'inbox')).toBeNull()

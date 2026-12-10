@@ -151,12 +151,16 @@ export function nightSlot(slot: string | null | undefined): string | null {
 }
 
 export type DayPart = 'own' | 'scheduled' | 'tonight' | 'upcoming' | 'recurring'
+// What of a day a key asks for: one part, or 'today', the day and nothing after it (its own
+// lines, its hours and its night: what the Today screen lists since 2026-12-10, when the lines
+// given to a later day and the templates went to Later, later.ts). No part is every part.
+export type DayAsk = DayPart | 'today'
 export interface DayKey {
   day: string
   start: number
-  part: DayPart | null
+  part: DayAsk | null
 }
-export function dayKey(day: string, start: number, part: DayPart | null = null): string {
+export function dayKey(day: string, start: number, part: DayAsk | null = null): string {
   return `${day}@${start}${part ? `:${part}` : ''}`
 }
 const dayKeys = new Map<string, DayKey | null>()
@@ -164,8 +168,8 @@ export function parseDayKey(key: string | null | undefined): DayKey | null {
   if (!key) return null
   let k = dayKeys.get(key)
   if (k === undefined) {
-    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|tonight|upcoming|recurring))?$/.exec(key)
-    k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayPart | undefined) ?? null } : null
+    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|tonight|upcoming|recurring|today))?$/.exec(key)
+    k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayAsk | undefined) ?? null } : null
     if (dayKeys.size > 64) dayKeys.clear()
     dayKeys.set(key, k)
   }
@@ -243,7 +247,10 @@ export function slotHolds(r: NodeRow, key: string): boolean {
   if (!k) return slotCovers(r.slot, key)
   const p = dayPlace(r, k)
   // (The part with hours lists the templates too, under its own.)
-  return p !== null && (k.part === null || p.part === k.part || (k.part === 'scheduled' && p.part === 'recurring'))
+  if (p === null) return false
+  if (k.part === null) return true
+  if (k.part === 'today') return p.part !== 'upcoming' && p.part !== 'recurring'
+  return p.part === k.part || (k.part === 'scheduled' && p.part === 'recurring')
 }
 
 // Whether a line's slot takes in one hour (a single-hour key, as Hours asks for its rows).
@@ -541,10 +548,11 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
 //     2026-11-27 until then it moved in its pad, among the lines that shared its parent).
 //   - a line moved out to the root joins the hour, and in its pad becomes the line after
 //     the one it came out from under (the hour's line above it in the view).
-//   - a line made at the root is new, and in this hour: in its pad it is the line after the
-//     hour's line above it in the view, so Return on a line opens the next one right under
-//     it. With none above it, it is the line before the hour's line below it ("add a line
-//     above" on the first one). In an empty hour or day it goes to the top of the Inbox.
+//   - a line made at the root is new, and in this hour: it goes to the top of the Inbox,
+//     whatever pad the line it was typed under lives in, and keeps its place in the view
+//     through `slotRank` (Kevin, 2026-12-10: time and pad are two things, and a new line
+//     has no pad until it is given one; until then it went beside the hour's line above it,
+//     in that line's pad).
 // Anything else (a line under another, one of the hour's own moved in under a line) is
 // stored as the op left it. A row that ends up as the table has it is left out.
 // An archived line the view shows stays archived whatever the op did to it, and a line put
@@ -696,7 +704,8 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
       const stored = all[r.id]
       if (home) back = { ...r, parentId: home.parentId, rank: home.rank, slot: r.deletedAt === null && slots.has(r.id) ? slots.get(r.id)! : r.slot }
       else {
-        const place = after(r)
+        // (A new line has no pad: it is the Inbox's, whatever line it was typed under.)
+        const place = stored ? after(r) : null
         if (place) back = { ...r, ...place, slot: tag(r) }
         else if (stored) back = { ...r, parentId: stored.parentId, rank: stored.rank, slot: tag(r) }
         else back = { ...r, parentId: into, rank: fresh.get(r.id)!, slot: tag(r) }

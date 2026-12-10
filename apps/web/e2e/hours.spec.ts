@@ -82,6 +82,8 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   // The lines are the Inbox's: it has what has an hour in its bottom section.
   await goPads(page)
   await padTab(page, /^Inbox/).click()
+  await expect(page.locator('.pad .row').filter({ hasText: 'Write the proposal' })).toHaveCount(0)
+  await page.locator('.pad .section-head button', { hasText: 'Scheduled' }).click()
   await expect(page.locator('.pad .section-head ~ .row').filter({ hasText: 'Write the proposal' })).toHaveCount(1)
   // Today is the view of the day, behind Hours' Today button: it shows them, under Hourly
   // Schedule, and nothing else.

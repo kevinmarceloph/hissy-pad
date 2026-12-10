@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { idOf, insertAt, nightKey, remove, setDone, setSlot, setState, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
-import { applyAll, cmdFoldSection, dayNow, loadPad, resetStore, todayShown, usePad, visibleIds } from '@hissypad/state';
+import { applyAll, cmdFoldSection, dayNow, laterShown, loadPad, resetStore, todayShown, usePad, visibleIds } from '@hissypad/state';
 import { cmdSetSlot, createDayStore, createFlagStore } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen } from '../testing/rntl';
@@ -242,6 +242,27 @@ describe('Today inside Hours', () => {
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
     expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
     expect(screen.queryByLabelText(/Back to the hour/)).toBeNull();
+  });
+
+  it('has Later as its other tab: what is given to a later day is there, not in Today, and the pad is back when the screen goes', async () => {
+    const { view, day } = await setup();
+    await act(async () => applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'water the plants')], '2099-01-01')));
+    expect(day < '2099').toBe(true);
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
+    expect(screen.getByRole('tab', { name: 'Today' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByLabelText('New line in Today')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Later' })));
+    expect(laterShown()).toBe(true);
+    expect(screen.getByRole('tab', { name: 'Later' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('host-rows').textContent).toBe('water the plants');
+    expect(screen.queryByLabelText('New line in Today')).toBeNull();
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Today' })));
+    expect(todayShown()).toBe(true);
+    expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
+    // Left on Later, the screen gives the pad back as it goes.
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Later' })));
+    await act(async () => view.unmount());
+    expect([laterShown(), todayShown()]).toEqual([false, false]);
   });
 
   it('leaves out the lines of a folded section, and has them back when it is opened', async () => {

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
-import { closeSlot, closeToday, cmdAppendAtEnd, openToday, todayShown, setArchivedShown, hitBulletSaid, hitChips, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
+import { closeLater, closeSlot, closeToday, cmdAppendAtEnd, laterShown, openLater, openToday, todayShown, setArchivedShown, hitBulletSaid, hitChips, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
 import { cmdFindForSlot, useLineCategory } from '@hissypad/state/hours';
 
 import { CategoryBadge } from './CategoryBadge';
@@ -24,7 +24,8 @@ export function useHourCurrent(slot: string): boolean {
 // (the web's is DOM, the phone's its own rows). It draws the store's `rows`, which are the
 // open hour's lines while the store shows that hour (openSlot), the whole of Today while it
 // shows that (openToday; `part` is null then), or one part of Today (openPart).
-export type RenderLines = (what: { day: string; hour: number; slot: string } | { part: TodayPart | null }) => ReactNode;
+// `later`: Later, the Today screen's other tab, while the store shows that (openLater).
+export type RenderLines = (what: { day: string; hour: number; slot: string } | { part: TodayPart | null } | { later: true }) => ReactNode;
 export const LinesContext = createContext<RenderLines | null>(null);
 export const useHostedLines = () => useContext(LinesContext);
 
@@ -168,6 +169,35 @@ export function TodayLines() {
         <Tap aria-label="Add a line at the end" onPress={cmdAppendAtEnd} style={styles.tail} activeStyle={null}>
           {null}
         </Tap>
+      )}
+    </View>
+  );
+}
+
+// Later, the Today screen's other tab (Kevin, 2026-12-10: "Later should move to a tab inside
+// Today"): every line with a reminder, Now first and then the days ahead, and under them the
+// lines given to a later day (Future Dates) and the recurring items' templates (Recurring).
+// Drawn the way the day is: the store is asked to show Later (openLater) and gives the pad
+// back when this goes. A line gets in here by its time (Later and Hour… on the toolbar), so
+// there is no empty space to tap for a new one.
+export function LaterLines() {
+  const theme = useTheme();
+  const render = useHostedLines();
+  const shown = usePad((s) => laterShown(s));
+  const busy = usePad((s) => s.slotId !== null || s.zoomId !== null);
+  const empty = usePad((s) => laterShown(s) && Object.keys(s.rows).length === 0);
+  useEffect(() => {
+    if (render && !busy && !shown) openLater();
+  }, [render, busy, shown]);
+  useEffect(() => () => closeLater(), []);
+  const mine = render !== null && shown;
+  return (
+    <View>
+      {mine && render({ later: true })}
+      {mine && empty && (
+        <View style={styles.blank}>
+          <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing is waiting. A line with a reminder, a later day or a repeat is listed here, and stays in its pad.</Text>
+        </View>
       )}
     </View>
   );

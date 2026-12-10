@@ -8,7 +8,7 @@ import { resetHours } from './hours'
 import { cmdApplySlot, cmdPickSlot, cmdSetSlot, setSlotPickerOpener, slotPickerLines, targetSlot } from './hours/slots'
 import { cmdMakeRepeat, cmdOpenTemplate, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatMark, repeatOf, repeatWords } from './repeat'
 import { select } from './selection'
-import { applyAll, dayNow, inboxShelf, loadPad, openPad, openToday, setDayClock, usePad } from './store'
+import { applyAll, inboxShelf, loadPad, openLater, openPad, openToday, setDayClock, usePad } from './store'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
@@ -35,9 +35,11 @@ describe('recurring items', () => {
     const t = cmdMakeRepeat(a, weekly, NOW)
     expect(tableShape()).toBe(`A\n  a1\nB\n>${FOREVER} A`)
     expect(all()[t]!.parentId).toBeNull()
-    // The Inbox leaves it out; Today lists it, under everything else.
+    // The Inbox leaves it out; Later lists it (the Today screen's other tab), not Today.
     expect(shape(usePad.getState().rows)).toBe('A\n  a1\nB')
     openToday()
+    expect(shape(usePad.getState().rows)).toBe('')
+    openLater()
     expect(shape(usePad.getState().rows)).toBe(`>${FOREVER} A\n  a1`)
     openPad(null)
     expect(repeatOf(a)).toMatchObject({ role: 'instance', templateId: t })
@@ -84,10 +86,10 @@ describe('recurring items', () => {
       const next = Object.values(all()).filter((r) => r.origin === t && r.id !== a && r.deletedAt === null && r.parentId === null)
       expect(next).toHaveLength(1)
       expect(next[0]).toMatchObject({ slot: '2026-12-08', fresh: false, done: false })
-      // In the Inbox's bottom section (it is scheduled), and listed under Today's Future Dates.
+      // In the Inbox's bottom section (it is scheduled), and listed under Later's Future Dates.
       expect(shape(usePad.getState().rows)).toBe('~A\n  a1\nB\nA\n  a1')
-      expect([...inboxShelf()!]).toEqual([next[0]!.id])
-      openToday()
+      expect([...inboxShelf()!.keys()]).toEqual([next[0]!.id])
+      openLater()
       expect(Object.keys(usePad.getState().rows)).toContain(next[0]!.id)
       openPad(null)
       undo()
@@ -126,9 +128,7 @@ describe('recurring items', () => {
   it('a template moved to a pad is still a template there; put under another line, or stopped, it is an ordinary line again', () => {
     const t = cmdMakeRepeat(id('A'), weekly, NOW)
     const work = cmdNewPad('Work')
-    // (B is given to the day, so Today is not left empty, which would open a blank line.)
-    cmdSetSlot(dayNow().day, [id('B')])
-    openToday()
+    openLater()
     select([t], t)
     cmdMoveToPad(work)
     expect([all()[t]!.parentId, all()[t]!.due, repeatOf(t)?.role]).toEqual([work, FOREVER, 'template'])

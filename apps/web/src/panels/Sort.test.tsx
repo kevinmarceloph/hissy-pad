@@ -118,7 +118,7 @@ describe('sort', () => {
     expect(screen.getByRole('tree')).toBeInTheDocument()
     // The Inbox has what was given to today (B and D are in Today) and the line that waits
     // for its day (A is in Later) under the rest, in its bottom section.
-    expect(shape(usePad.getState().rows)).toMatch(/^C\n>\S+ A\nB\n  B1\nD$/)
+    expect(shape(usePad.getState().rows)).toMatch(/^C\nB\n  B1\nD\n>\S+ A$/)
   })
 
   it('the card edits before it goes: text, a new sub item, and arrows inside a field do not sort', async () => {

@@ -414,23 +414,23 @@ describe('a hidden pad', () => {
     expect(hiddenPadCount(all())).toBe(1)
     // Work is open: Sleep is out of the lists.
     expect(usePad.getState().padId).toBe(work)
-    expect(names()).toEqual(['Inbox', 'Later', 'Work'])
+    expect(names()).toEqual(['Inbox', 'Work'])
     expect(jumpList(all()).map((p) => p.label)).toEqual(['Inbox', 'Work'])
     // Move to… still offers it.
     expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Sleep', 'Work'])
     // Open, it has its tab, so its sheet can be reached.
     openPad(sleep)
-    expect(names()).toEqual(['Inbox', 'Later', 'Sleep', 'Work'])
+    expect(names()).toEqual(['Inbox', 'Sleep', 'Work'])
     expect(tabList(all()).find((p) => p.name === 'Sleep')!.hidden).toBe(true)
     openPad(null)
-    expect(names()).toEqual(['Inbox', 'Later', 'Work'])
+    expect(names()).toEqual(['Inbox', 'Work'])
     // The lists' "Hidden pads" entry shows them all.
     setHiddenPadsShown(true)
-    expect(names()).toEqual(['Inbox', 'Later', 'Sleep', 'Work'])
+    expect(names()).toEqual(['Inbox', 'Sleep', 'Work'])
     expect(jumpList(all()).map((p) => p.label)).toEqual(['Inbox', 'Sleep', 'Work'])
     setHiddenPadsShown(false)
     cmdSetPadHidden(sleep, false)
     expect(hiddenPadCount(all())).toBe(0)
-    expect(names()).toEqual(['Inbox', 'Later', 'Sleep', 'Work'])
+    expect(names()).toEqual(['Inbox', 'Sleep', 'Work'])
   })
 })

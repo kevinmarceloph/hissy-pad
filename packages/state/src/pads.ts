@@ -2,9 +2,9 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, boomerang, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon } from '@hissypad/core/hours'
-import { apply, applyAll, archiveShown, laterShown, getLocalStore, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
+import { apply, applyAll, archiveShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -51,7 +51,7 @@ export function padList(all: Rows): PadItem[] {
   const key = dayKey(day, start)
   const inbox = () => ({ ...item(null, 'Inbox', 'Inbox'), count: padLines(index, null, true, day).filter((r) => !r.pinned && !slotHolds(r, key)).length })
   const fixed: PadItem[] = FIXED_PADS.map((name) => (name === 'Inbox' ? inbox() : { ...item(null, name, name), count: unscheduledCount(all, key), subs: [] }))
-  // Later is a view too (core/later.ts), after the Inbox: its count is its Now, the open
+  // Later is a view too (core/later.ts; a tab of the Today screen, so `tabList` leaves it out): its count is its Now, the open
   // lines whose day has come.
   const now = laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length
   fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null, hidden: false })
@@ -59,12 +59,13 @@ export function padList(all: Rows): PadItem[] {
 }
 
 // The tabs of the Pads side: the Inbox and the user's pads. Today is not one of them since
-// 2026-12-04: it is behind Hours' Today button.
+// 2026-12-04: it is behind Hours' Today button. Nor is Later since 2026-12-10: it is a tab
+// of the Today screen (Kevin: time and pad are two things).
 // A hidden pad (Kevin, 2026-12-09: Sleep) is left out, unless the hidden ones are being
 // shown (`useHiddenPads`, the lists' "Hidden pads" entry) or it is the pad that is open:
 // its lines are still in Today, Hours and Later, and Move to… still offers it.
 export function tabList(all: Rows, hidden: boolean = useHiddenPads.getState().shown, open: PadId = usePad.getState().padId): PadItem[] {
-  return padList(all).filter((p) => p.fixed !== 'Today' && (!p.hidden || hidden || p.id === open))
+  return padList(all).filter((p) => p.fixed !== 'Today' && p.fixed !== 'Later' && (!p.hidden || hidden || p.id === open))
 }
 
 // Whether the lists of pads show the hidden ones too. Per session: a reload hides them again.
@@ -260,59 +261,19 @@ export function cmdMoveToPad(padId: PadId): number {
   return cmdMoveTo({ padId, subId: null })
 }
 
-// Today in a "Move to…" list: not a place (a line stays in its pad), so it has a key of its
-// own and cmdMoveTo hands it to cmdMoveToToday. `moveList` is the list both toolbars draw:
-// Today first, unless the day is what is on screen, then the places a line can go to (in an
-// hour, a day or the Archive every pad, since the lines come from any of them; else the
-// pad shown is left out).
-export const TODAY_PLACE_KEY = 'today'
-export function isTodayPlace(place: Place): boolean {
-  return (place as Partial<PlaceItem>).key === TODAY_PLACE_KEY
-}
+// `moveList` is the list both toolbars draw for Move to…: the places a line can go to (in
+// an hour, a day, Later or the Archive every pad, since the lines come from any of them;
+// else the pad shown is left out). Only places: Move to… is about where a line lives, and
+// when it is for is the hour picker's and Later's (Kevin, 2026-12-10; from 2026-12-09 until
+// then the list started with Today and had an "Also remind me" box).
 export function moveList(s: Pick<ReturnType<typeof usePad.getState>, 'all' | 'padId' | 'slotId' | 'zoomId' | 'dayId' | 'partId' | 'archive'> & { later?: boolean } = usePad.getState()): PlaceItem[] {
   const any = shownSlot(s) !== null || s.archive || (s.later ?? usePad.getState().later)
-  const places = placeList(s.all).filter((p) => any || p.subId !== null || p.padId !== s.padId)
-  if (s.zoomId !== null || (s.slotId === null && s.dayId !== null)) return places
-  return [{ padId: null, subId: null, key: TODAY_PLACE_KEY, label: 'Today', count: 0, category: null }, ...places]
-}
-
-// "Move to… Today": the lines are given today with no hour, where they are in their pads
-// (out of the Archive, alive again at the top of the pad they were in). In an open hour
-// that takes them out of it. A recurring item's template is left as it is. Returns how
-// many lines were given the day, blank ones not counted.
-export function cmdMoveToToday(): number {
-  const { all, rows } = usePad.getState()
-  const { day } = dayNow()
-  const ids = topmost(buildIndex(rows), targets()).filter((id) => all[id] && !all[id]!.repeat && all[id]!.slot !== day)
-  if (ids.length === 0) return 0
-  const leaving = archiveShown()
-  const reach = shownSlot() !== null
-  applyAll((table, ctx) => setSlot(leaving ? unarchiveTo(table, ctx, ids) : table, ctx, ids, day, reach), { label: 'cmdMoveToToday' })
-  log('pad:moveToday', { n: ids.length })
-  return countOf(ids, usePad.getState().all)
-}
-
-// "Also remind me" on Move to… (Kevin, 2026-12-09): the lines moved are given a reminder
-// for now too, so they are in Later's Now as well as in their new pad. Unticked to start
-// with; the last answer is kept per device.
-const REMIND_KEY = 'move.remind'
-export const useMoveRemind = create<{ on: boolean }>(() => ({ on: false }))
-export function setMoveRemind(on: boolean) {
-  if (on === useMoveRemind.getState().on) return
-  useMoveRemind.setState({ on })
-  void getLocalStore().setMeta(REMIND_KEY, on ? '1' : '0').catch(() => {})
-}
-export async function loadMoveRemind(): Promise<void> {
-  const on = (await getLocalStore().getMeta(REMIND_KEY).catch(() => null)) === '1'
-  useMoveRemind.setState({ on })
+  return placeList(s.all).filter((p) => any || p.subId !== null || p.padId !== s.padId)
 }
 
 // The same for any place: a pad, or a sub-pad (one of the pad shown included). Returns how
 // many lines moved, subtrees included and blank ones not counted; 0 when nothing moved.
-// `remind`: the lines are given a reminder for now as well ("Also remind me"); left out, the
-// device's last answer is not read: the toolbars pass it.
-export function cmdMoveTo(place: Place, remind = false): number {
-  if (isTodayPlace(place)) return cmdMoveToToday()
+export function cmdMoveTo(place: Place): number {
   const { padId: current, all, rows } = usePad.getState()
   // In an open hour, a day or a category's view the lines come from any pad, the open one included.
   // In the Archive a move is the way out: the lines come back alive, at the top of the place.
@@ -329,10 +290,7 @@ export function cmdMoveTo(place: Place, remind = false): number {
   // Time and pad are two things (Kevin, 2026-12-10): a move to a place changes where the
   // lines live and nothing else, so from an hour or a day they keep their day and hour and
   // stay on screen there. (From 2026-12-09 until then such a move cleared the slot.)
-  applyAll((table, ctx) => {
-    const moved = archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)
-    return remind ? boomerang(moved, ctx, ids, dayNow().day, dayNow().day) : moved
-  }, { label: 'cmdMoveTo', hold: waits })
+  applyAll((table, ctx) => (archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)), { label: 'cmdMoveTo', hold: waits })
   if (!waits) usePad.setState({ selection: [], anchorId: null, focusId: null })
   // The menu took the focus: the caret goes back in the line that was being typed in.
   const typing = usePad.getState().editing

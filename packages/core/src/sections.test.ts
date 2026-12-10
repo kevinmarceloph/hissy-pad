@@ -71,21 +71,27 @@ describe('the sections of a day', () => {
 })
 
 describe('the folded sections as a setting', () => {
-  it('starts with Recurring folded, and is kept as names with commas between them', () => {
-    expect(FOLDED_DEFAULT).toEqual(['recurring'])
-    expect(parseFolded(null)).toEqual(['recurring'])
-    expect(parseFolded('')).toEqual([])
-    expect(parseFolded('recurring,stale')).toEqual(['stale', 'recurring'])
-    expect(parseFolded('stale, nonsense')).toEqual(['stale'])
+  it('starts with Recurring and the Inbox\'s two folded, and is kept as names with commas between them', () => {
+    expect(FOLDED_DEFAULT).toEqual(['recurring', 'timed', 'away'])
+    expect(parseFolded(null)).toEqual(['recurring', 'timed', 'away'])
+    // A setting kept before the Inbox had sections knows nothing of them: they are folded for it.
+    expect(parseFolded('')).toEqual(['timed', 'away'])
+    expect(parseFolded('recurring,stale')).toEqual(['stale', 'recurring', 'timed', 'away'])
+    // One kept since says so, and is read as it stands.
+    expect(parseFolded('inbox')).toEqual([])
+    expect(parseFolded('recurring,stale,inbox')).toEqual(['stale', 'recurring'])
+    expect(parseFolded('stale, nonsense, inbox')).toEqual(['stale'])
+    expect(parseFolded('away,inbox')).toEqual(['away'])
     // The section the lines with an hour had until 2026-12-10 is no section any more.
-    expect(parseFolded('scheduled,tonight')).toEqual(['tonight'])
-    expect(formatFolded(['recurring', 'stale'])).toBe('stale,recurring')
-    expect(formatFolded([])).toBe('')
+    expect(parseFolded('scheduled,tonight,inbox')).toEqual(['tonight'])
+    expect(formatFolded(['recurring', 'stale'])).toBe('stale,recurring,inbox')
+    expect(formatFolded([])).toBe('inbox')
     expect(parseFolded(formatFolded(['upcoming']))).toEqual(['upcoming'])
+    expect(parseFolded(formatFolded([]))).toEqual([])
   })
 
   it('the titles are the ones on screen', () => {
-    expect(SECTION_TITLE).toEqual({ tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled and Later' })
+    expect(SECTION_TITLE).toEqual({ tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled', away: 'Later' })
   })
 })
 
@@ -108,8 +114,9 @@ describe('the Inbox\'s bottom section', () => {
     const id = (text: string) => Object.values(rows).find((r) => r.text === text)!.id
     rows = { ...rows, [id('free')]: { ...rows[id('free')]!, slot: null }, [id('plain')]: { ...rows[id('plain')]!, slot: null }, [id('away')]: { ...rows[id('away')]!, slot: null, due: '2026-12-25' } }
     const out = shelveTimed(rows, KEY, DAY)
-    expect(names(out.rows)).toBe('free plain a away b kid c d e')
-    expect([...out.shelved].map((i) => rows[i]!.text).sort().join(' ')).toBe('a away b c d e')
+    // Scheduled first, then Later.
+    expect(names(out.rows)).toBe('free plain a b kid c d e away')
+    expect([...out.shelved].map(([i, sec]) => `${rows[i]!.text}:${sec}`).sort().join(' ')).toBe('a:timed away:away b:timed c:timed d:timed e:timed')
     // Only the view's rank differs, and only for the shelved lines.
     for (const i in rows) expect({ ...out.rows[i]!, rank: rows[i]!.rank }).toEqual(rows[i])
     expect(out.rows[id('plain')]).toBe(rows[id('plain')])
@@ -124,7 +131,7 @@ describe('the Inbox\'s bottom section', () => {
     const id = (text: string) => Object.values(rows).find((r) => r.text === text)!.id
     const out = shelveTimed(rows, KEY, DAY, new Set([id('a')]))
     expect(names(out.rows)).toBe('a b')
-    expect([...out.shelved]).toEqual([id('b')])
+    expect([...out.shelved.keys()]).toEqual([id('b')])
     const none = { ...rows, [id('a')]: { ...rows[id('a')]!, slot: null }, [id('b')]: { ...rows[id('b')]!, slot: null } }
     expect(shelveTimed(none, KEY, DAY).rows).toBe(none)
   })

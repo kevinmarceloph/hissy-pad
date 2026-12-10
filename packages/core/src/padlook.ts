@@ -19,9 +19,11 @@ export interface PadLook {
   color: string | null  // a palette key
 }
 
-// Whether a row can carry a look: a pad, or a sub-pad.
+// Whether a row can carry a look: a pad, or a sub-pad of a pad. Not a sub-pad of the Inbox
+// (Kevin, 2026-12-10): the Inbox is what has no category, so its headers are plain, and an
+// icon or a color one was given before is neither drawn nor handed on to its lines.
 export function canHaveLook(all: Rows, r: NodeRow | undefined): boolean {
-  return isPadNode(r) || isSubPad(all, r)
+  return isPadNode(r) || (isSubPad(all, r) && r!.parentId !== null)
 }
 
 export function hasLook(r: NodeRow | undefined): boolean {
@@ -62,7 +64,7 @@ export function padLooks(all: Rows): PadLook[] {
     out = []
     for (const id in all) {
       const r = all[id]!
-      if (r.deletedAt === null && hasLook(r) && (r.pad || r.header)) out.push(lookOfRow(r))
+      if (r.deletedAt === null && hasLook(r) && (r.pad || (r.header && r.parentId !== null))) out.push(lookOfRow(r))
     }
     looks.set(all, out)
   }

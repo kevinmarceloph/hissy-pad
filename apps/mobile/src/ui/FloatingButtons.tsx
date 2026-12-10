@@ -5,14 +5,14 @@
 // (or lines are selected): a switch of three sides, each a button that puts it in that state
 // (• open, a dot in a ring for doing, × crossed out; the side the line is on is filled), and a
 // chevron ends editing and puts the keyboard away (or clears the selection).
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Dimensions, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native'
 import { menu } from './Menu'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
 import { CancelledMark } from '@hissypad/ui'
-import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, isTodayPlace, loadMoveRemind, setMoveRemind, useMoveRemind, cmdSetState, moveList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
+import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, moveList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { serif, type Theme } from '../theme'
@@ -48,11 +48,10 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   const dayId = usePad((s) => s.dayId)
   const partId = usePad((s) => s.partId)
   const archive = usePad((s) => s.archive)
-  // Everywhere the lines can go: Today, the other pads, and every sub-pad (this pad's
+  // Everywhere the lines can go: the other pads, and every sub-pad (this pad's
   // included); in an open hour, a day or the Archive, every pad (`moveList`).
   const later = usePad((s) => s.later)
   const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later])
-  useEffect(() => void loadMoveRemind(), [])
   const targets = selection.length > 0 ? selection : editing ? [editing.id] : []
 
   const addAtTop = () => {
@@ -106,13 +105,10 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   const cancelled = shared === 'cancelled'
   const state = cancelled ? 'done' : shared
   // The pads and sub-pads to move to (iOS stacks them).
-  // "Also remind me" is a box at the top of the list: ticking it shows the list again. With
-  // it, the lines moved are in Later's Now too (not for Today, which is a day, not a place).
-  const moveTo = (remind: boolean = useMoveRemind.getState().on) => {
+  const moveTo = () => {
     void Haptics.selectionAsync().catch(() => {})
     menu('Move to', undefined, [
-      { text: `${remind ? '☑' : '☐'} Also remind me`, onPress: () => { setMoveRemind(!remind); moveTo(!remind) } },
-      ...places.map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdMoveTo(p, remind && !isTodayPlace(p)) })),
+      ...places.map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdMoveTo(p) })),
       { text: 'Cancel', style: 'cancel' as const },
     ])
   }
