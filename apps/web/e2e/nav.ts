@@ -47,12 +47,25 @@ export const expectMode = (page: Page, name: string) =>
 export const goPads = (page: Page) =>
   isDesk(page) ? padTab(page, /^Inbox/).click() : page.getByRole('button', { name: 'Pads', exact: true }).click()
 
-// To Later: the Today screen's other tab (2026-12-10; one of the pads' tabs before).
+// To Later: an item of the sidebar under Today (2026-12-11), and with no sidebar the Today
+// screen's other tab (2026-12-10; one of the pads' tabs before).
 export const goLater = async (page: Page) => {
-  await page.getByRole('button', { name: 'Today', exact: true }).click()
-  await page.getByRole('tab', { name: /^Later/ }).click()
+  if (isDesk(page)) await page.getByRole('button', { name: 'Later', exact: true }).click()
+  else {
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
+    await page.getByRole('tab', { name: /^Later/ }).click()
+  }
   await openLaterDays(page)
 }
+// Later is the screen that is up.
+export const expectLater = (page: Page) =>
+  isDesk(page) ? expectMode(page, 'Later') : expect(page.getByRole('tab', { name: /^Later/ })).toHaveAttribute('aria-selected', 'true')
+// Today says how many of its lines wait for an hour (`n`: a number, or its pattern): beside
+// its item in the sidebar, and on its tab where there is none.
+export const expectWaiting = (page: Page, n: string) =>
+  isDesk(page)
+    ? expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('title', new RegExp(`^Today: ${n} to schedule$`))
+    : expect(page.getByRole('tab', { name: new RegExp(`^Today, ${n} to schedule$`) })).toBeVisible()
 // Later's days are folded until their headings are pressed (2026-12-10): open every one.
 export const openLaterDays = async (page: Page) => {
   await page.locator('[role="tree"]').first().waitFor()

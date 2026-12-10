@@ -54,13 +54,14 @@ const hourLines = () => (
 
 // Drawn under the app's own header: the mode switcher there is the way back to the pad.
 // `screen`: the hour (the Hours mode) or the day (the Today mode); the same mount for both,
-// so going from one to the other loads nothing.
-export function Hours({ screen = 'focus' }: { screen?: 'focus' | 'today' }) {
+// so going from one to the other loads nothing. With the sidebar Later is a screen of its
+// own beside Today (Kevin, 2026-12-11): `split` takes the two tabs off, and 'later' is it.
+export function Hours({ screen = 'focus', split = false }: { screen?: 'focus' | 'today' | 'later'; split?: boolean }) {
   const scheme = useScheme()
   return (
-    <section className="hours" aria-label={screen === 'today' ? 'Today' : 'Hours'}>
+    <section className="hours" aria-label={screen === 'later' ? 'Later' : screen === 'today' ? 'Today' : 'Hours'}>
       <Suspense fallback={<p className="hint" aria-busy="true">Opening your hours…</p>}>
-        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} />
+        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} />
       </Suspense>
     </section>
   )

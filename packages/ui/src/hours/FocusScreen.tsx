@@ -310,9 +310,10 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
 // took the place of the Unscheduled and Schedule screens): the day's own lines, then Hourly
 // Items, Tonight and Leftovers (Future Dates and Recurring are Later's), each folded away or open.
 // The host's own pad editor draws it, so every pad command works.
-export function TodayScreen() {
+// `only`: the host has a way to Later beside Today's (the web's sidebar, Kevin, 2026-12-11),
+// so this is one of the two alone, with no tabs, and the host says which.
+export function TodayScreen({ only = null }: { only?: 'today' | 'later' | null }) {
   const theme = useTheme();
-  const name = 'Today';
   const today = dayNow();
   // The same new-line button as the hour's, away while the host's toolbar has the bottom
   // of the screen.
@@ -335,7 +336,9 @@ export function TodayScreen() {
   // under it ask the store for their view (TodayLines, LaterLines). Not read off the store
   // alone: those give the view back when they go, as React's strict mode makes them do once
   // on the way in. Later's number is its Now: the reminders that came.
-  const [later, setLater] = useState(() => usePad.getState().later);
+  const [tab, setLater] = useState(() => usePad.getState().later);
+  const later = only ? only === 'later' : tab;
+  const name = only === 'later' ? 'Later' : 'Today';
   useEffect(() => usePad.subscribe((s, was) => {
     if (laterShown(s) && !laterShown(was)) setLater(true);
     else if (todayShown(s) && !todayShown(was)) setLater(false);
@@ -387,13 +390,15 @@ export function TodayScreen() {
               <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }, brand ? styles.right : null]}>
                 {name}
               </Text>
-              <Text numberOfLines={1} style={[styles.date, { color: theme.inkSoft }, brand ? styles.right : null]}>
-                {dayDate(today.day)}
-              </Text>
+              {only !== 'later' && (
+                <Text numberOfLines={1} style={[styles.date, { color: theme.inkSoft }, brand ? styles.right : null]}>
+                  {dayDate(today.day)}
+                </Text>
+              )}
             </View>
           </View>
         </View>
-        {tabs}
+        {only ? <View style={[styles.rule, { borderBottomColor: theme.rule }]} /> : tabs}
         {/* The notes' line, inside the tabs and flush right, as the pad has its own under its
             chips (Kevin, 2026-12-10; over the tabs before): it keeps its height when it is
             empty, so a note that comes or goes moves no line. */}
@@ -450,6 +455,8 @@ const styles = StyleSheet.create({
   notes: { height: 24, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', overflow: 'hidden', marginRight: -10 },
   note: { height: 24, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   // Today | Later: the tab on screen is bold over an accent bar (not by color alone).
+  // Where the tabs' line is, on a screen that is Today or Later alone.
+  rule: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
   tabs: { flexDirection: 'row', gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
   tab: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -StyleSheet.hairlineWidth },
   tabText: { fontFamily: serif, fontSize: SMALL + 1, lineHeight: 20, fontVariant: ['tabular-nums'] },

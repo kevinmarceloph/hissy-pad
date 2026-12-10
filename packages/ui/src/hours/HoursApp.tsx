@@ -16,8 +16,10 @@ import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 // 'focus' is Hours (Kevin, 2026-11-27, round 4): one hour. 'today' is Today, whole: a mode
 // of its own in both apps, between Hours and Pad (Kevin, 2026-12-04; a screen behind Hours'
 // Today button for a few hours before that). The host says which is on screen. The list of
-// a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin).
-export type HoursScreen = 'focus' | 'today';
+// a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin). 'later' is Later as a screen
+// of its own, for a host that has a way to it beside Today's (the web's sidebar, Kevin,
+// 2026-12-11): there `split` takes the two tabs off the Today screen as well.
+export type HoursScreen = 'focus' | 'today' | 'later';
 
 type Props = {
   // The host's own Light / Dark choice; null or absent follows the device.
@@ -30,6 +32,8 @@ type Props = {
   brand?: ReactNode;
   // Which of the two screens to draw: the hour (Hours) or the day (Today).
   screen?: HoursScreen;
+  // Today and Later are two screens the host goes to itself: neither draws the tabs.
+  split?: boolean;
   // A number the host changes to bring the hour's screen back to the hour it is now (the
   // phone, when the Current hour widget is tapped).
   now?: number;
@@ -40,7 +44,7 @@ type Props = {
 // any other hour or day (its strip, its chevrons, its calendar), Today's lines with no hour
 // and its schedule. The web app and the phone both mount this; it opens the hours' local
 // rows on first use.
-export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', now = 0 }: Props) {
+export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', split = false, now = 0 }: Props) {
   const { ready: stores, failed } = useHoursStores();
   // The hour the focus screen is on; null follows the clock.
   const [at, setAt] = useState<Slot | null>(null);
@@ -61,7 +65,7 @@ export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'f
             {screen === 'focus' ? (
               <FocusScreen at={at} onGo={setAt} />
             ) : (
-              <TodayScreen />
+              <TodayScreen only={screen === 'later' ? 'later' : split ? 'today' : null} />
             )}
           </LinesContext.Provider>
         </StoresProvider>

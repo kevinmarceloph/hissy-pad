@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { pickLater } from './later'
-import { expectPadOpen, goLater, goPads, newPad, openPad } from './nav'
+import { expectLater, expectPadOpen, goLater, goPads, newPad, openPad } from './nav'
 
 const SHOTS = process.env.BOOMERANG_SHOTS // a directory: save screenshots of each step
 
@@ -80,7 +80,7 @@ test('Sort\'s card gives its line a reminder and deals the next one', async ({ p
   await expectPadOpen(page, /^Inbox/)
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad$/ })).toHaveCount(0)
   await goLater(page)
-  await expect(page.getByRole('tab', { name: /^Later/ })).toHaveAttribute('aria-selected', 'true')
+  await expectLater(page)
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad/ })).toBeVisible()
 })
 

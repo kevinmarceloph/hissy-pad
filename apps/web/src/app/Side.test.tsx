@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { idOf, setDone, setSlot, shape, slotKey } from '@hissypad/core'
+import { boomerang, idOf, setDone, setSlot, shape, slotKey } from '@hissypad/core'
 import { dayKey } from '@hissypad/core/hours'
-import { applyAll, cmdNewPad, dayNow, openPad, resetStore, usePad } from '@hissypad/state'
+import { applyAll, cmdNewPad, dayNow, laterShown, openPad, resetStore, todayShown, usePad } from '@hissypad/state'
 import { App } from './App'
 import { useToast } from './toast'
 import { DESK_MIN, SIDE, resetDeskSide, useDeskSide } from './deskSide'
@@ -72,6 +72,38 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     await user.click(pads().getByRole('button', { name: /Inbox/ }))
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
     expect(texts()).toBe('a\nb')
+  })
+
+  it('has Later as an item of its own under Today, each a screen with no tabs', async () => {
+    const user = userEvent.setup()
+    await mount('a\nb')
+    const later = () => screen.getByRole('button', { name: 'Later' })
+    const today = () => screen.getByRole('button', { name: 'Today' })
+    // Its number is its Now: the reminders that came.
+    expect(later().querySelector('.n')).toBeNull()
+    const { day } = dayNow()
+    act(() => { applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'a')], day, day)) })
+    expect(later().querySelector('.n')!.textContent).toBe('1')
+    expect(later().title).toBe('Later: 1 now')
+    await user.click(later())
+    expect(await screen.findByRole('heading', { name: 'Later' }, { timeout: 8000 })).toBeTruthy()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(later().getAttribute('aria-current')).toBe('page')
+    expect(today().getAttribute('aria-current')).toBeNull()
+    expect(location.hash).toBe('#later')
+    await waitFor(() => expect(laterShown()).toBe(true))
+    expect(texts()).toMatch(/^>\S+ a$/)
+    await user.click(today())
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(today().getAttribute('aria-current')).toBe('page')
+    expect(later().getAttribute('aria-current')).toBeNull()
+    await waitFor(() => expect(todayShown()).toBe(true))
+    // From the rail too.
+    await user.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+    await user.click(screen.getByRole('button', { name: 'Later' }))
+    expect(await screen.findByRole('heading', { name: 'Later' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Later' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('counts beside Today the lines waiting for an hour, and beside Hours the hours planned', async () => {
@@ -259,5 +291,18 @@ describe('in a browser', () => {
     // And no sidebar: the pad has the way back to the list of pads in its first row.
     expect(screen.getByRole('button', { name: 'All pads' })).toBeTruthy()
     expect(authRedirect()).toBe(window.location.origin)
+  })
+
+  it('opens a link to Later on a narrow window as the Today screen on its Later tab', async () => {
+    Element.prototype.scrollIntoView = () => {}
+    resetStore('a')
+    location.hash = '#later'
+    render(<App />)
+    const tab = await screen.findByRole('tab', { name: 'Later' }, { timeout: 8000 })
+    await waitFor(() => expect(tab.getAttribute('aria-selected')).toBe('true'))
+    expect(screen.getByRole('group', { name: 'Mode' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true')
+    expect(location.hash).toBe('#today')
+    location.hash = ''
   })
 })
