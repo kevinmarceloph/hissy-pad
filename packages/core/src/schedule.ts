@@ -335,7 +335,7 @@ export function shelfSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
 
 // How much of what is left of a day has something in it (Kevin, 2026-12-04: Hours' Today
 // button says "x/y hours planned"): of its hours from `now` on (hour keys), the ones with a
-// line still to do. `open` is slotsOpen's answer.
+// line, still to do or done (done counts since 2026-12-10). `open` is slotsPlanned's answer.
 export function hoursPlanned(hours: readonly string[], open: ReadonlySet<string>, now: string): { planned: number; left: number } {
   const left = hours.filter((h) => h >= now)
   return { planned: left.filter((h) => open.has(h)).length, left: left.length }
