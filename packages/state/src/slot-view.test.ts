@@ -6,7 +6,7 @@ import { apply, applyAll, closeSlot, dayNow, loadPad, openPad, openSlot, openTod
 import { redo, undo } from './history'
 import { LINE_ACTIONS, lineAbilities, lineActions } from './actions'
 import { cmdAddAbove, cmdAddBelow, cmdDeleteSelection, cmdPasteAfterSelection, cmdSetState, cmdSetText } from './commands'
-import { cmdMoveTo, cmdMoveToPad, moveList } from './pads'
+import { cmdMoveToPad, moveList } from './pads'
 import { edit, select } from './selection'
 
 const H = slotKey('2026-11-25', 9)
@@ -267,23 +267,15 @@ describe('the toolbar in an open hour', () => {
     expect(all()[id('A')]).toMatchObject({ parentId: null, slot: H })
   })
 
-  it('Move to lists Today first, and it gives the lines today with no hour, where they are', () => {
+  it('Move to lists places only: no Today, since when a line is for is not where it lives', () => {
     const { day } = dayNow()
-    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox'])
-    select([id('B')], id('B'))
-    expect(cmdMoveTo(moveList()[0]!)).toBe(1)
-    expect(all()[id('B')]).toMatchObject({ parentId: work, slot: day })
-    // Asked again it has nothing to do.
-    select([id('B')], id('B'))
-    expect(cmdMoveTo(moveList()[0]!)).toBe(0)
-    // From an open hour it takes the line out of the hour, and every pad is offered.
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox'])
+    // From an open hour every pad is offered.
     openSlot(H)
-    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox', 'Work'])
-    select([id('U')], id('U'))
-    expect(cmdMoveTo(moveList()[0]!)).toBe(1)
-    expect(all()[id('U')]).toMatchObject({ parentId: null, slot: day })
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
     closeSlot()
-    // With the day on screen Today is not offered, and every pad is.
+    // And with the day on screen; a move there leaves the day on the line.
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('B')], day))
     openToday()
     expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
     select([id('B')], id('B'))

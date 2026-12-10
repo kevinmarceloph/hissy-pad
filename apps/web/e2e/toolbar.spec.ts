@@ -69,11 +69,11 @@ test('the Move to… menu closes on Escape and on a click elsewhere', async ({ p
   const button = page.getByRole('button', { name: 'Move to…' })
   await button.scrollIntoViewIfNeeded()
   await button.click()
-  await expect(page.getByRole('menuitem')).toHaveCount(2) // Today, Work
+  await expect(page.getByRole('menuitem')).toHaveCount(1) // Work
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menuitem')).toHaveCount(0)
   await button.click()
-  await expect(page.getByRole('menuitem')).toHaveCount(2) // Today, Work
+  await expect(page.getByRole('menuitem')).toHaveCount(1) // Work
   await page.locator('h1').click()
   await expect(page.getByRole('menuitem')).toHaveCount(0)
 })

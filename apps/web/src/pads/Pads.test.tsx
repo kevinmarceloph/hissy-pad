@@ -285,7 +285,7 @@ describe('pads', () => {
     // Send a line of the same pad into the sub-pad.
     await user.click(within(rowByText('later')).getByRole('button', { name: 'Select line' }))
     await user.click(screen.getByRole('button', { name: 'Move to…' }))
-    expect(within(screen.getByRole('menu', { name: 'Move to pad' })).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Today', 'Inbox → trip'])
+    expect(within(screen.getByRole('menu', { name: 'Move to pad' })).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Inbox → trip'])
     await user.click(screen.getByRole('menuitem', { name: 'Inbox → trip' }))
     await user.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(texts()).toBe('keep\n#trip\n  later\n  flights')

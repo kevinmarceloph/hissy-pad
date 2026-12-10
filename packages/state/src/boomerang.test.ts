@@ -154,7 +154,7 @@ describe('Later\'s view', () => {
     expect([isPadItemOpen(tab), laterShown()]).toEqual([true, true])
     expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
     // Lines from any pad: the Inbox is a place to move one to.
-    expect(moveList().map((p) => p.label)).toEqual(['Today', 'Inbox'])
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox'])
     expect(view()).toBe(`>${D1} A\n  a1\n>${D1} B\n>${D2} C`)
     expect([...laterOnScreen()!.heads.values()]).toEqual([D1, D2])
     const { sortRows } = await import('./sort')
@@ -196,16 +196,3 @@ describe('Later\'s view', () => {
   })
 })
 
-describe('Also remind me', () => {
-  it('a move with it puts the lines in the pad and in Later\'s Now', () => {
-    select([id('B')], id('B'))
-    const work = cmdNewPad('Work')!
-    openPad(null)
-    select([id('C')], id('C'))
-    expect(cmdMoveTo({ padId: work, subId: null }, true)).toBe(1)
-    const c = usePad.getState().all[id('C')]!
-    expect([c.parentId, c.due]).toEqual([work, today()])
-    openLater()
-    expect(view()).toBe(`>${today()} C`)
-  })
-})
