@@ -54,11 +54,35 @@ describe('folding a section of Today', () => {
     expect(Object.keys(usePad.getState().rows)).toHaveLength(5)
   })
 
-  it('folds nothing anywhere else: a pad shows all of its rows', () => {
+  it('folds nothing of the day anywhere else; the Inbox has one section of its own, the lines with a time, at its bottom', () => {
     cmdFoldSection('tonight', true)
     openPad(null)
-    expect(dayHeads()).toBeNull()
+    expect(seen()).toBe('E A B C C1 D')
+    expect(heads()).toBe('A:timed')
+    expect(dayHeads()!.get(id('A'))![0]).toMatchObject({ section: 'timed', count: 4, folded: false })
+    cmdFoldSection('timed', true)
     expect(seen()).toBe('E')
+    expect(heads()).toBe('end:timed-')
+    // A line that gets a time while it is selected stays in place until it is let go of.
+    cmdFoldSection('timed', false)
+    select([id('E')], id('E'))
+    cmdSetSlot(dayNow().day)
+    expect(seen()).toBe('E A B C C1 D')
+    expect(dayHeads()!.get(id('A'))![0]!.count).toBe(4)
+    clearSelection()
+    expect(dayHeads()!.get(id('A'))![0]!.count).toBe(5)
+    // One picked up down there stays down there, and a move leaves its place in the Inbox alone.
+    const was = all()[id('A')]!.rank
+    select([id('B')], id('B'))
+    expect(seen()).toBe('A B C C1 D E')
+    select([id('A')], id('A'))
+    cmdMove('down')
+    expect(all()[id('A')]!.rank).toBe(was)
+    // Without its time it is back among the others, where it always was.
+    cmdSetSlot(null)
+    clearSelection()
+    expect(seen()).toBe('A B C C1 D E')
+    expect(heads()).toBe('B:timed')
   })
 
   it('lets go of a line the fold hides, selected or being typed in', () => {
@@ -169,14 +193,18 @@ describe('folding a section of Today', () => {
     cmdFoldSection('tonight', true)
     closeToday()
     expect(todayShown()).toBe(false)
-    // C has an hour, so the Inbox leaves it out: the jump lands in Today, on the line.
+    // C has a night and is the Inbox's: the jump lands in the Inbox, and opens its bottom section.
+    cmdFoldSection('timed', true)
     expect(cmdOpenHit(id('C1'))).toBe(true)
-    expect(todayShown()).toBe(true)
-    expect(usePad.getState().folded).toEqual([])
+    expect(todayShown()).toBe(false)
+    expect(usePad.getState().folded).toEqual(['tonight'])
     expect(usePad.getState().selection).toEqual([id('C1')])
-    // And unfoldFor by itself: the section of the line's top-level ancestor.
+    // And unfoldFor by itself, in Today: the section of the line's top-level ancestor.
+    openToday()
     cmdFoldSection('upcoming', true)
     unfoldFor(id('D'))
+    expect(usePad.getState().folded).toEqual(['tonight'])
+    unfoldFor(id('C1'))
     expect(usePad.getState().folded).toEqual([])
   })
 })

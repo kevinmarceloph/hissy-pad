@@ -18,7 +18,9 @@ const lines = (page: Page) =>
     ),
   )
 
-test('a line given to today shows in Hours\' Today, and a line typed there is the Inbox\'s', async ({ page }) => {
+const SHOTS = process.env.TODAY_SHOTS // a directory: save a screenshot of the Inbox's bottom section
+
+test('a line given to today shows in Hours\' Today, and a line typed there is the Inbox\'s', async ({ page }, info) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -50,12 +52,12 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await picker.getByRole('button', { name: 'Today, no hour' }).click()
   await expect(picker).toBeHidden()
   await expect(page.getByRole('status')).toContainText('1 line is for Today, with no hour.')
-  // It has a day now. It stays in the Inbox while it is selected, with the day on its chip,
-  // and leaves it for Today when it is let go of.
+  // It has a day now. It stays in place in the Inbox while it is selected, with the day on its
+  // chip, and goes to the Inbox's bottom section when it is let go of.
   await expect(dentist.locator('.slot')).toHaveText('Today')
   await expect(dentist.locator('.slot')).not.toHaveClass(/is-late/)
   await page.keyboard.press('Escape')
-  await expect(dentist).toHaveCount(0)
+  await expect(page.locator('.pad .section-head ~ .row').filter({ hasText: 'call the dentist' })).toHaveCount(1)
 
   // Hours' Today button counts it, and Today shows it and nothing else. No line has an
   // hour: no heading.
@@ -80,7 +82,10 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await expect(page.locator('.pad .row').filter({ hasText: 'buy stamps' }).locator('.slot')).toHaveText('Today')
   await goPads(page)
   await expectPadOpen(page, /^Inbox/)
-  expect(await lines(page)).toEqual(['read chapter 13'])
+  // (The two of the day are under it, in the Inbox's bottom section.)
+  expect(await lines(page)).toEqual(['read chapter 13', 'call the dentist', 'buy stamps'])
+  await expect(page.getByRole('button', { name: 'Scheduled and Later, 2 lines' })).toBeVisible()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/inbox-bottom-section-${info.project.name}.png` })
   await expect(page.locator('.pad .row').filter({ hasText: 'read chapter 13' }).locator('.slot')).toHaveCount(0)
 
   // Back in Hours the button counts both, and Today has them after a reload.

@@ -8,7 +8,7 @@ import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from '../app/icons'
 
 // A section of the day's view (core/schedule.ts: Tonight, Stale, Future Dates,
-// Recurring), drawn before the first of its lines. A press folds it away or opens it; folded,
+// Recurring), or the Inbox's bottom one (its lines with a time), drawn before the first of its lines. A press folds it away or opens it; folded,
 // the heading stays, with how many lines it holds. The fold follows the account.
 export function SectionHead({ head }: { head: Head }) {
   const title = SECTION_TITLE[head.section]

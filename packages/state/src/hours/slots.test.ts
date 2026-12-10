@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createPad, idOf, setDone, shape, slotCounts, slotKey, slotLabel, parseSlot } from '@hissypad/core';
 
 import { resetStore, tableShape } from '../testing';
-import { applyAll, dayNow, loadPad, openPad, openSlot, openToday, usePad } from '../store';
+import { applyAll, dayNow, inboxShelf, loadPad, openPad, openSlot, openToday, usePad } from '../store';
 import { edit, select, stopEditing } from '../selection';
 import { redo, undo } from '../history';
 import { cmdDeleteSelection, cmdSetText } from '../commands';
@@ -32,10 +32,10 @@ describe('lines in an hour', () => {
   it('an hour typed in front of a line puts it in that hour and leaves the rest of the text; one undo takes it back', () => {
     const today = dayOf(new Date(), 0);
     cmdSetText(id('C'), '3pm-5pm call');
-    // The line has an hour now, so the Inbox no longer shows it: it is read from the table.
+    // The line has an hour now, so the Inbox has it in its bottom section.
     const c = usePad.getState().all[id('call')]!;
     expect(c.slot).toBe(slotKey(today, 15, 2));
-    expect(usePad.getState().rows[c.id]).toBeUndefined();
+    expect(inboxShelf()!.has(c.id)).toBe(true);
     cmdSetText(id('D'), '10am');
     expect(usePad.getState().rows[id('10am')]!.slot).toBeNull(); // no space after it yet: still being typed
     undo();
@@ -45,13 +45,13 @@ describe('lines in an hour', () => {
   it('assigns the selected lines, counts them by done and open, and undoes in one step', () => {
     select([id('A'), id('C')]);
     expect(cmdSetSlot(SLOT)).toBe(2);
-    // They stay in the Inbox for as long as they are selected, and leave it (for Today) when
-    // they are let go of.
+    // They stay in place in the Inbox for as long as they are selected, and go to its bottom
+    // section when they are let go of.
     expect(usePad.getState().selection).toEqual([id('A'), id('C')]);
-    expect(Object.keys(usePad.getState().rows)).toContain(id('A'));
+    expect(inboxShelf()!.size).toBe(0);
     const a = id('A');
     usePad.setState({ selection: [], anchorId: null, focusId: null });
-    expect(Object.keys(usePad.getState().rows)).not.toContain(a);
+    expect([...inboxShelf()!]).toEqual([a, id('C')]);
     expect(targetSlot([id('A'), id('C')])).toBe(SLOT);
     cross(id('C'));
     expect(slotCounts(usePad.getState().all)).toEqual({ [SLOT]: { done: 1, open: 1 } });

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, archiveOnScreen, archiveShown, laterShown, dayNow, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, dayHeads, archiveOnScreen, archiveShown, laterShown, dayNow, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -18,7 +18,7 @@ import { DeletedView } from './Deleted'
 import { SortView } from './Sort'
 import { SubRows } from './SubRows'
 import { BoomerangPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
-import { ArchiveHead, DueHead } from './Boomerangs'
+import { ArchiveHead, DueHead, SectionHead } from './Boomerangs'
 import {
   cmdApplySlot, openHours, setSlotFinder, setSlotPickerOpener, targetSlot,
 } from '@hissypad/state/hours'
@@ -153,13 +153,18 @@ export function Pad() {
     }
   }, [])
 
+  // The Inbox as itself has one section that folds, at its bottom: its lines with a time.
+  // (The line under the hand stays on screen in it, folded, until it is let go of.)
+  const folded = usePad((st) => st.folded)
+  const held = folded.length > 0 ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(rows)
     const ids = visibleIds({ ...usePad.getState(), rows })
     const depth = new Map<string, number>()
     for (const r of flatten(index, true)) depth.set(r.id, r.depth)
     return { index, visible: ids.map((id) => ({ id, depth: depth.get(id) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
-  }, [rows, home])
+    // (The Inbox leaves out the rows of its bottom section while it is folded: visibleIds.)
+  }, [rows, home, folded, held])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   // Descendants of a selected line come along with it, so they get a fainter wash.
   const selectedChildSet = useMemo(() => {
@@ -188,6 +193,7 @@ export function Pad() {
   const pinEnd = useMemo(() => (hourOpen || arch || laterOn ? null : pinDivider(displayed, rows)), [hourOpen, arch, laterOn, displayed, rows])
   const heads = useMemo(() => (!laterOn || hourOpen ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, hourOpen, displayed, rows])
   const firstHead = heads.keys().next().value
+  const sections = useMemo(() => (hourOpen ? null : dayHeads({ ...usePad.getState(), rows })), [hourOpen, rows, folded, held])
 
   // A jump to a line (a sub-pad, a search hit, Sort's pad icon): scroll it to the top. The pad
   // may have just been switched, so wait a beat for the rows to be laid out. `room` is space
@@ -721,6 +727,7 @@ export function Pad() {
             {displayed.map(({ id, depth, preview }) => (
               <Fragment key={id}>
               {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} theme={theme} />}
+              {sections?.get(id)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
               {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} theme={theme} />}
               {id === NEW_ROW ? (
                 <View style={[s.newRow, { marginLeft: depth * INDENT, backgroundColor: theme.accentSoft }]}>
@@ -746,6 +753,7 @@ export function Pad() {
               {id === pinEnd && <View style={s.pinDivider} accessibilityRole="none" accessibilityLabel="Pinned lines end here"><View style={[s.pinRule, { backgroundColor: theme.rule }]} /></View>}
               </Fragment>
             ))}
+            {sections?.get(null)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
             {arch && <Text style={[s.hint, { color: theme.inkMute }]}>{displayed.length > 0 ? 'Archived lines, the newest first. Edit one where it is; Move to… or Hour… takes it out of the Archive.' : arch.older ? 'Nothing was archived in the last 30 days. The older lines are behind “Show older lines”.' : 'Nothing is archived. A line you archive is kept here: still found by Search, still yours to edit, and moved back to a pad whenever you like.'}</Text>}
             {lone && !quiet && !arch && (
               <Text style={[s.hint, { color: theme.inkMute }]}>Type anything. Return for a new line, the toolbar for nesting and crossing out. Press and hold a bullet to drag.</Text>
