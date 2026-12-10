@@ -12,15 +12,16 @@ import { cmdPickSortSetting, sortRows, sortScope, sortScopeName, slotWords, sort
 import { cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
-import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
+import { cmdPickBoomerang, cmdSortMoveTo } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { Pad } from '../pad/Pad'
 import { caretFromPoint, Styled } from '../pad/Row'
-import { BarMenu, SelectionBar } from '../pad/SelectionBar'
+import { SelectionBar } from '../pad/SelectionBar'
+import { CardFab } from '../pad/CardFab'
 import {
   cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
-  sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type PlaceItem, type SortDir, type SortSide,
+  sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type SortDir, type SortSide,
 } from '@hissypad/state'
 
 const SWIPE = SWIPE_DISTANCE // px of travel that commits a swipe
@@ -46,36 +47,6 @@ export function CardLine({ category, onSub, children }: { category: ReturnType<t
       )}
       {children}
       {onSub && <button type="button" className="card-sub" title="Add a sub item" aria-label="Add a sub item" onClick={onSub}><LineIcon icon="addChild" /></button>}
-    </div>
-  )
-}
-
-// The card's own round buttons: hour, Later, move. On the new item's card they
-// float at the bottom right like the pad toolbar's, and are away while a sub item is edited
-// or selected: the toolbar's floating buttons sit there then. With `inline` (Sort; Kevin,
-// 2026-12-08) they are a row in the page where they are put, Sort's title's right end, over
-// the card and never on it, so they stay whatever is edited and Move to… opens under its
-// button. The pad icon stays at the top of the card.
-export function CardFab({ slot, due, onHour, onBoomerang, places, onMove, inline = false }: {
-  slot: string | null | undefined
-  due: string | null | undefined
-  onHour: () => void
-  onBoomerang: () => void
-  places: PlaceItem[]
-  onMove: (place: PlaceItem) => void
-  inline?: boolean
-}) {
-  const busy = usePad((s) => s.editing !== null || s.selection.length > 0)
-  if (busy && !inline) return null
-  return (
-    <div className={inline ? 'fab card-fab is-inline' : 'fab card-fab'}>
-      <button type="button" className="round" onClick={onHour} title="Put in an hour" aria-label={slot ? `Hour: ${slotWords(slot)}, change` : 'Put in an hour'}><HoursIcon /></button>
-      <button type="button" className="round" onClick={onBoomerang} title="Later: remind me now or on a later day" aria-label={due ? `In Later until ${dueWords(due)}, change` : 'Later: remind me now or on a later day'}><LineIcon icon="boomerang" /></button>
-      {places.length > 0 && (
-        <BarMenu className="fab-menu" below={inline} buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
-          <LineIcon icon="move" />
-        </BarMenu>
-      )}
     </div>
   )
 }
@@ -319,7 +290,6 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
         </div>
         {!paused && id && row && (
           <CardFab
-            inline
             slot={row.slot}
             due={row.due}
             onHour={() => cmdPickSlot([id])}

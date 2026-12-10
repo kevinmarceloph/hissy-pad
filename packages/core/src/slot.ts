@@ -267,6 +267,19 @@ export function slotCounts(all: Rows): Record<string, SlotCount> {
   return out
 }
 
+// The hours that have something planned: a line put in the hour, still to do or crossed out
+// (Kevin, 2026-12-10: an hour whose line is done was still planned). An archived line counts,
+// as in `slotCounts`; a deleted one does not.
+export function slotsPlanned(all: Rows): Set<string> {
+  const out = new Set<string>()
+  for (const id in all) {
+    const r = all[id]!
+    if (r.slot === null || r.trashed || isBlank(r) || r.pad || r.divider) continue
+    for (const key of slotHours(r.slot)) out.add(key)
+  }
+  return out
+}
+
 // The hours that have a line still to do: a live line put in the hour and not crossed out.
 // Unlike `slotCounts`, an archived line does not count: it is out of the way, so the hour's
 // box in the strip shows no dot for it.

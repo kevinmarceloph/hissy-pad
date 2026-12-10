@@ -6,6 +6,10 @@ import {
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
+import { CardFab } from './CardFab'
+import { cmdMoveLineTo, cmdPickBoomerang, moveList } from '@hissypad/state'
+import { cmdPickSlot } from '@hissypad/state/hours'
+import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
 import { forceSync, laterShown } from '@hissypad/state'
@@ -266,6 +270,19 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           <Fragment key={id}>
           {sections?.get(id)?.map((h) => <SectionHead key={h.section} head={h} />)}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
+          {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
+          {(card?.get(id) === 'first' || card?.get(id) === 'only') && (
+            <div className="card-tools">
+              <CardFab
+                slot={rows[id]!.slot}
+                due={rows[id]!.due}
+                onHour={() => cmdPickSlot([id])}
+                onBoomerang={() => cmdPickBoomerang([id])}
+                places={moveList()}
+                onMove={(p) => { if (cmdMoveLineTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
+              />
+            </div>
+          )}
           {id === NEW_ROW ? (
             <div className="new-row" style={{ '--depth': depth } as React.CSSProperties} aria-hidden="true">+</div>
           ) : (

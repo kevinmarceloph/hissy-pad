@@ -2,10 +2,10 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsOpen, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
-import { edit, stopEditing, targets } from './selection'
+import { edit, select, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
 
@@ -40,11 +40,11 @@ export function subName(text: string): string {
 
 // The numbers beside the nav's Today and Hours (Kevin, 2026-12-10; on Hours' Today button
 // before): how many of today's lines wait for an hour (the Today screen's tab says the
-// same), and of the hours left today, from the one it is now, how many have a line to do.
+// same), and of the hours left today, from the one it is now, how many have a line, to do or done.
 export function navCounts(all: Rows, now: Date = new Date()): { waiting: number; planned: number; left: number } {
   const { day, start } = dayNow()
   const hours = daySlots(day, start).map((s) => slotKey(s.day, s.hour))
-  return { waiting: unscheduledCount(all, dayKey(day, start)), ...hoursPlanned(hours, slotsOpen(all), slotKey(calendarDay(now), now.getHours())) }
+  return { waiting: unscheduledCount(all, dayKey(day, start)), ...hoursPlanned(hours, slotsPlanned(all), slotKey(calendarDay(now), now.getHours())) }
 }
 
 export function padList(all: Rows): PadItem[] {
@@ -306,6 +306,17 @@ export function cmdMoveTo(place: Place): number {
   if (waits && typing) usePad.setState({ editing: { ...typing, caret: 'end', rev: typing.rev + 1 } })
   ensureLine()
   log('pad:move', { n, to: placeKey(place).slice(0, 8) })
+  return n
+}
+
+// Move to… for one line named by its id, whatever is selected: the round button over a card
+// (the current item of an open hour). The same move as the toolbar's.
+export function cmdMoveLineTo(id: string, place: Place): number {
+  if (!usePad.getState().rows[id]) return 0
+  stopEditing()
+  select([id], id)
+  const n = cmdMoveTo(place)
+  usePad.setState({ selection: [], anchorId: null, focusId: null })
   return n
 }
 

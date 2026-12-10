@@ -153,6 +153,11 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   await expect(card.locator('.sort-text')).toBeVisible()
   expect(await names(card.locator('.sort-top button'))).toEqual(['See it in the pad'])
   expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…'])
+  // As in Sort: a row over the card, clear of it.
+  const row = (await card.locator('.card-fab').boundingBox())!
+  const newCard = (await card.locator('.sort-card').boundingBox())!
+  expect(row.y + row.height).toBeLessThanOrEqual(newCard.y)
+  expect(await card.locator('.card-fab').evaluate((el) => getComputedStyle(el).position)).toBe('static')
   await card.locator('.sort-text').fill('buy stamps')
   await card.getByRole('button', { name: 'Move to…' }).click()
   await page.getByRole('menuitem', { name: 'Work' }).click()

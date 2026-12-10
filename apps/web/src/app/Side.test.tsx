@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { idOf, setSlot, shape, slotKey } from '@hissypad/core'
+import { idOf, setDone, setSlot, shape, slotKey } from '@hissypad/core'
 import { dayKey } from '@hissypad/core/hours'
 import { applyAll, cmdNewPad, dayNow, openPad, resetStore, usePad } from '@hissypad/state'
 import { App } from './App'
@@ -92,6 +92,9 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(today().title).toBe('Today: 2 to schedule')
     expect(hours().querySelector('.n')!.textContent).toMatch(/^1\/\d+$/)
     expect(hours().title).toMatch(/^Hours: 1 of \d+ hours? planned$/)
+    // Crossed out, c's hour is still a planned one.
+    act(() => applyAll((rows, ctx) => setDone(rows, ctx, [idOf(rows, 'c')], true)))
+    expect(hours().querySelector('.n')!.textContent).toMatch(/^1\/\d+$/)
   })
 
   it('opens a pad from the side, from Sort too, and ends in the Pad mode', async () => {
