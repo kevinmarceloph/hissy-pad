@@ -876,6 +876,9 @@ dialog.search .hit-mark.kind-divider::before { content: ''; position: absolute; 
 dialog.search .hit .line .txt { min-width: 0; }
 dialog.search .hit .line .cat-mark { flex: none; align-self: center; }
 dialog.search .hit .kids { flex: none; font-size: 0.82rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+/* A hit's chips: its hour, day or night and the recurring mark, as the pad's rows draw them (.row .slot). */
+dialog.search .hit .slot { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; padding: 0 0.35rem; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink-soft); font-size: 0.72rem; white-space: nowrap; }
+dialog.search .hit .slot.is-late { color: var(--accent); border-color: var(--accent); font-weight: 700; }
 dialog.search mark { background: none; color: var(--accent); font-weight: 600; }
 dialog.search .note { margin: 0.6rem 0.6rem 0.1rem; font-size: 0.85rem; color: var(--ink-mute); font-style: italic; }
 

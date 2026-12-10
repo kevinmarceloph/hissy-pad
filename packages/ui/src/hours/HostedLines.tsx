@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
-import { closeSlot, closeToday, cmdAppendAtEnd, openToday, todayShown, setArchivedShown, hitBulletSaid, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
+import { closeSlot, closeToday, cmdAppendAtEnd, openToday, todayShown, setArchivedShown, hitBulletSaid, hitChips, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
 import { cmdFindForSlot, useLineCategory } from '@hissypad/state/hours';
 
 import { CategoryBadge } from './CategoryBadge';
@@ -181,7 +181,8 @@ function DoneLine({ hit }: { hit: SearchHit }) {
   const category = useLineCategory(hit.category);
   const note = hitNote(hit);
   const kids = hitKids(hit);
-  const said = [hit.parts.map((p) => p.text).join(''), hitBulletSaid({ ...hit, done: false, doing: false }) || null, category ? category.label : null, kids ? `${hit.children} under it` : null, note || null].filter(Boolean).join(', ');
+  const chips = hitChips(hit);
+  const said = [hit.parts.map((p) => p.text).join(''), hitBulletSaid({ ...hit, done: false, doing: false }) || null, category ? category.label : null, ...chips.map((c) => c.said), kids ? `${hit.children} under it` : null, note || null].filter(Boolean).join(', ');
   return (
     <View role="listitem" aria-label={said} style={styles.line}>
       <View aria-hidden style={styles.bullet}>
@@ -191,6 +192,9 @@ function DoneLine({ hit }: { hit: SearchHit }) {
         <View style={styles.first}>
           {category && <CategoryBadge category={category} size={20} style={styles.badge} />}
           <Text style={[styles.text, styles.struck, hit.kind === 'header' && { fontWeight: '700' }, { color: theme.inkQuiet, textDecorationColor: theme.accent }]}>{hit.parts.map((p) => p.text).join('')}</Text>
+          {chips.map((c) => (
+            <Text key={c.kind} numberOfLines={1} style={[styles.small, styles.kids, { color: theme.inkSoft }]}>{c.text}</Text>
+          ))}
           {kids !== '' && <Text style={[styles.small, styles.kids, { color: theme.inkSoft }]}>{kids}</Text>}
         </View>
         {note !== '' && (

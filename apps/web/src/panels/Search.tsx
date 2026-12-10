@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { parseSlot, slotLabel } from '@hissypad/core'
 import { dayNow } from '@hissypad/state'
-import { cmdOpenHit, hitBullet, hitBulletSaid, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
+import { cmdOpenHit, hitBullet, hitBulletSaid, hitChips, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
 import { cmdSlotPut, inSlot } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 
@@ -101,6 +101,13 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, onDone 
                       <span className="txt">
                         {h.parts.map((p, k) => (p.hit ? <mark key={k}>{p.text}</mark> : <span key={k}>{p.text}</span>))}
                       </span>
+                      {/* The hour, day or night it is given to and the recurring mark, as its row's chips say them. */}
+                      {hitChips(h).map((c) => (
+                        <span key={c.kind} className={['slot', c.kind === 'repeat' && 'repeat', c.late && 'is-late'].filter(Boolean).join(' ')} title={c.kind === 'repeat' ? (h.repeat?.role === 'template' ? 'A recurring item' : 'One of a recurring item') : c.late ? 'Its time is over and it is not done' : 'When this line is for'}>
+                          <span className="sr-only">, {c.said}</span>
+                          <span aria-hidden="true">{c.text}</span>
+                        </span>
+                      ))}
                       {hitKids(h) && <span className="kids" title={`${h.children} ${h.children === 1 ? 'line' : 'lines'} under it`}>{hitKids(h)}</span>}
                     </span>
                     <span className="sub">{hitNote(h)}</span>
