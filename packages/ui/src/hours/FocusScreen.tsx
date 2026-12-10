@@ -3,7 +3,7 @@ import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } f
 
 import { dayKey as dayViewKey, isBack, laterOrder, overdueHours, slotKey, slotProgress, slotsUndone, unscheduledCount } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, slotState, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
-import { archivedInView, cmdAddAtTop, cmdDeleteDone, dayNow, doneInView, laterShown, setArchivedShown, todayShown, usePad } from '@hissypad/state';
+import { archivedInView, cmdAddAtTop, cmdDeleteDone, cmdSortBegin, dayNow, doneInView, laterShown, setArchivedShown, todayShown, usePad } from '@hissypad/state';
 import { cmdFindForSlot, useAllCategories } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
@@ -286,8 +286,8 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
 
 
 // Today, inside Hours (Kevin, 2026-12-04: the Today pad moved here from the row of pads, and
-// took the place of the Unscheduled and Schedule screens): the day's own lines, then Stale,
-// Hourly Schedule, Future Dates and Recurring, each folded away or open.
+// took the place of the Unscheduled and Schedule screens): the day's own lines, then Hourly
+// Items, Tonight and Leftovers (Future Dates and Recurring are Later's), each folded away or open.
 // The host's own pad editor draws it, so every pad command works.
 export function TodayScreen() {
   const theme = useTheme();
@@ -333,8 +333,16 @@ export function TodayScreen() {
       </Tap>
     </View>
   );
+  const sortable = usePad((s) => todayShown(s) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.divider && r.text.trim() !== ''));
   const notes = (
     <>
+          {/* Sort, on Today's tab (Kevin, 2026-12-10): the day's lines still open, one card at a
+              time, as a pad's are. Each of Later's groups has its own at its heading. */}
+          {!later && sortable && (
+            <Tap aria-label="Sort today's lines, one at a time" onPress={() => cmdSortBegin({ kind: 'day' })} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>Sort</Text>
+            </Tap>
+          )}
           {archived > 0 && (
             <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown, 'day')} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
               <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>

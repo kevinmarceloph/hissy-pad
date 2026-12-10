@@ -224,11 +224,9 @@ describe('the widget', () => {
     expect(all()[id('A')]).toMatchObject({ doing: true, done: false })
     expect(all()[id('C')]).toMatchObject({ doing: false, done: true })
     const main = widgetSnapshot().pads.find((p) => p.id === WIDGET_MAIN)!
-    // Doing gave A the hour it is now, so it is Today's to list, not the Inbox's.
-    expect(main.items.map((i) => i.state ?? 'open')).toEqual(['open', 'done', 'open'])
-    expect(main.count).toBe(2)
-    const today = widgetSnapshot().pads.find((p) => p.id === WIDGET_TODAY)!
-    expect(today.items.map((i) => [i.text, i.state])).toEqual([['A', 'doing']])
+    // Doing gives A no hour, so it stays the Inbox's to list.
+    expect(main.items.map((i) => [i.text, i.state ?? 'open'])).toEqual([['A', 'doing'], ['B', 'open'], ['C', 'done'], ['D', 'open']])
+    expect(all()[id('A')]!.slot).toBeNull()
     expect(cmdWidgetActions([{ dir: 'state', id: id('C'), state: 'open' }])).toBe(1)
     expect(all()[id('C')]).toMatchObject({ done: false, doneAt: null })
     undo()
@@ -239,7 +237,7 @@ describe('the widget', () => {
 
   it('the snapshot holds each hour from this one on that has lines: the lines put in it and what is under them', () => {
     const now = new Date(2026, 10, 25, 14, 30)
-    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(now) // doing puts D in the hour it is now: 2pm, which it has
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(now)
     const put = (text: string, slot: string) => applyAll((rows, ctx) => setSlot(rows, ctx, [id(text)], slot), { label: 'test' })
     put('B', '2026-11-25T14')
     put('D', '2026-11-25T14+2')

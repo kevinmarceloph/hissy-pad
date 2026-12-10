@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPEAT_DAY, nightKey, nightSlot, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotsOpen, slotsUndone, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
+import { REPEAT_DAY, nightKey, nightSlot, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotHolds, slotCounts, slotsOpen, slotsUndone, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
 import type { NodeRow, Rows } from './types'
 import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
@@ -518,7 +518,7 @@ describe('the day\'s view', () => {
     const again = unscopeSlot(next, KEY, shown, changedRows(shown.rows, moveNodes(shown.rows, ctx, ['h1'], { parentId: null, afterId: null })))
     expect(again.map((r) => r.id)).toEqual(['h1'])
     expect(roots(scopeSlot({ ...next, h1: again[0]! }, KEY).rows).slice(0, 3)).toEqual(['h1', 'w2', 'i1'])
-    // A late line moved up above the list stays late: Stale is not left by a move.
+    // A late line moved up above the list stays late: Leftovers is not left by a move.
     const late = unscopeSlot(all, KEY, view, changedRows(view.rows, moveNodes(view.rows, ctx, ['i3'], { parentId: null, afterId: null })))
     expect(late.find((r) => r.id === 'i3')!.slot).toBe('2026-11-28')
     expect(roots(scopeSlot(merged(late), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', 'i2', 'i3', 'i5'])
@@ -600,37 +600,6 @@ describe('slotPast', () => {
     expect(slotPast('2026-11-23T22+4', at(1))).toBe(false)
     expect(slotPast('2026-11-23T22+4', at(2))).toBe(true)
     expect(slotPast(null, at(2))).toBe(false)
-  })
-})
-
-describe('marking a line doing puts it in the hour it is now', () => {
-  const ctx = { now: () => '2026-11-27T07:00:00.000Z', newId: () => 'x' }
-  const NOW = '2026-11-27T15'
-
-  it('gives a line with no hour this one, and adds it to the hours a line already has', () => {
-    const rows = table(row('a', null), row('b', '2026-11-27T14'), row('c', '2026-11-27T09'))
-    const out = slotDoingHour(rows, ctx, ['a', 'b', 'c'], NOW)
-    expect(out.a!.slot).toBe(NOW)
-    expect(out.b!.slot).toBe('2026-11-27T14+2')
-    expect(out.c!.slot).toBe('2026-11-27T09,2026-11-27T15')
-    expect(out.a!.updatedAt).toBe(ctx.now())
-  })
-
-  it('leaves a line already doing, already in the hour, blank, a divider or a pad row as it is', () => {
-    const rows = table(
-      { ...row('doing', null), doing: true },
-      row('here', '2026-11-27T14+3'),
-      { ...row('blank', null), text: ' ' },
-      { ...row('rule', null), divider: true },
-      { ...row('pad', null), pad: true, header: true },
-      { ...row('gone', null), deletedAt: '2026-11-26T00:00:00.000Z' },
-    )
-    expect(slotDoingHour(rows, ctx, Object.keys(rows), NOW)).toBe(rows)
-  })
-
-  it('takes a done line going back to doing', () => {
-    const rows = table(row('a', null, true))
-    expect(slotDoingHour(rows, ctx, ['a'], NOW).a!.slot).toBe(NOW)
   })
 })
 

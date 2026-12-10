@@ -6,10 +6,9 @@
 // midnight into the next day. A single hour never carries '+1'. Hours that do not touch
 // are runs with commas between them, earliest first: 'YYYY-MM-DDT09,YYYY-MM-DDT14+2'
 // (Kevin, 2026-11-25: tap hours that are apart). slotOfHours writes that form.
-import { sameRow, stateOf, type NodeRow, type OpCtx, type Rows } from './types'
+import { sameRow, type NodeRow, type Rows } from './types'
 import { buildIndex, childrenOf, isBlank, isLive } from './tree'
 import { listPads } from './pads'
-import { setSlot } from './ops'
 import { between, ranksBetween } from './rank'
 
 export const MAX_SLOT_HOURS = 24
@@ -97,21 +96,6 @@ export function slotOfHours(keys: readonly string[]): string | null {
   return runs.length ? runs.join(',') : null
 }
 
-// Marking a line doing puts it in the hour it is being done in (Kevin, 2026-11-27): that
-// tells the lines worked on in an hour from the ones crossed out after the fact, which
-// only show in the hour's done list. The hour joins whatever hours the line already had.
-// Only a line going into doing takes it (one already doing keeps what it has), and never a
-// pad row, a divider or a blank line. Run it on the rows before the state changes.
-export function slotDoingHour(rows: Rows, ctx: OpCtx, ids: Iterable<string>, hourKey: string): Rows {
-  let out = rows
-  for (const id of ids) {
-    const r = out[id]
-    if (!r || !isLive(r) || stateOf(r) === 'doing' || r.pad || r.divider || isBlank(r) || slotCovers(r.slot, hourKey)) continue
-    out = setSlot(out, ctx, [id], slotOfHours([...slotHours(r.slot), hourKey]))
-  }
-  return out
-}
-
 // ---- a day with no hour, and a day as a view ---------------------------------------------------
 // A line can be given to a day with no hour (Kevin, 2026-11-29): its slot is the day alone,
 // 'YYYY-MM-DD', the day as Hours draws it (the one that starts at the day start, like a
@@ -192,7 +176,7 @@ function daysApart(a: string, b: string): number {
 export interface DayPlace {
   part: DayPart
   late: number  // days late; 0 for a line given to the day itself
-  first: string // what it is ordered by: '' for one of the day's own, the first hour it has in the day, '{' for the night's, '|' for a late one (the Stale section, under the list), '~' and its day or hour for one to come, '~~' for a template
+  first: string // what it is ordered by: '' for one of the day's own, the first hour it has in the day, '{' for the night's, '|' for a late one (Leftovers, under the hours and the night), '~' and its day or hour for one to come, '~~' for a template
 }
 // Where a line sits in a day's view; null when it is not in it.
 export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
@@ -508,8 +492,8 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
   const { table, archived } = slotShown(all, slot)
   // Empty lines too: one just made is empty until it is typed in.
   let tops = slotTops(all, slot, true)
-  // A day lists its own lines first, then the late ones (Stale), then the ones with an hour,
-  // earliest first, then the ones to come.
+  // A day lists its own lines first, then the ones with an hour, earliest first, then the
+  // night's, then the late ones (Leftovers), then the ones to come.
   const day = parseDayKey(slot)
   if (day) {
     const first = new Map(tops.map((t) => [t.id, dayPlace(table[t.id], day)?.first ?? '']))
@@ -623,7 +607,7 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
     if (!dayOf) return slot
     const above = beside(r.rank, 'above')
     // (A line to come is shared with the same way: a line typed under it is for its day.
-    // So is a late one: a line typed in Stale stays there, beside it. One typed under a
+    // So is a late one: a line typed in Leftovers stays there, beside it. One typed under a
     // template is the day's: a template has no day to share.)
     const place = above ? dayPlace(above, dayOf) : null
     return above && above.slot && place && (place.part !== 'own' || place.late > 0) ? above.slot : dayOf.day
@@ -655,7 +639,7 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
     // one of another of those groups joins it (Kevin: a Tonight line is dragged up to be done
     // now): moved up, the group of the line now right under it; moved down, of the one right
     // over it. It takes that group's day, hour or night. The sections under the list
-    // (Stale, Future Dates, Recurring) are not joined by a move.
+    // (Leftovers, Future Dates, Recurring) are not joined by a move.
     const inList = (g: string) => g === 'own' || g === 'night' || /^\d/.test(g)
     if (dayOf) {
       tops.forEach((r, i) => {

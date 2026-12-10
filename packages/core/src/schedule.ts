@@ -1,15 +1,15 @@
 // Today is a view (Kevin, 2026-11-29; a pad until then): every line given to the day, from
-// every pad, as slot.ts makes it (scopeSlot with a day key). Since 2026-12-10 it is one list
-// with no heading: the day's own lines, then the lines with an hour in the day, earliest
-// first (the Hourly Schedule heading is gone). Under the list, each with a heading that
-// folds: Tonight (the lines given to the day's night), Stale (the day's own lines that are
-// late: given to an earlier day, or to hours of one, and still open), Future Dates and
-// Recurring. Within the day's own lines, an hour's and the night's, the order is the view's
+// every pad, as slot.ts makes it (scopeSlot with a day key). First the day's own lines, with
+// no heading; then, each with a heading that folds: Hourly Items (the lines with an hour in
+// the day, earliest first; one list with the day's own for a few hours of 2026-12-10, and
+// Hourly Schedule before), Tonight (the lines given to the day's night), Leftovers (Stale
+// until 2026-12-10: the day's own lines that are late, given to an earlier day, or to hours
+// of one, and still open), Future Dates and Recurring. Within the day's own lines, an hour's and the night's, the order is the view's
 // own, kept on each line as `slotRank` (slot.ts).
 import type { NodeRow, Rows } from './types'
 import { isBlank, compareSiblings, type FlatRow } from './tree'
 import { ranksBetween } from './rank'
-import { isAway } from './boomerang'
+import { NOW, isAway } from './boomerang'
 import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot, slotHours, slotKey, type DayKey, type DayPart } from './slot'
 
 export type TodayPart = DayPart
@@ -143,17 +143,18 @@ export function overdueHours(all: Rows, day: string, start: number, now: string)
   return { count, first }
 }
 
-// The day's view in sections (Kevin, 2026-12-04): under the day's list, which has no
-// heading, come Tonight, Stale, Future Dates and Recurring, each with a heading that
-// folds it away. Which ones are folded follows the account (an hour_settings row, kept by
-// the hours side); Recurring starts folded.
-// (Until 2026-12-10 the lines with an hour had a section too, 'scheduled', "Hourly Schedule":
-// a kept setting that names it is read as if it did not.)
+// The day's view in sections (Kevin, 2026-12-04): under the day's own lines, which have no
+// heading, come Hourly Items, Tonight, Leftovers, Future Dates and Recurring, each with a
+// heading that folds it away. Which ones are folded follows the account (an hour_settings
+// row, kept by the hours side); Recurring starts folded.
+// (Kevin, 2026-12-10, later: "separate the day tasks and Hourly Items again, and put the
+// Leftovers after that". The lines with an hour are a section again, 'scheduled', and the
+// late ones, still 'stale' in the code and in the kept setting, are called Leftovers.)
 // ('timed' and 'away' are no sections of a day: they are the Inbox's two, Scheduled and
 // Later, see shelveTimed. They fold and are kept the same way, so they are named here.)
-export type DaySection = 'tonight' | 'stale' | 'upcoming' | 'recurring' | 'timed' | 'away'
-export const DAY_SECTIONS: readonly DaySection[] = ['tonight', 'stale', 'upcoming', 'recurring', 'timed', 'away']
-export const SECTION_TITLE: Record<DaySection, string> = { tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled', away: 'Later' }
+export type DaySection = 'scheduled' | 'tonight' | 'stale' | 'upcoming' | 'recurring' | 'timed' | 'away'
+export const DAY_SECTIONS: readonly DaySection[] = ['scheduled', 'tonight', 'stale', 'upcoming', 'recurring', 'timed', 'away']
+export const SECTION_TITLE: Record<DaySection, string> = { scheduled: 'Hourly Items', tonight: 'Tonight', stale: 'Leftovers', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled', away: 'Later' }
 // (The Inbox's two start folded: Kevin, 2026-12-10.)
 export const INBOX_SECTIONS: readonly DaySection[] = ['timed', 'away']
 export const FOLDED_DEFAULT: readonly DaySection[] = ['recurring', 'timed', 'away']
@@ -177,14 +178,16 @@ export function daySection(r: NodeRow | undefined, day: DayKey): DaySection | nu
   const p = dayPlace(r, day)
   if (!p) return null
   if (p.part === 'own') return p.late > 0 ? 'stale' : null
-  // (A line with an hour is part of the day's one list.)
-  return p.part === 'scheduled' ? null : p.part
+  return p.part
 }
 
 export interface SectionHead {
   section: DaySection
   folded: boolean
   count: number // its top-level lines
+  // One of Later's own groups (NOW, or a day), on Later's tab: `section` is 'away' then, and
+  // the heading says the day.
+  group?: string
 }
 // A day's view as it is drawn: `shown` is `flat` without the rows of the folded sections,
 // and `heads` says which headings go before which row (under the key null: after the last
@@ -213,11 +216,20 @@ function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
   folded: readonly DaySection[],
   keep: ReadonlySet<string> | null,
 ): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  return headsBy(flat, sectionOf, (section) => ({ section: section as DaySection, folded: folded.includes(section as DaySection), count: 0 }), keep)
+}
+// And for sections of any name: `make` is the heading of one, as it starts.
+function headsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  sectionOf: (id: string) => string | null | undefined,
+  make: (name: string) => SectionHead,
+  keep: ReadonlySet<string> | null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
   const heads = new Map<string | null, SectionHead[]>()
   const shown: T[] = []
-  const made = new Map<DaySection, SectionHead>()
+  const made = new Map<string, SectionHead>()
   let waiting: SectionHead[] = []
-  let at: DaySection | null = null
+  let at: string | null = null
   let kept = false
   for (const f of flat) {
     const sec = f.depth === 0 ? sectionOf(f.id) : undefined
@@ -227,7 +239,7 @@ function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
       if (at !== null) {
         let head = made.get(at)
         if (!head) {
-          head = { section: at, folded: folded.includes(at), count: 0 }
+          head = make(at)
           made.set(at, head)
           waiting.push(head)
         }
@@ -243,6 +255,38 @@ function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
   }
   if (waiting.length > 0) heads.set(null, waiting)
   return { shown, heads }
+}
+
+// Later's tab in sections (Kevin, 2026-12-10): first the lines given to a later day, with no
+// heading, since they are the top of the tab; then Later's own groups, Now and each day
+// ahead, each under a heading that says the day and how many lines it has and folds it; then
+// Recurring. A day ahead is folded until it is opened, and Now is open until it is folded:
+// `turned` is the groups whose fold was turned the other way (kept by the store, per
+// device, for as long as the app is open). `groups` and `extra` are the view's (later.ts).
+export function laterFolded(group: string, turned: ReadonlySet<string>): boolean {
+  return (group !== NOW) !== turned.has(group)
+}
+export function laterSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  groups: ReadonlyMap<string, string>,
+  extra: ReadonlyMap<string, DaySection>,
+  folded: readonly DaySection[],
+  turned: ReadonlySet<string>,
+  keep: ReadonlySet<string> | null = null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  const sectionOf = (id: string): string | null | undefined => {
+    const group = groups.get(id)
+    if (group !== undefined) return `group:${group}`
+    const part = extra.get(id)
+    if (part === 'recurring') return part
+    return part === undefined ? undefined : null
+  }
+  const make = (name: string): SectionHead => {
+    if (!name.startsWith('group:')) return { section: 'recurring', folded: folded.includes('recurring'), count: 0 }
+    const group = name.slice(6)
+    return { section: 'away', folded: laterFolded(group, turned), count: 0, group }
+  }
+  return headsBy(flat, sectionOf, make, keep)
 }
 
 // The Inbox with its lines that have a time at the bottom (Kevin, 2026-12-10: "a bottom

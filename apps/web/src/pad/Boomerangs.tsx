@@ -2,15 +2,16 @@
 // Now, then each day ahead. This is the heading drawn before the first row of each group;
 // the first one also carries the view's name.
 import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
-import { cmdFoldSection } from '@hissypad/state'
+import { cmdFoldLater, cmdFoldSection, cmdSortBegin } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
-import { LineIcon } from '../app/icons'
+import { LineIcon, SortIcon } from '../app/icons'
 
-// A section of the day's view (core/schedule.ts: Tonight, Stale, Future Dates,
+// A section of the day's view (core/schedule.ts: Hourly Items, Tonight, Leftovers, Future Dates,
 // Recurring), or one of the Inbox's two at its bottom (Scheduled and Later), drawn before the first of its lines. A press folds it away or opens it; folded,
 // the heading stays, with how many lines it holds. The fold follows the account.
 export function SectionHead({ head }: { head: Head }) {
+  if (head.group !== undefined) return <GroupHead head={head} group={head.group} />
   const title = SECTION_TITLE[head.section]
   return (
     <div className={head.folded ? 'due-head is-first section-head is-folded' : 'due-head is-first section-head'}>
@@ -20,6 +21,30 @@ export function SectionHead({ head }: { head: Head }) {
           {head.section === 'recurring' ? <span aria-hidden="true">↻</span> : head.section === 'tonight' ? <span aria-hidden="true">☾</span> : <LineIcon icon={head.section === 'away' ? 'boomerang' : 'hour'} />}
           <span className="section-name">{title}</span>
           <span className="section-count" aria-hidden="true">{head.count}</span>
+        </button>
+      </h2>
+    </div>
+  )
+}
+
+// One of Later's own groups on Later's tab (Kevin, 2026-12-10): Now, or a day ahead, with how
+// many lines it has. A press folds it or opens it (a day ahead starts folded), and Sort at
+// its right deals its lines one card at a time.
+function GroupHead({ head, group }: { head: Head; group: string }) {
+  // The day this moment belongs to, by the hour a day starts at in Hours.
+  const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
+  const title = dueLabel(group, today)
+  return (
+    <div className={head.folded ? 'due-head is-first section-head is-group is-folded' : 'due-head is-first section-head is-group'}>
+      <h2>
+        <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldLater(group)}>
+          <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
+          <LineIcon icon="boomerang" />
+          <span className="section-name">{title}</span>
+          <span className="section-count" aria-hidden="true">{head.count}</span>
+        </button>
+        <button type="button" className="section-sort" aria-label={`Sort ${title}`} title={`Sort ${title}: one line at a time`} onClick={() => cmdSortBegin({ kind: 'later', group })}>
+          <SortIcon />
         </button>
       </h2>
     </div>

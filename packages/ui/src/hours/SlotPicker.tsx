@@ -148,6 +148,8 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   // nothing picked.
   const [hoursPicked, setHoursPicked] = useState<string[] | null>(null);
   const chosen = hoursPicked ? slotOfHours(hoursPicked) : null;
+  // The hour the clock is in, as a slot: the calendar's day and hour.
+  const nowSlot = slotKey(dayKey(now), now.getHours());
   // A tap on an hour puts it in the set, or takes it out.
   const toggle = (key: string) =>
     setHoursPicked((was) => {
@@ -297,14 +299,19 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
           />
         </View>
       )}
-      {/* The two large answers (Kevin, 2026-12-09): the day with no hour, and its night, which
-          the day lists after every hour. A tap on one is the pick. The specific hours are under them. */}
+      {/* The large answers: the hour it is now (Kevin, 2026-12-10: marking a line doing no
+          longer gives it this hour, so the picker has it one tap away; not for a setting,
+          which outlives the hour), then the day with no hour and its night, which the day
+          lists after every hour (2026-12-09). A tap on one is the pick. The specific hours
+          are under them. Right Now is whatever day is on screen, and has a row of its own
+          where the hours are in rows. */}
       {!template && !templated && (
         <View style={styles.boxes}>
           {([
-            { slot: day, glyph: '\u2600', name: dayTitle(day, now, start), note: 'Any time', label: `${dayTitle(day, now, start)}, no hour` },
-            { slot: nightKey(day), glyph: '\u263E', name: day === today ? 'Tonight' : `${dayTitle(day, now, start)} night`, note: 'After the hours', label: day === today ? 'Tonight' : `${dayTitle(day, now, start)}, night` },
-          ] as const).map((box) => {
+            ...(title === undefined ? [{ slot: nowSlot, glyph: '\u25C9', name: 'Right Now', note: `This hour, ${hourLabel(now.getHours())}`, label: `Right now, ${hourLabel(now.getHours())}`, wide: cols !== 24 }] : []),
+            { slot: day, glyph: '\u2600', name: dayTitle(day, now, start), note: 'Any time', label: `${dayTitle(day, now, start)}, no hour`, wide: false },
+            { slot: nightKey(day), glyph: '\u263E', name: day === today ? 'Tonight' : `${dayTitle(day, now, start)} night`, note: 'After the hours', label: day === today ? 'Tonight' : `${dayTitle(day, now, start)}, night`, wide: false },
+          ]).map((box) => {
             const here = value === box.slot;
             return (
               <Tap
@@ -312,7 +319,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
                 aria-label={box.label}
                 disabled={here}
                 onPress={() => onPick(box.slot)}
-                style={[styles.box, { borderColor: here ? theme.ink : theme.line, backgroundColor: theme.paperRaised }, here && styles.boxHere]}
+                style={[styles.box, box.wide && styles.boxWide, { borderColor: here ? theme.ink : theme.line, backgroundColor: theme.paperRaised }, here && styles.boxHere]}
                 activeStyle={{ borderColor: theme.ink }}>
                 <Text aria-hidden style={[styles.glyph, { color: theme.ink }]}>{box.glyph}</Text>
                 <View style={styles.boxWords}>
@@ -430,8 +437,9 @@ const styles = StyleSheet.create({
   date: { flexShrink: 1 },
   iconButton: { width: 40, height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
   calendar: { alignSelf: 'flex-start', width: 300, maxWidth: '100%', padding: 6, borderWidth: 1, borderRadius: 6 },
-  // Two boxes side by side, each tall enough to be the easy answer.
-  boxes: { flexDirection: 'row', gap: 8 },
+  // Boxes side by side, each tall enough to be the easy answer.
+  boxes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  boxWide: { flexBasis: '100%' },
   box: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderRadius: 8 },
   boxHere: { borderWidth: 2, paddingVertical: 9, paddingHorizontal: 11 },
   boxWords: { flexShrink: 1 },

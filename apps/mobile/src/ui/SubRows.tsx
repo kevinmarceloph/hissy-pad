@@ -9,11 +9,11 @@
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, dueHeads, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown } from '@hissypad/core'
-import { dayHeads, dayNow, laterShown, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown } from '@hissypad/core'
+import { dayHeads, laterShown, todayShown, usePad, visibleIds } from '@hissypad/state'
 import type { Theme } from '../theme'
 import { Row } from './Row'
-import { DueHead, SectionHead } from './Boomerangs'
+import { SectionHead } from './Boomerangs'
 
 const noop = () => {}
 
@@ -33,19 +33,19 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
   // (A day's view leaves out the rows of its folded sections: visibleIds.)
   const folded = usePad((st) => st.folded)
   // (The line under the hand stays on screen in a folded section until it is let go of.)
-  const held = (today || later) && folded.length > 0 ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
+  // (Later's groups fold too, each by itself: a day ahead starts folded.)
+  const turned = usePad((st) => (st.later ? st.laterTurned : null))
+  const held = (today || later) && (folded.length > 0 || turned !== null) ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(subs ?? {})
     const depthOf = new Map(flatten(index, true).map((r) => [r.id, r.depth]))
     const ids = subs ? visibleIds({ ...usePad.getState(), rows: subs }) : []
     return { index, visible: ids.map((v) => ({ id: v, depth: depthOf.get(v) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
-  }, [subs, home, folded, held])
+  }, [subs, home, folded, turned, held])
   // In Today: its sections' headings, each before the row it goes over, or after the last
   // row (a folded section with nothing shown under it).
-  const sections = useMemo(() => ((today || later) && subs ? dayHeads({ ...usePad.getState(), rows: subs }) : null), [today, later, subs, folded, held])
+  const sections = useMemo(() => ((today || later) && subs ? dayHeads({ ...usePad.getState(), rows: subs }) : null), [today, later, subs, folded, turned, held])
   // In Later: a heading before each group of reminders, Now and then each day ahead.
-  const heads = useMemo(() => (later && subs ? dueHeads(visible, subs, dayNow().day) : new Map<string, string>()), [later, subs, visible])
-  const firstHead = heads.keys().next().value
   // In an open hour: the current item (the first line not done) and what is under it, as a card.
   const table = usePad((st) => st.all)
   const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, scopeSlot(table, slot).archived) : null), [slot, subs, visible, table])
@@ -60,7 +60,6 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
     <View>
       {subs && visible.map(({ id: sub, depth }) => (
         <Fragment key={sub}>
-        {heads.has(sub) && <DueHead due={heads.get(sub)!} first={sub === firstHead} theme={theme} />}
         {sections?.get(sub)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
         <Row
           row={subs[sub]!}

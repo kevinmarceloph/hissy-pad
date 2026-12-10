@@ -7,14 +7,13 @@
 // targets/widget/*.swift is the other end).
 import {
   lookKey,
-  buildIndex, childrenOf, countLines, shortLinks, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, slotHours, slotKey,
+  buildIndex, childrenOf, countLines, shortLinks, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, setState, slotHours, slotKey,
   slotTops, stateOf, todayKey, dayKey, dayPlace, scopeSlot, setSlot,
   type LineState, type NodeRow, type PadId, type Rows, type TreeIndex,
 } from '@hissypad/core'
 import { applyAll, dayNow, openPad, openToday, revealRow, setSortMode, todayShown, unfoldFor, usePad, zoomTo } from './store'
 import { select, stopEditing } from './selection'
 import { cmdOpenHit } from './search'
-import { doingState } from './commands'
 import { MAIN_PAD_NAME, padList } from './pads'
 import { padOf } from './lists'
 import { sendToTarget, sortTarget, useSort, type SortChoice } from './sort'
@@ -231,7 +230,7 @@ export function cmdWidgetActions(actions: readonly WidgetAction[]): number {
     if (a.dir === 'state') {
       const { id, state } = a
       if (!isLive(all[id]) || !['open', 'doing', 'done'].includes(state) || stateOf(all[id]!) === state) continue
-      applyAll((rows, ctx) => doingState(rows, ctx, [id], state), { label: `widget:${state}` })
+      applyAll((rows, ctx) => setState(rows, ctx, [id], state), { label: `widget:${state}` })
       n++
       continue
     }

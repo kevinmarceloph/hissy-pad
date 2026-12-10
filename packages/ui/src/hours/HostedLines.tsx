@@ -165,7 +165,7 @@ export function TodayLines() {
       )}
       {mine && !empty && (
         // Empty space under the day, as under a pad (its `.tail`): a tap opens a new line at
-        // the end of the day's own lines (`lastOwn`: above Stale and the other sections).
+        // the end of the day's own lines (`lastOwn`: above Hourly Items, Leftovers and the other sections).
         <Tap aria-label="Add a line at the end" onPress={cmdAppendAtEnd} style={styles.tail} activeStyle={null}>
           {null}
         </Tap>

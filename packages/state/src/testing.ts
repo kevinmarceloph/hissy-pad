@@ -3,7 +3,7 @@
 // initial state. Call loadPad() (or mount the app) afterwards. Today is a view, not a pad:
 // a fresh table has no pad rows.
 import { boomerangGroups, createMemoryStore, listPads, pad, scopePad, shape, type Rows } from '@hissypad/core'
-import { configureLocalStore, usePad, dropHolds } from './store'
+import { configureLocalStore, usePad, dropHolds, setSortScope } from './store'
 import { useSort } from './sort'
 import { useHiddenPads } from './pads'
 
@@ -29,9 +29,10 @@ export function resetStore(outline?: string) {
   configureLocalStore(mem)
   dropHolds()
   usePad.setState({
-    all: {}, rows: {}, padId: null, zoomId: null, slotId: null, dayId: null, partId: null, folded: [], archivedShown: true, dayArchivedShown: true, archive: false, later: false, archiveOlder: false, load: 'loading', storageError: null, editing: null,
+    all: {}, rows: {}, padId: null, zoomId: null, slotId: null, dayId: null, partId: null, folded: [], archivedShown: true, dayArchivedShown: true, archive: false, later: false, laterTurned: [], archiveOlder: false, load: 'loading', storageError: null, editing: null,
     selection: [], anchorId: null, focusId: null, past: [], future: [], session: null, sync: null,
   })
+  setSortScope({ kind: 'pad' })
   useSort.setState({ left: null, right: null }, true)
   useHiddenPads.setState({ shown: false })
   return mem

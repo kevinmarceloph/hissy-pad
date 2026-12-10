@@ -114,6 +114,6 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await page.getByRole('button', { name: 'Later, 1 line' }).click()
   expect(await padLines(page, 'Inbox')).toBe('read chapter 13\nplan the trip\n  book flights\n  renew passport\n~water the plants\ncall the dentist')
   await goLater(page)
-  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toBeVisible()
   await expect(page.locator('.row .text')).toHaveText(['call the dentistInbox'])
 })

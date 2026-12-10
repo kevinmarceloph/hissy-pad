@@ -8,11 +8,11 @@ import { create } from 'zustand'
 import { nightKey, nightSlot,
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
-  isLegacyName, boomerang, dayPlace, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
+  isLegacyName, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeSlot, dayPlace, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
 } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { cmdPickSlotSetting } from './hours/slots'
-import { apply, applyAll, dayNow, getLocalStore, usePad, zoomTo } from './store'
+import { apply, applyAll, dayNow, getLocalStore, openLater, openToday, setSortMode, setSortScope, sortScope, usePad, zoomTo, type SortScope } from './store'
 import { undo } from './history'
 import { stopEditing } from './selection'
 import { MAIN_PAD_NAME, ensureLine, placeName } from './pads'
@@ -159,21 +159,85 @@ export function cmdPickSortSetting(side: SortSide) {
   })
 }
 
+// ---- what Sort deals -----------------------------------------------------------------------
+// The open pad, or (Kevin, 2026-12-10) today's lines, or one of Later's groups: the scope,
+// kept by the store beside its sort mode. A Sort button of Today's tab or of one of Later's
+// headings says the scope and asks the app for the screen (each app's own switch: the
+// opener); Close goes back to the tab it came from.
+let openSort: (() => void) | null = null
+export function setSortOpener(fn: (() => void) | null) {
+  openSort = fn
+}
+export function cmdSortBegin(scope: SortScope) {
+  stopEditing()
+  setSortScope(scope)
+  log('sort:begin', { scope: scope.kind })
+  openSort?.()
+}
+// Sort is closed: off, and back to Today's tab or Later's when it dealt one of those.
+export function cmdSortClose() {
+  const scope = sortScope()
+  if (usePad.getState().zoomId !== null) zoomTo(null)
+  setSortMode(false)
+  if (scope.kind === 'day') openToday()
+  else if (scope.kind === 'later') openLater()
+}
+// What is being dealt, for Sort's title: the pad's name, "Today", or "Later, Tomorrow".
+export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = usePad.getState().padId): string {
+  const scope = sortScope()
+  if (scope.kind === 'day') return 'Today'
+  if (scope.kind === 'later') return `Later, ${dueLabel(scope.group, dayNow().day)}`
+  return placeName(all, { padId, subId: null })
+}
+
 // The pad being sorted as a pad of its own, whatever the store is zoomed into: the sort
 // screen zooms into the card on screen (its sub items are the pad's own rows there), so
 // `rows` in the store is then only what is under that card.
+// For today's lines it is the day's view (the day's own, its hours, its night and the late
+// ones; the archived ones left out), for one of Later's groups Later's: the lines of every
+// pad, lifted to the top level.
 export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState()): Rows {
-  return scopePad(state.all, state.padId, false, dayNow().day)
+  const scope = sortScope()
+  const { day, start } = dayNow()
+  if (scope.kind === 'day') {
+    const v = scopeSlot(state.all, dayKey(day, start, 'today'))
+    if (v.archived.size === 0) return v.rows
+    const out: Record<string, Rows[string]> = {}
+    const hidden = (id: string): boolean => {
+      let cur = v.rows[id]
+      for (let n = 0; cur && n < 1000; n++) {
+        if (v.archived.has(cur.id)) return true
+        cur = cur.parentId === null ? undefined : v.rows[cur.parentId]
+      }
+      return false
+    }
+    for (const id in v.rows) if (!hidden(id)) out[id] = v.rows[id]!
+    return out
+  }
+  if (scope.kind === 'later') return scopeLater(state.all, day).rows
+  return scopePad(state.all, state.padId, false, day)
 }
 
 // What there is to sort in the pad shown: its top-level lines, top to bottom, leaving out
 // crossed-out ones, pinned ones (they stay at the top on purpose), section dividers, blank
 // spacers with nothing under them, and lines that have a day or an hour: those are sorted
 // already (the right side's default gives a line to today and leaves it where it is).
+// Of today's lines: every one still open, as the day lists them, whatever its hour. Of one
+// of Later's groups: its lines still open.
 export function sortQueue(rows: Rows = sortRows()): string[] {
   const index = buildIndex(rows)
-  return childrenOf(index, null)
-    .filter((r) => !r.done && !r.pinned && !r.divider && !r.slot && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
+  const scope = sortScope()
+  const tops = childrenOf(index, null)
+  if (scope.kind === 'pad') {
+    return tops
+      .filter((r) => !r.done && !r.pinned && !r.divider && !r.slot && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
+      .map((r) => r.id)
+  }
+  const today = dayNow().day
+  return [...tops]
+    .sort(compareSiblings)
+    .filter((r) => !r.done && !r.divider && !r.repeat && (!isBlank(r) || childrenOf(index, r.id).length > 0))
+    .filter((r) => scope.kind === 'day' || (!!r.due && laterGroup(r.due, today) === scope.group))
     .map((r) => r.id)
 }
 
@@ -197,17 +261,18 @@ export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<Sor
       moved = out !== all
     }
   } else if (target.act === 'today' && target.day) {
+    // Out of one of Later's groups, the line is given to the day in place of its reminder.
+    if (sortScope().kind === 'later') out = clearLater(out, ctx, [id])
     // A line that has hours in the day keeps them: it is in Today already.
     const { start } = dayNow()
     const place = dayPlace(out[id], { day: target.day, start, part: null })
     if (target.slot) {
       // The side's setting is an hour: the line goes in it.
       out = setSlot(out, ctx, [id], target.slot)
-      moved = out !== all
     } else if (!place || place.late !== 0 || place.part === 'upcoming') {
       out = setSlot(out, ctx, [id], target.day)
-      moved = out !== all
     }
+    moved = out !== all
   } else {
     // A sub-pad takes the line under its header; it is not sent into itself or sent again.
     const parent = target.subId ?? target.padId
@@ -227,7 +292,9 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
   // The card on screen is zoomed into: back to the pad, where the line itself is.
   if (usePad.getState().zoomId !== null) zoomTo(null)
   const state = usePad.getState()
-  if (!isLive(state.rows[id])) return null
+  // (Today's lines and Later's are lines of every pad: the whole table has them.)
+  const scoped = sortScope().kind !== 'pad'
+  if (!isLive(scoped ? state.all[id] : state.rows[id])) return null
   const undoDepth = state.past.length
   const here = state.padId
   if (dir === 'skip') return { dir, pad: '', moved: false, undoDepth }
@@ -236,7 +303,8 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
     // Cycle: the line goes to the bottom of the pad it is in (one undo step), and the
     // session deals it again at the end of the queue.
     let moved = false
-    apply((rows, ctx) => {
+    // (Of today's lines or Later's, the card only comes round again: it has no pad's bottom to go to.)
+    if (!scoped) apply((rows, ctx) => {
       const last = childrenOf(buildIndex(rows), null).filter((r) => !r.pad).at(-1)
       if (!last || last.id === id) return rows
       moved = true
@@ -249,7 +317,8 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
   if (dir === 'archive') {
     // Archive deletes: the line and what is under it go to the Archive, one undo step, so Back
     // (or the Archive itself) brings them back.
-    apply((rows, ctx) => remove(rows, ctx, [id]), { label: 'cmdSortSend:archive' })
+    if (scoped) applyAll((all, ctx) => remove(all, ctx, [id]), { label: 'cmdSortSend:archive' })
+    else apply((rows, ctx) => remove(rows, ctx, [id]), { label: 'cmdSortSend:archive' })
     usePad.setState({ selection: [], anchorId: null, focusId: null })
     ensureLine()
     log('sort:send', { id: id.slice(0, 8), dir })

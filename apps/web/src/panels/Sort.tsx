@@ -8,8 +8,7 @@
 // send is one undo step; Back takes the last card back. The pad icon on the card leaves Sort
 // for the pad, scrolled so the line is at the top.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { scopePad } from '@hissypad/core'
-import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
+import { cmdPickSortSetting, sortRows, sortScope, sortScopeName, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
 import { cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
@@ -20,7 +19,7 @@ import { Pad } from '../pad/Pad'
 import { caretFromPoint, Styled } from '../pad/Row'
 import { BarMenu, SelectionBar } from '../pad/SelectionBar'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type PlaceItem, type SortDir, type SortSide,
 } from '@hissypad/state'
 
@@ -158,7 +157,8 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   const zoomId = usePad((s) => s.zoomId)
   const hasSubs = usePad((s) => s.zoomId !== null && Object.keys(s.rows).length > 0)
   // The pad being sorted. The store's own `rows` is what is under the card while it is zoomed into.
-  const rows = useMemo(() => scopePad(all, padId), [all, padId])
+  // (Or today's lines, or one of Later's groups: what Sort was opened on, sortScope.)
+  const rows = useMemo(() => sortRows({ all, padId }), [all, padId])
   const choice = useSort()
   const [session, setSession] = useState(() => sortSessionStart())
   const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null)
@@ -312,7 +312,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
           {/* Sort deals the pad it was opened from (Kevin, 2026-12-04): no pad is picked here.
               Close is after the title: the right end is the card's round buttons'. */}
           <div className="sort-title">
-            <h2 id="sort-title">Sort <span className="sort-pad">{padName(all, padId)}</span></h2>
+            <h2 id="sort-title">Sort <span className="sort-pad">{sortScopeName(all, padId)}</span></h2>
             <button type="button" className="link sort-back" onClick={onClose} title="Close Sort and go back to the pad (Esc)">Close</button>
           </div>
           <p>{id ? `${progress.left} to go. Swipe the card, or use the arrow keys.` : 'One line at a time: later, today, already done, or round again.'}</p>
@@ -324,7 +324,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             due={row.due}
             onHour={() => cmdPickSlot([id])}
             onBoomerang={() => cmdPickBoomerang([id])}
-            places={placeList(all).filter((p) => p.subId !== null || p.padId !== padId)}
+            places={placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId)}
             onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
           />
         )}
