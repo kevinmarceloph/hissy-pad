@@ -16,7 +16,8 @@ import { PadIcon } from '../app/icons'
 import { cmdPickBoomerang, dueWords } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
-import { AutoText, CardFab, CardLine, oneLine } from './Sort'
+import { AutoText, CardLine, oneLine } from './Sort'
+import { CardFab } from '../pad/CardFab'
 
 // `depth` is what cmdCreateBegin returned as the card was asked for. `onOpen` runs after
 // the pad icon: the app shows the pad, at the new line. `edit` is a line that is there
@@ -111,10 +112,21 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
       }}
       onClose={() => finish(true)}
     >
+      {/* As Sort's: the title, then the way out as a link, and the card's round buttons at the
+          right, over the card. What keeps the card (Add) is under it, where Sort's sends are. */}
       <div className="create-head">
-        <button type="button" onClick={() => finish(false)} title={edit ? 'Take back what was changed here: the line stays as it was caught' : 'Take it back: nothing is added'}>Cancel</button>
-        <h2>{edit ? 'Captured' : 'New item'}</h2>
-        <button type="button" className="primary" onClick={() => finish(true)} disabled={!can}>{edit ? 'Done' : 'Add'}</button>
+        <div className="sort-title">
+          <h2>{edit ? 'Captured' : 'New item'}</h2>
+          <button type="button" className="link sort-back" onClick={() => finish(false)} title={edit ? 'Take back what was changed here: the line stays as it was caught' : 'Take it back: nothing is added'}>Cancel</button>
+        </div>
+        <CardFab
+          slot={slot}
+          due={due}
+          onHour={() => cmdPickSlot([ensure()])}
+          onBoomerang={() => cmdPickBoomerang([ensure()])}
+          places={places}
+          onMove={(p) => pickPlace(p.key)}
+        />
       </div>
       <article className="sort-card create-card">
         <div className="sort-top">
@@ -160,14 +172,9 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
           </div>
         )}
       </article>
-      <CardFab
-        slot={slot}
-        due={due}
-        onHour={() => cmdPickSlot([ensure()])}
-        onBoomerang={() => cmdPickBoomerang([ensure()])}
-        places={places}
-        onMove={(p) => pickPlace(p.key)}
-      />
+      <div className="create-actions">
+        <button type="button" className="primary" onClick={() => finish(true)} disabled={!can}>{edit ? 'Done' : 'Add'}</button>
+      </div>
       <SelectionBar />
     </dialog>
   )

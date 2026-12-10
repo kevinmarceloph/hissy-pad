@@ -709,15 +709,14 @@ dialog.categories-dialog[open], dialog.hours-settings-dialog[open] { height: min
 .fab .chevron { width: 11px; height: 11px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-3px) rotate(45deg); }
 .fab .round:hover { border-color: var(--accent); }
 .fab button:focus-visible, .fab-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* The new item's card: its hour, category, boomerang and move buttons float at the bottom
-   right, where the + is over the pad. Sort has the same buttons in its title's row, at the
-   right, over the card: not floating, so no shadow under them. */
-.card-fab {
-  position: fixed; z-index: 4;
-  right: var(--edge); bottom: max(1rem, env(safe-area-inset-bottom));
-}
-.card-fab.is-inline { position: static; flex: none; }
-.card-fab.is-inline .round { box-shadow: none; }
+/* A card's own round buttons (hour, Later, move): a row over the card, at the right, in
+   Sort's title row, the new item's and over an open hour's current item. Not floating, so
+   no shadow under them. */
+.card-fab { flex: none; }
+.card-fab .round { box-shadow: none; }
+/* Over the current item of an open hour: the same row, at the card's right. */
+.card-tools { display: flex; justify-content: flex-end; margin: 0.35rem 0 0.4rem; }
+.card-tools + .row.card-first, .card-tools + .row.card-only { margin-top: 0; }
 .card-fab .round { cursor: pointer; color: var(--ink-soft); }
 .card-fab .round:hover { color: var(--accent); }
 /* Where a dragged + would open its line. */
@@ -1134,9 +1133,11 @@ dialog.create {
 dialog.create::backdrop { background: var(--paper); }
 .create-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; max-width: 30rem; margin: 0 auto 1rem; }
 .create-head h2 { margin: 0; font-weight: 400; font-size: 1.2rem; }
-.create-head button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
-.create-head .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.create-head button:disabled { opacity: 0.45; cursor: default; }
+.create-head .sort-title { margin-bottom: 0; }
+/* Under the card, at its right: what keeps it. */
+.create-actions { display: flex; justify-content: flex-end; max-width: 30rem; margin: 1rem auto 0; }
+.create-actions button { min-height: 40px; padding: 0 1.1rem; border-radius: 4px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); }
+.create-actions button:disabled { opacity: 0.45; cursor: default; }
 .create-card { max-width: 30rem; margin: 0 auto; cursor: auto; touch-action: auto; }
 .create-place { display: flex; align-items: baseline; gap: 0.4rem; margin: 0 auto 0 0; min-width: 0; color: var(--ink-mute); font-size: 0.9rem; }
 .create-place select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
