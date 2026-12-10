@@ -29,8 +29,6 @@ function useNow(clock: () => Date): Date {
   return now;
 }
 
-const STEP_SLOP = { top: 6, bottom: 8 };
-
 // The calendar slot `by` hours from another, over midnight too.
 function stepSlot(slot: Slot, by: number): Slot {
   const at = fromDayKey(slot.day);
@@ -60,15 +58,16 @@ type Props = {
 };
 
 // Hours' home (Kevin, 2026-11-27, round 4: "focus mode"; 2026-12-01, round 5): one hour.
-// Top to bottom: the hour line (no list icon since 2026-12-03: the list of every hour,
-// DayScreen, was deleted then), the hours before and after with the start of what each holds
-// (above the strip since 2026-12-03), the day's hours as a strip of boxes (a tap on one
-// goes to that hour, a drag along it shows each hour it passes, and a dot under a box says
-// that hour has lines left to do), the hour's pad (its first line in a card, drawn
-// by the host) with the lines done in it, and pinned at the bottom how the sync stands (the
-// way to Today was there from 2026-12-04 to 2026-12-10; the nav has it). The day is changed from here too (Kevin, 2026-12-01
-// and 2026-12-03): at the right of the date, a day back, the calendar and a day on; each
-// keeps the hour. Over the pad float + (a new line in the hour) and
+// Top to bottom: the hour line, which is the one control for where the screen is (Kevin,
+// 2026-12-10): the hour between two arrows (an hour back, an hour on, over midnight too) and
+// beside it the day, a button for the calendar, which keeps the hour; then the day's hours as
+// a strip of boxes (a tap on one goes to that hour, a drag along it shows each hour it
+// passes, and a dot under a box says that hour has lines left to do), the hour's pad (its
+// first line in a card, drawn by the host; over it on another hour, the way back to the one
+// the clock is in) with the lines done in it, and pinned at the bottom how the sync stands.
+// Before that day the day had its own arrows and calendar at the right of the date, and the
+// hours before and after were a line under it with the start of what each holds (still said
+// in the arrows' labels). Over the pad float + (a new line in the hour) and
 // find-then-add (a line from any pad for the hour; on the hour's empty card instead when no
 // line is left to do). Pulling the pad down syncs.
 export function FocusScreen({ at, clock = realClock, onGo }: Props) {
@@ -111,7 +110,6 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
   // Another day, the same hour. `slot` is a calendar slot and `day` the day as Hours draws
   // it, so an hour before the day start is on the calendar day after the one picked.
   const [calendar, setCalendar] = useState(false);
-  const stepDay = (by: number) => go({ day: shiftDay(slot.day, by), hour: slot.hour });
   const pickDay = (to: string) => {
     setCalendar(false);
     go({ day: slot.hour < start ? shiftDay(to, 1) : to, hour: slot.hour });
@@ -171,64 +169,42 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
       <View style={styles.column}>
         <View style={styles.top}>
         {brand}
+        {/* One control for the hour and the day (Kevin, 2026-12-10; two before: the day's
+            arrows and calendar at the right of the date, and a line of the hours before and
+            after under it): the hour between its two arrows, which go an hour back and an
+            hour on, over midnight too, and beside it the day, which is the button for the
+            calendar. */}
         <View
           role="heading"
           aria-level={1}
           aria-label={`${label}, ${when === date ? date : `${when}, ${date}`}`}
           style={[styles.head, brand ? styles.headRight : null]}>
-          <Text style={[styles.hour, { color: isNow ? theme.accent : theme.ink }]}>{label}</Text>
-          <View style={brand ? styles.whenRight : styles.when}>
-            <Text numberOfLines={1} style={[styles.day, { color: theme.ink }]}>
-              {when}
-            </Text>
-            <Text numberOfLines={1} style={[styles.date, { color: theme.inkSoft }]}>
-              {under}
-            </Text>
+          <View role="navigation" aria-label="Hours" style={styles.stepper}>
+            <Tap aria-label={`Previous hour, ${hourLabel(before.hour)}${says(before) ? `: ${says(before)}` : ''}`} onPress={() => go(before)} style={styles.stepButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Chevron color={theme.ink} />
+            </Tap>
+            <Text style={[styles.hour, { color: isNow ? theme.accent : theme.ink }]}>{label}</Text>
+            <Tap aria-label={`Next hour, ${hourLabel(after.hour)}${says(after) ? `: ${says(after)}` : ''}`} onPress={() => go(after)} style={styles.stepButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Chevron color={theme.ink} forward />
+            </Tap>
           </View>
-        </View>
-        {/* Another day, the same hour: a day back, the calendar, a day on, at the right of
-            the date (Kevin, 2026-12-03). */}
-        <View role="navigation" aria-label="Days" style={styles.days}>
-          <Tap aria-label="Earlier day" onPress={() => stepDay(-1)} style={styles.dayButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
-            <Chevron color={theme.ink} />
-          </Tap>
           <Tap
             aria-label="Pick a day"
             aria-expanded={calendar}
             onPress={() => setCalendar(!calendar)}
             style={[styles.dayButton, calendar && { backgroundColor: theme.paperRaised }]}
             activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <View style={styles.when}>
+              <Text numberOfLines={1} style={[styles.day, { color: theme.ink }]}>
+                {when}
+              </Text>
+              <Text numberOfLines={1} style={[styles.date, { color: theme.inkSoft }]}>
+                {under}
+              </Text>
+            </View>
             <CalendarIcon color={theme.ink} />
           </Tap>
-          <Tap aria-label="Later day" onPress={() => stepDay(1)} style={styles.dayButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
-            <Chevron color={theme.ink} forward />
-          </Tap>
         </View>
-        </View>
-
-        {/* The hours before and after, right under the hour line and slim (Kevin,
-            2026-11-29), over the strip since 2026-12-03: they are part of saying which hour
-            this is, not of the pad. */}
-        <View role="navigation" aria-label="Hours" style={styles.nav}>
-          <Tap aria-label={`Previous hour, ${hourLabel(before.hour)}${says(before) ? `: ${says(before)}` : ''}`} onPress={() => go(before)} hitSlop={STEP_SLOP} style={styles.step} activeStyle={{ backgroundColor: theme.paperRaised }}>
-            <Chevron color={theme.inkSoft} />
-            <Text style={[styles.small, { color: theme.inkSoft }]}>{hourLabel(before.hour)}</Text>
-            <Text numberOfLines={1} style={[styles.small, styles.cut, { color: theme.inkQuiet }]}>
-              {says(before)}
-            </Text>
-          </Tap>
-          {!isNow && (
-            <Tap aria-label="Back to the hour it is now" onPress={() => onGo(null)} hitSlop={STEP_SLOP} style={styles.nowLink} activeStyle={{ backgroundColor: theme.paperRaised }}>
-              <Text style={[styles.small, { color: theme.accent, fontWeight: '700' }]}>Right now</Text>
-            </Tap>
-          )}
-          <Tap aria-label={`Next hour, ${hourLabel(after.hour)}${says(after) ? `: ${says(after)}` : ''}`} onPress={() => go(after)} hitSlop={STEP_SLOP} style={[styles.step, styles.stepNext]} activeStyle={{ backgroundColor: theme.paperRaised }}>
-            <Text numberOfLines={1} style={[styles.small, styles.cut, styles.right, { color: theme.inkQuiet }]}>
-              {says(after)}
-            </Text>
-            <Text style={[styles.small, { color: theme.inkSoft }]}>{hourLabel(after.hour)}</Text>
-            <Chevron color={theme.inkSoft} forward />
-          </Tap>
         </View>
 
         {/* The day at a glance (Kevin, 2026-12-01): a tap on a box goes to its hour, and a
@@ -252,6 +228,13 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
               <Text style={[styles.small, { color: theme.inkSoft }]}>
                 {behind.count} open in earlier hours today, from <Text style={styles.underline}>{hourLabel(firstBehind.hour)}</Text>
               </Text>
+            </Tap>
+          )}
+          {/* On another hour, the way back to the one the clock is in, where that hour has
+              its hint of the earlier ones. */}
+          {!isNow && (
+            <Tap aria-label="Back to the hour it is now" onPress={() => onGo(null)} hitSlop={6} style={styles.behind} activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <Text style={[styles.small, { color: theme.accent, fontWeight: '700' }]}>Back to right now</Text>
             </Tap>
           )}
           <View style={styles.pad}>
@@ -289,7 +272,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
         {/* The calendar opens over the screen, under the hour line; a press outside closes it. */}
         {calendar && <Pressable aria-hidden onPress={() => setCalendar(false)} style={styles.away} />}
         {calendar && (
-          <View style={[styles.calendar, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
+          <View style={[styles.calendar, brand ? styles.calendarRight : styles.calendarLeft, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
             <DayPicker day={day} today={dayOf(now, start)} onPick={pickDay} />
           </View>
         )}
@@ -376,7 +359,7 @@ export function TodayScreen() {
         <View style={styles.top}>
           {brand}
           <View style={[styles.head, brand ? styles.headRight : null]}>
-            <View style={brand ? styles.whenRight : styles.when}>
+            <View style={styles.when}>
               <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }, brand ? styles.right : null]}>
                 {name}
               </Text>
@@ -439,13 +422,15 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
   // The hour line: the hour large, the day beside it.
-  head: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 4, borderRadius: 4 },
+  head: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, marginLeft: -6, borderRadius: 4 },
+  // The hour between its two arrows.
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  stepButton: { width: 28, height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
   hour: { fontFamily: serif, fontSize: 30, lineHeight: 38, fontWeight: '700', fontVariant: ['tabular-nums'] },
   when: { flexShrink: 1 },
   // With the app's name at the left (the phone): the row holds both, and the head is at the right.
   top: { flexDirection: 'row', alignItems: 'center' },
   headRight: { flex: 1, justifyContent: 'flex-end' },
-  whenRight: { flexShrink: 1 },
   day: { fontFamily: serif, fontSize: SIZE, lineHeight: 22, fontWeight: '700' },
   date: { fontFamily: serif, fontSize: SMALL, lineHeight: 18 },
   back: { width: 28, alignItems: 'center' },
@@ -453,14 +438,16 @@ const styles = StyleSheet.create({
   body: { paddingTop: 4, paddingBottom: 200 },
   pad: { paddingTop: 4, paddingBottom: 4 },
   strip: { paddingTop: 2, paddingBottom: 6 },
-  // A day back, the calendar, a day on: at the right of the date.
-  days: { flexDirection: 'row', alignItems: 'center', marginRight: -8 },
-  dayButton: { width: 32, height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
+  // The day beside the hour, with the calendar's icon: one button.
+  dayButton: { flexShrink: 1, minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 6, borderRadius: 4 },
   away: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 8 },
   calendar: {
-    position: 'absolute', top: 58, right: GUTTER, zIndex: 9, width: 300, maxWidth: '100%', padding: 6, borderWidth: 1, borderRadius: 6,
+    position: 'absolute', top: 58, zIndex: 9, width: 300, maxWidth: '100%', padding: 6, borderWidth: 1, borderRadius: 6,
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6,
   },
+  // Under the day it was opened from: at the left on the web, at the right beside the app's name.
+  calendarLeft: { left: GUTTER },
+  calendarRight: { right: GUTTER },
   main: { flex: 1 },
   // The round buttons over the pad, where the pad's own + is: on the web at the column's
   // right edge, 16px up (`.fab-add`); on the phone 12pt from the screen's edge and bottom
@@ -472,14 +459,8 @@ const styles = StyleSheet.create({
   },
   bottom: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 6, gap: 4 },
   sync: { fontFamily: serif, fontSize: 12, lineHeight: 16, textAlign: 'center' },
-  // One short line; hitSlop gives the taps their height back.
-  nav: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 26, marginBottom: 2 },
-  step: { flex: 1, minHeight: 26, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, borderRadius: 4 },
-  stepNext: { justifyContent: 'flex-end' },
-  cut: { flexShrink: 1 },
   right: { textAlign: 'right' },
   behind: { alignSelf: 'flex-start', minHeight: 26, justifyContent: 'center', paddingHorizontal: 4, marginBottom: 4, borderRadius: 4 },
   underline: { textDecorationLine: 'underline' },
-  nowLink: { minHeight: 26, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
 });
