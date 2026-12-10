@@ -1,10 +1,11 @@
 // Today is a view (Kevin, 2026-11-29; a pad until then): every line given to the day, from
-// every pad, as slot.ts makes it (scopeSlot with a day key). It has two parts: the day's own
-// lines, in the order of their pads, and under them "Scheduled": the lines with an hour in
-// the day, earliest first. The day's own lines that are late (given to an earlier day, or to
-// hours of one, and still open) are its own too, but listed under a heading of their own,
-// "Stale", between the two (Kevin, 2026-12-01). The order is the
-// view's, made when it is drawn: nothing is kept by rank any more (settleSchedule is gone).
+// every pad, as slot.ts makes it (scopeSlot with a day key). Since 2026-12-10 it is one list
+// with no heading: the day's own lines, then the lines with an hour in the day, earliest
+// first (the Hourly Schedule heading is gone). Under the list, each with a heading that
+// folds: Tonight (the lines given to the day's night), Stale (the day's own lines that are
+// late: given to an earlier day, or to hours of one, and still open), Future Dates and
+// Recurring. Within the day's own lines, an hour's and the night's, the order is the view's
+// own, kept on each line as `slotRank` (slot.ts).
 import type { NodeRow, Rows } from './types'
 import { isBlank, type FlatRow } from './tree'
 import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot, slotHours, slotKey, type DayKey, type DayPart } from './slot'
@@ -55,7 +56,7 @@ export function recurringHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], ro
 export function isScheduled(r: NodeRow | undefined, key: string | null): boolean {
   const day = parseDayKey(key)
   const part = day ? dayPlace(r, day)?.part : undefined
-  return part === 'scheduled' || part === 'upcoming' || part === 'recurring'
+  return part === 'scheduled' || part === 'tonight' || part === 'upcoming' || part === 'recurring'
 }
 
 // The Inbox leaves out what Today holds (Kevin, 2026-11-30: anything scheduled is hidden
@@ -140,13 +141,15 @@ export function overdueHours(all: Rows, day: string, start: number, now: string)
   return { count, first }
 }
 
-// The day's view in sections (Kevin, 2026-12-04): under the day's own lines, which have no
-// heading, come Stale, Hourly Schedule, Future Dates and Recurring, each with a heading that
+// The day's view in sections (Kevin, 2026-12-04): under the day's list, which has no
+// heading, come Tonight, Stale, Future Dates and Recurring, each with a heading that
 // folds it away. Which ones are folded follows the account (an hour_settings row, kept by
 // the hours side); Recurring starts folded.
-export type DaySection = 'stale' | 'scheduled' | 'upcoming' | 'recurring'
-export const DAY_SECTIONS: readonly DaySection[] = ['stale', 'scheduled', 'upcoming', 'recurring']
-export const SECTION_TITLE: Record<DaySection, string> = { stale: 'Stale', scheduled: 'Hourly Schedule', upcoming: 'Future Dates', recurring: 'Recurring' }
+// (Until 2026-12-10 the lines with an hour had a section too, 'scheduled', "Hourly Schedule":
+// a kept setting that names it is read as if it did not.)
+export type DaySection = 'tonight' | 'stale' | 'upcoming' | 'recurring'
+export const DAY_SECTIONS: readonly DaySection[] = ['tonight', 'stale', 'upcoming', 'recurring']
+export const SECTION_TITLE: Record<DaySection, string> = { tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring' }
 export const FOLDED_DEFAULT: readonly DaySection[] = ['recurring']
 
 // The setting as it is kept: the folded sections' names with commas between them ('' for
@@ -165,7 +168,8 @@ export function daySection(r: NodeRow | undefined, day: DayKey): DaySection | nu
   const p = dayPlace(r, day)
   if (!p) return null
   if (p.part === 'own') return p.late > 0 ? 'stale' : null
-  return p.part
+  // (A line with an hour is part of the day's one list.)
+  return p.part === 'scheduled' ? null : p.part
 }
 
 export interface SectionHead {

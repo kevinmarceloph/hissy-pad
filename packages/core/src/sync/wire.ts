@@ -34,6 +34,7 @@ export interface WireNode {
   // template, so the two moved again, to columns it does not read. The server moves what such
   // a build writes to the old ones (the migration).
   later_until?: string | null // the reminder's day (`due` on the row)
+  slot_rank?: string | null // the line's place in its hour and its day (`slotRank` on the row), added 2026-12-10
   later_rank?: string | null // the line's place in Later (`laterRank` on the row)
   repeat_plan?: string | null // a template's rule (`repeat` on the row)
   fresh?: boolean // same: added 2026-11-25
@@ -63,6 +64,7 @@ export function toWire(raw: NodeRow): WireNode {
     divider: r.divider,
     pad: r.pad,
     slot: r.slot,
+    slot_rank: r.slotRank,
     pinned: r.pinned,
     count_hidden: r.countHidden,
     icon: r.icon,
@@ -97,6 +99,7 @@ export function fromWire(w: WireNode): { row: NodeRow; syncedAt: string } {
       divider: w.divider === true && !w.numbered && w.header !== true,
       pad: w.pad === true,
       slot: w.slot ?? null,
+      slotRank: (w.slot ?? null) === null ? null : (w.slot_rank ?? null),
       pinned: w.pinned === true,
       countHidden: w.count_hidden === true,
       icon: w.icon || null,

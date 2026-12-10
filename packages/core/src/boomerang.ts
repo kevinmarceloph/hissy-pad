@@ -108,7 +108,7 @@ export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: str
     const same = r.due !== null && laterGroup(r.due, at) === laterGroup(due, at)
     if (r.due === due && r.laterRank !== null && (!ahead || r.slot === null)) continue
     const laterRank = same && r.laterRank !== null ? r.laterRank : laterRankFor(out, due, at, new Set([id]))
-    out = { ...out, [id]: { ...r, due, laterRank, slot: ahead ? null : r.slot, fresh: false, updatedAt: ctx.now() } }
+    out = { ...out, [id]: { ...r, due, laterRank, slot: ahead ? null : r.slot, slotRank: ahead ? null : r.slotRank, fresh: false, updatedAt: ctx.now() } }
   }
   return out
 }

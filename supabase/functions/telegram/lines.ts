@@ -111,6 +111,12 @@ export function slotWords(slot: string | null | undefined): string | null {
   const hh = (h: number) => `${String(h % 24).padStart(2, '0')}:00`
   const parts: string[] = []
   for (const run of slot.split(',')) {
+    // A day's night, 'YYYY-MM-DDN' (2026-12-10): no hour, after the day's hours.
+    const night = /^(\d{4}-\d{2}-\d{2})N$/.exec(run.trim())
+    if (night) {
+      parts.push(`${night[1]} night`)
+      continue
+    }
     const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{1,2})(?:\+(\d+))?)?$/.exec(run.trim())
     if (!m) continue
     const day = m[1] === REPEAT_DAY ? '' : m[1]!

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Platform, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { daySlot, inTemplate, repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
+import { daySlot, inTemplate, nightKey, nightSlot, repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, hourLabel, shiftDay, type Entry } from '@hissypad/core/hours';
 import { usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, slotPickerLines, type HoursStores } from '@hissypad/state/hours';
@@ -102,7 +102,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   const [templated] = useState(() => lines.length > 0 && lines.every((id) => inTemplate(usePad.getState().all, id)));
   const opens = template && template.next > today ? template.next : today;
   // A line given to a day with no hour opens on that day.
-  const day = picked ?? daySlot(value) ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
+  const day = picked ?? daySlot(value) ?? nightSlot(value) ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
   const slots = useMemo(() => daySlots(day, start), [day, start]);
   // The swipe in progress, as places in the line: where it started and where the finger is.
   const [run, setRun] = useState<{ from: number; to: number } | null>(null);
@@ -255,7 +255,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
             ? `${slotLabel(slotOf(over, over), today, start)}.`
             : chosen
               ? `Picked ${slotLabel(chosen, today, start)}. Tap an hour to add it or take it out.`
-              : value && current
+              : value && (current || nightSlot(value) || daySlot(value)) && !(templated && !current)
                 ? `${template ? 'The next one is in' : templated ? 'Its copies are in' : 'Now in'} ${templated && !template ? slotHoursLabel(value) : slotLabel(value, today, start)}. Tap the hours, or swipe across several.`
                 : templated
                   ? 'Each new one is put in the hours picked, on its day. Tap the hours, or swipe across several.'
@@ -297,6 +297,34 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
           />
         </View>
       )}
+      {/* The two large answers (Kevin, 2026-12-09): the day with no hour, and its night, which
+          the day lists after every hour. A tap on one is the pick. The specific hours are under them. */}
+      {!template && !templated && (
+        <View style={styles.boxes}>
+          {([
+            { slot: day, glyph: '\u2600', name: dayTitle(day, now, start), note: 'Any time', label: `${dayTitle(day, now, start)}, no hour` },
+            { slot: nightKey(day), glyph: '\u263E', name: day === today ? 'Tonight' : `${dayTitle(day, now, start)} night`, note: 'After the hours', label: day === today ? 'Tonight' : `${dayTitle(day, now, start)}, night` },
+          ] as const).map((box) => {
+            const here = value === box.slot;
+            return (
+              <Tap
+                key={box.slot}
+                aria-label={box.label}
+                disabled={here}
+                onPress={() => onPick(box.slot)}
+                style={[styles.box, { borderColor: here ? theme.ink : theme.line, backgroundColor: theme.paperRaised }, here && styles.boxHere]}
+                activeStyle={{ borderColor: theme.ink }}>
+                <Text aria-hidden style={[styles.glyph, { color: theme.ink }]}>{box.glyph}</Text>
+                <View style={styles.boxWords}>
+                  <Text numberOfLines={1} style={[styles.body, { color: theme.ink, fontWeight: '700' }]}>{box.name}</Text>
+                  <Text numberOfLines={2} style={[styles.small, { color: theme.inkSoft }]}>{here ? 'It is here now' : box.note}</Text>
+                </View>
+              </Tap>
+            );
+          })}
+        </View>
+      )}
+      <Text style={[styles.small, { color: theme.inkSoft }]}>{template || templated ? 'Its hours' : 'Or in specific hours'}</Text>
       <View>
         <View
           role="group"
@@ -362,17 +390,6 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
           activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
           <Text style={[styles.body, { color: theme.ink }]}>Not scheduled</Text>
         </Tap>}
-        {/* The day on screen with no hour: the line is for that day, and shows in Today when it comes. */}
-        {!template && !templated && (
-          <Tap
-            disabled={value === day}
-            aria-label={`${dayTitle(day, now, start)}, no hour`}
-            onPress={() => onPick(day)}
-            style={[styles.action, { borderColor: theme.line }]}
-            activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
-            <Text numberOfLines={1} style={[styles.body, { color: theme.ink }]}>{dayTitle(day, now, start)}, no hour</Text>
-          </Tap>
-        )}
         <Tap onPress={onCancel} style={[styles.action, { borderColor: theme.line }]} activeStyle={{ borderColor: theme.ink, backgroundColor: theme.paperRaised }}>
           <Text style={[styles.body, { color: theme.ink }]}>Cancel</Text>
         </Tap>
@@ -413,6 +430,12 @@ const styles = StyleSheet.create({
   date: { flexShrink: 1 },
   iconButton: { width: 40, height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
   calendar: { alignSelf: 'flex-start', width: 300, maxWidth: '100%', padding: 6, borderWidth: 1, borderRadius: 6 },
+  // Two boxes side by side, each tall enough to be the easy answer.
+  boxes: { flexDirection: 'row', gap: 8 },
+  box: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderRadius: 8 },
+  boxHere: { borderWidth: 2, paddingVertical: 9, paddingHorizontal: 11 },
+  boxWords: { flexShrink: 1 },
+  glyph: { fontSize: 24, lineHeight: 28, width: 28, textAlign: 'center' },
   hours: { gap: ROW_GAP },
   hourRow: { flexDirection: 'row', gap: GAP },
   // A column per hour: the picked bar, the box, the now bar. Tall enough for a finger.

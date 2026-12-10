@@ -5,7 +5,7 @@
 // given sub items before it goes. This file holds the queue, the targets and the commands;
 // the swipe itself is the app's.
 import { create } from 'zustand'
-import {
+import { nightKey, nightSlot,
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
   isLegacyName, boomerang, dayPlace, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
@@ -99,7 +99,7 @@ export function sortTarget(all: Rows, side: SortSide, choice: SortChoice = useSo
   if (side === 'left') return { padId: null, subId: null, name: SORT_DEFAULT_NAME.left, exists: true, isDefault: true, act: 'boomerang', day: lastBoomerangDue(day) }
   // The right side's setting can be another day: the side is then named for it ("Tomorrow").
   const picked = sortSlotNow()
-  const on = picked ? daySlot(picked) ?? slotStartDay(picked, start) ?? day : day
+  const on = picked ? daySlot(picked) ?? nightSlot(picked) ?? slotStartDay(picked, start) ?? day : day
   const name = on === day ? SORT_DEFAULT_NAME.right : slotLabel(on, day, start)
   return { padId: null, subId: null, name, exists: true, isDefault: true, act: 'today', day: on, slot: picked && !daySlot(picked) ? picked : null }
 }
@@ -131,14 +131,15 @@ export function sortSlotNow(): string | null {
   const { day } = dayNow()
   const by = daysBetween(at, day)
   const only = daySlot(slot)
-  return only ? shiftDay(only, by) : shiftSlot(slot, by)
+  const night = nightSlot(slot)
+  return only ? shiftDay(only, by) : night ? nightKey(shiftDay(night, by)) : shiftSlot(slot, by)
 }
 
 // A side's setting in a few words, for the link over the side's button: the day a card is
 // out until on the left; on the right the hours it is put in, or "No hour".
 export function sortSettingLabel(target: SortTarget): string {
   if (target.act === 'boomerang' && target.day) return dueWords(target.day)
-  if (target.act === 'today') return target.slot ? slotHoursLabel(target.slot) : 'No hour'
+  if (target.act === 'today') return target.slot ? (nightSlot(target.slot) ? 'Night' : slotHoursLabel(target.slot)) : 'No hour'
   return 'Pad'
 }
 // The pickers' headings when they are opened for a side's setting.

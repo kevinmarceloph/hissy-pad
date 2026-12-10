@@ -136,7 +136,21 @@ export function daySlot(slot: string | null | undefined): string | null {
   return slot && DAY_ONLY.test(slot) ? slot : null
 }
 
-export type DayPart = 'own' | 'scheduled' | 'upcoming' | 'recurring'
+// A line can also be given to a day's night (Kevin, 2026-12-10, as Things has This Evening):
+// its slot is the day and an N, 'YYYY-MM-DDN'. It is no hour: nothing moves it by the clock.
+// The day lists it after every hour (part 'tonight'), and left open it is late the day after,
+// like a line given to the day alone. It reads as no hours and as no day-only slot, so a
+// build from before sees a line in no day.
+const NIGHT = /^(\d{4}-\d{2}-\d{2})N$/
+export function nightKey(day: string): string {
+  return `${day}N`
+}
+// The day whose night a slot is, or null.
+export function nightSlot(slot: string | null | undefined): string | null {
+  return (slot && NIGHT.exec(slot)?.[1]) || null
+}
+
+export type DayPart = 'own' | 'scheduled' | 'tonight' | 'upcoming' | 'recurring'
 export interface DayKey {
   day: string
   start: number
@@ -150,7 +164,7 @@ export function parseDayKey(key: string | null | undefined): DayKey | null {
   if (!key) return null
   let k = dayKeys.get(key)
   if (k === undefined) {
-    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|upcoming|recurring))?$/.exec(key)
+    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|tonight|upcoming|recurring))?$/.exec(key)
     k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayPart | undefined) ?? null } : null
     if (dayKeys.size > 64) dayKeys.clear()
     dayKeys.set(key, k)
@@ -174,7 +188,7 @@ function daysApart(a: string, b: string): number {
 export interface DayPlace {
   part: DayPart
   late: number  // days late; 0 for a line given to the day itself
-  first: string // what it is ordered by: '' for one of the day's own, '!' for a late one (the Stale section, under them), the first hour it has in the day, '~' and its day or hour for one to come, '~~' for a template
+  first: string // what it is ordered by: '' for one of the day's own, the first hour it has in the day, '{' for the night's, '|' for a late one (the Stale section, under the list), '~' and its day or hour for one to come, '~~' for a template
 }
 // Where a line sits in a day's view; null when it is not in it.
 export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
@@ -183,11 +197,17 @@ export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
   if (r.repeat) return r.deletedAt === null ? { part: 'recurring', late: 0, first: '~~' } : null
   if (!r.slot) return null
   const only = daySlot(r.slot)
+  const night = nightSlot(r.slot)
   let was: string
   if (only) {
     if (only === k.day) return { part: 'own', late: 0, first: '' }
     if (only > k.day) return { part: 'upcoming', late: 0, first: `~${only}` }
     was = only
+  } else if (night) {
+    if (night === k.day) return { part: 'tonight', late: 0, first: '{' }
+    // (After that day's hours: 'U' follows the 'T' of an hour key.)
+    if (night > k.day) return { part: 'upcoming', late: 0, first: `~${night}U` }
+    was = night
   } else {
     if (onRepeatDay(r.slot)) return null
     const hours = slotHours(r.slot)
@@ -206,7 +226,7 @@ export function dayPlace(r: NodeRow | undefined, k: DayKey): DayPlace | null {
     if (!r.doneAt || r.doneAt < new Date(y, m - 1, d, k.start).toISOString()) return null
   }
   const late = daysApart(was, k.day)
-  return { part: 'own', late, first: late > 0 ? '!' : '' }
+  return { part: 'own', late, first: late > 0 ? '|' : '' }
 }
 
 // How late a line is, as its row says it: "Yesterday", "2 days late". '' when it is not.
@@ -408,7 +428,12 @@ export function slotLines(all: Rows, slot: string, blank = false): NodeRow[] {
   }
   const order = lineOrder(table)
   const at = (r: NodeRow) => order.get(r.id) ?? Infinity
-  return list.sort((a, b) => at(a) - at(b) || (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0) || (a.id < b.id ? -1 : 1))
+  // The view's own order first (Kevin, 2026-12-09: an hour and Today keep their own order):
+  // the lines that were placed there by `slotRank`, then the ones that never were, as the
+  // pads have them.
+  const placed = (a: NodeRow, b: NodeRow) =>
+    a.slotRank !== null && b.slotRank !== null ? (a.slotRank < b.slotRank ? -1 : a.slotRank > b.slotRank ? 1 : 0) : a.slotRank !== null ? -1 : b.slotRank !== null ? 1 : 0
+  return list.sort((a, b) => placed(a, b) || at(a) - at(b) || (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0) || (a.id < b.id ? -1 : 1))
 }
 
 // The lines an hour lists at its top level: the ones put in it, less any that sits under
@@ -498,11 +523,9 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
 
 // The rows an op changed in an hour's view (`view`, as scopeSlot gave it), back in table terms:
 //   - one of the hour's own lines still at the root goes back to its pad, where it was.
-//     Moved up or down among the others, it moves in its pad: to right after the hour's
-//     line now above it that has the same parent there (the same pad, the same line over
-//     it), or right before the one now below it. The hour still lists its lines as the
-//     pads have them, so a move past a line of another pad writes nothing (Kevin,
-//     2026-11-27: reorder in the hour; the hour's own order may become the one kept).
+//     Moved up or down among the others, it stays put in its pad and takes its place in
+//     the view's own order (`slotRank`), past lines of any pad (Kevin, 2026-12-09; from
+//     2026-11-27 until then it moved in its pad, among the lines that shared its parent).
 //   - a line moved out to the root joins the hour, and in its pad becomes the line after
 //     the one it came out from under (the hour's line above it in the view).
 //   - a line made at the root is new, and in this hour: in its pad it is the line after the
@@ -584,48 +607,73 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
     const place = above ? dayPlace(above, dayOf) : null
     return above && above.slot && place && (place.part !== 'own' || place.late > 0) ? above.slot : dayOf.day
   }
-  // The hour's own lines that the op moved among themselves, with the rank each takes in
-  // its pad. Lines that share a parent there keep the order the view now has them in.
+  // The view's own order (Kevin, 2026-12-09: an hour, and Today, keep their own order, so any
+  // line can be moved past any other whatever pad it lives in). A line moved among the
+  // view's top-level lines stays where it is in its pad and takes a `slotRank` there; so
+  // does one that joins the view. The lines it is ordered among are its group: all of an
+  // hour's; in a day, the day's own, each hour's, the night's, and each section's.
   const byRank = (a: NodeRow, b: NodeRow) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0)
-  const placed = new Map<string, string>()
-  const movers = new Set(changed.filter((r) => r.parentId === null && homes.has(r.id) && rows[r.id] !== undefined && rows[r.id]!.rank !== r.rank).map((r) => r.id))
-  if (movers.size > 0) {
-    const now = new Map(changed.map((r) => [r.id, r]))
-    const tops = (from: (id: string) => NodeRow | undefined) =>
-      [...homes.keys()].map(from).filter((r): r is NodeRow => r !== undefined && r.parentId === null).sort(byRank)
-    const before = tops((id) => rows[id])
-    const order = tops((id) => now.get(id) ?? rows[id])
-    const group = (list: NodeRow[], parentId: string | null) => list.filter((r) => homes.get(r.id)!.parentId === parentId).map((r) => r.id).join(' ')
-    const at = (id: string) => placed.get(id) ?? homes.get(id)!.rank
-    // The ranks taken right under a parent: the lines there that are not being moved, and
-    // the moved ones already placed.
-    const taken = (parentId: string | null) => {
-      const ranks: string[] = []
-      for (const id in all) {
-        const r = all[id]!
-        if (r.parentId === parentId && !movers.has(id) && (isLive(r) || homes.has(id))) ranks.push(r.rank)
-      }
-      for (const [id, rank] of placed) if (homes.get(id)!.parentId === parentId) ranks.push(rank)
-      return ranks
+  const now = new Map(changed.map((r) => [r.id, r]))
+  const topIds = new Set<string>(homes.keys())
+  for (const r of changed) if (r.parentId === null) topIds.add(r.id)
+  // The top-level lines as the op left them, top down, and as they were.
+  const tops = [...topIds].map((id) => now.get(id) ?? rows[id]).filter((r): r is NodeRow => r !== undefined && r.parentId === null && r.deletedAt === null).sort(byRank)
+  const wasAt = new Map([...homes.keys()].map((id) => rows[id]).filter((r): r is NodeRow => r !== undefined).sort(byRank).map((r, i) => [r.id, i]))
+  const touched = new Set(tops.filter((r) => !homes.has(r.id) || rows[r.id]?.rank !== r.rank).map((r) => r.id))
+  const slots = new Map<string, string | null>()
+  const ranked = new Map<string, string>()
+  if (touched.size > 0) {
+    for (const r of tops) slots.set(r.id, homes.has(r.id) ? r.slot : tag(r))
+    const groupOf = (r: NodeRow): string => {
+      if (!dayOf) return 'hour'
+      const p = dayPlace({ ...r, slot: slots.get(r.id) ?? null }, dayOf)
+      if (!p) return '?'
+      return p.part === 'own' ? (p.late > 0 ? 'stale' : 'own') : p.part === 'tonight' ? 'night' : p.first
     }
-    order.forEach((r, i) => {
-      if (!movers.has(r.id)) return
-      const parentId = homes.get(r.id)!.parentId
-      // Nothing changed among the lines it shares a parent with: it only passed another pad's.
-      if (group(before, parentId) === group(order, parentId)) return
-      const mate = (o: NodeRow) => homes.get(o.id)!.parentId === parentId
-      const prev = order.slice(0, i).reverse().find(mate)
-      const next = order.slice(i + 1).find((o) => mate(o) && !movers.has(o.id))
-      if (prev) {
-        const from = at(prev.id)
-        const after = taken(parentId).filter((x) => x > from).sort()[0] ?? null
-        placed.set(r.id, between(from, after))
-      } else if (next) {
-        const to = at(next.id)
-        const under = taken(parentId).filter((x) => x < to).sort().at(-1) ?? null
-        placed.set(r.id, between(under, to))
+    // In a day the list is one: its own lines, the hours' and the night's. A line moved past
+    // one of another of those groups joins it (Kevin: a Tonight line is dragged up to be done
+    // now): moved up, the group of the line now right under it; moved down, of the one right
+    // over it. It takes that group's day, hour or night. The sections under the list
+    // (Stale, Future Dates, Recurring) are not joined by a move.
+    const inList = (g: string) => g === 'own' || g === 'night' || /^\d/.test(g)
+    if (dayOf) {
+      tops.forEach((r, i) => {
+        if (!touched.has(r.id) || !homes.has(r.id)) return
+        const at = wasAt.get(r.id) ?? 0
+        const next = tops.slice(i + 1).find((o) => !touched.has(o.id) && wasAt.has(o.id))
+        const prev = tops.slice(0, i).reverse().find((o) => !touched.has(o.id) && wasAt.has(o.id))
+        const to = next && wasAt.get(next.id)! < at ? next : prev && wasAt.get(prev.id)! > at ? prev : null
+        if (!to) return
+        const g = groupOf(to)
+        if (g !== groupOf(r) && inList(g) && inList(groupOf(r))) slots.set(r.id, g === 'own' ? dayOf.day : g === 'night' ? nightKey(dayOf.day) : g)
+      })
+    }
+    const groups = new Map<string, NodeRow[]>()
+    for (const r of tops) {
+      const g = groupOf(r)
+      const list = groups.get(g)
+      if (list) list.push(r)
+      else groups.set(g, [r])
+    }
+    for (const list of groups.values()) {
+      if (!list.some((r) => touched.has(r.id))) continue
+      const kept = (r: NodeRow) => all[r.id]?.slotRank ?? null
+      const fixed = list.filter((r) => !touched.has(r.id))
+      // The others already have an order of their own that says what is drawn: the moved ones
+      // go between. Else every line of the group is given its place as drawn.
+      if (fixed.every((r, i) => kept(r) !== null && (i === 0 || kept(fixed[i - 1]!)! < kept(r)!))) {
+        let last: string | null = null
+        list.forEach((r, i) => {
+          if (!touched.has(r.id)) return void (last = kept(r))
+          const next = list.slice(i + 1).find((o) => !touched.has(o.id))
+          last = between(last, next ? kept(next) : null)
+          ranked.set(r.id, last)
+        })
+      } else {
+        const ranks = ranksBetween(null, null, list.length)
+        list.forEach((r, i) => ranked.set(r.id, ranks[i]!))
       }
-    })
+    }
   }
   const out: NodeRow[] = []
   for (const r of [...changed].sort(byRank)) {
@@ -633,24 +681,32 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
     if (r.parentId === null) {
       const home = homes.get(r.id)
       const stored = all[r.id]
-      if (home) back = { ...r, parentId: home.parentId, rank: placed.get(r.id) ?? home.rank }
+      if (home) back = { ...r, parentId: home.parentId, rank: home.rank, slot: r.deletedAt === null && slots.has(r.id) ? slots.get(r.id)! : r.slot }
       else {
         const place = after(r)
         if (place) back = { ...r, ...place, slot: tag(r) }
         else if (stored) back = { ...r, parentId: stored.parentId, rank: stored.rank, slot: tag(r) }
         else back = { ...r, parentId: into, rank: fresh.get(r.id)!, slot: tag(r) }
       }
+      const rank = ranked.get(r.id)
+      if (rank !== undefined) back = { ...back, slotRank: rank }
     }
     const was = all[r.id]
     if (was && view.archived.has(r.id) && back.deletedAt === null) back = { ...back, deletedAt: was.deletedAt }
     if (was && sameRow({ ...back, updatedAt: was.updatedAt }, was)) continue
     out.push(back)
   }
+  // The lines of a group that were given their place with the moved one.
+  const stamp = changed.reduce((max, r) => (r.updatedAt > max ? r.updatedAt : max), '')
+  for (const [id, rank] of ranked) {
+    const was = all[id]
+    if (now.has(id) || !was || was.slotRank === rank) continue
+    out.push({ ...was, slotRank: rank, updatedAt: stamp })
+  }
   if (view.archived.size === 0) return out
   // What the view holds after the op: a live line with an archived one over it goes with it.
   const held: Record<string, NodeRow> = { ...rows }
   for (const r of changed) held[r.id] = r
-  const stamp = changed.reduce((max, r) => (r.updatedAt > max ? r.updatedAt : max), '')
   for (const id in held) {
     const r = held[id]!
     if (view.archived.has(id) || r.deletedAt !== null) continue
@@ -735,6 +791,14 @@ export function slotLabel(slot: string, today?: string, start = 0, nowHour?: str
     const [y = 1970, m = 1, d = 1] = only.split('-').map(Number)
     return new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })
   }
+  const night = nightSlot(slot)
+  if (night) {
+    if (today && night === today) return 'Tonight'
+    if (today && night === shiftDay(today, -1)) return 'Last night'
+    if (today && night === shiftDay(today, 1)) return 'Tomorrow night'
+    const [y = 1970, m = 1, d = 1] = night.split('-').map(Number)
+    return `${new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short' })}, night`
+  }
   const days: { day: string; hours: string[]; now: boolean }[] = []
   for (const p of slotRuns(slot)) {
     const hour = p.hours > 1 ? `${hourWord(p.hour)}-${hourWord((p.hour + p.hours) % 24)}` : hourWord(p.hour)
@@ -771,7 +835,8 @@ export function slotChip(slot: string, day?: string, now: Date = new Date(), sta
 // is overdue, and its hour chip says so (Kevin, 2026-11-27).
 export function slotPast(slot: string | null | undefined, now: Date = new Date(), start = 0): boolean {
   // A day with no hour is over once the day after it has started.
-  const only = daySlot(slot)
+  // (A night too: nothing makes it late by the clock before that.)
+  const only = daySlot(slot) ?? nightSlot(slot)
   if (only) return slotKey(shiftDay(only, 1), start) <= slotKey(todayKey(now), now.getHours())
   const last = slotHours(slot).at(-1)
   return last !== undefined && last < slotKey(todayKey(now), now.getHours())

@@ -254,7 +254,7 @@ function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' |
       id: copyId,
       parentId: id === src ? top.parentId : (ids.get(index.parentOf.get(id) ?? '') ?? top.id),
       rank: id === src ? top.rank : s.rank,
-      done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null,
+      done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null,
       due: null, fresh: false, repeat: null, origin: null,
       updatedAt: stamp, deletedAt: null, trashed: false,
     })
@@ -532,7 +532,7 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
         for (const r of [latest]) {
           const stamp = at > r.updatedAt ? at : ctx.now()
           // It stays where it is, in its pad (2026-12-09; moved to the top of the Inbox before).
-          out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, laterRank: null, slot: repeatSlot(rule, day) ?? day, updatedAt: stamp } }
+          out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, laterRank: null, slot: repeatSlot(rule, day) ?? day, slotRank: null, updatedAt: stamp } }
           // The lines under it that are in an hour move to the same hours of the new day.
           for (const id of descendantIds(buildIndex(out), r.id)) {
             const d = out[id]!

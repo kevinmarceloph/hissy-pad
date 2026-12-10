@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { idOf, insertAt, remove, setDone, setSlot, slotKey } from '@hissypad/core';
+import { idOf, insertAt, nightKey, remove, setDone, setSlot, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
 import { applyAll, cmdFoldSection, dayNow, loadPad, resetStore, todayShown, usePad, visibleIds } from '@hissypad/state';
 import { cmdSetSlot, createDayStore, createFlagStore } from '@hissypad/state/hours';
@@ -227,10 +227,12 @@ describe('Today inside Hours', () => {
   });
 
   it('leaves out the lines of a folded section, and has them back when it is opened', async () => {
-    await setup();
-    await act(async () => cmdFoldSection('scheduled', true));
+    const { day } = await setup();
+    // (The lines with an hour are part of the day's list since 2026-12-10; Tonight folds.)
+    await act(async () => applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'water the plants')], nightKey(day))));
+    await act(async () => cmdFoldSection('tonight', true));
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
-    await act(async () => cmdFoldSection('scheduled'));
+    await act(async () => cmdFoldSection('tonight'));
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
   });
 

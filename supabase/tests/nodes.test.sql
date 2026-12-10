@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(68);
+select plan(70);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -195,6 +195,11 @@ select is((select updated_at from public.nodes where id = 'aaaaaaaa-0000-0000-00
 update public.nodes set text = 'older', updated_at = '2026-12-09T04:30:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select isnt((select text from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'older', 'last write wins again after the move');
 select is(has_function_privilege('authenticated', 'public.nodes_move_later()', 'execute'), false, 'a signed-in user cannot run the move');
+
+-- slot_rank (2026-12-10): a line's place in its hour's and its day's own order.
+select is((select slot_rank from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'slot_rank defaults to null');
+update public.nodes set slot = '2026-12-10N', slot_rank = 'a0', updated_at = '2026-12-10T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select slot || ' ' || slot_rank from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-10N a0', 'a line keeps a night and its place in the day');
 
 select * from finish();
 rollback;
