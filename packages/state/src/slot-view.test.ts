@@ -292,28 +292,26 @@ describe('the toolbar in an open hour', () => {
   })
 })
 
-describe('doing puts a line in the hour it is now', () => {
+describe('doing gives a line no hour', () => {
   afterEach(() => vi.useRealTimers())
   const at = (hour: number) => vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(2026, 10, 25, hour, 20))
 
-  it('from the switch: doing adds the hour, done does not, and undo takes it back', () => {
+  it('from the switch: a line with no hour has none as doing or as done', () => {
     at(14)
     select([id('B')], id('B'))
     cmdSetState('doing')
-    expect(all()[id('B')]).toMatchObject({ doing: true, slot: slotKey('2026-11-25', 14) })
-    undo()
-    expect(all()[id('B')]).toMatchObject({ doing: false, slot: null })
+    expect(all()[id('B')]).toMatchObject({ doing: true, slot: null })
     select([id('C')], id('C'))
     cmdSetState('done')
     expect(all()[id('C')]).toMatchObject({ done: true, slot: null })
   })
 
-  it('inside an open hour: the line keeps that hour and gains this one', () => {
+  it('inside an open hour: the line keeps that hour and gains no other', () => {
     at(10)
     openSlot(H)
     select([id('A')], id('A'))
     cmdSetState('doing')
-    expect(all()[id('A')]).toMatchObject({ doing: true, slot: slotKey('2026-11-25', 9, 2) })
+    expect(all()[id('A')]).toMatchObject({ doing: true, slot: H })
     expect(view()).toBe('U\nA\n  A1\n  A2')
   })
 })
