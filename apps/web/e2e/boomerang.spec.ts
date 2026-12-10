@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { pickLater } from './later'
-import { expectPadOpen, goLater, goPads, padTab } from './nav'
+import { expectPadOpen, goLater, goPads, newPad, openPad } from './nav'
 
 const SHOTS = process.env.BOOMERANG_SHOTS // a directory: save screenshots of each step
 
@@ -10,13 +10,13 @@ const SHOTS = process.env.BOOMERANG_SHOTS // a directory: save screenshots of ea
 // day's heading; the same button's picker says Now, and the line is back in the Inbox,
 // underlined, with its flag.
 test('a line is given a reminder from the floating button, and Later lists it', async ({ page }, info) => {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   // Move to… floats only when there is a pad to move to: make one, and come back to the Inbox.
-  await page.getByRole('button', { name: 'New pad' }).click()
+  await newPad(page)
   await page.getByLabel('Pad name').fill('Work')
   await page.getByRole('button', { name: 'Create' }).click()
   await page.keyboard.press('Escape')
-  await padTab(page, /^Inbox/).click()
+  await openPad(page, /^Inbox/)
   await page.getByRole('button', { name: 'Select line' }).first().click()
 
   // Every floating button is inside the window and is the thing under its own centre.
@@ -76,7 +76,7 @@ test('Sort\'s card gives its line a reminder and deals the next one', async ({ p
   await pickLater(page, 3)
   await expect(page.getByRole('status')).toContainText('1 line is in Later until')
   await expect(text).toHaveText('Today')
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await expectPadOpen(page, /^Inbox/)
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad$/ })).toHaveCount(0)
   await goLater(page)
@@ -85,7 +85,7 @@ test('Sort\'s card gives its line a reminder and deals the next one', async ({ p
 })
 
 test('the new item\'s card gives the item a reminder from the start, and No reminder takes it off', async ({ page }, info) => {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await page.getByRole('button', { name: 'New item' }).click()
   const card = page.locator('dialog.create')
   await card.locator('.sort-text').fill('renew the passport')
@@ -117,12 +117,12 @@ test('the new item\'s card gives the item a reminder from the start, and No remi
 // it. The pad icon stays at the card's top right.
 test('a card has hour, Later and move, and keeps the pad icon at its top right', async ({ page }, info) => {
   // A pad to move to (Today is a view, not a place), then Sort on the Inbox.
-  await page.goto('/#pads')
-  await page.getByRole('button', { name: 'New pad' }).click()
+  await page.goto('/#pad')
+  await newPad(page)
   await page.getByLabel('Pad name').fill('Work')
   await page.getByRole('button', { name: 'Create' }).click()
   await page.keyboard.press('Escape')
-  await padTab(page, /^Inbox/).click()
+  await openPad(page, /^Inbox/)
   await page.getByRole('button', { name: 'Sort', exact: true }).click()
   const names = (scope: ReturnType<typeof page.locator>) => scope.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
   await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Welcome to HissyPad')
@@ -147,7 +147,7 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   await expect(page.getByRole('status')).toContainText('Moved to “Work”')
   await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Today')
 
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await page.getByRole('button', { name: 'New item' }).click()
   const card = page.locator('dialog.create')
   await expect(card.locator('.sort-text')).toBeVisible()
@@ -159,13 +159,13 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   await expect(card.getByLabel('Where the new item goes')).toHaveValue(/.+/)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/7-create-buttons-${info.project.name}.png` })
   await card.getByRole('button', { name: 'Add', exact: true }).click()
-  await padTab(page, /^Work/).click()
+  await openPad(page, /^Work/)
   await expect(page.locator('.row .text').first()).toHaveText('buy stamps')
 })
 
 // Lines with reminders for different days, picked together in Later: the picker still offers No reminder.
 test('No reminder is offered for a selection with different days', async ({ page }, info) => {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   const rows = page.locator('.row')
   const first = async () => (await rows.locator('.text').first().textContent())!
   const a = await first()

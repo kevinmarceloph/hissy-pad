@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { expectPadOpen, padTab, padNames, goPads } from './nav'
+import { expectPadOpen, goPads, openPad, padNames, toList } from './nav'
 
 // Today is a view, not a pad: the lines given to the day, from every pad. In a real browser:
 // a line of the Inbox is given to today with no hour from the toolbar's Hour… picker, Today
@@ -26,7 +26,7 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 
   // The Inbox with two lines of its own in place of the welcome sample.
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await page.getByRole('button', { name: 'Select line' }).first().click()
   await page.keyboard.press('Control+a')
   await page.keyboard.press('Delete')
@@ -37,8 +37,9 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   expect(await lines(page)).toEqual(['call the dentist', 'read chapter 13'])
-  const inbox = padTab(page, /^Inbox/)
+  await toList(page)
   await expect(padNames(page)).toHaveText(['Inbox'])
+  await openPad(page, /^Inbox/)
   await expectPadOpen(page, /^Inbox/)
 
   // The first line, given to today with no hour: the picker's footer has the day's button.

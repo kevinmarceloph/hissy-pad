@@ -1,27 +1,49 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 
 // The page has two layouts: the sidebar at 900px and wider (DESK_MIN in src/app/deskSide.ts),
-// where the pads are a list down the side, and the top bar under that, where they are tabs.
-// These find the same things in either, so one test runs in both profiles.
+// where the pads are a list down the side beside the pad, and the top bar under that, where
+// the Pads mode is two screens: the same list as the whole page, then a pad with the way back
+// in its first row (2026-12-10; a row of tabs until then). These find the same things in
+// either, so one test runs in both profiles. The tests start on a pad (`/#pad`).
 export const isDesk = (page: Page): boolean => (page.viewportSize()?.width ?? 0) >= 900
 
-// A pad's tab, or its item in the sidebar.
-export const padTab = (page: Page, name: RegExp): Locator =>
-  isDesk(page) ? page.getByRole('navigation', { name: 'Pads' }).getByRole('button', { name }) : page.getByRole('tab', { name })
+// To the list of pads. With the sidebar it is always there.
+export const toList = async (page: Page) => {
+  if (isDesk(page)) return
+  const back = page.getByRole('button', { name: 'All pads' })
+  if (await back.isVisible()) await back.click()
+  await expect(page.getByRole('navigation', { name: 'Pads' })).toBeVisible()
+}
+
+// A pad's item in the list of pads.
+export const padTab = (page: Page, name: RegExp): Locator => page.getByRole('navigation', { name: 'Pads' }).getByRole('button', { name })
+
+// Open a pad from the list, wherever the page is in the Pads mode.
+export const openPad = async (page: Page, name: RegExp) => {
+  await toList(page)
+  await padTab(page, name).click()
+}
+
+// The New pad dialog, from the list's last entry.
+export const newPad = async (page: Page) => {
+  await toList(page)
+  await page.getByRole('button', { name: 'New pad' }).click()
+}
 
 // That pad is the one on screen.
 export const expectPadOpen = (page: Page, name: RegExp) =>
-  isDesk(page) ? expect(padTab(page, name)).toHaveAttribute('aria-current', 'page') : expect(padTab(page, name)).toHaveAttribute('aria-selected', 'true')
+  isDesk(page) ? expect(padTab(page, name)).toHaveAttribute('aria-current', 'page') : expect(page.locator('.pad-head > h2')).toHaveText(name)
 
-// The names of the pads, in order.
-export const padNames = (page: Page): Locator => page.locator(isDesk(page) ? '.side-pads .side-row .name' : '[role=tab] .name')
+// The names of the pads, in order. Where there is no sidebar the list has to be on screen (`toList`).
+export const padNames = (page: Page): Locator => page.locator('.side-pads .side-row .name')
 
 // A mode's button (Hours, Today, Pads) is the one lit.
 export const expectMode = (page: Page, name: string) =>
   expect(page.getByRole('button', { name, exact: true })).toHaveAttribute(isDesk(page) ? 'aria-current' : 'aria-pressed', isDesk(page) ? 'page' : 'true')
 
-// To the Pads mode. The sidebar has no button for the mode itself (its Pads is the heading
-// that folds the list): there a pad's item goes to it, and these tests' pad is the Inbox.
+// To the Pads mode, on a pad. The sidebar has no button for the mode itself (its Pads is the
+// heading that folds the list): there a pad's item goes to it, and these tests' pad is the
+// Inbox. With no sidebar the nav's Pads goes back to the screen the mode was on, which is a pad.
 export const goPads = (page: Page) =>
   isDesk(page) ? padTab(page, /^Inbox/).click() : page.getByRole('button', { name: 'Pads', exact: true }).click()
 

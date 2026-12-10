@@ -49,39 +49,70 @@ describe('top bar', () => {
     expect(document.documentElement.dataset.theme).toBe('')
   })
 
-  it('the switcher goes between Pad and Hours and marks the open one; Sort is a screen of the pad, behind the button beside the tabs', async () => {
+  it('the switcher goes between Pad and Hours and marks the open one; Sort is a screen of the pad, behind the button at the right of the pad\'s name', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
     expect(button('Pads')).toHaveAttribute('aria-pressed', 'true')
-    // Search, Sort, the Archive, then the list of pads, at the right of the tabs.
-    const tools = [...document.querySelectorAll('.pads > button')].map((b) => b.getAttribute('aria-label'))
-    expect(tools).toEqual(['Search', 'Sort', 'Open the Archive', 'Jump to a pad'])
+    // A pad's first row: the way back to the list of pads, then Search and Sort at the right.
+    const tools = [...document.querySelectorAll('.pad-head > button')].map((b) => b.getAttribute('aria-label'))
+    expect(tools).toEqual(['All pads', 'Search', 'Sort'])
     await user.click(button('Sort'))
     expect(location.hash).toBe('#sort')
     // Still the Pad mode: Sort deals the pad it was opened from.
     expect(button('Pads')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('textbox', { name: 'Line text' })).toHaveTextContent('a')
-    // No pad tabs in Sort and no pad to pick: its title says the pad.
-    expect(screen.queryByRole('tab', { name: /Inbox/ })).toBeNull()
+    // No way to the list of pads in Sort and no pad to pick: its title says the pad.
+    expect(screen.queryByRole('button', { name: 'All pads' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Pad to sort' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
     // Close, and the Pad mode's own button, go back to the pad.
     await user.click(button('Close'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    expect(location.hash).toBe('#pads')
+    expect(location.hash).toBe('#pad')
     await user.click(button('Sort'))
     await user.click(button('Pads'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    // The Archive has nothing to deal.
-    await user.click(button('Open the Archive'))
-    expect(button('Sort')).toBeDisabled()
-    await user.click(screen.getByRole('tab', { name: /Inbox/ }))
-    expect(button('Sort')).toBeEnabled()
     await user.click(button('Hours'))
     expect(button('Hours')).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.queryByRole('tab', { name: /Inbox/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'All pads' })).toBeNull()
+    // Back in Pads the pad is still the one on screen.
     await user.click(button('Pads'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
+  })
+
+  it('with no sidebar Pads is two screens: the list of pads, then a pad with the way back', async () => {
+    const user = userEvent.setup()
+    await mount('a\nb\n\nc')
+    const list = () => screen.queryByRole('navigation', { name: 'Pads' })
+    // On a pad: its name, no list, and "Archive N completed" only where a pad is.
+    expect(list()).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Inbox' })).toBeInTheDocument()
+    // The way back, and a second press of the nav's Pads, both go to the list.
+    await user.click(button('All pads'))
+    expect(location.hash).toBe('#pads')
+    expect(screen.queryByRole('tree')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Pads' })).toBeInTheDocument()
+    expect(within(list()!).getAllByRole('button').map((b) => b.textContent)).toEqual(['Inbox', 'Archive', '+New pad'])
+    // The list has no line toolbar, no Sort and nothing to archive.
+    expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Archive \d+ completed$/ })).toBeNull()
+    await user.click(within(list()!).getByRole('button', { name: /^Inbox/ }))
+    expect(location.hash).toBe('#pad')
+    expect(screen.getByRole('tree')).toBeInTheDocument()
+    await user.click(button('Pads'))
+    expect(list()).not.toBeNull()
+    // The mode keeps the screen it was on: from Hours, Pads is the list again.
+    await user.click(button('Hours'))
+    await user.click(button('Pads'))
+    expect(list()).not.toBeNull()
+    // The Archive is an entry of the list, and has nothing to deal.
+    await user.click(within(list()!).getByRole('button', { name: 'Archive' }))
+    expect(document.querySelector('.pad-head h2')).toHaveTextContent('Archive')
+    expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull()
+    // #pads is the list and #pad a pad, from the address too.
+    location.hash = '#pads'
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(await screen.findByRole('navigation', { name: 'Pads' })).toBeInTheDocument()
   })
 
   it('with no mode in the address the app opens on Hours', async () => {

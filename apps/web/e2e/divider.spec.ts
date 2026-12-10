@@ -6,7 +6,7 @@ const SHOTS = process.env.DIVIDER_SHOTS // a directory: save screenshots of each
 // under it come out beside it, its words sit in the middle of the rule, and the line right
 // under it cannot be indented (button off, Tab does nothing).
 test('a line becomes a section divider: centered, nothing under it, no indent below it', async ({ page }, info) => {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   const row = (text: string) => page.locator('.row', { has: page.locator('.text', { hasText: new RegExp(`^${text}$`) }) })
   const level = (text: string) => row(text).getAttribute('aria-level')
 

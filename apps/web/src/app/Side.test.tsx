@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { idOf, setSlot, shape, slotKey } from '@hissypad/core'
 import { dayKey } from '@hissypad/core/hours'
@@ -12,10 +12,10 @@ import { authRedirect } from '../platform/os'
 
 type Shell = Window & { hissypadMac?: { version: string; notifications: boolean }; hissypadOpen?: (params: Record<string, string>) => void }
 
-async function mount(outline?: string) {
+async function mount(outline?: string, hash = '#pads') {
   resetStore(outline)
   useToast.setState({ text: null, at: 0 })
-  location.hash = '#pads'
+  location.hash = hash
   render(<App />)
   await screen.findByRole('tree')
 }
@@ -67,8 +67,8 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     await mount('a\nb')
     await user.click(screen.getByRole('button', { name: 'Today' }))
     expect(await screen.findByRole('heading', { name: 'Today' }, { timeout: 8000 })).toBeTruthy()
-    // Nothing is given to the day yet.
-    expect(texts()).toBe('')
+    // Nothing is given to the day yet. (The day's lines open a beat after its heading is drawn.)
+    await waitFor(() => expect(texts()).toBe(''))
     await user.click(pads().getByRole('button', { name: /Inbox/ }))
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
     expect(texts()).toBe('a\nb')
@@ -251,9 +251,10 @@ describe('in a browser', () => {
 
   it('keeps the top bar on a narrow one and comes back to the page after a sign-in', async () => {
     Element.prototype.scrollIntoView = () => {}
-    await mount('a')
+    await mount('a', '#pad')
     expect(screen.getByRole('group', { name: 'Mode' })).toBeTruthy()
-    expect(screen.getByRole('tablist', { name: 'Pads' })).toBeTruthy()
+    // And no sidebar: the pad has the way back to the list of pads in its first row.
+    expect(screen.getByRole('button', { name: 'All pads' })).toBeTruthy()
     expect(authRedirect()).toBe(window.location.origin)
   })
 })

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { idOf, shape } from '@hissypad/core'
 import { App } from '../app/App'
@@ -62,7 +62,7 @@ describe('sort', () => {
     expect(scrolled).toContain(b.id)
   })
 
-  it('deals the pad it was opened from: the title says which, with no pad tabs and no pad to pick', async () => {
+  it('deals the pad it was opened from: the title says which, with no list of pads and no pad to pick', async () => {
     const user = userEvent.setup()
     resetStore('A\n  A1\n  A2\nB')
     render(<App />)
@@ -73,20 +73,21 @@ describe('sort', () => {
       openPad(null)
     })
     await user.click(button('Sort'))
-    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'All pads' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Pad to sort' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
     expect(cardText()).toBe('A')
     // Close goes back to the pad, which is the one that was sorted.
     await user.click(button('Close'))
     expect(usePad.getState().padId).toBeNull()
-    await user.click(screen.getByRole('tab', { name: /Work/ }))
+    await user.click(button('All pads'))
+    await user.click(within(screen.getByRole('navigation', { name: 'Pads' })).getByRole('button', { name: /Work/ }))
     await user.click(button('Sort'))
     expect(screen.getByRole('heading', { name: 'Sort Work' })).toBeInTheDocument()
     expect(screen.getByText('Nothing to sort in this pad.')).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(usePad.getState().padId).toBe(work)
-    expect(screen.getByRole('tab', { name: /Work/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('heading', { name: 'Work' })).toBeInTheDocument()
   })
 
   it('arrow keys and buttons send cards left, right and up; Back takes one back; the end shows a tally', async () => {

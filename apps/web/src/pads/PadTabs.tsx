@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
-import { createPortal } from 'react-dom'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, jumpList, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, subName, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
@@ -16,19 +15,20 @@ const FIXED_ICON: Record<FixedTab, () => ReactElement> = { Today: HoursIcon, Inb
 
 type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }
 
-// The pads as a row of tabs under the title. Today and Inbox are always first, each
-// with its icon, and cannot be renamed, moved or deleted; clicking the open tab of any
-// other pad opens its name, place and delete.
+// The pads as a list down the page: Inbox first, then every pad with its sub-pads under it,
+// then the hidden pads' entry, the Archive and a new pad. It is the sidebar's list (the Mac
+// app, a wide window), and where there is no sidebar the same list is the Pads mode's first
+// screen, the whole page (Kevin, 2026-12-10: a row of tabs under the title until then).
 //
-// `side`: the Mac app's sidebar draws them as a list down the page instead, every pad with
-// its sub-pads under it. `active` is whether the Pad mode is what is on screen (the open
-// pad is only marked then), and `go` runs an opening from any mode and ends in the pad.
+// `active` is whether a pad is what is on screen (the open pad is only marked then, and
+// only the marked one has its menu), and `go` runs an opening and ends in the pad.
 export type SidePads = { active: boolean; go: (open: () => void) => void }
 
-// `onSort` opens Sort on the open pad: its button is at the right, before the Archive's.
-// `onSearch` opens Search: its button is the first at the right (Kevin, 2026-12-09: the top
-// bar had it).
-export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: () => void; onSearch?: () => void } = {}) {
+// `head` (no sidebar): the pad's own first row instead of the list. The way back to the
+// list, the pad's name, its menu (name, place, look, fold in, archive), then Search and Sort.
+export type PadHeadAsk = { onBack: () => void; onSort: () => void; onSearch: () => void }
+
+export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } = {}) {
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const dayId = usePad((s) => s.dayId)
@@ -48,13 +48,7 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
   const [name, setName] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [into, setInto] = useState('')
-  // The sub-pad menu of one tab: which pad, and where its chevron is on screen.
-  const [subs, setSubs] = useState<{ key: string; left: number; top: number } | null>(null)
-  // The list of every pad and sub-pad at the right end, for when the tabs run past the edge.
-  const [jump, setJump] = useState<{ right: number; top: number } | null>(null)
-  const tablist = useRef<HTMLDivElement>(null)
   const places = useMemo(() => placeList(all), [all])
-  const jumps = useMemo(() => jumpList(all, hiddenShown, padId), [all, hiddenShown, padId])
   const hiddenLabel = hiddenShown ? 'Hide the hidden pads' : `Hidden pads (${hiddenCount})`
 
   useEffect(() => {
@@ -67,14 +61,6 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
     input.current?.select()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet])
-
-  function pick(p: PadItem) {
-    if (isOpen(p)) {
-      if (p.id !== null && !p.fixed) setSheet({ mode: 'edit', padId: p.id })
-      return
-    }
-    openPadItem(p)
-  }
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -107,69 +93,6 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
   // A pad folds into any other pad or sub-pad, not into one of its own.
   const foldTargets = sheet?.mode === 'edit' ? places.filter((p) => p.padId !== sheet.padId) : []
 
-  useEffect(() => {
-    if (!subs && !jump) return
-    const shut = () => { setSubs(null); setJump(null) }
-    const close = (e: Event) => {
-      if (!(e.target as HTMLElement).closest?.('.pads .subs, .pads .jump, .sub-menu')) shut()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') shut()
-    }
-    const gone = (e: Event) => {
-      // Scrolling inside the open list itself keeps it open.
-      if (!(e.target instanceof Element && e.target.closest('.sub-menu'))) shut()
-    }
-    document.addEventListener('pointerdown', close)
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('resize', gone)
-    window.addEventListener('scroll', gone, true)
-    return () => {
-      document.removeEventListener('pointerdown', close)
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('resize', gone)
-      window.removeEventListener('scroll', gone, true)
-    }
-  }, [subs, jump])
-
-  // The open tab stays in view when the row is wider than the page.
-  useEffect(() => {
-    const list = tablist.current
-    const tab = list?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']")
-    if (!list || !tab) return
-    const l = tab.offsetLeft - list.offsetLeft
-    if (l < list.scrollLeft) list.scrollLeft = l - 8
-    else if (l + tab.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = l + tab.offsetWidth - list.clientWidth + 8
-  }, [padId, pads.length, inArchive])
-
-  // A mouse wheel has no sideways: over the tabs, its up and down scroll them left and right.
-  useEffect(() => {
-    const list = tablist.current
-    if (!list) return
-    const wheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || list.scrollWidth <= list.clientWidth) return
-      e.preventDefault()
-      list.scrollLeft += e.deltaY
-    }
-    list.addEventListener('wheel', wheel, { passive: false })
-    return () => list.removeEventListener('wheel', wheel)
-  }, [])
-
-  function toggleJump(el: HTMLElement) {
-    if (jump) return setJump(null)
-    setSubs(null)
-    const r = el.getBoundingClientRect()
-    setJump({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 4 })
-  }
-
-  function toggleSubs(key: string, el: HTMLElement) {
-    setJump(null)
-    if (subs?.key === key) return setSubs(null)
-    const r = el.getBoundingClientRect()
-    const half = 96
-    setSubs({ key, left: Math.min(Math.max(r.left + r.width / 2, half + 8), window.innerWidth - half - 8), top: r.bottom + 4 })
-  }
-
   const lines = sheet?.mode === 'edit' ? padTopLines(all, sheet.padId) : 0
 
   const sheetDialog = (
@@ -187,8 +110,8 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
               <div className="field order">
                 <span>Place among the pads</span>
                 <div>
-                  <button type="button" onClick={() => cmdMovePad(sheet.padId, -1)} disabled={i <= first} aria-label={side ? 'Move pad up' : 'Move pad left'}>{side ? '↑ Move up' : '← Move left'}</button>
-                  <button type="button" onClick={() => cmdMovePad(sheet.padId, 1)} disabled={i < 0 || i >= pads.length - 1} aria-label={side ? 'Move pad down' : 'Move pad right'}>{side ? 'Move down ↓' : 'Move right →'}</button>
+                  <button type="button" onClick={() => cmdMovePad(sheet.padId, -1)} disabled={i <= first} aria-label="Move pad up">↑ Move up</button>
+                  <button type="button" onClick={() => cmdMovePad(sheet.padId, 1)} disabled={i < 0 || i >= pads.length - 1} aria-label="Move pad down">Move down ↓</button>
                 </div>
               </div>
             )
@@ -198,7 +121,7 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
           {sheet?.mode === 'edit' && (
             <label className="field check-field">
               <input type="checkbox" checked={all[sheet.padId]?.countHidden !== true} onChange={(e) => cmdSetPadCount(sheet.padId, e.target.checked)} />
-              <span>Show the count of open lines {side ? 'beside this pad' : 'on this tab'}</span>
+              <span>Show the count of open lines beside this pad</span>
             </label>
           )}
           {sheet?.mode === 'edit' && (
@@ -297,107 +220,28 @@ export function PadTabs({ side, onSort, onSearch }: { side?: SidePads; onSort?: 
     )
   }
 
+  // The pad's first row, where there is no sidebar.
+  const open = inArchive ? null : pads.find(isOpen)
   return (
-    <nav className="pads" aria-label="Pads">
-      <div role="tablist" aria-label="Pads" ref={tablist}>
-        {pads.map((p) => {
-          const key = padKey(p)
-          const Glyph = p.fixed ? FIXED_ICON[p.fixed] : null
-          const showCounts = p.countShown
-          return (
-            <span key={key} className={p.fixed ? 'pad-tab fixed' : 'pad-tab'}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={isOpen(p)}
-                title={(isOpen(p) && p.id !== null && !p.fixed ? 'Rename, fold in or delete this pad' : `Open ${p.name}`) + (p.count > 0 ? `: ${p.count} open ${p.count === 1 ? 'line' : 'lines'}` : '')}
-                onClick={() => pick(p)}
-              >
-                {Glyph && <span className="glyph"><Glyph /></span>}
-                <CatMark id={p.category} /><span className="name">{p.name}</span>
-                {showCounts && p.count > 0 && <span className="n" aria-hidden="true"> {p.count}</span>}
-              </button>
-              {p.subs.length > 0 && (
-                <button
-                  type="button"
-                  className="subs"
-                  aria-label={`Sub-pads of ${p.name}`}
-                  aria-haspopup="menu"
-                  aria-expanded={subs?.key === key}
-                  title={`Jump to a sub-pad of ${p.name}`}
-                  onClick={(e) => toggleSubs(key, e.currentTarget)}
-                />
-              )}
-              {subs?.key === key && createPortal(
-                <div className="bar moveto-menu sub-menu" role="menu" aria-label={`Sub-pads of ${p.name}`} style={{ left: subs.left, top: subs.top }}>
-                  {p.subs.map((sp) => (
-                    <button key={sp.id} type="button" role="menuitem" title={sp.name} onClick={() => { setSubs(null); openSubPad(sp.id) }}>
-                      <CatMark id={sp.category} />{sp.name}{showCounts && sp.count > 0 && <span className="n" aria-hidden="true"> {sp.count}</span>}
-                    </button>
-                  ))}
-                </div>,
-                document.body,
-              )}
-            </span>
-          )
-        })}
-        {/* After the last tab, scrolling with them (Kevin, 2026-12-01: not pinned). */}
-        <button type="button" className="add" aria-label="New pad" title="New pad" onClick={() => setSheet({ mode: 'new' })}>+</button>
-      </div>
-      {/* Sort, the open pad one line at a time (Kevin, 2026-12-04: a mode with a pad of its
-          own until then). The Archive has nothing to deal. */}
-      {onSearch && (
-        <button type="button" className="archive-tab" aria-label="Search" title={`Find a line in any pad or in the Archive (${MOD}+K)`} onClick={onSearch}>
-          <SearchIcon />
-        </button>
+    <div className="pad-head">
+      <button type="button" className="back" aria-label="All pads" title="Back to the list of pads" onClick={head?.onBack}>
+        <span aria-hidden="true">‹</span> Pads
+      </button>
+      <h2>{!inArchive && <CatMark id={open?.category ?? null} />}<span className="name">{inArchive ? 'Archive' : (open?.name ?? 'Pad')}</span></h2>
+      {open && open.id !== null && !open.fixed && (
+        <button type="button" className="tool edit" aria-label={`Rename, fold in or delete ${open.name}`} title="Rename, fold in or delete this pad" onClick={() => setSheet({ mode: 'edit', padId: open.id! })}>…</button>
       )}
-      {onSort && (
-        <button type="button" className="archive-tab" aria-label="Sort" disabled={inArchive} title="Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={onSort}>
+      <span className="grow" />
+      <button type="button" className="tool" aria-label="Search" title={`Find a line in any pad or in the Archive (${MOD}+K)`} onClick={head?.onSearch}>
+        <SearchIcon />
+      </button>
+      {/* The Archive has nothing to deal. */}
+      {!inArchive && (
+        <button type="button" className="tool" aria-label="Sort" title="Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={head?.onSort}>
           <SortIcon />
         </button>
       )}
-      {/* The Archive, beside the list of pads at the right: every archived line, in place of
-          the pad (Kevin, 2026-12-01). */}
-      <button type="button" className="archive-tab" aria-label="Open the Archive" aria-pressed={inArchive} title="The Archive: every archived line, the newest first" onClick={() => openArchive()}>
-        <LineIcon icon="archive" />
-      </button>
-      <button
-        type="button"
-        className="jump"
-        aria-label="Jump to a pad"
-        aria-haspopup="menu"
-        aria-expanded={jump !== null}
-        title="Jump to any pad or sub-pad"
-        onClick={(e) => toggleJump(e.currentTarget)}
-      />
-      {jump && createPortal(
-        <div className="bar moveto-menu sub-menu jump-menu" role="menu" aria-label="Every pad" style={{ right: jump.right, top: jump.top }}>
-          {jumps.map((p) => {
-            const here = p.subId === null && p.padId === padId
-            return (
-              <button
-                key={p.key}
-                type="button"
-                role="menuitem"
-                className={p.subId ? 'is-sub' : undefined}
-                aria-current={here ? 'page' : undefined}
-                title={p.label}
-                onClick={() => { setJump(null); if (p.subId) openSubPad(p.subId); else openPad(p.padId) }}
-              >
-                <CatMark id={p.category} />{p.subId ? subName(all[p.subId]?.text ?? '') : p.label}{p.count > 0 && <span className="n" aria-hidden="true"> {p.count}</span>}
-              </button>
-            )
-          })}
-          {hiddenCount > 0 && (
-            <button type="button" role="menuitem" aria-pressed={hiddenShown} title="Pads hidden from this list" onClick={() => setHiddenPadsShown(!hiddenShown)}>{hiddenLabel}</button>
-          )}
-          <button type="button" role="menuitem" className="new" onClick={() => { setJump(null); setSheet({ mode: 'new' }) }}>
-            <span className="plus" aria-hidden="true">+</span>New pad…
-          </button>
-        </div>,
-        document.body,
-      )}
       {sheetDialog}
-    </nav>
+    </div>
   )
 }

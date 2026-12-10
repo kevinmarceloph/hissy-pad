@@ -23,7 +23,7 @@ import {
   cmdApplySlot, openHours, setSlotFinder, setSlotPickerOpener, targetSlot,
 } from '@hissypad/state/hours'
 import { SearchSheet } from './Search'
-import { PadChips, PadTools } from './PadChips'
+import { PadHead, PadList, PadListTools } from './PadList'
 import { BottomNav, Brand, type Mode } from './TopIcons'
 import { MenuScreen } from './MenuScreen'
 import { CreateSheet, openCreate, useCreating } from './Create'
@@ -114,15 +114,21 @@ export function Pad() {
   const [sorting, setSorting] = useState(false)
   // The menu's screen (the bottom nav's fifth cell): no mode, over whichever one is open.
   const [menuOpen, setMenuOpen] = useState(false)
-  // Going to a mode always leaves the menu, and Sort.
-  const setMode = (next: Mode) => { setMenuOpen(false); setSorting(false); setModeState(next) }
+  // The Pads mode is two screens (Kevin, 2026-12-10): the list of pads, then a pad. It starts
+  // on the list.
+  const [listing, setListing] = useState(true)
+  // Going to a mode always leaves the menu, and Sort. Going to the Pads mode this way is
+  // going to a pad (a line found, a card's pad, a widget's): the nav's own button keeps the
+  // mode on whichever of its two screens it was (`switchMode`).
+  const setMode = (next: Mode) => { setMenuOpen(false); setSorting(false); if (next === 'pad') setListing(false); setModeState(next) }
   const [sheet, setSheet] = useState<'done' | 'search' | 'settings' | null>(null)
   // The hour Search was opened for (Hours' search button), or null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
   // Deleted: a screen that is no mode, over whichever mode is open (the Archive's screen
   // until 2026-12-01; the Archive is a view of the pad's list now, see `arch` below).
   const [deleted, setDeleted] = useState(false)
-  const screen = deleted ? 'deleted' : menuOpen ? 'menu' : mode === 'pad' && sorting ? 'sort' : mode
+  // 'pads' is the list of pads, 'pad' a pad.
+  const screen = deleted ? 'deleted' : menuOpen ? 'menu' : mode === 'pad' && sorting ? 'sort' : mode === 'pad' && listing ? 'pads' : mode
   // Search opened from the Archive starts with the archived lines in.
   // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
   useEffect(() => { if (load === 'ready') setSortMode(screen === 'sort') }, [screen, load])
@@ -133,6 +139,9 @@ export function Pad() {
     // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a widget, a
     // line found in Search), the mode follows it there.
     if (todayScreenShown(st) && !todayScreenShown(was) && shownMode.current !== 'today') setMode('today')
+    // Whatever opens a pad, the Archive or a line of one (a new pad, a jump to a line) leaves
+    // the list of pads for it. Not while the rows load: that is the pad the device was on.
+    if (was.load === 'ready' && (st.padId !== was.padId || archiveShown(st) !== archiveShown(was) || (st.reveal?.n !== was.reveal?.n && !st.reveal?.soft))) setListing(false)
   }), [])
   // A tap on a widget goes to the screen the widget was showing (the store already shows the
   // pad, the day or the line): out of the menu, Deleted, Sort and any sheet over the modes.
@@ -527,11 +536,23 @@ export function Pad() {
     // From Deleted, a tap on any mode goes there, the one it was opened over included.
     setDeleted(false)
     setMenuOpen(false)
-    // The Pad cell while Sort is up goes back to the pad.
-    if (next === mode && !sorting) return
+    // The Pads cell while a pad is up goes to the list of pads; while Sort is up, back to the pad.
+    const onPad = screen === 'pad'
+    if (next === mode && !sorting && !onPad) return
     stopEditing()
     Keyboard.dismiss()
-    setMode(next)
+    if (onPad && next === 'pad') return showList()
+    setMenuOpen(false)
+    setSorting(false)
+    setModeState(next)
+  }
+
+  // From a pad to the list of pads: the pad's selection is dropped on the way.
+  function showList() {
+    stopEditing()
+    clearSelection()
+    Keyboard.dismiss()
+    setListing(true)
   }
 
   // The pad's selection is dropped on the way: Sort's toolbar is for its card's sub items.
@@ -633,11 +654,17 @@ export function Pad() {
     <View style={[s.root, { backgroundColor: theme.paper, paddingBottom: kb > 0 ? kb : insets.bottom }]}>
       {/* The first row: the app's name, and at its right the mode's own control (the pads'
           tools). Hours and Sort draw theirs themselves, with the same name. */}
-      {(screen === 'pad' || screen === 'menu') && (
+      {(screen === 'pads' || screen === 'menu') && (
         <View style={s.top}>
           <Brand theme={theme} />
           <View style={{ flex: 1 }} />
-          {screen === 'pad' && <PadTools theme={theme} onSearch={() => { setAssign(null); setSheet('search') }} onSort={openSort} />}
+          {screen === 'pads' && <PadListTools theme={theme} onSearch={() => { setAssign(null); setSheet('search') }} />}
+        </View>
+      )}
+      {/* A pad's first row: the way back to the list of pads, its name, then Search and Sort. */}
+      {screen === 'pad' && (
+        <View style={s.top}>
+          <PadHead theme={theme} onBack={showList} onSearch={() => { setAssign(null); setSheet('search') }} onSort={openSort} />
         </View>
       )}
       {screen === 'menu' && (
@@ -652,8 +679,8 @@ export function Pad() {
           }}
         />
       )}
-      {/* The pad chips are the pad's only: Sort deals the pad it was opened from. */}
-      {screen === 'pad' && <PadChips theme={theme} />}
+      {/* The list of pads, the Pads mode's first screen. */}
+      {screen === 'pads' && <PadList theme={theme} onOpen={() => setListing(false)} />}
       {/* The pad's status line: the toast on the left, Archive x completed flush right. It keeps
           its height when both are empty, so neither one pushes the pad down when it shows up. */}
       {padShown && (
