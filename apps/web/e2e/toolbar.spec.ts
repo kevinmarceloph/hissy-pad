@@ -20,9 +20,9 @@ test('the Move to… menu opens above the toolbar, fully on screen, and moves th
   await button.scrollIntoViewIfNeeded()
   await button.click()
 
-  // Today first (it gives the line the day, where it is), then every pad but the open one: the three made above.
+  // Places only (a day is the hour picker's to give): every pad but the open one, the three made above.
   const items = page.getByRole('menuitem')
-  await expect(items).toHaveText(['Today', 'Work', 'Ideas', 'A pad with a much longer name than the others'])
+  await expect(items).toHaveText(['Work', 'Ideas', 'A pad with a much longer name than the others'])
   const view = page.viewportSize()!
   const anchor = (await button.boundingBox())!
   for (const item of await items.all()) {

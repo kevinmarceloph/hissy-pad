@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { waitFor, act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createPad, idOf, insertAt, listPads, scopePad, setSlot, shape, slotKey } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
@@ -18,9 +18,9 @@ async function mount(outline?: string) {
 }
 
 const texts = () => shape(usePad.getState().rows)
-// The tabs of the pads: Later, a view that is always there after the Inbox, has tests of its own.
+// The tabs of the pads. (Later is a tab of the Today screen since 2026-12-10.)
 const padTabs = () => screen.getAllByRole('tab').filter((t) => t.querySelector('.name')!.textContent !== 'Later')
-const tab = (name: string) => screen.getAllByRole('tab').find((t) => t.querySelector('.name')!.textContent === name)!
+const tab = (name: string) => screen.getAllByRole('tab').find((t) => t.querySelector('.name')?.textContent === name)!
 // Today is a mode of its own, between Hours and Pad (2026-12-04; a tab of the row of pads
 // before): its button, then the day's lines drawn by the pad's own editor.
 async function goToday(user: ReturnType<typeof userEvent.setup>) {
@@ -28,6 +28,11 @@ async function goToday(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('heading', { name: 'Today' }, { timeout: 8000 })
 }
 const goPad = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Pads' }))
+// Later is the Today screen's other tab (2026-12-10; a tab of the row of pads before).
+async function goLater(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Today' }))
+  await user.click(await screen.findByRole('tab', { name: /^Later/ }, { timeout: 8000 }))
+}
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
 
 describe('pads', () => {
@@ -585,7 +590,7 @@ describe('Today', () => {
     expect(counts()).toEqual(['3'])
   })
 
-  it('a line given to a later day goes to the bottom section of the Inbox too, and is in Today under "Future Dates", after the list and Stale', async () => {
+  it('a line given to a later day goes to the bottom section of the Inbox too, and is in Later under "Future Dates", not in Today', async () => {
     const user = userEvent.setup()
     const day = await scene()
     act(() => {
@@ -600,21 +605,27 @@ describe('Today', () => {
     expect(drawn()).toHaveLength(7)
     expect(counts()).toEqual(['1', '1'])
     await goToday(user)
-    // The earliest first, under their own heading, last.
-    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill', '[Future Dates]', 'dentist', 'next week'])
+    // Today is the day and nothing after it.
+    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
+    // Later, the screen's other tab, has them: the earliest first, under their own heading.
+    await user.click(screen.getByRole('tab', { name: /^Later/ }))
+    expect(drawn()).toEqual(['[Future Dates]', 'dentist', 'next week'])
     expect(chip('dentist')).not.toHaveClass('is-late')
+    // And back.
+    await user.click(screen.getByRole('tab', { name: 'Today' }))
+    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
   })
 
-  it('a line that waits for a later day goes to the bottom section of the Inbox; Later is a tab after it that lists the line under its day', async () => {
+  it('a line that waits for a later day goes to the bottom section of the Inbox; Later is a tab of the Today screen that lists the line under its day', async () => {
     await mount('a\nb\nc')
     const { day } = dayNow()
     act(() => void cmdBoomerang(shiftDay(day, 2), [idOf(all(), 'b')]))
     expect(drawn()).toEqual(['a', 'c', '[Later]', 'b'])
-    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Later'])
+    expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
     // A line that waits is not the day's: Today stays empty and the Inbox counts its own two.
     expect(counts()).toEqual(['2'])
-    await userEvent.click(tab('Later'))
-    expect(document.querySelector('[role="tree"] .due-head h2')!.textContent!.trim()).toBe('Later')
+    await goLater(userEvent.setup())
+    await waitFor(() => expect(document.querySelector('[role="tree"] .due-head h2')!.textContent!.trim()).toBe('Later'))
     expect(screen.getAllByRole('treeitem')).toHaveLength(1)
     expect(document.body).not.toHaveTextContent(/boomerang/i)
   })

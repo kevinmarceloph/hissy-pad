@@ -1,4 +1,4 @@
-// The pads as a row of chips under the title. Today, Inbox and Later come first, each with
+// The pads as a row of chips under the title. The Inbox comes first (Today and Later are the Today mode's), each with
 // its icon, and stay put: no rename, move, fold or delete. Tap to open a pad; tap the open
 // one (or press and hold any other) to rename, move, fold into another pad or delete it; the chevron beside a
 // pad that has sub-pads jumps to one; the + chip makes a new pad. Names are asked for

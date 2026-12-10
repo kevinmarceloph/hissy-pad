@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { dayKey as dayViewKey, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, slotsUndone, unscheduledCount } from '@hissypad/core';
+import { dayKey as dayViewKey, isBack, laterOrder, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, slotsUndone, unscheduledCount } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, slotState, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
-import { archivedInView, cmdAddAtTop, cmdDeleteDone, dayNow, doneInView, setArchivedShown, todayShown, usePad } from '@hissypad/state';
+import { archivedInView, cmdAddAtTop, cmdDeleteDone, dayNow, doneInView, laterShown, setArchivedShown, todayShown, usePad } from '@hissypad/state';
 import { cmdFindForSlot, useAllCategories } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
 import { DayStrip } from './DayStrip';
 import { drawHours } from './drawn';
-import { FindAddIcon, HostedLines, TodayLines, useHostedLines, useHourCurrent } from './HostedLines';
+import { FindAddIcon, HostedLines, LaterLines, TodayLines, useHostedLines, useHourCurrent } from './HostedLines';
 import { useBrand } from './host';
 import type { HourCell } from './Mark';
 import { useDay, useSync } from './provider';
@@ -333,6 +333,29 @@ export function TodayScreen() {
   // A mode of its own (Kevin, 2026-12-04): no way back here. On the phone the first row is
   // the app's name at the left, as on its other screens, and the notes go under it.
   const brand = useBrand();
+  // Two tabs (Kevin, 2026-12-10): Today, and Later, what is not for today (reminders, later
+  // days, recurring items). The tab is the screen's own, and follows the store when something
+  // else opens Later or the day (a search hit on a template lands on Later's tab); the lines
+  // under it ask the store for their view (TodayLines, LaterLines). Not read off the store
+  // alone: those give the view back when they go, as React's strict mode makes them do once
+  // on the way in. Later's number is its Now: the reminders that came.
+  const [later, setLater] = useState(() => usePad.getState().later);
+  useEffect(() => usePad.subscribe((s, was) => {
+    if (laterShown(s) && !laterShown(was)) setLater(true);
+    else if (todayShown(s) && !todayShown(was)) setLater(false);
+  }), []);
+  const all = usePad((s) => s.all);
+  const came = useMemo(() => laterOrder(all, today.day).filter((r) => isBack(r, today.day) && !r.done).length, [all, today.day]);
+  const tabs = (
+    <View role="tablist" aria-label="Today or Later" style={[styles.tabs, { borderBottomColor: theme.rule }]}>
+      <Tap role="tab" aria-selected={!later} aria-label="Today" onPress={() => setLater(false)} style={[styles.tab, !later && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+        <Text style={[styles.tabText, { color: later ? theme.inkSoft : theme.ink }, !later && styles.tabOn]}>Today</Text>
+      </Tap>
+      <Tap role="tab" aria-selected={later} aria-label={came > 0 ? `Later, ${came} now` : 'Later'} onPress={() => setLater(true)} style={[styles.tab, later && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+        <Text style={[styles.tabText, { color: later ? theme.ink : theme.inkSoft }, later && styles.tabOn]}>Later{came > 0 ? `  ${came}` : ''}</Text>
+      </Tap>
+    </View>
+  );
   const notes = (
     <>
           {archived > 0 && (
@@ -365,11 +388,12 @@ export function TodayScreen() {
           {!brand && <View style={styles.notes}>{notes}</View>}
         </View>
         {brand && (archived > 0 || done > 0) ? <View style={styles.notesRow}>{notes}</View> : null}
+        {tabs}
         <View style={styles.main}>
           <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
-            <TodayLines />
+            {later ? <LaterLines /> : <TodayLines />}
           </ScrollView>
-          {!busy && (
+          {!busy && !later && (
             <View style={styles.floating} pointerEvents="box-none">
               {/* A new line at the top of the day, given the day with no hour (Kevin, 2026-12-08). */}
               <Tap aria-label="New line in Today" onPress={() => { cmdAddAtTop(); list.current?.scrollTo({ y: 0, animated: true }); }} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
@@ -403,6 +427,11 @@ const styles = StyleSheet.create({
   notes: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', marginRight: -10 },
   notesRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', marginRight: -10 },
   note: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
+  // Today | Later: the tab on screen is bold over an accent bar (not by color alone).
+  tabs: { flexDirection: 'row', gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
+  tab: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -StyleSheet.hairlineWidth },
+  tabText: { fontFamily: serif, fontSize: SMALL + 1, lineHeight: 20, fontVariant: ['tabular-nums'] },
+  tabOn: { fontWeight: '700' },
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
   // The hour line: the hour large, the day beside it.

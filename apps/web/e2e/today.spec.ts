@@ -39,7 +39,7 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   expect(await lines(page)).toEqual(['call the dentist', 'read chapter 13'])
   const inbox = padTab(page, /^Inbox/)
   const hours = page.getByRole('button', { name: 'Hours', exact: true })
-  await expect(padNames(page)).toHaveText(['Inbox', 'Later'])
+  await expect(padNames(page)).toHaveText(['Inbox'])
   await expectPadOpen(page, /^Inbox/)
 
   // The first line, given to today with no hour: the picker's footer has the day's button.
@@ -85,8 +85,9 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await expect(page.locator('.pad .row').filter({ hasText: 'buy stamps' }).locator('.slot')).toHaveText('Today')
   await goPads(page)
   await expectPadOpen(page, /^Inbox/)
-  // (The two of the day are under it, in the Inbox's bottom section.)
-  expect(await lines(page)).toEqual(['read chapter 13', 'call the dentist', 'buy stamps'])
+  // (The two of the day are under it, in the Inbox's bottom section, as the Inbox has them:
+  // a line typed in Today is a new line at the top of the Inbox.)
+  expect(await lines(page)).toEqual(['read chapter 13', 'buy stamps', 'call the dentist'])
   await expect(page.getByRole('button', { name: 'Scheduled, 2 lines' })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inbox-bottom-section-${info.project.name}.png` })
   await expect(page.locator('.pad .row').filter({ hasText: 'read chapter 13' }).locator('.slot')).toHaveCount(0)

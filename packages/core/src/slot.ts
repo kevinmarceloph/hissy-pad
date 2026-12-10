@@ -151,12 +151,16 @@ export function nightSlot(slot: string | null | undefined): string | null {
 }
 
 export type DayPart = 'own' | 'scheduled' | 'tonight' | 'upcoming' | 'recurring'
+// What of a day a key asks for: one part, or 'today', the day and nothing after it (its own
+// lines, its hours and its night: what the Today screen lists since 2026-12-10, when the lines
+// given to a later day and the templates went to Later, later.ts). No part is every part.
+export type DayAsk = DayPart | 'today'
 export interface DayKey {
   day: string
   start: number
-  part: DayPart | null
+  part: DayAsk | null
 }
-export function dayKey(day: string, start: number, part: DayPart | null = null): string {
+export function dayKey(day: string, start: number, part: DayAsk | null = null): string {
   return `${day}@${start}${part ? `:${part}` : ''}`
 }
 const dayKeys = new Map<string, DayKey | null>()
@@ -164,8 +168,8 @@ export function parseDayKey(key: string | null | undefined): DayKey | null {
   if (!key) return null
   let k = dayKeys.get(key)
   if (k === undefined) {
-    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|tonight|upcoming|recurring))?$/.exec(key)
-    k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayPart | undefined) ?? null } : null
+    const m = /^(\d{4}-\d{2}-\d{2})@(\d{1,2})(?::(own|scheduled|tonight|upcoming|recurring|today))?$/.exec(key)
+    k = m ? { day: m[1]!, start: Number(m[2]), part: (m[3] as DayAsk | undefined) ?? null } : null
     if (dayKeys.size > 64) dayKeys.clear()
     dayKeys.set(key, k)
   }
@@ -243,7 +247,10 @@ export function slotHolds(r: NodeRow, key: string): boolean {
   if (!k) return slotCovers(r.slot, key)
   const p = dayPlace(r, k)
   // (The part with hours lists the templates too, under its own.)
-  return p !== null && (k.part === null || p.part === k.part || (k.part === 'scheduled' && p.part === 'recurring'))
+  if (p === null) return false
+  if (k.part === null) return true
+  if (k.part === 'today') return p.part !== 'upcoming' && p.part !== 'recurring'
+  return p.part === k.part || (k.part === 'scheduled' && p.part === 'recurring')
 }
 
 // Whether a line's slot takes in one hour (a single-hour key, as Hours asks for its rows).

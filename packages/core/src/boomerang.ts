@@ -155,7 +155,8 @@ export function dueHeads(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: R
   let group: string | null = null
   for (const f of flat) {
     if (f.depth !== 0) continue
-    const due = rows[f.id]?.due ?? null
+    // (A template's day is no day: it has no group.)
+    const due = rows[f.id]?.due === FOREVER ? null : (rows[f.id]?.due ?? null)
     const g = due === null ? null : today === undefined ? due : laterGroup(due, today)
     if (g && g !== group) out.set(f.id, g)
     group = g

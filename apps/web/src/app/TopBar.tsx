@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { archivedInView, archiveOnScreen, archiveShown, setArchiveOlder, setArchivedShown, usePad } from '@hissypad/state'
-import { cmdDeleteDone, todayShown } from '@hissypad/state'
+import { cmdDeleteDone, todayScreenShown } from '@hissypad/state'
 import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
@@ -26,7 +26,7 @@ export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'deleted' | 's
 const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
-  { view: 'pad', label: 'Pads', title: 'Pads: the Inbox, Later and each pad, one at a time', icon: PadIcon },
+  { view: 'pad', label: 'Pads', title: 'Pads: the Inbox and each pad, one at a time', icon: PadIcon },
 ]
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
@@ -164,7 +164,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <ImportDialog dialog={importDialog} onDone={(said) => { onView('pad'); setToast(said) }} />
       <SignInDialog dialog={signInDialog} />
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView(todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
           <h2 id="log-title">Debug log</h2>

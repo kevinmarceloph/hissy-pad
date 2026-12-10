@@ -51,7 +51,7 @@ export function padList(all: Rows): PadItem[] {
   const key = dayKey(day, start)
   const inbox = () => ({ ...item(null, 'Inbox', 'Inbox'), count: padLines(index, null, true, day).filter((r) => !r.pinned && !slotHolds(r, key)).length })
   const fixed: PadItem[] = FIXED_PADS.map((name) => (name === 'Inbox' ? inbox() : { ...item(null, name, name), count: unscheduledCount(all, key), subs: [] }))
-  // Later is a view too (core/later.ts), after the Inbox: its count is its Now, the open
+  // Later is a view too (core/later.ts; a tab of the Today screen, so `tabList` leaves it out): its count is its Now, the open
   // lines whose day has come.
   const now = laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length
   fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null, hidden: false })
@@ -59,12 +59,13 @@ export function padList(all: Rows): PadItem[] {
 }
 
 // The tabs of the Pads side: the Inbox and the user's pads. Today is not one of them since
-// 2026-12-04: it is behind Hours' Today button.
+// 2026-12-04: it is behind Hours' Today button. Nor is Later since 2026-12-10: it is a tab
+// of the Today screen (Kevin: time and pad are two things).
 // A hidden pad (Kevin, 2026-12-09: Sleep) is left out, unless the hidden ones are being
 // shown (`useHiddenPads`, the lists' "Hidden pads" entry) or it is the pad that is open:
 // its lines are still in Today, Hours and Later, and Move to… still offers it.
 export function tabList(all: Rows, hidden: boolean = useHiddenPads.getState().shown, open: PadId = usePad.getState().padId): PadItem[] {
-  return padList(all).filter((p) => p.fixed !== 'Today' && (!p.hidden || hidden || p.id === open))
+  return padList(all).filter((p) => p.fixed !== 'Today' && p.fixed !== 'Later' && (!p.hidden || hidden || p.id === open))
 }
 
 // Whether the lists of pads show the hidden ones too. Per session: a reload hides them again.

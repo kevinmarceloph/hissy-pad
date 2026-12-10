@@ -8,8 +8,8 @@ import { cmdEnter, cmdMoveToBottom, cmdMoveToTop, cmdSetText, cmdToggleDone } fr
 import { undo } from './history'
 import { resetHours } from './hours'
 import { edit, select, clearSelection } from './selection'
-import { dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, usePad } from './store'
-import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, placeList, tabList } from './pads'
+import { dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, todayScreenShown, usePad } from './store'
+import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, padList, placeList, tabList } from './pads'
 import { resetStore, tableShape } from './testing'
 import { LINE_ACTIONS } from './actions'
 
@@ -148,10 +148,10 @@ describe('Later\'s view', () => {
     openLater()
   })
 
-  it('is a fixed tab after the Inbox, no place to move a line to, and holds the lines by day', async () => {
-    expect(tabList(usePad.getState().all).map((p) => padKey(p))).toEqual(['main', 'later'])
-    const tab = tabList(usePad.getState().all)[1]!
-    expect([isPadItemOpen(tab), laterShown()]).toEqual([true, true])
+  it('is no tab of the pads (it is a tab of the Today screen), no place to move a line to, and holds the lines by day', async () => {
+    expect(tabList(usePad.getState().all).map((p) => padKey(p))).toEqual(['main'])
+    const tab = padList(usePad.getState().all).find((p) => p.fixed === 'Later')!
+    expect([isPadItemOpen(tab), laterShown(), todayScreenShown()]).toEqual([true, true, true])
     expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
     // Lines from any pad: the Inbox is a place to move one to.
     expect(moveList().map((p) => p.label)).toEqual(['Inbox'])
@@ -192,7 +192,7 @@ describe('Later\'s view', () => {
     cmdRemindNow([id('C')])
     expect(view()).toBe(`>${today()} C\n>${D1} A\n  a1\n>${D1} B`)
     expect([...laterOnScreen()!.heads.values()]).toEqual([NOW, D1])
-    expect(tabList(usePad.getState().all)[1]!.count).toBe(1)
+    expect(padList(usePad.getState().all).find((p) => p.fixed === 'Later')!.count).toBe(1)
   })
 })
 

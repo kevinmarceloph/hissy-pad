@@ -29,7 +29,7 @@ export function resetStore(outline?: string) {
   configureLocalStore(mem)
   dropHolds()
   usePad.setState({
-    all: {}, rows: {}, padId: null, zoomId: null, slotId: null, dayId: null, partId: null, folded: [], archivedShown: true, dayArchivedShown: true, archive: false, archiveOlder: false, load: 'loading', storageError: null, editing: null,
+    all: {}, rows: {}, padId: null, zoomId: null, slotId: null, dayId: null, partId: null, folded: [], archivedShown: true, dayArchivedShown: true, archive: false, later: false, archiveOlder: false, load: 'loading', storageError: null, editing: null,
     selection: [], anchorId: null, focusId: null, past: [], future: [], session: null, sync: null,
   })
   useSort.setState({ left: null, right: null }, true)

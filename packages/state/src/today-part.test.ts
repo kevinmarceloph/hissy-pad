@@ -17,6 +17,8 @@ const id = (text: string) => idOf(all(), text)
 // The day Hours is in (the calendar's here: the day start is midnight), and two of its hours.
 const day = () => dayNow().day
 const key = () => dayKey(day(), dayNow().start)
+// What the Today screen asks for: the day and nothing after it.
+const shown = () => dayKey(day(), dayNow().start, 'today')
 const H9 = () => slotKey(day(), 9)
 const H14 = () => slotKey(day(), 14)
 let work = ''
@@ -54,9 +56,9 @@ describe('Today as a view of the store', () => {
     openToday()
     expect(view()).toBe('^P\nT\nU\nN\nM')
     expect(todayShown()).toBe(true)
-    expect(usePad.getState().dayId).toBe(key())
+    expect(usePad.getState().dayId).toBe(shown())
     expect(usePad.getState().partId).toBeNull()
-    expect(shownSlot()).toBe(key())
+    expect(shownSlot()).toBe(shown())
     // The pad that was open stays the one under it.
     expect(usePad.getState().padId).toBe(work)
     const [today, inbox] = padList(all())
@@ -235,7 +237,7 @@ describe('Today\'s two parts as views of the store', () => {
     expect(view()).toBe('N\nM')
     closePart()
     expect(todayShown()).toBe(true)
-    expect(usePad.getState()).toMatchObject({ partId: null, dayId: key() })
+    expect(usePad.getState()).toMatchObject({ partId: null, dayId: shown() })
     expect(view()).toBe('^P\nT\nU\nN\nM')
     // And to the pad once a pad was opened.
     openPad(work)

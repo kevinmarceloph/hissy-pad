@@ -276,11 +276,12 @@ export function shelveTimed(rows: Rows, key: string, today: string, keep: Readon
   })
   return { rows: out, shelved: gone }
 }
+// (Later's view too, with what else is ahead under its own lines: later.ts.)
 // The Inbox's view in sections: each heading before the first row of its section, and
 // `shown` without the rows of a folded one (daySections' shape).
 export function shelfSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
   flat: readonly T[],
-  shelved: ReadonlyMap<string, InboxSection>,
+  shelved: ReadonlyMap<string, DaySection>,
   folded: readonly DaySection[],
   keep: ReadonlySet<string> | null = null,
 ): { shown: T[]; heads: Map<string | null, SectionHead[]> } {

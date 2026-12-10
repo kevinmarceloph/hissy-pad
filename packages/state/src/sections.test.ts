@@ -2,10 +2,10 @@
 // rows out of what the keys and the drawing go by, lets go of a line a fold hides, and
 // hands a change to whoever saves it for the account (the hours side).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { idOf, nightKey, remove, setSlot, slotKey } from '@hissypad/core'
+import { boomerang, idOf, nightKey, remove, setSlot, setText, slotKey } from '@hissypad/core'
 
 import { resetStore } from './testing'
-import { adoptFolded, applyAll, cmdFoldSection, closeToday, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setArchivedShown, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
+import { adoptFolded, apply, applyAll, cmdFoldSection, closeLater, closeToday, laterShown, openLater, todayScreenShown, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setArchivedShown, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
 import { cmdAppendAtEnd, cmdMove } from './commands'
 import { cmdSetSlot } from './hours'
 import { clearSelection, edit, select, stopEditing, visibleIds } from './selection'
@@ -38,20 +38,41 @@ beforeEach(async () => {
 describe('folding a section of Today', () => {
   it('leaves its rows out of the visible ones, and keeps its heading', () => {
     openToday()
-    expect(seen()).toBe('A B C C1 D')
-    expect(heads()).toBe('C:tonight D:upcoming')
+    // (D, for tomorrow, is not the day's: it is in Later, the screen's other tab.)
+    expect(seen()).toBe('A B C C1')
+    expect(heads()).toBe('C:tonight')
     cmdFoldSection('tonight')
     expect(usePad.getState().folded).toEqual(['tonight'])
-    expect(seen()).toBe('A B D')
-    // The folded one's heading waits for the next row drawn, with that row's own.
-    expect(heads()).toBe('D:tonight-,upcoming')
-    cmdFoldSection('upcoming', true)
     expect(seen()).toBe('A B')
-    expect(heads()).toBe('end:tonight-,upcoming-')
+    // The folded one's heading waits for the next row drawn, or the end.
+    expect(heads()).toBe('end:tonight-')
     cmdFoldSection('tonight')
     expect(seen()).toBe('A B C C1')
     // The rows are all still the view's: only what is drawn changed.
-    expect(Object.keys(usePad.getState().rows)).toHaveLength(5)
+    cmdFoldSection('tonight', true)
+    expect(Object.keys(usePad.getState().rows)).toHaveLength(4)
+  })
+
+  it('Later lists what is ahead under its own lines, in sections that fold: Future Dates and Recurring', () => {
+    applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'E')], '2099-01-01', dayNow().day))
+    openLater()
+    expect(laterShown()).toBe(true)
+    expect(todayScreenShown()).toBe(true)
+    expect(seen()).toBe('E D')
+    expect(heads()).toBe('D:upcoming')
+    cmdFoldSection('upcoming', true)
+    expect(seen()).toBe('E')
+    expect(heads()).toBe('end:upcoming-')
+    // A jump to a line a folded section holds opens it.
+    unfoldFor(id('D'))
+    expect(seen()).toBe('E D')
+    // An edit to a line given to a later day leaves it where it is in its pad.
+    const was = all()[id('D')]!
+    apply((rows, ctx) => setText(rows, ctx, was.id, 'D2'))
+    expect(all()[was.id]).toMatchObject({ text: 'D2', parentId: was.parentId, rank: was.rank, slot: was.slot })
+    closeLater()
+    expect(laterShown()).toBe(false)
+    expect(seen()).toBe('A B C C1 D2 E')
   })
 
   it('folds nothing of the day anywhere else; the Inbox has one section of its own, the lines with a time, at its bottom', () => {
@@ -102,21 +123,21 @@ describe('folding a section of Today', () => {
     select([id('A')], id('A'))
     cmdSetSlot(nightKey(dayNow().day))
     // Still drawn, with what is under it, in its new place; the section's other lines are not.
-    expect(seen()).toBe('B A D')
+    expect(seen()).toBe('B A')
     expect(usePad.getState().selection).toEqual([id('A')])
-    expect(heads()).toBe('A:tonight- D:upcoming')
+    expect(heads()).toBe('A:tonight-')
     clearSelection()
-    expect(seen()).toBe('B D')
+    expect(seen()).toBe('B')
     // The same for a line being typed in: a night given to it does not take it away mid-word.
     edit(id('B'))
     cmdSetSlot(nightKey(dayNow().day), [id('B')])
-    expect(seen()).toBe('B D')
+    expect(seen()).toBe('B')
     expect(usePad.getState().editing?.id).toBe(id('B'))
     stopEditing()
-    expect(seen()).toBe('D')
+    expect(seen()).toBe('')
     undo()
     undo()
-    expect(seen()).toBe('A B D')
+    expect(seen()).toBe('A B')
   })
 
   it('a line added at the end of Today goes above every section, Stale too', () => {
@@ -126,7 +147,7 @@ describe('folding a section of Today', () => {
     const yesterday = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-${String(before.getDate()).padStart(2, '0')}`
     applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'E')], yesterday))
     openToday()
-    expect(seen()).toBe('A B C C1 E D')
+    expect(seen()).toBe('A B C C1 E')
     cmdFoldSection('stale', true)
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
@@ -143,7 +164,7 @@ describe('folding a section of Today', () => {
     applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'A')], `${yesterday}T09`))
     applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'B')], yesterday))
     openToday()
-    expect(seen()).toBe('C C1 A B D')
+    expect(seen()).toBe('C C1 A B')
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
     expect(all()[made]).toMatchObject({ slot: day, parentId: null })
@@ -157,7 +178,7 @@ describe('folding a section of Today', () => {
     applyAll((rows, ctx) => remove(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B'), idOf(rows, 'E')]))
     setArchivedShown(false, 'day')
     openToday()
-    expect(seen()).toBe('C C1 D')
+    expect(seen()).toBe('C C1')
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
     expect(all()[made]).toMatchObject({ slot: day, parentId: null, deletedAt: null })
@@ -171,7 +192,7 @@ describe('folding a section of Today', () => {
     select([id('B')], id('B'))
     cmdMove('down')
     // B is still the last of the day's own lines: there is no line under it to pass.
-    expect(seen()).toBe('A B D')
+    expect(seen()).toBe('A B')
   })
 
   it('a change made here is handed to the saver; one adopted from the account is not', () => {
@@ -201,9 +222,6 @@ describe('folding a section of Today', () => {
     expect(usePad.getState().selection).toEqual([id('C1')])
     // And unfoldFor by itself, in Today: the section of the line's top-level ancestor.
     openToday()
-    cmdFoldSection('upcoming', true)
-    unfoldFor(id('D'))
-    expect(usePad.getState().folded).toEqual(['tonight'])
     unfoldFor(id('C1'))
     expect(usePad.getState().folded).toEqual([])
   })

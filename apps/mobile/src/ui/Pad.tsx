@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, dueHeads, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, dayHeads, archiveOnScreen, archiveShown, laterShown, dayNow, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, dayHeads, archiveOnScreen, archiveShown, laterShown, dayNow, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -132,7 +132,7 @@ export function Pad() {
   useEffect(() => usePad.subscribe((st, was) => {
     // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a widget, a
     // line found in Search), the mode follows it there.
-    if (todayShown(st) && !todayShown(was) && shownMode.current !== 'today') setMode('today')
+    if (todayScreenShown(st) && !todayScreenShown(was) && shownMode.current !== 'today') setMode('today')
   }), [])
   // A tap on a widget goes to the screen the widget was showing (the store already shows the
   // pad, the day or the line): out of the menu, Deleted, Sort and any sheet over the modes.
@@ -689,7 +689,7 @@ export function Pad() {
         </View>
       </Modal>
       {!creating && pickers}
-      <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'today' : 'pad') }}>{pickers}</CreateSheet>
+      <CreateSheet theme={theme} onOpen={() => { setDeleted(false); setMode(todayScreenShown() ? 'today' : 'pad') }}>{pickers}</CreateSheet>
       {/* Hours' settings, from the menu's screen (Hours has no menu of its own here). */}
       <Modal visible={sheet === 'settings'} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
         {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
@@ -701,7 +701,7 @@ export function Pad() {
           {sheet === 'settings' && <HoursSettingsApp />}
         </View>
       </Modal>
-      <SearchSheet visible={sheet === 'search'} assign={assign} onClose={() => { setSheet(null); setAssign(null) }} onOpen={() => { setDeleted(false); setMode(todayShown() ? 'today' : 'pad') }} onArchived={openArchived} theme={theme} />
+      <SearchSheet visible={sheet === 'search'} assign={assign} onClose={() => { setSheet(null); setAssign(null) }} onOpen={() => { setDeleted(false); setMode(todayScreenShown() ? 'today' : 'pad') }} onArchived={openArchived} theme={theme} />
       <DoneSheet visible={sheet === 'done'} onClose={() => setSheet(null)} theme={theme} />
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}
@@ -710,11 +710,11 @@ export function Pad() {
         <View style={s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
               the toolbar and the floating buttons below act on them. */}
-          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={screen === 'today' ? 'today' : 'focus'} onToday={() => switchMode('today')} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : <SubRows today theme={theme} />)} />
+          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={screen === 'today' ? 'today' : 'focus'} onToday={() => switchMode('today')} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : 'later' in what ? <SubRows later theme={theme} /> : <SubRows today theme={theme} />)} />
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}
-      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayShown() ? 'today' : 'pad')} onClose={() => setSorting(false)} brand={<Brand theme={theme} />} />}
+      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayScreenShown() ? 'today' : 'pad')} onClose={() => setSorting(false)} brand={<Brand theme={theme} />} />}
       {load === 'loading' ? (
         screen === 'pad' && <Text style={[s.hint, { color: theme.inkMute }]}>Opening your pad…</Text>
       ) : (

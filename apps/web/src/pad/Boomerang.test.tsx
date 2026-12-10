@@ -22,7 +22,13 @@ async function untilTomorrow(user: ReturnType<typeof userEvent.setup>) {
 
 // A row by its words (its flags come after them).
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/\u200b/g, '').trim().startsWith(t))!
-const tab = (name: string) => screen.getAllByRole('tab').find((el) => el.querySelector('.name')!.textContent === name)!
+const tab = (name: string) => screen.getAllByRole('tab').find((el) => el.querySelector('.name')?.textContent === name)!
+// Later is the Today screen's other tab (2026-12-10; a tab of the row of pads before).
+async function goLater(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Today' }))
+  await user.click(await screen.findByRole('tab', { name: /^Later/ }, { timeout: 8000 }))
+}
+const goPads = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Pads' }))
 const drawn = () => screen.queryAllByRole('treeitem').map((el) => el.querySelector('.text')?.firstChild?.textContent ?? '')
 
 describe('Later', () => {
@@ -46,7 +52,7 @@ describe('Later', () => {
     expect(screen.getByRole('button', { name: 'Later, 1 line' })).toBeInTheDocument()
 
     // Later lists it under its day, with the pad it is in.
-    await user.click(tab('Later'))
+    await goLater(user)
     expect(await screen.findByRole('heading', { name: 'Tomorrow' })).toBeInTheDocument()
     expect(rowByText('A').querySelector('.slot.source')!.textContent).toBe('Inbox')
     expect(rowByText('A').querySelector('.slot.later')).toBeNull()
@@ -56,10 +62,11 @@ describe('Later', () => {
     expect(screen.getByRole('status').textContent).toMatch(/1 line is in Later, under Now\./)
     expect(screen.getByRole('heading', { name: 'Now' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Tomorrow' })).toBeNull()
-    expect(tab('Later').querySelector('.n')!.textContent!.trim()).toBe('1')
+    expect(screen.getByRole('tab', { name: 'Later, 1 now' })).toHaveAttribute('aria-selected', 'true')
 
     // Back in the Inbox, where it was: underlined, with the flag that says Now.
-    await user.click(tab('Inbox'))
+    await goPads(user)
+    expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
     expect(drawn()).toEqual(['A', 'B'])
     expect(rowByText('A').querySelector('.text .fresh')!.textContent).toBe('A')
     expect(rowByText('A').querySelector('.slot.later.is-back')!.textContent).toBe('Now')
