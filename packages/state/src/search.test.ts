@@ -1,12 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { idOf, setCollapsed, setKind } from '@hissypad/core'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { idOf, nightKey, remove, setCollapsed, setDone, setKind, setSlot } from '@hissypad/core'
 import { resetStore } from './testing'
-import { applyAll, loadPad, openPad, usePad } from './store'
+import { applyAll, loadPad, openPad, setDayClock, usePad } from './store'
 import { undo } from './history'
 import { select } from './selection'
 import { cmdDeleteSelection, cmdToggleDone } from './commands'
 import { cmdDeletePad, cmdMoveToPad, cmdNewPad } from './pads'
-import { cmdOpenHit, foldText, hitBullet, hitBulletSaid, hitKids, hitNote, lineHit, search, searchCount, searchParts, searchTerms } from './search'
+import { cmdMakeRepeat } from './repeat'
+import { cmdOpenHit, foldText, hitBullet, hitBulletSaid, hitChips, hitKids, hitNote, lineHit, search, searchCount, searchParts, searchTerms } from './search'
 
 const all = () => usePad.getState().all
 const id = (t: string) => idOf(all(), t)
@@ -209,5 +210,61 @@ describe('search with archived lines', () => {
     const line = archive('Buy milk')
     expect(cmdOpenHit(line)).toBe(false)
     expect(all()[line]!.deletedAt).not.toBeNull()
+  })
+})
+
+describe('a hit says when it is for', () => {
+  // Tuesday 2026-12-01, 10am; Hours' day is the calendar's.
+  const NOW = new Date(2026, 11, 1, 10)
+  const chips = (q: string) => search(all(), q, null, undefined, true).groups.flatMap((g) => g.hits).map((h) => hitChips(h, NOW).map((c) => (c.late ? `!${c.text}` : c.text)).join(' + '))
+  const give = (text: string, slot: string) => applyAll((rows, ctx) => setSlot(rows, ctx, [id(text)], slot), { label: 'test' })
+  beforeEach(async () => {
+    await reset()
+    setDayClock(() => ({ day: '2026-12-01', start: 0 }))
+  })
+  afterEach(() => setDayClock(null))
+
+  it('says the hour, the day or the night a line is given to, as its row does', () => {
+    expect(chips('milk')).toEqual(['', ''])
+    give('Buy milk', '2026-12-01T15')
+    give('work milk run', '2026-12-01')
+    give('Book flights', nightKey('2026-12-01'))
+    give('Café list', '2026-12-04')
+    give('Call the airline', '2026-12-01T10')
+    expect(chips('milk')).toEqual(['Today 3pm', 'Today'])
+    expect(chips('flights')).toEqual(['Tonight'])
+    expect(chips('cafe')).toEqual(['Fri, Dec 4'])
+    expect(chips('airline')).toEqual(['Now 10am'])
+    expect(lineHit(all(), id('Buy milk'))!.slot).toBe('2026-12-01T15')
+    const [chip] = hitChips(search(all(), 'buy').groups[0]!.hits[0]!, NOW)
+    expect(chip).toMatchObject({ kind: 'slot', late: false, said: 'for Today 3pm' })
+  })
+
+  it('marks a line whose time is over late, unless it is done or archived', () => {
+    give('Buy milk', '2026-12-01T08')
+    give('work one', '2026-11-30')
+    expect(chips('buy')).toEqual(['!Today 8am'])
+    expect(chips('work one')).toEqual(['!Yesterday'])
+    expect(hitChips(search(all(), 'buy').groups[0]!.hits[0]!, NOW)[0]!.said).toBe('late, was for Today 8am')
+    // (Through the whole table: the Inbox leaves out a line Today holds.)
+    applyAll((rows, ctx) => setDone(rows, ctx, [id('Buy milk')], true), { label: 'test' })
+    expect(chips('buy')).toEqual(['Today 8am'])
+    applyAll((rows, ctx) => remove(rows, ctx, [id('work one')]), { label: 'test' })
+    expect(chips('work one')).toEqual(['Yesterday'])
+  })
+
+  it('marks a recurring item: the template with its rule, an instance with the mark alone', () => {
+    const milk = id('Buy milk')
+    const t = cmdMakeRepeat(milk, { mode: 'every', n: 1, unit: 'w', keep: 'reuse' }, NOW)
+    const hits = search(all(), 'buy').groups.flatMap((g) => g.hits)
+    const said = (hitId: string) => hitChips(hits.find((h) => h.id === hitId)!, NOW).map((c) => `${c.text} (${c.said})`)
+    expect(said(t)).toEqual(['↻ Every week (recurring, every week)'])
+    expect(said(milk).at(-1)).toBe('↻ (recurring)')
+    expect(chips('work one')).toEqual([''])
+  })
+
+  it('a pad\'s name has none', () => {
+    expect(chips('work').length).toBe(3)
+    expect(chips('work')[0]).toBe('')
   })
 })

@@ -876,6 +876,9 @@ dialog.search .hit-mark.kind-divider::before { content: ''; position: absolute; 
 dialog.search .hit .line .txt { min-width: 0; }
 dialog.search .hit .line .cat-mark { flex: none; align-self: center; }
 dialog.search .hit .kids { flex: none; font-size: 0.82rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+/* A hit's chips: its hour, day or night and the recurring mark, as the pad's rows draw them (.row .slot). */
+dialog.search .hit .slot { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; padding: 0 0.35rem; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink-soft); font-size: 0.72rem; white-space: nowrap; }
+dialog.search .hit .slot.is-late { color: var(--accent); border-color: var(--accent); font-weight: 700; }
 dialog.search mark { background: none; color: var(--accent); font-weight: 600; }
 dialog.search .note { margin: 0.6rem 0.6rem 0.1rem; font-size: 0.85rem; color: var(--ink-mute); font-style: italic; }
 
@@ -1203,7 +1206,7 @@ dialog.create::backdrop { background: var(--paper); }
   .sort-card.is-ghost { display: none; }
 }
 
-/* The Mac app (apps/mac): two columns. The top bar is a sidebar at the left (the modes as a
+/* The Mac app (apps/mac), and a browser at 900px and wider (useDesk in app/deskSide.ts): two columns. The top bar is a sidebar at the left (the modes as a
    list, with every pad and every category in it, the account line at its foot) and
    everything else is the column at its right. The page draws under the window's title bar,
    which stays the window's handle and takes the presses in its 28px: nothing to press sits
@@ -1324,7 +1327,7 @@ dialog.create::backdrop { background: var(--paper); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
 .app.is-desk .selwrap { left: var(--side); max-width: calc(100vw - var(--side) - 32px); }
-html.is-mac { scroll-padding-top: 6rem; }
+html.is-mac, html:has(.app.is-desk) { scroll-padding-top: 6rem; }
 
 /* The capture page (capture.html): a few words in a small window over another page. */
 body.capture-page { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; }

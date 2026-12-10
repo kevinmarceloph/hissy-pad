@@ -1,6 +1,23 @@
-// The Mac app's sidebar: how wide it is, and whether it is folded down to a rail of icons.
-// Kept per device, like the theme. The widths are CSS pixels.
+// The sidebar (the Mac app's, and a browser's on a wide window): how wide it is, and whether
+// it is folded down to a rail of icons. Kept per device, like the theme. The widths are CSS pixels.
+import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
+import { isMacApp } from '../platform/os'
+
+// Whether the page is drawn with the sidebar in place of the top bar: always in the Mac app,
+// and in a browser whose window is at least this wide (Kevin, 2026-12-10). Under it the top
+// bar stays, as on a phone.
+export const DESK_MIN = 900
+const wide = () => (typeof window === 'undefined' || !window.matchMedia ? null : window.matchMedia(`(min-width: ${DESK_MIN}px)`))
+const watchWide = (changed: () => void) => {
+  const media = wide()
+  media?.addEventListener?.('change', changed)
+  return () => media?.removeEventListener?.('change', changed)
+}
+export const useDesk = (): boolean => {
+  const isWide = useSyncExternalStore(watchWide, () => wide()?.matches === true, () => false)
+  return isMacApp() || isWide
+}
 
 export const SIDE = { min: 224, max: 448, base: 240, rail: 48, step: 16 }
 const KEY = 'hissypad.side'

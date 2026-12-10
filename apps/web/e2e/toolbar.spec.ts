@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { padTab } from './nav'
 
 const SHOTS = process.env.TOOLBAR_SHOTS // a directory: save a screenshot of the open menu
 
@@ -13,7 +14,7 @@ test('the Move to… menu opens above the toolbar, fully on screen, and moves th
     await page.getByRole('button', { name: 'Create' }).click()
   }
   await page.keyboard.press('Escape')
-  await page.getByRole('tab', { name: /^Inbox/ }).click()
+  await padTab(page, /^Inbox/).click()
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const button = page.getByRole('button', { name: 'Move to…' })
   await button.scrollIntoViewIfNeeded()
@@ -53,7 +54,7 @@ test('the Move to… menu opens above the toolbar, fully on screen, and moves th
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move-held-${info.project.name}.png` })
   await page.getByRole('button', { name: 'Clear selection' }).click()
   await expect(chip).toHaveCount(0)
-  await page.getByRole('tab', { name: 'Work' }).click()
+  await padTab(page, /^Work/).click()
   await expect(page.locator('.row .text').first()).toHaveText('Welcome to HissyPad')
 })
 
@@ -63,7 +64,7 @@ test('the Move to… menu closes on Escape and on a click elsewhere', async ({ p
   await page.getByLabel('Pad name').fill('Work')
   await page.getByRole('button', { name: 'Create' }).click()
   await page.keyboard.press('Escape')
-  await page.getByRole('tab', { name: /^Inbox/ }).click()
+  await padTab(page, /^Inbox/).click()
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const button = page.getByRole('button', { name: 'Move to…' })
   await button.scrollIntoViewIfNeeded()

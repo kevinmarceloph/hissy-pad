@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { expectPadOpen, padTab, padNames, goPads } from './nav'
 
 // Today is a view, not a pad: the lines given to the day, from every pad. In a real browser:
 // a line of the Inbox is given to today with no hour from the toolbar's Hour… picker, Today
@@ -34,11 +35,10 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   expect(await lines(page)).toEqual(['call the dentist', 'read chapter 13'])
-  const inbox = page.getByRole('tab', { name: /^Inbox/ })
+  const inbox = padTab(page, /^Inbox/)
   const hours = page.getByRole('button', { name: 'Hours', exact: true })
-  const pads = page.getByRole('button', { name: 'Pads', exact: true })
-  await expect(page.locator('[role=tab] .name')).toHaveText(['Inbox', 'Later'])
-  await expect(inbox).toHaveAttribute('aria-selected', 'true')
+  await expect(padNames(page)).toHaveText(['Inbox', 'Later'])
+  await expectPadOpen(page, /^Inbox/)
 
   // The first line, given to today with no hour: the picker's footer has the day's button.
   const dentist = page.locator('.pad .row').filter({ hasText: 'call the dentist' })
@@ -78,8 +78,8 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   // In Today the new line has the day on its chip. The Inbox leaves both out: they are its
   // lines still, but anything with a day is Today's to show.
   await expect(page.locator('.pad .row').filter({ hasText: 'buy stamps' }).locator('.slot')).toHaveText('Today')
-  await pads.click()
-  await expect(inbox).toHaveAttribute('aria-selected', 'true')
+  await goPads(page)
+  await expectPadOpen(page, /^Inbox/)
   expect(await lines(page)).toEqual(['read chapter 13'])
   await expect(page.locator('.pad .row').filter({ hasText: 'read chapter 13' }).locator('.slot')).toHaveCount(0)
 

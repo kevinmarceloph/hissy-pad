@@ -16,8 +16,8 @@ import {
   cmdApplySlot, openHours, setSlotPickerOpener, targetSlot,
 } from '@hissypad/state/hours'
 import { showToast } from './toast'
-import { SIDE, useDeskSide } from './deskSide'
-import { MOD, isMacApp } from '../platform/os'
+import { SIDE, useDesk, useDeskSide } from './deskSide'
+import { MOD } from '../platform/os'
 import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
@@ -127,8 +127,9 @@ export function App() {
     }
   }, [])
 
-  // The Mac app: the top bar is a sidebar and everything else is the column at its right.
-  const desk = isMacApp()
+  // The Mac app, and a browser on a wide window: the top bar is a sidebar and everything
+  // else is the column at its right.
+  const desk = useDesk()
   // Its sidebar is as wide as it was dragged to, or a rail of icons when it is folded.
   const sideClosed = useDeskSide((d) => d.closed)
   const sideWidth = useDeskSide((d) => d.width)

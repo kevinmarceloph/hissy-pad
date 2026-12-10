@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { dayKey as dayViewKey, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, unscheduledCount } from '@hissypad/core';
-import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
+import { dayKey as dayViewKey, hoursPlanned, overdueHours, slotKey, slotProgress, slotsOpen, slotsUndone, unscheduledCount } from '@hissypad/core';
+import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, slotState, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
 import { archivedInView, cmdAddAtTop, cmdDeleteDone, dayNow, doneInView, setArchivedShown, todayShown, usePad } from '@hissypad/state';
 import { cmdFindForSlot, useAllCategories } from '@hissypad/state/hours';
 
@@ -140,11 +140,12 @@ export function FocusScreen({ at, clock = realClock, onGo, onToday }: Props) {
   for (const h of drawn) cells[h.hour] = h.cell;
   const counted: SummaryHour[] = drawn.map((h) => ({ day: h.day, hour: h.hour, state: h.cell.state, category: h.says.category }));
   const summary = summarize(counted, day, now, categories, start);
-  // The hours of the day with a line still to do: a dot under each one's box.
+  // The hours of the day that have passed with a line left behind: a dot under each one's
+  // box (Kevin, 2026-12-10: past hours only, and a line being worked on is not left behind).
   const undone = useMemo(() => {
-    const open = slotsOpen(all);
-    return new Set(daySlots(day, start).filter((s) => open.has(slotKey(s.day, s.hour))).map((s) => s.hour));
-  }, [all, day, start]);
+    const open = slotsUndone(all);
+    return new Set(daySlots(day, start).filter((s) => slotState(s.day, s.hour, now) === 'past' && open.has(slotKey(s.day, s.hour))).map((s) => s.hour));
+  }, [all, day, start, now]);
 
   // Pulling the pad down syncs now, the pad's rows and the hours'.
   const sync = useSync();

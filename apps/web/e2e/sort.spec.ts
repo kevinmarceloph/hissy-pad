@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { padTab, padNames, goPads } from './nav'
 
 const SHOTS = process.env.SORT_SHOTS // a directory: save screenshots of the walk-through
 
@@ -44,7 +45,7 @@ async function swipe(page: Page, dx: number, dy: number, touch: boolean, hold?: 
   await page.mouse.up()
 }
 
-const tabs = (page: Page) => page.locator('[role=tab] .name').allTextContents()
+const tabs = (page: Page) => padNames(page).allTextContents()
 
 // Today is no tab (2026-12-04): it is behind Hours' Today button.
 async function padLines(page: Page, name: string): Promise<string> {
@@ -53,8 +54,8 @@ async function padLines(page: Page, name: string): Promise<string> {
     await page.getByRole('button', { name: /^Today: / }).click()
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   } else {
-    await page.getByRole('button', { name: 'Pads', exact: true }).click()
-    await page.getByRole('tab', { name }).click()
+    await goPads(page)
+    await padTab(page, new RegExp(`^${name}`)).click()
   }
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('.row')]
@@ -99,7 +100,7 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await page.getByRole('button', { name: /^Skip/ }).click()
   await expect(page.getByText('All sorted.')).toBeVisible()
   await shot('5-all-sorted')
-  await page.getByRole('button', { name: 'Pads', exact: true }).click()
+  await goPads(page)
 
   // No pad was made: right gives a line to today and left gives it a reminder (Later is a view).
   expect(await tabs(page)).toEqual(['Inbox', 'Later'])
@@ -109,7 +110,7 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   // They are the Inbox's lines still, but it leaves out what Today holds, and the first
   // card, which waits for tomorrow: Later lists that one under its day.
   expect(await padLines(page, 'Inbox')).toBe('read chapter 13')
-  await page.getByRole('tab', { name: /^Later/ }).click()
+  await padTab(page, /^Later/).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   await expect(page.locator('.row .text')).toHaveText(['call the dentistInbox'])
 })

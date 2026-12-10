@@ -6,7 +6,7 @@ import { dayKey } from '@hissypad/core/hours'
 import { applyAll, cmdNewPad, openPad, resetStore, usePad } from '@hissypad/state'
 import { App } from './App'
 import { useToast } from './toast'
-import { SIDE, resetDeskSide, useDeskSide } from './deskSide'
+import { DESK_MIN, SIDE, resetDeskSide, useDeskSide } from './deskSide'
 import { bindMacLinks } from '../platform/mac'
 import { authRedirect } from '../platform/os'
 
@@ -212,7 +212,25 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
 })
 
 describe('in a browser', () => {
-  it('keeps the top bar and comes back to the page after a sign-in', async () => {
+  it('has the sidebar on a wide window', async () => {
+    Element.prototype.scrollIntoView = () => {}
+    localStorage.clear()
+    resetDeskSide()
+    const was = window.matchMedia
+    window.matchMedia = ((q: string) => ({ matches: q === `(min-width: ${DESK_MIN}px)`, media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      await mount('a')
+      expect(screen.queryByRole('group', { name: 'Mode' })).toBeNull()
+      expect(screen.getByRole('navigation', { name: 'Pads' })).toBeTruthy()
+      expect(document.querySelector('.app')!.classList.contains('is-desk')).toBe(true)
+      expect(authRedirect()).toBe(window.location.origin)
+    } finally {
+      window.matchMedia = was
+      location.hash = ''
+    }
+  })
+
+  it('keeps the top bar on a narrow one and comes back to the page after a sign-in', async () => {
     Element.prototype.scrollIntoView = () => {}
     await mount('a')
     expect(screen.getByRole('group', { name: 'Mode' })).toBeTruthy()

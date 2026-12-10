@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { padTab, expectMode, goPads } from './nav'
 
 // An open hour is drawn by the pad itself (the store shows that hour: openSlot), so this
 // checks in a real browser what the shared screens' tests cannot: that the pad's rows,
@@ -79,12 +80,12 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await expect(page.getByText(/^\d+\/\d+$/)).toHaveCount(0)
   await expect(page.getByText(/^✕\d+$/)).toHaveCount(0)
   // The lines are the Inbox's, but it leaves out what has an hour.
-  await page.getByRole('button', { name: 'Pads', exact: true }).click()
-  await page.getByRole('tab', { name: /^Inbox/ }).click()
+  await goPads(page)
+  await padTab(page, /^Inbox/).click()
   await expect(page.locator('.pad .row').filter({ hasText: 'Write the proposal' })).toHaveCount(0)
   // Today is the view of the day, behind Hours' Today button: it shows them, under Hourly
   // Schedule, and nothing else.
-  await expect(page.getByRole('tab', { name: /^Today/ })).toHaveCount(0)
+  await expect(padTab(page, /^Today/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Hours', exact: true }).click()
   await page.getByRole('button', { name: /^Today: / }).click()
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
@@ -130,7 +131,7 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and its
   // An archived line stays among the hour's lines, with a mark at its right that brings it
   // back. No blank line is made for the hour.
   await rows.first().getByRole('button', { name: 'Select line' }).click()
-  await page.getByRole('button', { name: 'Archive', exact: true }).click()
+  await page.getByTitle(/^Archive: out of the pad/).click()
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toHaveClass(/is-archived/)
   await rows.first().getByRole('button', { name: 'Archived. Press to unarchive.' }).click()
@@ -183,7 +184,7 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and its
   await expect(rows).toHaveCount(before + 1)
   await expect(rows.filter({ hasText: 'Water the plants' })).toHaveCount(1)
   await expect(rows.filter({ hasText: 'Water the plants' }).locator('.slot')).toHaveText('Today')
-  await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expectMode(page, 'Today')
   await page.getByRole('button', { name: 'Hours', exact: true }).click()
   await expect(page.getByRole('button', { name: /^Today: [1-9]\d* to schedule, / })).toBeVisible()
 })
