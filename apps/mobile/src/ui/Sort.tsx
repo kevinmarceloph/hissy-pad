@@ -10,12 +10,11 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type Compone
 import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { menu } from './Menu'
 import * as Haptics from 'expo-haptics'
-import { scopePad } from '@hissypad/core'
 import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, padName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, sortRows, sortScope, sortScopeName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo,
   type SortSide, type SortDir, type SortSession,
 } from '@hissypad/state'
@@ -110,7 +109,8 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
   // has the room and the buttons under it wait.
   const compact = useKeyboardHeight() > 0 || targeted
   // The pad being sorted. The store's own `rows` is what is under the card while it is zoomed into.
-  const rows = useMemo(() => scopePad(all, padId), [all, padId])
+  // (Or today's lines, or one of Later's groups: what Sort was opened on, sortScope.)
+  const rows = useMemo(() => sortRows({ all, padId }), [all, padId])
   const choice = useSort()
 
   const [session, setSession] = useState(() => sortSessionStart())
@@ -239,7 +239,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
           {brand}
           {/* No pad chips in Sort, and no pad to pick: it deals the pad it was opened from. */}
           <Text accessibilityRole="header" style={[s.title, s.titleRight, { color: theme.ink }]} numberOfLines={1}>
-            Sort <Text style={{ fontStyle: 'italic' }}>{padName(all, padId)}</Text>
+            Sort <Text style={{ fontStyle: 'italic' }}>{sortScopeName(all, padId)}</Text>
           </Text>
           {onClose && (
             <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close Sort" accessibilityHint="Back to the pad" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
@@ -285,7 +285,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
                 {/* Any pad or sub-pad, beside what the swipes offer: the card moves on (iOS stacks them). */}
                 <Pressable
                   onPress={() => menu('Move to', undefined, [
-                    ...placeList(all).filter((p) => p.subId !== null || p.padId !== padId).map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdSortMoveTo(id, p) })),
+                    ...placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId).map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdSortMoveTo(id, p) })),
                     { text: 'Cancel', style: 'cancel' as const },
                   ])}
                   hitSlop={8}

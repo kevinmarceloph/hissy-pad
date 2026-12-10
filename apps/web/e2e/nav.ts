@@ -29,4 +29,11 @@ export const goPads = (page: Page) =>
 export const goLater = async (page: Page) => {
   await page.getByRole('button', { name: 'Today', exact: true }).click()
   await page.getByRole('tab', { name: /^Later/ }).click()
+  await openLaterDays(page)
+}
+// Later's days are folded until their headings are pressed (2026-12-10): open every one.
+export const openLaterDays = async (page: Page) => {
+  await page.locator('[role="tree"]').first().waitFor()
+  const folded = page.locator('.section-head.is-group.is-folded button[aria-expanded="false"]')
+  for (let n = await folded.count(); n > 0; n = await folded.count()) await folded.first().click()
 }

@@ -1,14 +1,14 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, dueHeads, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
+import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
 import { archiveOnScreen, dayLabel, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   dayHeads, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
-import { ArchiveHead, DueHead, SectionHead } from './Boomerangs'
+import { ArchiveHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
-import { forceSync, dayNow, laterShown } from '@hissypad/state'
+import { forceSync, laterShown } from '@hissypad/state'
 import { MOD } from '../platform/os'
 
 // The placeholder row of a + drag, in the displayed list.
@@ -33,7 +33,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const dayShown = usePad((s) => (s.zoomId === null && s.slotId === null ? s.dayId : null))
   // (The line under the hand stays on screen in a folded section until it is let go of.)
   // (The Inbox's bottom section folds the same way.)
-  const held = folded.length > 0 ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
+  // (Later's groups fold too, each by itself: a day ahead starts folded.)
+  const turned = usePad((s) => (s.later ? s.laterTurned : null))
+  const held = (folded.length > 0 || turned !== null) ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
 
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(rows)
@@ -49,7 +51,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     return { index, visible: ids.map((id) => ({ id, depth: depth.get(id) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
     // (A day's view leaves out the rows of its folded sections: visibleIds.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, home, folded, dayShown, held])
+  }, [rows, home, folded, turned, dayShown, held])
 
   const selectedSet = useMemo(() => new Set(selection), [selection])
   // Descendants of a selected line come along with it (move, cut, delete), so they get a
@@ -244,12 +246,10 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // In a day's view (Today, in Hours): its headings, each before the row it goes over, or
   // after the last row (a folded section with nothing shown under it). A press folds or opens.
   // In the Inbox as itself: the heading of its bottom section, the lines with a time.
-  const sections = useMemo(() => dayHeads({ ...usePad.getState(), rows }), [dayShown, rows, folded, held])
-  // In Later: a heading before each group of lines, Now and then each day ahead.
+  const sections = useMemo(() => dayHeads({ ...usePad.getState(), rows }), [dayShown, rows, folded, turned, held])
+  // (In Later the same list has its groups' headings, Now and each day ahead, and Recurring.)
   const laterOn = usePad((s) => laterShown(s))
   const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, displayed, rows])
-  const heads = useMemo(() => (!laterOn ? new Map<string, string>() : dueHeads(displayed, rows, dayNow().day)), [laterOn, displayed, rows])
-  const firstHead = heads.keys().next().value
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
   const table = usePad((s) => s.all)
@@ -264,7 +264,6 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
       <div className="rows" role="tree" aria-multiselectable="true" ref={rowsRef}>
         {displayed.map(({ id, depth, preview }) => (
           <Fragment key={id}>
-          {heads.has(id) && <DueHead due={heads.get(id)!} first={id === firstHead} />}
           {sections?.get(id)?.map((h) => <SectionHead key={h.section} head={h} />)}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {id === NEW_ROW ? (

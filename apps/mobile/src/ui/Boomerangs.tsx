@@ -4,7 +4,7 @@
 // section's name. The same as the web's (apps/web/src/pad/Boomerangs.tsx).
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
-import { cmdFoldSection } from '@hissypad/state'
+import { cmdFoldLater, cmdFoldSection, cmdSortBegin } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
@@ -15,6 +15,7 @@ import { GUTTER, LINE, serif, type Theme } from '../theme'
 // the heading stays, with how many lines it holds. The fold follows the account. The same
 // as the web's.
 export function SectionHead({ head, theme }: { head: Head; theme: Theme }) {
+  if (head.group !== undefined) return <GroupHead head={head} group={head.group} theme={theme} />
   const title = SECTION_TITLE[head.section]
   return (
     <View style={[s.wrap, s.first, { borderTopColor: theme.rule }]}>
@@ -29,6 +30,34 @@ export function SectionHead({ head, theme }: { head: Head; theme: Theme }) {
         {head.section === 'recurring' || head.section === 'tonight' ? <Text style={[s.title, { color: theme.inkSoft }]}>{head.section === 'tonight' ? '☾' : '↻'}</Text> : <LineIcon icon={head.section === 'away' ? 'boomerang' : 'hour'} color={theme.inkSoft} ground={theme.paper} />}
         <Text style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
         <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
+      </Pressable>
+    </View>
+  )
+}
+
+// One of Later's own groups on Later's tab (Kevin, 2026-12-10): Now, or a day ahead, with how
+// many lines it has. A tap folds it or opens it (a day ahead starts folded), and Sort at its
+// right deals its lines one card at a time. The same as the web's.
+function GroupHead({ head, group, theme }: { head: Head; group: string; theme: Theme }) {
+  // The day this moment belongs to, by the hour a day starts at in Hours.
+  const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
+  const title = dueLabel(group, today)
+  return (
+    <View style={[s.wrap, s.first, s.group, { borderTopColor: theme.rule }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`}
+        accessibilityState={{ expanded: !head.folded }}
+        onPress={() => cmdFoldLater(group)}
+        hitSlop={{ top: 8, bottom: 8 }}
+        style={[s.head, s.grow]}>
+        <Text style={[s.fold, { color: theme.inkSoft }]}>{head.folded ? '▸' : '▾'}</Text>
+        <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paper} />
+        <Text style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
+        <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Sort ${title}`} onPress={() => cmdSortBegin({ kind: 'later', group })} hitSlop={10} style={({ pressed }) => [s.sort, { opacity: pressed ? 0.5 : 1 }]}>
+        <LineIcon icon="move" color={theme.inkMute} ground={theme.paper} />
       </Pressable>
     </View>
   )
@@ -85,6 +114,9 @@ const s = StyleSheet.create({
   addMark: { width: GUTTER, textAlign: 'center', fontFamily: serif, fontSize: 17, opacity: 0.6 },
   first: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth * 2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  group: { flexDirection: 'row', alignItems: 'center' },
+  grow: { flex: 1 },
+  sort: { width: 32, height: 28, alignItems: 'center', justifyContent: 'center' },
   fold: { width: 16, textAlign: 'center', fontFamily: serif, fontSize: 13 },
   count: { fontFamily: serif, fontSize: 14, fontVariant: ['tabular-nums'] },
   title: { fontFamily: serif, fontSize: 17, fontStyle: 'italic' },

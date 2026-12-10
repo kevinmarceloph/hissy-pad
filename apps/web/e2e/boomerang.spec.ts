@@ -45,7 +45,7 @@ test('a line is given a reminder from the floating button, and Later lists it', 
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad$/ })).toHaveCount(0)
 
   await goLater(page)
-  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toBeVisible()
   const out = page.locator('.row', { has: page.locator('.text', { hasText: /^Welcome to HissyPad/ }) })
   await expect(out).toBeVisible()
   await expect(out.locator('.slot.source')).toHaveText('Inbox')
@@ -55,7 +55,7 @@ test('a line is given a reminder from the floating button, and Later lists it', 
   await page.getByRole('button', { name: /^Later:/ }).click()
   await page.getByRole('button', { name: 'Now', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('1 line is in Later, under Now.')
-  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Now' })).toBeVisible()
   // Back in the Inbox, where it was: underlined, with the flag that says Now.
   await goPads(page)
@@ -80,7 +80,7 @@ test('Sort\'s card gives its line a reminder and deals the next one', async ({ p
   await expectPadOpen(page, /^Inbox/)
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad$/ })).toHaveCount(0)
   await goLater(page)
-  await expect(page.getByRole('heading', { name: 'Later' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /^Later/ })).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad/ })).toBeVisible()
 })
 
@@ -99,14 +99,14 @@ test('the new item\'s card gives the item a reminder from the start, and No remi
   await page.getByRole('button', { name: 'Later, 1 line' }).click()
   await expect(page.locator('.section-head ~ .row .text', { hasText: /^renew the passport/ })).toHaveCount(1)
   await goLater(page)
-  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toBeVisible()
   const out = page.locator('.row', { has: page.locator('.text', { hasText: /^renew the passport/ }) })
 
   // The picker for a line that has a reminder offers No reminder.
   await out.getByRole('button', { name: 'Select line' }).click()
   await page.getByRole('button', { name: /^Later:/ }).click()
   await page.getByRole('button', { name: 'No reminder' }).click()
-  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toHaveCount(0)
   // In the Inbox again, at the top, where it was made.
   await goPads(page)
   await expect(page.locator('.row .text').first()).toHaveText('renew the passport')
@@ -177,7 +177,7 @@ test('No reminder is offered for a selection with different days', async ({ page
   await page.getByRole('button', { name: /^Later:/ }).click()
   await pickLater(page, 3)
   await goLater(page)
-  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toBeVisible()
 
   const row = (t: string) => rows.filter({ has: page.locator('.text', { hasText: t }) })
   await row(a).getByRole('button', { name: 'Select line' }).click()
@@ -190,5 +190,5 @@ test('No reminder is offered for a selection with different days', async ({ page
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/10-no-reminder-many-${info.project.name}.png` })
   await none.click()
   await expect(page.getByRole('status')).toContainText('No reminder.')
-  await expect(page.getByRole('heading', { name: 'Tomorrow' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toHaveCount(0)
 })

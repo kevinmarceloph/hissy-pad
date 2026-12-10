@@ -53,15 +53,17 @@ describe('Later', () => {
 
     // Later lists it under its day, with the pad it is in.
     await goLater(user)
-    expect(await screen.findByRole('heading', { name: 'Tomorrow' })).toBeInTheDocument()
+    // (A day ahead is folded until its heading is pressed; the heading says how many lines it has.)
+    await user.click(await screen.findByRole('button', { name: 'Tomorrow, 1 line' }))
+    expect(screen.getByRole('button', { name: 'Sort Tomorrow' })).toBeInTheDocument()
     expect(rowByText('A').querySelector('.slot.source')!.textContent).toBe('Inbox')
     expect(rowByText('A').querySelector('.slot.later')).toBeNull()
     await user.click(within(rowByText('A')).getByRole('button', { name: /Select line/ }))
     await user.click(screen.getByRole('button', { name: /^Later/ }))
     await user.click(await screen.findByRole('button', { name: 'Now' }))
     expect(screen.getByRole('status').textContent).toMatch(/1 line is in Later, under Now\./)
-    expect(screen.getByRole('heading', { name: 'Now' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Tomorrow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Now, 1 line' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByRole('button', { name: 'Tomorrow, 1 line' })).toBeNull()
     expect(screen.getByRole('tab', { name: 'Later, 1 now' })).toHaveAttribute('aria-selected', 'true')
 
     // Back in the Inbox, where it was: underlined, with the flag that says Now.

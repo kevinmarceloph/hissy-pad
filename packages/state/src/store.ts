@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
 } from '@hissypad/core'
@@ -47,6 +47,7 @@ export interface PadState {
   dayArchivedShown: boolean // the same for Today, a toggle of its own (Kevin, 2026-12-04)
   archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
   archiveOlder: boolean     // whether the Archive shows the archives from before its first 30 days too
+  laterTurned: readonly string[] // Later's groups (NOW, or a day) whose fold was turned from how it starts: a day ahead starts folded, Now open. This device's, while the app is open
   later: boolean            // Later shown in place of the pad: `rows` is every line with a reminder, from every pad, Now first (scopeLater)
   load: LoadState
   storageError: string | null
@@ -70,9 +71,20 @@ export const PAD_KEY = 'pad.current' // which pad this device had open
 // the pad does.
 let sortMode = false
 export const inSortMode = () => sortMode
+// What Sort deals (Kevin, 2026-12-10: "a sort button per later date too", and on Today's
+// tab): the open pad, or today's lines, or one of Later's groups (NOW, or a day). Said
+// before Sort comes on screen (cmdSortBegin in sort.ts), and the pad's again once it is off.
+export type SortScope = { kind: 'pad' } | { kind: 'day' } | { kind: 'later'; group: string }
+const SORT_PAD: SortScope = { kind: 'pad' }
+let scopeOfSort: SortScope = SORT_PAD
+export const sortScope = () => scopeOfSort
+export function setSortScope(scope: SortScope) {
+  scopeOfSort = scope
+}
 export function setSortMode(on: boolean) {
   if (on === sortMode || get().load !== 'ready') return
   sortMode = on
+  if (!on) scopeOfSort = SORT_PAD
   // Sort deals a pad's lines: the Archive, or a day on screen (Hours' Today), gives way to it.
   if (on && (get().archive || get().later || get().dayId !== null)) {
     todayTab = false
@@ -116,6 +128,7 @@ export const usePad = create<PadState>(() => ({
   archive: false,
   archiveOlder: false,
   later: false,
+  laterTurned: [],
   load: 'loading',
   storageError: null,
   editing: null,
@@ -739,7 +752,7 @@ export function closeToday() {
 // A line under the hand (typed in, or selected) stays on screen with what is under it until
 // it is let go of, the way the Inbox keeps a line that was just given a day: `held` is those
 // lines' top-level ones. Folding a section by hand lets go first (letGoOfFolded).
-type Folds = Pick<PadState, 'rows' | 'zoomId' | 'slotId' | 'dayId' | 'folded' | 'editing' | 'selection' | 'padId' | 'archive' | 'later'>
+type Folds = Pick<PadState, 'rows' | 'zoomId' | 'slotId' | 'dayId' | 'folded' | 'editing' | 'selection' | 'padId' | 'archive' | 'later' | 'laterTurned'>
 function held(s: Folds): Set<string> {
   const out = new Set<string>()
   for (const id of s.editing ? [s.editing.id, ...s.selection] : s.selection) {
@@ -749,7 +762,15 @@ function held(s: Folds): Set<string> {
   }
   return out
 }
+// Later's tab as it is drawn (core's laterSections): null when Later is not on screen as itself.
+function laterDrawn(s: Folds, hold: boolean) {
+  const view = laterOnScreen(s)
+  if (!view) return null
+  return laterSections(flatten(buildIndex(s.rows), true), view.groups, view.extra, s.folded, new Set(s.laterTurned), hold ? held(s) : null)
+}
 export function unfoldedIds(s: Folds = get(), hold = true): string[] {
+  const later = s.zoomId === null && s.slotId === null && s.dayId === null ? laterDrawn(s, hold) : null
+  if (later) return later.shown.map((r) => r.id)
   const flat = flatten(buildIndex(s.rows), true)
   if (s.zoomId !== null || s.slotId !== null || s.folded.length === 0) return flat.map((r) => r.id)
   if (s.dayId === null) {
@@ -764,6 +785,9 @@ export function unfoldedIds(s: Folds = get(), hold = true): string[] {
 export function dayHeads(s: Folds = get()): Map<string | null, SectionHead[]> | null {
   if (s.zoomId !== null || s.slotId !== null) return null
   if (s.dayId === null) {
+    // Later's tab: its groups, and Recurring.
+    const later = laterDrawn(s, true)
+    if (later) return later.heads
     // The Inbox as itself: the heading of its bottom section, when it has one.
     const down = underSections(s)
     return down ? shelfSections(flatten(buildIndex(s.rows), true), down, s.folded, held(s)).heads : null
@@ -773,11 +797,20 @@ export function dayHeads(s: Folds = get()): Map<string | null, SectionHead[]> | 
 // A section folded by hand takes its lines off the screen, the one under the hand too: it is let go of.
 function letGoOfFolded() {
   const s = get()
-  if ((s.dayId === null && !underSections(s)) || s.folded.length === 0 || (s.editing === null && s.selection.length === 0)) return
+  if (s.editing === null && s.selection.length === 0) return
+  if (!laterOnScreen(s) && ((s.dayId === null && !underSections(s)) || s.folded.length === 0)) return
   const seen = new Set(unfoldedIds(s, false))
   const live = (id: string | null) => (id !== null && seen.has(id) ? id : null)
   if ((s.editing === null || seen.has(s.editing.id)) && s.selection.every((id) => seen.has(id))) return
   set({ selection: s.selection.filter((id) => seen.has(id)), anchorId: live(s.anchorId), focusId: live(s.focusId), editing: s.editing && seen.has(s.editing.id) ? s.editing : null })
+}
+// Fold one of Later's groups away, or open it (no `on`: the other way round).
+export function cmdFoldLater(group: string, on: boolean = !laterFolded(group, new Set(get().laterTurned))) {
+  const was = get().laterTurned
+  if (laterFolded(group, new Set(was)) === on) return
+  log('later:fold', { group, on })
+  set({ laterTurned: was.includes(group) ? was.filter((g) => g !== group) : [...was, group] })
+  letGoOfFolded()
 }
 // Which sections are folded follows the account: the hours side keeps it as one of its
 // settings, hands the saved list in (adoptFolded: at open, and when a sync brings another
@@ -808,6 +841,9 @@ export function unfoldFor(id: string) {
   let r = rows[id]
   for (let n = 0; r && r.parentId !== null && n < 1000; n++) r = rows[r.parentId]
   if (!day) {
+    // (In Later: the line's group.)
+    const group = r && laterOnScreen()?.groups.get(r.id)
+    if (group !== undefined && group !== '') return cmdFoldLater(group, false)
     const sec = r && underSections(get())?.get(r.id)
     if (sec) cmdFoldSection(sec, false)
     return

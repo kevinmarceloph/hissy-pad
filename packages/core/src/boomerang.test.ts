@@ -126,7 +126,7 @@ describe('Later as a view', () => {
     return { ctx, rows, id: (text: string) => idOf(rows, text) }
   }
 
-  it('with the day, lists what else is ahead under its own lines: the later days, then the templates; an edit leaves each where it is', () => {
+  it('with the day, lists what else is ahead with its own lines: the later days over them, the templates under; an edit leaves each where it is', () => {
     const { ctx, rows: base } = table('A\nB\nC\n  c1\nD\nE')
     const key = dayKey(TODAY, 0)
     let rows = boomerang(base, ctx, [idOf(base, 'A')], '2026-12-12', TODAY)
@@ -136,7 +136,8 @@ describe('Later as a view', () => {
     // Without the day's key it is Later's own lines only.
     expect(scopeLater(rows, TODAY).extra.size).toBe(0)
     const view = scopeLater(rows, TODAY, key)
-    expect(Object.values(view.rows).filter((r) => r.parentId === null).sort((x, y) => (x.rank < y.rank ? -1 : 1)).map((r) => r.text)).toEqual(['A', 'B', 'C'])
+    expect(Object.values(view.rows).filter((r) => r.parentId === null).sort((x, y) => (x.rank < y.rank ? -1 : 1)).map((r) => r.text)).toEqual(['B', 'C', 'A'])
+    expect(view.groups.get(idOf(rows, 'A'))).toBe('2026-12-12')
     expect([...view.extra].map(([id, part]) => `${rows[id]!.text}:${part}`)).toEqual(['B:upcoming', 'C:upcoming'])
     expect(view.rows[idOf(rows, 'c1')]).toBeDefined()
     expect(view.tops).toEqual([idOf(rows, 'A')])

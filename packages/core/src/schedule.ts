@@ -9,7 +9,7 @@
 import type { NodeRow, Rows } from './types'
 import { isBlank, compareSiblings, type FlatRow } from './tree'
 import { ranksBetween } from './rank'
-import { isAway } from './boomerang'
+import { NOW, isAway } from './boomerang'
 import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot, slotHours, slotKey, type DayKey, type DayPart } from './slot'
 
 export type TodayPart = DayPart
@@ -185,6 +185,9 @@ export interface SectionHead {
   section: DaySection
   folded: boolean
   count: number // its top-level lines
+  // One of Later's own groups (NOW, or a day), on Later's tab: `section` is 'away' then, and
+  // the heading says the day.
+  group?: string
 }
 // A day's view as it is drawn: `shown` is `flat` without the rows of the folded sections,
 // and `heads` says which headings go before which row (under the key null: after the last
@@ -213,11 +216,20 @@ function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
   folded: readonly DaySection[],
   keep: ReadonlySet<string> | null,
 ): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  return headsBy(flat, sectionOf, (section) => ({ section: section as DaySection, folded: folded.includes(section as DaySection), count: 0 }), keep)
+}
+// And for sections of any name: `make` is the heading of one, as it starts.
+function headsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  sectionOf: (id: string) => string | null | undefined,
+  make: (name: string) => SectionHead,
+  keep: ReadonlySet<string> | null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
   const heads = new Map<string | null, SectionHead[]>()
   const shown: T[] = []
-  const made = new Map<DaySection, SectionHead>()
+  const made = new Map<string, SectionHead>()
   let waiting: SectionHead[] = []
-  let at: DaySection | null = null
+  let at: string | null = null
   let kept = false
   for (const f of flat) {
     const sec = f.depth === 0 ? sectionOf(f.id) : undefined
@@ -227,7 +239,7 @@ function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
       if (at !== null) {
         let head = made.get(at)
         if (!head) {
-          head = { section: at, folded: folded.includes(at), count: 0 }
+          head = make(at)
           made.set(at, head)
           waiting.push(head)
         }
@@ -243,6 +255,38 @@ function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
   }
   if (waiting.length > 0) heads.set(null, waiting)
   return { shown, heads }
+}
+
+// Later's tab in sections (Kevin, 2026-12-10): first the lines given to a later day, with no
+// heading, since they are the top of the tab; then Later's own groups, Now and each day
+// ahead, each under a heading that says the day and how many lines it has and folds it; then
+// Recurring. A day ahead is folded until it is opened, and Now is open until it is folded:
+// `turned` is the groups whose fold was turned the other way (kept by the store, per
+// device, for as long as the app is open). `groups` and `extra` are the view's (later.ts).
+export function laterFolded(group: string, turned: ReadonlySet<string>): boolean {
+  return (group !== NOW) !== turned.has(group)
+}
+export function laterSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  groups: ReadonlyMap<string, string>,
+  extra: ReadonlyMap<string, DaySection>,
+  folded: readonly DaySection[],
+  turned: ReadonlySet<string>,
+  keep: ReadonlySet<string> | null = null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  const sectionOf = (id: string): string | null | undefined => {
+    const group = groups.get(id)
+    if (group !== undefined) return `group:${group}`
+    const part = extra.get(id)
+    if (part === 'recurring') return part
+    return part === undefined ? undefined : null
+  }
+  const make = (name: string): SectionHead => {
+    if (!name.startsWith('group:')) return { section: 'recurring', folded: folded.includes('recurring'), count: 0 }
+    const group = name.slice(6)
+    return { section: 'away', folded: laterFolded(group, turned), count: 0, group }
+  }
+  return headsBy(flat, sectionOf, make, keep)
 }
 
 // The Inbox with its lines that have a time at the bottom (Kevin, 2026-12-10: "a bottom

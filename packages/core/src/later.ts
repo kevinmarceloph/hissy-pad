@@ -19,9 +19,13 @@ export interface LaterView {
   tops: readonly string[]
   // The first top-level line of each group, with NOW or the day: where a heading is drawn.
   heads: ReadonlyMap<string, string>
-  // Under Later's own lines, what else is ahead (Kevin, 2026-12-10: Later is a tab of Today,
-  // and Future Dates and Recurring are there with it): the top-level lines given to a later
-  // day, earliest first, then the templates of the recurring items; each with its section.
+  // The group of each top-level line of Later's own (NOW or its day): the groups fold.
+  groups: ReadonlyMap<string, string>
+  // What else is ahead (Kevin, 2026-12-10: Later is a tab of Today, and Future Dates and
+  // Recurring are there with it): the top-level lines given to a later day, earliest first,
+  // and the templates of the recurring items; each with its section. The lines of the later
+  // days come first, over Later's own (Kevin, 2026-12-10, later the same day: "Future Dates
+  // should be at the top"), the templates last.
   // They are in the view to be read and edited where they are: nothing here moves one.
   extra: ReadonlyMap<string, LaterExtra>
 }
@@ -59,7 +63,8 @@ export function scopeLater(all: Rows, today: string, key: string | null = null):
   const tops = laterOrder(all, today).filter((r) => !covered(r.id))
   // What else is ahead, as the day's view lists it; a line Later already holds is left out.
   const extra = new Map<string, LaterExtra>()
-  const more: NodeRow[] = []
+  const ahead: NodeRow[] = []
+  const templates: NodeRow[] = []
   const day = parseDayKey(key)
   if (day) {
     const mine = new Set(tops.map((r) => r.id))
@@ -70,17 +75,29 @@ export function scopeLater(all: Rows, today: string, key: string | null = null):
         const r = all[v.id]
         if (!r || r.deletedAt !== null || mine.has(r.id) || covered(r.id)) continue
         extra.set(r.id, part)
-        more.push(r)
+        ;(part === 'upcoming' ? ahead : templates).push(r)
       }
     }
   }
-  const ranks = ranksBetween(null, null, tops.length + more.length)
+  const ranks = ranksBetween(null, null, ahead.length + tops.length + templates.length)
   const rows: Record<string, NodeRow> = {}
   const heads = new Map<string, string>()
+  const groups = new Map<string, string>()
+  const aside = (r: NodeRow, rank: string) => {
+    rows[r.id] = raise(r, rank)
+    for (const id of descendantIds(index, r.id)) {
+      const d = all[id]!
+      if (d.deletedAt !== null) continue
+      const p = index.parentOf.get(id) ?? null
+      rows[id] = d.parentId === p ? d : { ...d, parentId: p }
+    }
+  }
+  ahead.forEach((r, i) => aside(r, ranks[i]!))
   let group = ''
   tops.forEach((r, i) => {
-    rows[r.id] = raise(r, ranks[i]!)
+    rows[r.id] = raise(r, ranks[ahead.length + i]!)
     const g = laterGroup(r.due!, today)
+    groups.set(r.id, g)
     if (g !== group) heads.set(r.id, g)
     group = g
     for (const id of descendantIds(index, r.id)) {
@@ -89,16 +106,8 @@ export function scopeLater(all: Rows, today: string, key: string | null = null):
       rows[id] = d.parentId === p ? d : { ...d, parentId: p }
     }
   })
-  more.forEach((r, i) => {
-    rows[r.id] = raise(r, ranks[tops.length + i]!)
-    for (const id of descendantIds(index, r.id)) {
-      const d = all[id]!
-      if (d.deletedAt !== null) continue
-      const p = index.parentOf.get(id) ?? null
-      rows[id] = d.parentId === p ? d : { ...d, parentId: p }
-    }
-  })
-  const view: LaterView = { rows, tops: tops.map((r) => r.id), heads, extra }
+  templates.forEach((r, i) => aside(r, ranks[ahead.length + tops.length + i]!))
+  const view: LaterView = { rows, tops: tops.map((r) => r.id), heads, groups, extra }
   byDay.set(cached, view)
   return view
 }
@@ -134,22 +143,43 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
   const placed = new Map<string, NodeRow>()
   const last = new Map<string, string>() // per anchor, the rank the last line placed after it took
   const firstKept = tops.find(kept)
-  const asides = [...view.extra.keys()].map((id) => cur(id)).filter((r): r is NodeRow => !!r && r.parentId === null).sort(compareSiblings)
+  // The top-level lines as they are drawn after the op, the ones that are no part of Later's
+  // order too: a line made at the top level is for the line right above it (the one below,
+  // with none above).
+  const drawn = [...ids].map((id) => cur(id)).filter((r): r is NodeRow => !!r && r.parentId === null && r.deletedAt === null).sort(compareSiblings)
+  const fixed = (r: NodeRow) => kept(r) || aside(r.id)
+  const near = (r: NodeRow): NodeRow | undefined => {
+    const at = drawn.indexOf(r)
+    for (let i = at - 1; i >= 0; i--) if (fixed(drawn[i]!)) return drawn[i]
+    for (let i = at + 1; i < drawn.length; i++) if (fixed(drawn[i]!)) return drawn[i]
+    return undefined
+  }
   let anchor: NodeRow | undefined
   for (const r of tops) {
     if (kept(r)) {
       anchor = r
       continue
     }
-    // Made under a line given to a later day: the Inbox's, for that line's day and hours.
-    // (Under a template it is for now: a template has no day to share.)
-    const over = asides.filter((a) => a.rank < r.rank).pop()
+    // Made beside a line given to a later day: the Inbox's, for that line's day and hours.
+    // (Beside a template it is for now: a template has no day to share.)
+    const beside = near(r)
+    const over = beside && aside(beside.id) ? beside : undefined
     if (over && !all[r.id]) {
       const first = childrenOf(index, null)[0]
       const rank = between(last.get('') ?? null, first?.rank ?? null)
       last.set('', rank)
       const shares = view.extra.get(over.id) === 'upcoming' && !!over.slot
       placed.set(r.id, { ...r, parentId: null, rank, due: shares ? null : today, slot: shares ? over.slot : r.slot, laterRank: null })
+      continue
+    }
+    // Brought up from under a line given to a later day: beside it in its pad, with its day.
+    if (over && all[over.id] && view.extra.get(over.id) === 'upcoming') {
+      const parent = index.parentOf.get(over.id) ?? null
+      const sibs = childrenOf(index, parent)
+      const at = sibs.findIndex((x) => x.id === over.id)
+      const rank = between(last.get(over.id) ?? all[over.id]!.rank, sibs[at + 1]?.rank ?? null)
+      last.set(over.id, rank)
+      placed.set(r.id, { ...r, parentId: parent, rank, due: null, slot: over.slot, laterRank: null })
       continue
     }
     const by = anchor ?? firstKept

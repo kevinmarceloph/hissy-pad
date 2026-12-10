@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { waitFor, act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createPad, idOf, insertAt, listPads, scopePad, setSlot, shape, slotKey } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
@@ -588,7 +588,7 @@ describe('Today', () => {
     expect(counts()).toEqual(['3'])
   })
 
-  it('a line given to a later day goes to the bottom section of the Inbox too, and is in Later under "Future Dates", not in Today', async () => {
+  it('a line given to a later day goes to the bottom section of the Inbox too, and is at the top of Later, not in Today', async () => {
     const user = userEvent.setup()
     const day = await scene()
     act(() => {
@@ -605,9 +605,9 @@ describe('Today', () => {
     await goToday(user)
     // Today is the day and nothing after it.
     expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
-    // Later, the screen's other tab, has them: the earliest first, under their own heading.
+    // Later, the screen's other tab, has them: the earliest first, at its top with no heading.
     await user.click(screen.getByRole('tab', { name: /^Later/ }))
-    expect(drawn()).toEqual(['[Future Dates]', 'dentist', 'next week'])
+    expect(drawn()).toEqual(['dentist', 'next week'])
     expect(chip('dentist')).not.toHaveClass('is-late')
     // And back.
     await user.click(screen.getByRole('tab', { name: /^Today/ }))
@@ -622,8 +622,13 @@ describe('Today', () => {
     expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox'])
     // A line that waits is not the day's: Today stays empty and the Inbox counts its own two.
     expect(counts()).toEqual(['2'])
-    await goLater(userEvent.setup())
-    await waitFor(() => expect(document.querySelector('[role="tree"] .due-head h2')!.textContent!.trim()).toBe('Later'))
+    const user = userEvent.setup()
+    await goLater(user)
+    // Its day is folded until its heading is pressed, and says how many lines it has.
+    const head = await screen.findByRole('button', { name: /, 1 line$/ })
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryAllByRole('treeitem')).toHaveLength(0)
+    await user.click(head)
     expect(screen.getAllByRole('treeitem')).toHaveLength(1)
     expect(document.body).not.toHaveTextContent(/boomerang/i)
   })
