@@ -6,8 +6,9 @@
 //   - whenever the pads change, the app writes a snapshot and asks the widget to redraw
 //     (every pad's lines, and each coming hour's lines for the Current hour widget);
 //   - when the app comes to the front, it applies the buttons pressed on the widget.
-// Tapping the widget opens hissypad://pad?pad=… and its + opens hissypad://add?pad=…,
-// where pad=inbox means the pad named Inbox. The Add control (Lock Screen, Control Center)
+// Tapping the widget opens hissypad://pad?pad=… (the Current hour: hissypad://hours), a line
+// of its list hissypad://line?id=…&pad=…, and its + opens hissypad://add?pad=…, where
+// pad=inbox means the Inbox: the app goes to that screen (handleWidgetUrl). The Add control (Lock Screen, Control Center)
 // opens the app and leaves the same link, without the scheme, under widget.open. A line added through
 // Siri goes to the server from Siri itself (native/SiriSync.swift) and comes back with the
 // next sync; one it could not send arrives in the same queue as the button presses.
@@ -20,13 +21,13 @@
 //   siri.handoff   a sign-in for it, or "signout" (written here; SiriSync.swift takes it)
 // On a build from before the widget, the storage module is missing and its JS falls back
 // to no-ops, so all of this quietly does nothing.
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { AppState, Platform } from 'react-native'
 import { ExtensionStorage } from '@bacons/apple-targets'
 import {
-  cmdWidgetActions, loadSortTargets, log, openPad, usePad, useSort, watchHandoffDue, watchSignedIn,
-  widgetSnapshot, WIDGET_MAIN, WIDGET_TODAY, openToday,
-  type WidgetAction, type WidgetCategory,
+  cmdWidgetActions, cmdWidgetGo, loadSortTargets, log, usePad, useSort, watchHandoffDue, watchSignedIn,
+  widgetLink, widgetSnapshot,
+  type WidgetAction, type WidgetCategory, type WidgetScreen,
 } from '@hissypad/state'
 import { lineCategories } from '@hissypad/state/hours'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -101,7 +102,7 @@ function followOpen() {
   }
   if (!link) return
   storage.remove(OPEN_KEY)
-  handleWidgetUrl(`hissypad://${link}`)
+  handleWidgetUrl(`hissypad://${link}`, true)
 }
 
 // Sign the watch in to this phone's account when it is not, and Siri likewise: get a
@@ -170,22 +171,47 @@ export function signOutOthers() {
   }
 }
 
-// hissypad://add?pad=<key> and hissypad://pad?pad=<key>. Returns true when the URL was
-// one of the widget's (so the sign-in handler leaves it alone).
-export function handleWidgetUrl(url: string): boolean {
-  const m = /^hissypad:\/\/(add|pad)\b/.exec(url)
-  if (!m) return false
-  const key = /[?&]pad=([^&#]+)/.exec(url)?.[1]
-  const pad = key ? decodeURIComponent(key) : WIDGET_MAIN
-  const all = usePad.getState().all
-  if (m[1] === 'pad') {
-    // Today is a view, not a pad.
-    if (pad === WIDGET_TODAY) openToday()
-    else openPad(pad === WIDGET_MAIN || !all[pad] ? null : pad)
-    return true
-  }
-  openCreate(pad)
+// A widget's link: hissypad://pad?pad=<key>, hissypad://hours, hissypad://line?id=…&pad=<key>
+// and hissypad://add?pad=<key> (widgetLink in the state package reads them). The app goes to
+// the screen the widget was showing (Kevin, 2026-12-10): the store shows the pad, the day or
+// the line (cmdWidgetGo) and the shell switches to that mode (useWidgetScreen, in Pad.tsx);
+// a + then opens the new item's card over it. Returns true when the URL was one of the
+// widget's (so the sign-in handler leaves it alone).
+// `stay` is for the Add control, which is no widget of a screen: the card opens over
+// whatever was on screen.
+export function handleWidgetUrl(url: string, stay = false): boolean {
+  const link = widgetLink(url)
+  if (!link) return false
+  if (!(stay && link.to === 'add')) showScreen(cmdWidgetGo(link))
+  if (link.to === 'add') openCreate(link.pad)
   return true
+}
+
+// The screen a widget's link asked for, for the shell (Pad.tsx keeps the mode). Kept until
+// the shell has taken it: a link that starts the app arrives before the shell is mounted.
+let wanted: WidgetScreen | null = null
+const shells = new Set<(to: WidgetScreen) => void>()
+
+function showScreen(to: WidgetScreen) {
+  if (shells.size === 0) wanted = to
+  else shells.forEach((shell) => shell(to))
+}
+
+// Mounted once, by the shell: `go` switches to a mode. For Hours it also goes back to the
+// hour it is now.
+export function useWidgetScreen(go: (to: WidgetScreen) => void) {
+  const latest = useRef(go)
+  latest.current = go
+  useEffect(() => {
+    const shell = (to: WidgetScreen) => latest.current(to)
+    shells.add(shell)
+    if (wanted) {
+      const to = wanted
+      wanted = null
+      shell(to)
+    }
+    return () => { shells.delete(shell) }
+  }, [])
 }
 
 // Mount once, after the pad has loaded.

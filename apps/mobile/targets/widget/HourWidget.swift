@@ -4,7 +4,8 @@
 // widget has room, and noted in words where it has not; the hour's other items are only
 // counted. No summary and no flags; the category shown is the first line's. A tap on a
 // bullet moves the line on through open, doing and done. Its + opens the app on a new item
-// for this hour, which lands first in it.
+// for this hour, which lands first in it. A tap anywhere else opens the app's Hours on the
+// hour it is now.
 //
 // The app cannot run when the hour turns, so the snapshot holds the coming hours too
 // (Snapshot.hours, by "YYYY-MM-DDTHH" in local time) and the timeline has an entry for the
@@ -56,18 +57,32 @@ struct Bullet: View {
 struct LineRow: View {
   let item: WidgetItem
   var outdent = 0 // levels to draw it further left: 1 for the lines under the hour's card
+  var link: URL? = nil // where a tap on its words opens the app; nil leaves it to the widget's own
 
   var body: some View {
     HStack(alignment: .center, spacing: 6) {
       Bullet(item: item)
-      Text(item.text.isEmpty ? "(blank line)" : item.text)
-        .font(.system(size: 15, design: serif))
-        .strikethrough(item.isDone)
-        .foregroundStyle(Color(item.isDone ? "inkMute" : "ink"))
-        .lineLimit(1)
-      Spacer(minLength: 0)
+      if let link {
+        Link(destination: link) {
+          HStack(spacing: 0) {
+            words
+            Spacer(minLength: 0)
+          }
+        }
+      } else {
+        words
+        Spacer(minLength: 0)
+      }
     }
     .padding(.leading, CGFloat(min(max((item.depth ?? 0) - outdent, 0), 4)) * 14)
+  }
+
+  private var words: some View {
+    Text(item.text.isEmpty ? "(blank line)" : item.text)
+      .font(.system(size: 15, design: serif))
+      .strikethrough(item.isDone)
+      .foregroundStyle(Color(item.isDone ? "inkMute" : "ink"))
+      .lineLimit(1)
   }
 }
 
@@ -213,7 +228,9 @@ struct HourView: View {
       Spacer(minLength: 0)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .widgetURL(small ? add : nil)
+    // A tap anywhere but a bullet or the + opens Hours on the hour it is now. A small widget
+    // is one tap target, and there it adds: the card opens over Hours.
+    .widgetURL(small ? add : appURL("hours"))
   }
 
   // What is not drawn, in words: the lines under the first item that are not listed, and

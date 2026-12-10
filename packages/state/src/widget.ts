@@ -11,7 +11,9 @@ import {
   slotTops, stateOf, todayKey, dayKey, dayPlace, scopeSlot, setSlot,
   type LineState, type NodeRow, type PadId, type Rows, type TreeIndex,
 } from '@hissypad/core'
-import { applyAll, dayNow, usePad } from './store'
+import { applyAll, dayNow, openPad, openToday, revealRow, setSortMode, todayShown, unfoldFor, usePad, zoomTo } from './store'
+import { select, stopEditing } from './selection'
+import { cmdOpenHit } from './search'
 import { doingState } from './commands'
 import { MAIN_PAD_NAME, padList } from './pads'
 import { padOf } from './lists'
@@ -283,4 +285,87 @@ export function widgetPadName(key: string, all: Rows = usePad.getState().all): s
   if (key === WIDGET_HOUR) return 'This hour'
   const id = fromKey(key)
   return id !== null && isPadNode(all[id]) ? all[id].text.trim() || 'Untitled pad' : MAIN_PAD_NAME
+}
+
+// ---- a tap on a widget -----------------------------------------------------------------
+//
+// A widget opens the app with a link, and the app goes to the screen the widget was showing
+// (Kevin, 2026-12-10). The links, as targets/widget/*.swift writes them:
+//   hissypad://pad?pad=<key>            the widget itself: that pad, or Today
+//   hissypad://hours                    the Current hour widget: Hours, on the hour it is now
+//   hissypad://line?id=<id>&pad=<key>   a line of a widget's list: that line, selected
+//   hissypad://add?pad=<key>            a widget's +: the new item's card, over that screen
+// <key> is a snapshot pad id: WIDGET_MAIN (or WIDGET_INBOX), WIDGET_TODAY, WIDGET_HOUR or a
+// pad's row id. With no key it is the Inbox.
+export type WidgetLink =
+  | { to: 'pad'; pad: string }
+  | { to: 'hours' }
+  | { to: 'line'; id: string; pad: string }
+  | { to: 'add'; pad: string }
+
+// The screen of the app a link ends on. The app's shell switches to it: the store knows
+// which pad or day is shown, not which mode is.
+export type WidgetScreen = 'hours' | 'today' | 'pad'
+
+// Null for a link that is not a widget's (a sign-in's way back, a share).
+export function widgetLink(url: string): WidgetLink | null {
+  const m = /^hissypad:\/\/(add|pad|hours|line)(?![\w-])/.exec(url)
+  if (!m) return null
+  const param = (name: string): string | null => {
+    const raw = new RegExp(`[?&]${name}=([^&#]*)`).exec(url)?.[1]
+    if (!raw) return null
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return null
+    }
+  }
+  const pad = param('pad') ?? WIDGET_MAIN
+  if (m[1] === 'hours') return { to: 'hours' }
+  if (m[1] === 'line') {
+    const id = param('id')
+    // A line's link with no line is the widget's own.
+    return id ? { to: 'line', id, pad } : { to: 'pad', pad }
+  }
+  return { to: m[1] as 'add' | 'pad', pad }
+}
+
+// Show what a snapshot pad key names, as itself: nothing zoomed into, no Sort over it.
+function showPlace(key: string): WidgetScreen {
+  if (key === WIDGET_HOUR) return 'hours'
+  stopEditing()
+  if (usePad.getState().zoomId !== null) zoomTo(null)
+  setSortMode(false)
+  if (key === WIDGET_TODAY) {
+    openToday()
+    return 'today'
+  }
+  // A pad that is gone, like the old "inbox", is the Inbox.
+  const id = fromKey(key)
+  openPad(id !== null && isPadNode(usePad.getState().all[id]) ? id : null)
+  return 'pad'
+}
+
+// Follow a widget's link in the store and say which screen the app is to show. An add ends
+// on the screen the new item will be on; the app opens the card over it.
+export function cmdWidgetGo(link: WidgetLink): WidgetScreen {
+  log('widget:go', { to: link.to, pad: 'pad' in link ? link.pad.slice(0, 8) : undefined })
+  if (link.to === 'hours') return 'hours'
+  if (link.to !== 'line') return showPlace(link.pad)
+  // A line of the Current hour is in the hour on screen there already.
+  if (link.pad === WIDGET_HOUR) return 'hours'
+  if (link.pad === WIDGET_TODAY) {
+    // Today's line stays in Today, whichever pad it lives in.
+    showPlace(WIDGET_TODAY)
+    unfoldFor(link.id)
+    if (link.id in usePad.getState().rows) {
+      select([link.id], link.id)
+      revealRow(link.id)
+    }
+    return 'today'
+  }
+  // A pad's line: where Search would take it (its pad; Today for one the Inbox leaves out).
+  // One that is gone since the widget was drawn leaves the widget's pad.
+  if (!cmdOpenHit(link.id)) return showPlace(link.pad)
+  return todayShown() ? 'today' : 'pad'
 }

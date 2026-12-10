@@ -32,6 +32,9 @@ type Props = {
   screen?: HoursScreen;
   // The hour's Today button was pressed: the host goes to its Today mode.
   onToday?: () => void;
+  // A number the host changes to bring the hour's screen back to the hour it is now (the
+  // phone, when the Current hour widget is tapped).
+  now?: number;
 };
 
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
@@ -39,10 +42,11 @@ type Props = {
 // any other hour or day (its strip, its chevrons, its calendar), Today's lines with no hour
 // and its schedule. The web app and the phone both mount this; it opens the hours' local
 // rows on first use.
-export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', onToday }: Props) {
+export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', onToday, now = 0 }: Props) {
   const { ready: stores, failed } = useHoursStores();
   // The hour the focus screen is on; null follows the clock.
   const [at, setAt] = useState<Slot | null>(null);
+  useEffect(() => setAt(null), [now]);
 
   return (
     <SchemeContext.Provider value={scheme}>
