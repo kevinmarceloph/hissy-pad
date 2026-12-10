@@ -68,7 +68,7 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   await expect(page.locator('.pad .row')).toHaveCount(1)
   expect(await lines(page)).toEqual(['call the dentist'])
-  await expect(page.getByRole('button', { name: /^Hourly Schedule, / })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Hourly Items, / })).toHaveCount(0)
 
   // A line typed here, under the first: the view follows the edit.
   await page.locator('.pad .row').first().locator('.text').click()

@@ -42,7 +42,7 @@ export interface PadState {
   slotId: string | null     // an hour shown as a pad of its own: `rows` is the lines put in it and what is under them (scopeSlot)
   dayId: string | null      // a day shown in place of the pad: Today, every line given to the day (scopeSlot with a day key, 'YYYY-MM-DD@6'), or one part of it
   partId: TodayPart | null  // the part of the day `dayId` shows, from Hours: its own lines, or its lines with an hour; null for the whole day (the Today tab) and for no day
-  folded: readonly DaySection[] // the sections of a day's view that are folded away (Stale, Hourly Schedule, Future Dates, Recurring); follows the account, through Hours' settings
+  folded: readonly DaySection[] // the sections of a day's view that are folded away (Hourly Items, Tonight, Leftovers, Future Dates, Recurring); follows the account, through Hours' settings
   archivedShown: boolean    // whether an hour's view lists its archived lines (a toggle, kept per device)
   dayArchivedShown: boolean // the same for Today, a toggle of its own (Kevin, 2026-12-04)
   archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
@@ -944,7 +944,7 @@ export function todayShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'pa
 }
 
 // Whether the day's own lines are on screen as themselves: the whole day (the Today tab) or
-// its own part (Hours' Unscheduled). Those are the views with the Stale section.
+// its own part (Hours' Unscheduled). Those are the views with the Leftovers section (the late lines, 'stale').
 export function dayOwnShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'partId'> = get()): boolean {
   return s.zoomId === null && s.slotId === null && s.dayId !== null && (s.partId === null || s.partId === 'own')
 }
@@ -952,9 +952,8 @@ export function dayOwnShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'p
 // The last of the shown pad's own top-level lines: in Today, above the Scheduled section.
 // "At the end of the pad" means after this one, or a new line there would join an hour.
 export function lastOwn(rows: Rows): NodeRow | undefined {
-  // (In a day, above every section, Stale too: a line added at the end is the day's, not a
+  // (In a day, above every section, Leftovers too: a line added at the end is the day's, not a
   // late one's neighbor.)
-  // (And above the lines with an hour, which are part of the day's one list since 2026-12-10.)
   const day = parseDayKey(shownSlot())
   const own = (r: NodeRow) => { const p = dayPlace(r, day!); return p?.part === 'own' && p.late === 0 }
   return childrenOf(buildIndex(rows), null).filter((r) => day === null || own(r)).at(-1)

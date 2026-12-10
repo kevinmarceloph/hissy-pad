@@ -286,8 +286,8 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
 
 
 // Today, inside Hours (Kevin, 2026-12-04: the Today pad moved here from the row of pads, and
-// took the place of the Unscheduled and Schedule screens): the day's own lines, then Stale,
-// Hourly Schedule, Future Dates and Recurring, each folded away or open.
+// took the place of the Unscheduled and Schedule screens): the day's own lines, then Hourly
+// Items, Tonight and Leftovers (Future Dates and Recurring are Later's), each folded away or open.
 // The host's own pad editor draws it, so every pad command works.
 export function TodayScreen() {
   const theme = useTheme();

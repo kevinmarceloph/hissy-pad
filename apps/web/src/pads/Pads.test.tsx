@@ -385,7 +385,7 @@ describe('Today', () => {
     return give()
   }
 
-  it('Today is no tab: it is behind Hours\' Today button, and shows the day\'s lines from every pad, the ones with an hour after its own, in one list', async () => {
+  it('Today is no tab: it is behind Hours\' Today button, and shows the day\'s lines from every pad, the ones with an hour after its own, under Hourly Items', async () => {
     const user = userEvent.setup()
     await scene()
     expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
@@ -393,9 +393,9 @@ describe('Today', () => {
     // The Inbox has what the day holds, the late line too, in its bottom section: the line of no day is over it.
     expect(drawn()).toEqual(['plain', '[Scheduled]', 'call mum', 'buy milk', 'old bill'])
     await goToday(user)
-    // Its own lines first, the Inbox's then the other pads', then the one with an hour, with no
-    // heading between; the late one is under "Stale"; a line of no day is not there.
-    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
+    // Its own lines first, the Inbox's then the other pads', then the one with an hour, under
+    // "Hourly Items"; the late one is under "Leftovers"; a line of no day is not there.
+    expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
     // The lines are the pads' own rows: an edit here is an edit there.
     await user.click(within(row('ship it')).getByRole('button', { name: 'Select line' }))
     await user.keyboard('{Meta>}{Enter}{/Meta}')
@@ -420,20 +420,20 @@ describe('Today', () => {
     await scene()
     await goToday(user)
     const head = (name: RegExp) => screen.getByRole('button', { name })
-    expect(head(/^Stale, 1 line$/)).toHaveAttribute('aria-expanded', 'true')
-    await user.click(head(/^Stale, 1 line$/))
+    expect(head(/^Leftovers, 1 line$/)).toHaveAttribute('aria-expanded', 'true')
+    await user.click(head(/^Leftovers, 1 line$/))
     // The heading stays, with its count; its line is not drawn.
-    expect(head(/^Stale, 1 line$/)).toHaveAttribute('aria-expanded', 'false')
+    expect(head(/^Leftovers, 1 line$/)).toHaveAttribute('aria-expanded', 'false')
     // (Folded with nothing drawn after it, its heading is drawn after the last row.)
-    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]'])
+    expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]'])
     expect(usePad.getState().folded).toEqual(['stale'])
     // Down from the last line of the list has nowhere to go: the folded section is skipped.
     await user.click(within(row('buy milk')).getByRole('button', { name: 'Select line' }))
     await user.keyboard('{ArrowDown}')
     expect(usePad.getState().selection).toEqual([idOf(all(), 'buy milk')])
     await user.keyboard('{Escape}')
-    await user.click(head(/^Stale, 1 line$/))
-    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
+    await user.click(head(/^Leftovers, 1 line$/))
+    expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
   })
 
   it('Today is over the pad that was open: back in the Pad mode that pad is on screen, its tab selected', async () => {
@@ -459,12 +459,12 @@ describe('Today', () => {
     expect(all()[idOf(all(), 'water the ferns')]).toMatchObject({ parentId: null, slot: day })
     // It is in the view, among the day's own lines.
     await user.keyboard('{Escape}')
-    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'buy milk', '[Stale]', 'old bill'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
     // Under a line with an hour, the new line takes that hour.
     await userEvent.pointer({ keys: '[MouseLeft>]', target: row('buy milk').querySelector('.text')! })
     await user.keyboard('{End}{Enter}and eggs{Escape}')
     expect(all()[idOf(all(), 'and eggs')]).toMatchObject({ parentId: null, slot: slotKey(day, 15) })
-    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'buy milk', 'and eggs', '[Stale]', 'old bill'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', '[Hourly Items]', 'buy milk', 'and eggs', '[Leftovers]', 'old bill'])
     // Among the Inbox's rows each new one is at the top, the first with the day on its chip.
     expect(inbox()).toBe('and eggs\nwater the ferns\ncall mum\nbuy milk\nold bill\nplain')
     expect(chip('water the ferns')).toHaveTextContent('Today')
@@ -488,13 +488,13 @@ describe('Today', () => {
     expect(all()[idOf(all(), 'water the ferns')]).toMatchObject({ parentId: null, slot: day })
     expect(all()[idOf(all(), 'tell the team')]).toMatchObject({ parentId: null, slot: day })
     // The view keeps them where they were typed.
-    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', 'buy milk', '[Stale]', 'old bill'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
     expect(inbox()).toBe('tell the team\nwater the ferns\ncall mum\nbuy milk\nold bill\nplain')
-    // Under a late line: it shares that line's day, so it stays in Stale beside it.
+    // Under a late line: it shares that line's day, so it stays in Leftovers beside it.
     await userEvent.pointer({ keys: '[MouseLeft>]', target: row('old bill').querySelector('.text')! })
     await user.keyboard('{End}{Enter}pay it{Escape}')
     expect(all()[idOf(all(), 'pay it')]).toMatchObject({ parentId: null, slot: shiftDay(day, -1) })
-    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', 'buy milk', '[Stale]', 'old bill', 'pay it'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill', 'pay it'])
     await goPad(user)
     expect(texts().split('\n')[0]).toBe('plain')
     expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled]'])
@@ -604,14 +604,14 @@ describe('Today', () => {
     expect(counts()).toEqual(['1', '1'])
     await goToday(user)
     // Today is the day and nothing after it.
-    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
+    expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
     // Later, the screen's other tab, has them: the earliest first, under their own heading.
     await user.click(screen.getByRole('tab', { name: /^Later/ }))
     expect(drawn()).toEqual(['[Future Dates]', 'dentist', 'next week'])
     expect(chip('dentist')).not.toHaveClass('is-late')
     // And back.
     await user.click(screen.getByRole('tab', { name: /^Today/ }))
-    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
+    expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
   })
 
   it('a line that waits for a later day goes to the bottom section of the Inbox; Later is a tab of the Today screen that lists the line under its day', async () => {
