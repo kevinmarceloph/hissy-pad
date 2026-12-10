@@ -1203,7 +1203,7 @@ dialog.create::backdrop { background: var(--paper); }
   .sort-card.is-ghost { display: none; }
 }
 
-/* The Mac app (apps/mac): two columns. The top bar is a sidebar at the left (the modes as a
+/* The Mac app (apps/mac), and a browser at 900px and wider (useDesk in app/deskSide.ts): two columns. The top bar is a sidebar at the left (the modes as a
    list, with every pad and every category in it, the account line at its foot) and
    everything else is the column at its right. The page draws under the window's title bar,
    which stays the window's handle and takes the presses in its 28px: nothing to press sits
@@ -1324,7 +1324,7 @@ dialog.create::backdrop { background: var(--paper); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
 .app.is-desk .selwrap { left: var(--side); max-width: calc(100vw - var(--side) - 32px); }
-html.is-mac { scroll-padding-top: 6rem; }
+html.is-mac, html:has(.app.is-desk) { scroll-padding-top: 6rem; }
 
 /* The capture page (capture.html): a few words in a small window over another page. */
 body.capture-page { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; }
