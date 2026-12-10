@@ -7,7 +7,7 @@ import { showToast } from './toast'
 import { MOD } from '../platform/os'
 
 // The clock, read again every half minute, so the card moves on to the next hour by itself.
-function useNow(): Date {
+export function useNow(): Date {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30_000)

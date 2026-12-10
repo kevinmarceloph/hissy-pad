@@ -3,7 +3,7 @@ import { expectPadOpen, padTab, padNames, goPads } from './nav'
 
 // Today is a view, not a pad: the lines given to the day, from every pad. In a real browser:
 // a line of the Inbox is given to today with no hour from the toolbar's Hour… picker, Today
-// (behind Hours' Today button since 2026-12-04; a tab of the row of pads before) shows it,
+// (a mode of its own since 2026-12-04; a tab of the row of pads before) shows it,
 // and a line typed there is a line of the Inbox, given to the day too.
 
 // The words of each row on screen, top down, without the chip that says its day or hour.
@@ -38,7 +38,6 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await page.keyboard.press('Escape')
   expect(await lines(page)).toEqual(['call the dentist', 'read chapter 13'])
   const inbox = padTab(page, /^Inbox/)
-  const hours = page.getByRole('button', { name: 'Hours', exact: true })
   await expect(padNames(page)).toHaveText(['Inbox'])
   await expectPadOpen(page, /^Inbox/)
 
@@ -62,10 +61,10 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await page.getByRole('button', { name: 'Scheduled, 1 line' }).click()
   await expect(page.locator('.pad .section-head ~ .row').filter({ hasText: 'call the dentist' })).toHaveCount(1)
 
-  // Hours' Today button counts it, and Today shows it and nothing else. No line has an
-  // hour: no heading.
-  await hours.click()
-  await page.getByRole('button', { name: /^Today: 1 to schedule, / }).click()
+  // Today's tab counts it, and Today shows it and nothing else. No line has an hour: no
+  // heading.
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Today, 1 to schedule' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   await expect(page.locator('.pad .row')).toHaveCount(1)
   expect(await lines(page)).toEqual(['call the dentist'])
@@ -92,12 +91,14 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inbox-bottom-section-${info.project.name}.png` })
   await expect(page.locator('.pad .row').filter({ hasText: 'read chapter 13' }).locator('.slot')).toHaveCount(0)
 
-  // Back in Hours the button counts both, and Today has them after a reload.
-  await hours.click()
-  await expect(page.getByRole('button', { name: /^Today: 2 to schedule, / })).toBeVisible()
+  // Today's tab counts both, and Today has them after a reload.
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Today, 2 to schedule' })).toBeVisible()
   await page.waitForTimeout(1000)
   await page.reload()
-  await page.getByRole('button', { name: /^Today: 2 to schedule, / }).click()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Today, 2 to schedule' })).toBeVisible()
+  await expect(page.locator('.pad .row')).toHaveCount(2)
   expect(await lines(page)).toEqual(['call the dentist', 'buy stamps'])
   expect(errors).toEqual([])
 })

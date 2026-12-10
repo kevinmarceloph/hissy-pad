@@ -710,7 +710,7 @@ export function Pad() {
         <View style={s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
               the toolbar and the floating buttons below act on them. */}
-          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={screen === 'today' ? 'today' : 'focus'} onToday={() => switchMode('today')} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : 'later' in what ? <SubRows later theme={theme} /> : <SubRows today theme={theme} />)} />
+          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={screen === 'today' ? 'today' : 'focus'} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : 'later' in what ? <SubRows later theme={theme} /> : <SubRows today theme={theme} />)} />
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}

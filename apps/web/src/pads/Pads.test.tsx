@@ -535,7 +535,7 @@ describe('Today', () => {
     expect(drawn()).toContain('old bill')
   })
 
-  it('Hours\' Today button counts the day\'s own open lines: not the ones with an hour, not the done ones', async () => {
+  it('Today\'s tab counts the day\'s own open lines: not the ones with an hour, not the done ones', async () => {
     const user = userEvent.setup()
     await mount('call mum\nbuy milk\nold bill\nplain')
     expect(counts()).toEqual(['4'])
@@ -543,10 +543,8 @@ describe('Today', () => {
     // The Inbox counts only the line the day does not hold.
     expect(counts()).toEqual(['1', '1'])
     // call mum, old bill (late) and Work's ship it. Buy milk has an hour.
-    await user.click(screen.getByRole('button', { name: 'Hours' }))
-    expect(await screen.findByLabelText(/^Today: 3 to schedule, /, {}, { timeout: 8000 })).toBeInTheDocument()
-    // The button goes to the Today mode.
-    await user.click(screen.getByLabelText(/^Today: /))
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    expect(await screen.findByRole('tab', { name: 'Today, 3 to schedule' }, { timeout: 8000 })).toBeInTheDocument()
     await screen.findByRole('heading', { name: 'Today' })
     expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Hours' })).toHaveAttribute('aria-pressed', 'false')
@@ -556,8 +554,8 @@ describe('Today', () => {
     await user.keyboard('{Meta>}{Enter}{/Meta}{Escape}')
     await goPad(user)
     expect(counts()).toEqual(['1', ''])
-    await user.click(screen.getByRole('button', { name: 'Hours' }))
-    expect(await screen.findByLabelText(/^Today: 1 to schedule, /)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    expect(await screen.findByRole('tab', { name: 'Today, 1 to schedule' })).toBeInTheDocument()
   })
 
   it('a line given to today goes to the bottom section of the Inbox once it is let go of, and the Inbox counts one less', async () => {
@@ -612,7 +610,7 @@ describe('Today', () => {
     expect(drawn()).toEqual(['[Future Dates]', 'dentist', 'next week'])
     expect(chip('dentist')).not.toHaveClass('is-late')
     // And back.
-    await user.click(screen.getByRole('tab', { name: 'Today' }))
+    await user.click(screen.getByRole('tab', { name: /^Today/ }))
     expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
   })
 

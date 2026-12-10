@@ -42,7 +42,7 @@ async function stores() {
 describe('the focus screen', () => {
   async function setup(at: { day: string; hour: number } | null = null) {
     const s = await stores();
-    const on = { onGo: vi.fn(), onToday: vi.fn() };
+    const on = { onGo: vi.fn() };
     await render(
       <StoresProvider {...s}>
         <LinesContext.Provider value={() => <HostRows />}>
@@ -176,8 +176,8 @@ describe('the focus screen', () => {
     expect(on.onGo).toHaveBeenLastCalledWith(null);
   });
 
-  it('counts the day\'s lines waiting for an hour and the hours planned in one Today button, and leads to Today', async () => {
-    const on = await setup();
+  it('has no Today button under the hour: the nav has the way to Today and its counts', async () => {
+    await setup();
     // Today is a view of the lines given to the day the store is in (not this screen's clock).
     const { day } = dayNow();
     await act(async () => {
@@ -189,16 +189,11 @@ describe('the focus screen', () => {
       });
       cmdSetSlot(slotKey(day, 16), [id('water the plants')]);
     });
-    // One open line given to the day with no hour: not the done one, not the one with an
-    // hour, and not the Inbox's lines that were given to no day.
-    // One button for Today (2026-12-04), where Unscheduled and Schedule were: it says both
-    // counts. Of the hours left in the day, one (4pm) has a line to do.
-    const today = screen.getByLabelText(/^Today: 1 to schedule, 1 of \d+ hours? planned$/);
-    expect(today).toHaveTextContent(/^Today1 to schedule1\/\d+ hours planned$/);
+    // The button that was here from 2026-12-04 to 2026-12-10 is gone, with its counts.
+    expect(screen.queryByLabelText(/^Today/)).toBeNull();
+    expect(screen.queryByText(/to schedule|hours planned/)).toBeNull();
     expect(screen.queryByLabelText(/^Unscheduled/)).toBeNull();
     expect(screen.queryByLabelText(/^Schedule/)).toBeNull();
-    await fireEvent.press(today);
-    expect(on.onToday).toHaveBeenCalled();
   });
 });
 
@@ -207,7 +202,7 @@ describe('the hour line of an hour still to come today', () => {
     const s = await stores();
     await render(
       <StoresProvider {...s}>
-        <FocusScreen at={{ day: '2026-11-19', hour: 17 }} clock={clock} onGo={() => {}} onToday={() => {}} />
+        <FocusScreen at={{ day: '2026-11-19', hour: 17 }} clock={clock} onGo={() => {}} />
       </StoresProvider>,
     );
     expect(screen.getByLabelText('5pm, In 3 hours, Thu, Nov 19')).toBeTruthy();
@@ -242,6 +237,10 @@ describe('Today inside Hours', () => {
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post | water the plants');
     expect(screen.getByRole('heading', { name: 'Today' })).toBeTruthy();
     expect(screen.queryByLabelText(/Back to the hour/)).toBeNull();
+    // Its tab counts the one line still waiting for an hour, and says nothing with none.
+    expect(screen.getByRole('tab', { name: 'Today, 1 to schedule' })).toHaveTextContent(/^Today\s+1$/);
+    await act(async () => { cmdSetSlot(slotKey(dayNow().day, 17), [id('draft the post')]); });
+    expect(screen.getByRole('tab', { name: 'Today' })).toHaveTextContent(/^Today$/);
   });
 
   it('has Later as its other tab: what is given to a later day is there, not in Today, and the pad is back when the screen goes', async () => {
@@ -249,14 +248,14 @@ describe('Today inside Hours', () => {
     await act(async () => applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'water the plants')], '2099-01-01')));
     expect(day < '2099').toBe(true);
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
-    expect(screen.getByRole('tab', { name: 'Today' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: /^Today/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('New line in Today')).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Later' })));
     expect(laterShown()).toBe(true);
     expect(screen.getByRole('tab', { name: 'Later' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('host-rows').textContent).toBe('water the plants');
     expect(screen.queryByLabelText('New line in Today')).toBeNull();
-    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Today' })));
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: /^Today/ })));
     expect(todayShown()).toBe(true);
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
     // Left on Later, the screen gives the pad back as it goes.

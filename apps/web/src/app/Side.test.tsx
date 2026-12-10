@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { idOf, setSlot, shape, slotKey } from '@hissypad/core'
 import { dayKey } from '@hissypad/core/hours'
-import { applyAll, cmdNewPad, openPad, resetStore, usePad } from '@hissypad/state'
+import { applyAll, cmdNewPad, dayNow, openPad, resetStore, usePad } from '@hissypad/state'
 import { App } from './App'
 import { useToast } from './toast'
 import { DESK_MIN, SIDE, resetDeskSide, useDeskSide } from './deskSide'
@@ -40,7 +40,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.queryByRole('group', { name: 'Mode' })).toBeNull()
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
-    // Today is not a pad of the list (2026-12-04): it is behind Hours' Today button.
+    // Today is not a pad of the list (2026-12-04): it is a mode of its own.
     expect(pads().queryByRole('button', { name: /Today/ })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Inbox' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hours' })).toBeTruthy()
@@ -62,17 +62,36 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.getByRole('navigation', { name: 'Pads' })).toBeTruthy()
   })
 
-  it('opens Today from Hours, and a pad from the side takes its place', async () => {
+  it('opens Today from the side, and a pad from the side takes its place', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
-    await user.click(screen.getByRole('button', { name: 'Hours' }))
-    await user.click(await screen.findByLabelText(/^Today: /, {}, { timeout: 8000 }))
-    expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    expect(await screen.findByRole('heading', { name: 'Today' }, { timeout: 8000 })).toBeTruthy()
     // Nothing is given to the day yet.
     expect(texts()).toBe('')
     await user.click(pads().getByRole('button', { name: /Inbox/ }))
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
     expect(texts()).toBe('a\nb')
+  })
+
+  it('counts beside Today the lines waiting for an hour, and beside Hours the hours planned', async () => {
+    await mount('a\nb\nc')
+    const today = () => screen.getByRole('button', { name: 'Today' })
+    const hours = () => screen.getByRole('button', { name: 'Hours' })
+    // Nothing is given to the day: Today has no number, and no hour left has a line.
+    expect(today().querySelector('.n')).toBeNull()
+    expect(hours().querySelector('.n')!.textContent).toMatch(/^0\/\d+$/)
+    const { day } = dayNow()
+    const now = new Date()
+    act(() => {
+      applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'a'), idOf(rows, 'b')], day))
+      applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'c')], slotKey(dayKey(now), now.getHours())))
+    })
+    // a and b wait for an hour; c is in the hour it is now.
+    expect(today().querySelector('.n')!.textContent).toBe('2')
+    expect(today().title).toBe('Today: 2 to schedule')
+    expect(hours().querySelector('.n')!.textContent).toMatch(/^1\/\d+$/)
+    expect(hours().title).toMatch(/^Hours: 1 of \d+ hours? planned$/)
   })
 
   it('opens a pad from the side, from Sort too, and ends in the Pad mode', async () => {
