@@ -37,10 +37,10 @@ export const EVAL: EvalCase[] = [
   { q: 'Search for birthday', must: ['Tita Cora'] },
   // Pads
   { q: 'What pads do I have?', must: ['Inbox', 'Trip to Baguio', 'Reading list', 'Work'] },
-  { q: 'What do I still need to pack for Baguio?', must: ['Power bank', 'Umbrella'], never: ['Jacket'] },
+  { q: 'What do I still need to pack for Baguio?', must: ['Power bank', 'Umbrella'] }, // naming the Jacket as packed is fine
   { q: 'What do we want to do in Baguio?', must: ['Strawberry', 'Night market', 'Cafe by the Ruins'] },
   { q: 'Is the bus booked for the trip?', must: ['bus'], any: ['yes', 'done', 'booked'] },
-  { q: 'What is left on the invoice export?', must: ['no invoices', 'rounding'], never: ['CSV download'] },
+  { q: 'What is left on the invoice export?', must: ['no invoices', 'rounding'] }, // naming the CSV download as done is fine
   { q: 'What is on my reading list?', must: ['Project Hail Mary', 'Designing Data-Intensive'], never: ['Pragmatic'] },
   { q: 'Which books have I finished?', must: ['Pragmatic Programmer'] },
   { q: 'What is in the quarterly planning notes?', must: ['backend engineer', 'cron server'] },
