@@ -330,10 +330,11 @@ describe('the widget', () => {
     expect(cmdWidgetGo({ to: 'line', id: id('C'), pad: WIDGET_TODAY })).toBe('today')
     expect(todayShown()).toBe(true)
     expect(shown().selection).toEqual([id('C')])
-    // An Inbox line the widget was drawn with, given to today since: it is in Today now.
+    // An Inbox line the widget was drawn with, given to today since: the Inbox still has it,
+    // among its scheduled lines.
     openPad(work)
-    expect(cmdWidgetGo({ to: 'line', id: id('A'), pad: WIDGET_MAIN })).toBe('today')
-    expect(shown().selection).toEqual([id('A')])
+    expect(cmdWidgetGo({ to: 'line', id: id('A'), pad: WIDGET_MAIN })).toBe('pad')
+    expect(shown()).toMatchObject({ padId: null, dayId: null, selection: [id('A')] })
     // The Current hour's line is in the hour Hours opens on.
     expect(cmdWidgetGo({ to: 'line', id: id('A'), pad: WIDGET_HOUR })).toBe('hours')
     // A line that is gone leaves the widget's pad, or Today.
