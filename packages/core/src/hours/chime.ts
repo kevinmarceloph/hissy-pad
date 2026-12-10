@@ -1,7 +1,7 @@
 // Chimes: the minutes past every hour when Oras-oras asks where the hour is going. The list
 // is a setting of the device (a phone schedules notifications, a browser rings while the page
 // is open), so it lives in the meta table and never syncs. An empty list is "off".
-import { dayKey, type DayKey } from './day';
+import { dayKey, hourLabel, type DayKey } from './day';
 
 // The minutes the screen offers. The setting itself takes any minute from 0 to 59.
 export const CHIME_CHOICES: readonly number[] = Array.from({ length: 12 }, (_, i) => i * 5);
@@ -49,13 +49,74 @@ export function chimesSpoken(minutes: readonly number[]): string {
   return `Chimes at ${labels.length ? `${labels.join(', ')} and ${last}` : last}`;
 }
 
-// The first chime strictly after `now`, or null when chimes are off.
-export function nextChime(now: Date, minutes: readonly number[]): Date | null {
-  for (const ahead of [0, 1]) {
-    for (const minute of cleanChimes([...minutes])) {
+// Sleeping time (Kevin, 2026-12-10): hours of the clock in which nothing chimes, from the
+// start of `from` to the start of `to`, most often across midnight (11pm to 7am). Whole
+// hours, like the day start. Off keeps its hours, so turning it back on finds them.
+export type ChimeSleep = { on: boolean; from: number; to: number };
+export const SLEEP_DEFAULT: ChimeSleep = { on: false, from: 23, to: 7 };
+
+const clockHour = (h: unknown): h is number => Number.isInteger(h) && (h as number) >= 0 && (h as number) <= 23;
+
+// Anything that is not two different hours of the clock is the default, off.
+export function cleanSleep(raw: unknown): ChimeSleep {
+  const s = raw as Partial<ChimeSleep> | null | undefined;
+  if (!s || !clockHour(s.from) || !clockHour(s.to) || s.from === s.to) return { ...SLEEP_DEFAULT };
+  return { on: s.on === true, from: s.from, to: s.to };
+}
+
+// The settings row holds text: "23-7" while it is on, "23-7 off" while it is not.
+export function formatSleep(sleep: ChimeSleep): string {
+  const s = cleanSleep(sleep);
+  return `${s.from}-${s.to}${s.on ? '' : ' off'}`;
+}
+
+export function parseSleep(value: string | null | undefined): ChimeSleep {
+  const m = /^(\d{1,2})-(\d{1,2})( off)?$/.exec((value ?? '').trim());
+  if (!m) return { ...SLEEP_DEFAULT };
+  return cleanSleep({ on: !m[3], from: Number(m[1]), to: Number(m[2]) });
+}
+
+// Whether a chime in this hour of the clock is kept quiet.
+export function asleep(hour: number, sleep: ChimeSleep | null | undefined): boolean {
+  if (!sleep?.on || sleep.from === sleep.to) return false;
+  return sleep.from < sleep.to ? hour >= sleep.from && hour < sleep.to : hour >= sleep.from || hour < sleep.to;
+}
+
+// The hour after or before, around the clock, never landing on `other`: the two ends of a
+// sleeping time are never the same hour.
+export function stepSleepHour(hour: number, by: 1 | -1, other: number): number {
+  const next = (hour + by + 24) % 24;
+  return next === other ? (next + by + 24) % 24 : next;
+}
+
+// The setting in a sentence: the heading over its controls.
+export function sleepSpoken(sleep: ChimeSleep): string {
+  return sleep.on ? `Sleeping time is ${hourLabel(sleep.from)} to ${hourLabel(sleep.to)}` : 'Sleeping time is off';
+}
+
+// Every chime of a day by the clock, from the hour the sleeping time ends: what a phone
+// has to schedule one by one when some hours are quiet.
+export function chimeTimes(minutes: readonly number[], sleep: ChimeSleep | null | undefined): { hour: number; minute: number }[] {
+  const chosen = cleanChimes([...minutes]);
+  const first = sleep?.on ? sleep.to : 0;
+  const times: { hour: number; minute: number }[] = [];
+  for (let i = 0; i < 24; i++) {
+    const hour = (first + i) % 24;
+    if (asleep(hour, sleep)) continue;
+    for (const minute of chosen) times.push({ hour, minute });
+  }
+  return times;
+}
+
+// The first chime strictly after `now` that is not in the sleeping time, or null when
+// chimes are off.
+export function nextChime(now: Date, minutes: readonly number[], sleep?: ChimeSleep | null): Date | null {
+  const chosen = cleanChimes([...minutes]);
+  for (let ahead = 0; ahead <= 24; ahead++) {
+    for (const minute of chosen) {
       const at = new Date(now);
       at.setHours(now.getHours() + ahead, minute, 0, 0);
-      if (at.getTime() > now.getTime()) return at;
+      if (at.getTime() > now.getTime() && !asleep(at.getHours(), sleep)) return at;
     }
   }
   return null;
@@ -112,6 +173,7 @@ const CHECK_MS = 30_000;
 // for a schedule the operating system would hold. Pure: the clock and the timer are handed in.
 export function createChimer(deps: ChimerDeps) {
   let minutes: number[] = [];
+  let sleep: ChimeSleep | null = null;
   let target: Date | null = null;
   let timer: unknown = null;
 
@@ -131,13 +193,14 @@ export function createChimer(deps: ChimerDeps) {
   const arm = () => {
     if (timer !== null) deps.clearTimer(timer);
     timer = null;
-    target = nextChime(deps.now(), minutes);
+    target = nextChime(deps.now(), minutes, sleep);
     wait();
   };
 
   return {
-    set(next: readonly number[]) {
+    set(next: readonly number[], quiet?: ChimeSleep | null) {
       minutes = cleanChimes([...next]);
+      sleep = quiet ? cleanSleep(quiet) : null;
       arm();
     },
     stop() {

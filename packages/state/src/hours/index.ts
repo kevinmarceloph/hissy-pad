@@ -8,8 +8,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
-  cleanDayStart, formatChimes, HoursStore, parseChimes,
-  type ChimeOutcome, type DayKey, type HoursBackend,
+  cleanDayStart, formatChimes, formatSleep, HoursStore, parseChimes, parseSleep,
+  type ChimeOutcome, type ChimeSleep, type DayKey, type HoursBackend,
 } from '@hissypad/core/hours';
 
 import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chime-store';
@@ -50,9 +50,13 @@ export function configureHoursBackend(b: HoursBackend) {
 // local notifications the operating system keeps, with a text reply.
 export interface ChimePlatform {
   // Schedules or starts ringing. Called inside the press that asked; may ask for permission.
-  apply(minutes: number[]): Promise<ChimeOutcome>;
+  // Nothing rings in the hours of `sleep` while it is on.
+  apply(minutes: number[], sleep: ChimeSleep): Promise<ChimeOutcome>;
   // The same without asking for anything: what a saved setting gets when the app opens.
-  resume(minutes: number[]): ChimeOutcome;
+  resume(minutes: number[], sleep: ChimeSleep): ChimeOutcome;
+  // The most chimes of a day the device will hold once each is scheduled by its hour (an
+  // iPhone with a sleeping time), or null where there is no such limit.
+  limit?: number | null;
   // True where a chime only rings while the page is open (a browser).
   needsPageOpen: boolean;
   // Plays the chime now, where the platform has a sound of its own.
@@ -76,6 +80,8 @@ export function getChimePlatform(): ChimePlatform | null {
 // kept on the device only, in meta under the same keys.
 const DAY_START_KEY = 'day.start';
 const CHIMES_KEY = 'chime.minutes';
+// The hours in which nothing chimes: '23-7', or '23-7 off'.
+const SLEEP_KEY = 'chime.sleep';
 // Which sections of Today are folded away (core/schedule.ts): one list for every device.
 const FOLDED_KEY = 'today.folded';
 const USER_KEY = 'sync.user';
@@ -132,12 +138,13 @@ async function open(): Promise<HoursStores> {
           apply: platform.apply,
           resume: platform.resume,
           save: (minutes) => store.putSetting(CHIMES_KEY, formatChimes(minutes), Date.now()),
+          saveSleep: (sleep) => store.putSetting(SLEEP_KEY, formatSleep(sleep), Date.now()),
         })
       : createStaticChimeStore();
     await flags.getState().load();
     // The day on the screen depends on the day start, so it is read before anything draws.
     day.getState().adoptStart(cleanDayStart(store.getSetting(DAY_START_KEY)));
-    chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)));
+    chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)), parseSleep(store.getSetting(SLEEP_KEY)));
     // (A section folded before these rows were open is on its way to them: it stands.)
     adoptFolded(parseFolded(foldedAsked ?? store.getSetting(FOLDED_KEY)));
     // A reply typed into a chime's notification becomes a line in its hour (an hour has no
@@ -186,7 +193,9 @@ export function followSettings(stores: Pick<HoursStores, 'store' | 'day' | 'chim
     void stores.day.getState().open(stores.day.getState().day);
   }
   const minutes = parseChimes(stores.store.getSetting(CHIMES_KEY));
-  if (formatChimes(minutes) !== formatChimes(stores.chimes.getState().minutes)) stores.chimes.getState().adopt(minutes);
+  const sleep = parseSleep(stores.store.getSetting(SLEEP_KEY));
+  const had = stores.chimes.getState();
+  if (formatChimes(minutes) !== formatChimes(had.minutes) || formatSleep(sleep) !== formatSleep(had.sleep)) had.adopt(minutes, sleep);
   if (foldedAsked === null) adoptFolded(parseFolded(stores.store.getSetting(FOLDED_KEY)));
 }
 

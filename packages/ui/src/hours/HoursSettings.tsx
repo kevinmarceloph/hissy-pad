@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { CHIME_CHOICES, chimesSpoken, hourLabel, HOURS, minuteLabel, toggleChime } from '@hissypad/core/hours';
+import { CHIME_CHOICES, chimesSpoken, chimeTimes, hourLabel, HOURS, minuteLabel, sleepSpoken, stepSleepHour, toggleChime } from '@hissypad/core/hours';
 import { getChimePlatform } from '@hissypad/state/hours';
 
 import { useChimes } from './provider';
@@ -19,6 +19,34 @@ export function Settings({ start, onStart }: { start: number; onStart(hour: numb
   const chimesSupported = useChimes((s) => s.supported);
   const chimeOutcome = useChimes((s) => s.outcome);
   const setChimes = useChimes((s) => s.set);
+  const sleep = useChimes((s) => s.sleep);
+  const setSleep = useChimes((s) => s.setSleep);
+  const chimeLimit = getChimePlatform()?.limit ?? null;
+  const overLimit = chimeLimit !== null && sleep.on && chimeTimes(chimes, sleep).length > chimeLimit;
+  // One end of the sleeping time: the hour with a step back and a step on at its sides.
+  const sleepEnd = (name: 'from' | 'to', label: string) => {
+    const other = name === 'from' ? sleep.to : sleep.from;
+    const step = (by: 1 | -1) => void setSleep({ ...sleep, [name]: stepSleepHour(sleep[name], by, other) });
+    const button = (by: 1 | -1) => (
+      <Tap
+        aria-label={`${label} an hour ${by === 1 ? 'later' : 'earlier'}`}
+        onPress={() => step(by)}
+        style={[styles.choice, styles.step, { borderColor: theme.line }]}
+        activeStyle={{ borderColor: theme.ink }}>
+        <Text style={[styles.count, { color: theme.ink }]}>{by === 1 ? '+' : '\u2212'}</Text>
+      </Tap>
+    );
+    return (
+      <View style={styles.sleepEnd}>
+        <Text style={[styles.count, styles.sleepLabel, { color: theme.inkSoft }]}>{label}</Text>
+        {button(-1)}
+        <Text aria-label={`${label} ${hourLabel(sleep[name])}`} style={[styles.count, styles.sleepHour, { color: theme.ink }]}>
+          {hourLabel(sleep[name])}
+        </Text>
+        {button(1)}
+      </View>
+    );
+  };
 
   return (
         <>
@@ -98,6 +126,40 @@ export function Settings({ start, onStart }: { start: number; onStart(hour: numb
               )}
             </View>
           )}
+          {chimesSupported && (
+            <View style={styles.setting}>
+              <Text role="heading" aria-level={2} style={[styles.settingTitle, { color: theme.ink }]}>
+                {sleepSpoken(sleep)}
+              </Text>
+              <Text style={[styles.count, { color: theme.inkSoft }]}>
+                No chimes during these hours, every day.
+              </Text>
+              <View style={styles.choices}>
+                <Tap
+                  role="checkbox"
+                  aria-checked={sleep.on}
+                  aria-label="Sleeping time"
+                  onPress={() => void setSleep({ ...sleep, on: !sleep.on })}
+                  style={[styles.choice, styles.sleepToggle, { borderColor: sleep.on ? theme.ink : theme.line }, sleep.on && { backgroundColor: theme.ink }]}
+                  activeStyle={{ borderColor: theme.ink }}>
+                  <Text style={[styles.count, { color: sleep.on ? theme.paper : theme.ink }, sleep.on && { fontWeight: '700' }]}>
+                    {sleep.on ? '\u2713 On' : 'Off'}
+                  </Text>
+                </Tap>
+              </View>
+              {sleep.on && (
+                <View style={styles.sleepEnds}>
+                  {sleepEnd('from', 'From')}
+                  {sleepEnd('to', 'Until')}
+                </View>
+              )}
+              {overLimit && (
+                <Text role="status" style={[styles.count, { color: theme.inkSoft }]}>
+                  This phone holds {chimeLimit} chimes a day. With this many, the last ones before the sleeping time are left out.
+                </Text>
+              )}
+            </View>
+          )}
         </>
   );
 }
@@ -110,5 +172,11 @@ const styles = StyleSheet.create({
   footerText: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
   hear: { alignSelf: 'flex-start' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  step: { minWidth: ROW },
+  sleepToggle: { paddingHorizontal: 12 },
+  sleepEnds: { gap: 6 },
+  sleepEnd: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sleepLabel: { minWidth: 44 },
+  sleepHour: { minWidth: 48, textAlign: 'center', fontWeight: '700' },
   choice: { minWidth: 56, minHeight: ROW, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 4 },
 });
