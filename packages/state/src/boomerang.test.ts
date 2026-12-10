@@ -8,7 +8,7 @@ import { cmdEnter, cmdMoveToBottom, cmdMoveToTop, cmdSetText, cmdToggleDone } fr
 import { undo } from './history'
 import { resetHours } from './hours'
 import { edit, select, clearSelection } from './selection'
-import { dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, todayScreenShown, usePad } from './store'
+import { cmdFoldLater, dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, todayScreenShown, usePad } from './store'
 import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, padList, placeList, tabList } from './pads'
 import { resetStore, tableShape } from './testing'
 import { LINE_ACTIONS } from './actions'
@@ -166,6 +166,9 @@ describe('Later\'s view', () => {
   })
 
   it('Top and Bottom stop at the edges of the day, and one undo takes a move back', () => {
+    // (A day ahead is folded until it is opened.)
+    cmdFoldLater(D1, false)
+    cmdFoldLater(D2, false)
     select([id('A')], id('A'))
     cmdMoveToBottom()
     expect(view()).toBe(`>${D1} B\n>${D1} A\n  a1\n>${D2} C`)

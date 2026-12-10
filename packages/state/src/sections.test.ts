@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { boomerang, idOf, nightKey, remove, setSlot, setText, slotKey } from '@hissypad/core'
 
 import { resetStore } from './testing'
-import { adoptFolded, apply, applyAll, cmdFoldSection, closeLater, closeToday, laterShown, openLater, todayScreenShown, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setArchivedShown, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
+import { adoptFolded, apply, applyAll, cmdFoldSection, cmdFoldLater, closeLater, closeToday, laterShown, openLater, todayScreenShown, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setArchivedShown, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
 import { cmdAppendAtEnd, cmdMove } from './commands'
 import { cmdSetSlot } from './hours'
 import { clearSelection, edit, select, stopEditing, visibleIds } from './selection'
@@ -53,26 +53,38 @@ describe('folding a section of Today', () => {
     expect(Object.keys(usePad.getState().rows)).toHaveLength(4)
   })
 
-  it('Later lists what is ahead under its own lines, in sections that fold: Future Dates and Recurring', () => {
+  it('Later lists the later days first, with no heading, then its own groups, each folded with its count until it is opened', () => {
     applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'E')], '2099-01-01', dayNow().day))
     openLater()
     expect(laterShown()).toBe(true)
     expect(todayScreenShown()).toBe(true)
-    expect(seen()).toBe('E D')
-    expect(heads()).toBe('D:upcoming')
-    cmdFoldSection('upcoming', true)
-    expect(seen()).toBe('E')
-    expect(heads()).toBe('end:upcoming-')
-    // A jump to a line a folded section holds opens it.
-    unfoldFor(id('D'))
-    expect(seen()).toBe('E D')
+    // D, given to tomorrow, is the top of the tab; E's day is folded away under its heading.
+    expect(seen()).toBe('D')
+    const head = () => [...dayHeads()!].map(([at, hs]) => hs.map((h) => `${at === null ? 'end' : usePad.getState().rows[at]!.text}:${h.group ?? h.section}${h.folded ? '-' : ''}:${h.count}`).join(',')).join(' ')
+    expect(head()).toBe('end:2099-01-01-:1')
+    cmdFoldLater('2099-01-01')
+    expect(seen()).toBe('D E')
+    expect(head()).toBe('E:2099-01-01:1')
+    cmdFoldLater('2099-01-01')
+    expect(seen()).toBe('D')
+    // A jump to a line a folded group holds opens it.
+    unfoldFor(id('E'))
+    expect(seen()).toBe('D E')
+    // Now is open until it is folded.
+    applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'E')], dayNow().day, dayNow().day))
+    expect(head()).toBe('E:now:1')
+    cmdFoldLater('now')
+    expect(head()).toBe('end:now-:1')
+    expect(seen()).toBe('D')
     // An edit to a line given to a later day leaves it where it is in its pad.
     const was = all()[id('D')]!
     apply((rows, ctx) => setText(rows, ctx, was.id, 'D2'))
     expect(all()[was.id]).toMatchObject({ text: 'D2', parentId: was.parentId, rank: was.rank, slot: was.slot })
     closeLater()
     expect(laterShown()).toBe(false)
-    expect(seen()).toBe('A B C C1 D2 E')
+    expect(usePad.getState().laterTurned).toEqual(['2099-01-01', 'now'])
+    // (E's day has come: it is no line of the Inbox's bottom sections any more.)
+    expect(seen()).toBe('E A B C C1 D2')
   })
 
   it('folds nothing of the day anywhere else; the Inbox has one section of its own, the lines with a time, at its bottom', () => {

@@ -101,7 +101,7 @@ export {
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { FOREVER, NOW, isBoomeranged, isAway, isBack, laterGroup, laterOrder, laterRankFor, boomerang, clearLater, hideAway, boomerangGroups, dayStartAt, clearFresh, dueLabel, dueHeads, type BoomerangGroup } from './boomerang'
 export { scopeLater, unscopeLater, type LaterView, type LaterExtra } from './later'
-export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isScheduled, hideScheduled, shelveTimed, shelfSections, INBOX_SECTIONS, type InboxSection, unscheduledCount, scheduledCount, daySection, daySections, hoursPlanned, parseFolded, formatFolded, DAY_SECTIONS, SECTION_TITLE, FOLDED_DEFAULT, type TodayPart, type DaySection, type SectionHead } from './schedule'
+export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isScheduled, hideScheduled, shelveTimed, shelfSections, laterSections, laterFolded, INBOX_SECTIONS, type InboxSection, unscheduledCount, scheduledCount, daySection, daySections, hoursPlanned, parseFolded, formatFolded, DAY_SECTIONS, SECTION_TITLE, FOLDED_DEFAULT, type TodayPart, type DaySection, type SectionHead } from './schedule'
 export { slotWithout, daySlot, nightKey, nightSlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayAsk, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'
 export { hourPrefix, slotByPrefix } from './hourprefix'

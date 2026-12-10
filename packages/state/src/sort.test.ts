@@ -406,3 +406,78 @@ describe('the card\'s Move to…', () => {
     expect(tableShape()).toBe('A\n  a1\nB\n@Work\n  ')
   })
 })
+
+// Kevin, 2026-12-10: "Add a sort button per later date too. Actually implement sort on the
+// Today tab too."
+describe('Sort on Today\'s tab and on one of Later\'s days', () => {
+  const day = () => dayNow().day
+  const next = (n: number) => shiftDay(day(), n)
+  beforeEach(async () => {
+    resetStore('A\nB\n  b1\nC\nD\nE\nF')
+    await loadPad()
+    const { applyAll } = await import('./store')
+    const { boomerang, setDone, setSlot } = await import('@hissypad/core')
+    applyAll((rows, ctx) => {
+      // A and B are today's (B in an hour), C is done today, D and E wait for a day, F has nothing.
+      let out = setSlot(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'C')], day())
+      out = setSlot(out, ctx, [idOf(out, 'B')], `${day()}T23`)
+      out = setDone(out, ctx, [idOf(out, 'C')], true)
+      out = boomerang(out, ctx, [idOf(out, 'D')], next(3), day())
+      return boomerang(out, ctx, [idOf(out, 'E')], next(5), day())
+    })
+    usePad.setState({ past: [], future: [] })
+  })
+
+  it('deals today\'s open lines from Today, and Close goes back to Today', async () => {
+    const { cmdSortBegin, cmdSortClose, setSortOpener, sortScopeName } = await import('./sort')
+    openToday()
+    let asked = 0
+    setSortOpener(() => { asked++; setSortMode(true) })
+    cmdSortBegin({ kind: 'day' })
+    expect(asked).toBe(1)
+    expect(sortScopeName()).toBe('Today')
+    let session = sortSessionStart()
+    expect(session.queue.map((i) => all()[i]!.text)).toEqual(['A', 'B'])
+    // Right keeps a line that is today's already; left sends it to Later, out of the day.
+    session = sortSessionSend(session, 'right')
+    expect(all()[id('A')]!.slot).toBe(day())
+    expect(sortSessionCard(session).id).toBe(id('B'))
+    session = sortSessionSend(session, 'left')
+    expect(all()[id('B')]).toMatchObject({ slot: null })
+    expect(all()[id('B')]!.due).not.toBeNull()
+    expect(sortSessionCard(session).id).toBeNull()
+    // Back shows the card again, as it was.
+    session = sortSessionBack(session)
+    expect(sortSessionCard(session).id).toBe(id('B'))
+    expect(all()[id('B')]).toMatchObject({ slot: `${day()}T23`, due: null })
+    // Archive takes a line of another view's out, whatever pad is open.
+    const b = id('B')
+    session = sortSessionSend(session, 'archive')
+    expect(all()[b]!.deletedAt).not.toBeNull()
+    cmdSortClose()
+    expect(todayShown()).toBe(true)
+    setSortOpener(null)
+  })
+
+  it('deals one day of Later, and right gives the line to today in place of its reminder', async () => {
+    const { cmdSortBegin, cmdSortClose, sortScopeName } = await import('./sort')
+    const { laterShown, openLater } = await import('./store')
+    openLater()
+    cmdSortBegin({ kind: 'later', group: next(3) })
+    setSortMode(true)
+    expect(sortScopeName()).toMatch(/^Later, /)
+    let session = sortSessionStart()
+    expect(session.queue.map((i) => all()[i]!.text)).toEqual(['D'])
+    session = sortSessionSend(session, 'right')
+    expect(all()[id('D')]).toMatchObject({ due: null, slot: day() })
+    expect(sortSessionCard(session).id).toBeNull()
+    // The other day's line was not dealt.
+    expect(all()[id('E')]!.due).toBe(next(5))
+    cmdSortClose()
+    expect(laterShown()).toBe(true)
+    // And Sort is the pad's again.
+    setSortMode(true)
+    expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['F'])
+    setSortMode(false)
+  })
+})
