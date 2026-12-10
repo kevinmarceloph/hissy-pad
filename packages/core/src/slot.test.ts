@@ -435,15 +435,16 @@ describe('the day\'s view', () => {
     expect(roots(scopeSlot(all, dayKey(DAY, 0, 'upcoming')).rows)).toEqual(['i5'])
   })
 
-  // As in an open hour: Return on a line opens the next one right under it, in its pad.
-  it('a new line after one of its own lines gets the day alone and lands after that line, in its pad', () => {
+  // As in an open hour: Return on a line opens the next one right under it there; the new
+  // line has no pad, so it is the Inbox's, at its top.
+  it('a new line after one of its own lines gets the day alone and is the Inbox\'s, shown after that line', () => {
     const ctx = testCtx()
     const view = scopeSlot(all, KEY)
     const made = insertAt(view.rows, ctx, { parentId: null, afterId: 'w2' }, 'new')
     const back = unscopeSlot(all, KEY, view, changedRows(view.rows, made.rows))
     const fresh = back.filter((r) => r.text === 'new')
-    expect(fresh.map((r) => [r.text, r.parentId, r.slot])).toEqual([['new', all['w2']!.parentId, DAY]])
-    expect(fresh[0]!.rank > all['w2']!.rank).toBe(true)
+    expect(fresh.map((r) => [r.text, r.parentId, r.slot])).toEqual([['new', null, DAY]])
+    expect(fresh[0]!.rank < all['i1']!.rank).toBe(true)
     // The day's own lines are given their places in the day's order with it, where each is in its pad.
     expect(back.filter((r) => r.text !== 'new').map((r) => [r.id, r.parentId, r.rank])).toEqual([['i1', null, 'a0'], ['h1', 'ph', 'a0'], ['w2', 'pw', 'a1']])
     expect(roots(scopeSlot(merged(back), KEY).rows).slice(0, 4)).toEqual(['i1', 'h1', 'w2', made.newId])
@@ -477,17 +478,17 @@ describe('the day\'s view', () => {
     const view = scopeSlot(all, KEY)
     const made = insertAt(view.rows, ctx, { parentId: null, afterId: 'i5' }, 'new')
     const back = unscopeSlot(all, KEY, view, changedRows(view.rows, made.rows))
-    // In that line's pad, right after it, for its day.
+    // At the top of the Inbox, for that line's day, drawn right after it.
     const fresh = back.filter((r) => r.text === 'new')
     expect(fresh.map((r) => [r.text, r.parentId, r.slot])).toEqual([['new', null, '2026-11-30']])
-    expect(fresh[0]!.rank > all['i5']!.rank && fresh[0]!.rank < all['ph']!.rank).toBe(true)
+    expect(fresh[0]!.rank < all['i1']!.rank).toBe(true)
     expect(roots(scopeSlot(merged(back), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', 'i2', 'i3', 'i5', made.newId])
     // The same in the part of what is to come, and after one with an hour.
     const part = dayKey(DAY, 0, 'upcoming')
     const timed = merged([line('u2', 'ph', 'a5', '2026-11-30T07')])
     const shown = scopeSlot(timed, part)
     const next = insertAt(shown.rows, ctx, { parentId: null, afterId: 'u2' }, 'next')
-    expect(unscopeSlot(timed, part, shown, changedRows(shown.rows, next.rows)).filter((r) => r.text === 'next').map((r) => [r.text, r.parentId, r.slot])).toEqual([['next', 'ph', '2026-11-30T07']])
+    expect(unscopeSlot(timed, part, shown, changedRows(shown.rows, next.rows)).filter((r) => r.text === 'next').map((r) => [r.text, r.parentId, r.slot])).toEqual([['next', null, '2026-11-30T07']])
   })
 
   it('a text edit of a line from a pad goes back to that pad, in place', () => {

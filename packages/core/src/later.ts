@@ -70,9 +70,10 @@ export function scopeLater(all: Rows, today: string): LaterView {
 // The rows an op changed in Later's view, back in table terms:
 //   - a top-level line of the view stays where it is in its pad. Moved among the top-level
 //     lines, it takes a new place in Later's order, within its own group.
-//   - a line made at the top level (Enter, a paste), or brought up to it, goes beside the
-//     top-level line above it in that line's pad (the one below, with none above), with
-//     that line's day; with no line in the view at all, to the top of the Inbox, for today.
+//   - a line made at the top level (Enter, a paste) goes to the top of the Inbox, with the
+//     day of the top-level line above it (the one below, with none above; today, with no
+//     line in the view at all): a new line has no pad (Kevin, 2026-12-10). One brought up to
+//     the top level goes beside that line, in its pad, with its day.
 //   - everything else (a line's words and state, a line under another, a line put under
 //     another) is stored as the op left it.
 // A row that ends up as the table has it is left out. `now` stamps the rows that only take
@@ -102,11 +103,12 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
       continue
     }
     const by = anchor ?? firstKept
-    if (!by) {
+    // (A new line has no pad: it is the Inbox's, with the day of the line it was made beside.)
+    if (!by || !all[r.id]) {
       const first = childrenOf(index, null)[0]
       const rank = between(last.get('') ?? null, first?.rank ?? null)
       last.set('', rank)
-      placed.set(r.id, { ...r, parentId: null, rank, due: today, laterRank: null })
+      placed.set(r.id, { ...r, parentId: null, rank, due: by?.due ?? today, laterRank: null })
       continue
     }
     const home = all[by.id]!

@@ -541,10 +541,11 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
 //     2026-11-27 until then it moved in its pad, among the lines that shared its parent).
 //   - a line moved out to the root joins the hour, and in its pad becomes the line after
 //     the one it came out from under (the hour's line above it in the view).
-//   - a line made at the root is new, and in this hour: in its pad it is the line after the
-//     hour's line above it in the view, so Return on a line opens the next one right under
-//     it. With none above it, it is the line before the hour's line below it ("add a line
-//     above" on the first one). In an empty hour or day it goes to the top of the Inbox.
+//   - a line made at the root is new, and in this hour: it goes to the top of the Inbox,
+//     whatever pad the line it was typed under lives in, and keeps its place in the view
+//     through `slotRank` (Kevin, 2026-12-10: time and pad are two things, and a new line
+//     has no pad until it is given one; until then it went beside the hour's line above it,
+//     in that line's pad).
 // Anything else (a line under another, one of the hour's own moved in under a line) is
 // stored as the op left it. A row that ends up as the table has it is left out.
 // An archived line the view shows stays archived whatever the op did to it, and a line put
@@ -696,7 +697,8 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
       const stored = all[r.id]
       if (home) back = { ...r, parentId: home.parentId, rank: home.rank, slot: r.deletedAt === null && slots.has(r.id) ? slots.get(r.id)! : r.slot }
       else {
-        const place = after(r)
+        // (A new line has no pad: it is the Inbox's, whatever line it was typed under.)
+        const place = stored ? after(r) : null
         if (place) back = { ...r, ...place, slot: tag(r) }
         else if (stored) back = { ...r, parentId: stored.parentId, rank: stored.rank, slot: tag(r) }
         else back = { ...r, parentId: into, rank: fresh.get(r.id)!, slot: tag(r) }

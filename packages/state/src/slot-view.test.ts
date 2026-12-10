@@ -128,7 +128,7 @@ describe('an hour as a view of the store', () => {
     expect(view()).toBe('U\n  A\n    A1\n    A2')
   })
 
-  it('opens the line after one of the hour\'s own right under it, in that line\'s pad and in the hour', () => {
+  it('opens the line after one of the hour\'s own right under it in the hour; it is the Inbox\'s, at its top', () => {
     openSlot(H)
     // U has nothing under it, so a line after it is at the root of the view.
     const made = apply((rows, ctx) => insertAfter(rows, ctx, id('U')).rows)
@@ -136,7 +136,7 @@ describe('an hour as a view of the store', () => {
     expect(all()[fresh.id]).toMatchObject({ parentId: null, slot: H })
     // An empty line stays in the view, so it can be typed in.
     apply((rows, ctx) => setText(rows, ctx, fresh.id, 'new'))
-    expect(tableShape().startsWith('T\nU\nnew\n@Work')).toBe(true)
+    expect(tableShape().startsWith('new\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('U\nnew\nA\n  A1\n  A2')
     undo()
     undo()
@@ -144,11 +144,11 @@ describe('an hour as a view of the store', () => {
     expect(view()).toBe('U\nA\n  A1\n  A2')
   })
 
-  it('puts a line made above every line of the hour before the first one, in that line\'s pad', () => {
+  it('puts a line made above every line of the hour before the first one there, at the top of the Inbox', () => {
     openSlot(H)
     const made = apply((rows, ctx) => insertAt(rows, ctx, { parentId: null, afterId: null }, 'first').rows)
     expect(all()[idOf(made, 'first')]).toMatchObject({ parentId: null, slot: H })
-    expect(tableShape().startsWith('T\nfirst\nU\n@Work')).toBe(true)
+    expect(tableShape().startsWith('first\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('first\nU\nA\n  A1\n  A2')
   })
 
@@ -231,7 +231,7 @@ describe('the toolbar in an open hour', () => {
     expect(Object.keys(all()).length).toBe(before)
   })
 
-  it('puts a line added above the hour\'s first line before it in its pad, and one added below after it', () => {
+  it('puts a line added above the hour\'s first line before it in the hour, and one added below after it; both are the Inbox\'s', () => {
     openSlot(H)
     edit(id('U'), 'end')
     cmdAddAbove()
@@ -239,7 +239,7 @@ describe('the toolbar in an open hour', () => {
     edit(id('U'), 'end')
     cmdAddBelow()
     cmdSetText(usePad.getState().editing!.id, 'below U')
-    expect(tableShape().startsWith('T\nabove U\nU\nbelow U\n@Work')).toBe(true)
+    expect(tableShape().startsWith('below U\nabove U\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('above U\nU\nbelow U\nA\n  A1\n  A2')
   })
 
@@ -283,11 +283,11 @@ describe('the toolbar in an open hour', () => {
     expect(all()[id('B')]).toMatchObject({ parentId: null, slot: day })
   })
 
-  it('pastes an outline below a line of the hour as lines of the hour, after it in its pad', () => {
+  it('pastes an outline below a line of the hour as lines of the hour, after it there, at the top of the Inbox', () => {
     openSlot(H)
     select([id('U')], id('U'))
     cmdPasteAfterSelection('one\n  under one\ntwo')
-    expect(tableShape().startsWith('T\nU\none\n  under one\ntwo\n@Work')).toBe(true)
+    expect(tableShape().startsWith('one\n  under one\ntwo\nT\nU\n@Work')).toBe(true)
     expect(view()).toBe('U\none\n  under one\ntwo\nA\n  A1\n  A2')
   })
 })

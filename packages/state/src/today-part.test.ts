@@ -66,7 +66,7 @@ describe('Today as a view of the store', () => {
     expect(lastOwn(usePad.getState().rows)?.text).toBe('U')
   })
 
-  it('a line typed after one of its own lines is the line right after that one in its pad, given to the day', () => {
+  it('a line typed after one of its own lines is a line of the Inbox, drawn right after that one, given to the day', () => {
     openToday()
     const type = (afterId: string | null, text: string) => {
       let made = ''
@@ -77,16 +77,16 @@ describe('Today as a view of the store', () => {
       })
       return made
     }
-    // After T, a line of the Inbox: an Inbox line right after T.
+    // After T: a line of the Inbox, at its top (under the pin), drawn right after T in the day.
     const v = type(id('T'), 'V')
     expect(all()[v]).toMatchObject({ slot: day(), parentId: null })
-    expect(tableShape()).toBe('^P\nA\nT\nV\n@Work\n  \n  U\n  M\n  N')
+    expect(tableShape()).toBe('^P\nV\nA\nT\n@Work\n  \n  U\n  M\n  N')
     expect(view()).toBe('^P\nT\nV\nU\nN\nM')
-    // At the end of its own lines, after U, a line of Work: a line of Work right after U.
+    // At the end of its own lines, after U, a line of Work: the Inbox's too, drawn right after U.
     expect(lastOwn(usePad.getState().rows)?.text).toBe('U')
     const w = type(lastOwn(usePad.getState().rows)!.id, 'W')
-    expect(all()[w]).toMatchObject({ slot: day(), parentId: work })
-    expect(tableShape()).toBe('^P\nA\nT\nV\n@Work\n  \n  U\n  W\n  M\n  N')
+    expect(all()[w]).toMatchObject({ slot: day(), parentId: null })
+    expect(tableShape()).toBe('^P\nW\nV\nA\nT\n@Work\n  \n  U\n  M\n  N')
     expect(view()).toBe('^P\nT\nV\nU\nW\nN\nM')
     // Above every line of the day: before the first one, in its pad. The pin stays first there.
     const first = type(null, 'First')
@@ -103,8 +103,8 @@ describe('Today as a view of the store', () => {
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
     cmdSetText(made, 'V')
-    // After U, the last of its own lines, in U's pad.
-    expect(all()[made]).toMatchObject({ slot: day(), parentId: work, deletedAt: null })
+    // After U, the last of its own lines; it has no pad, so it is the Inbox's.
+    expect(all()[made]).toMatchObject({ slot: day(), parentId: null, deletedAt: null })
     expect(view()).toBe('^P\nT\nU\nV\nN\nM')
   })
 
@@ -121,15 +121,15 @@ describe('Today as a view of the store', () => {
     expect(view()).toBe('V')
   })
 
-  it('a line made after one with an hour shares that hour, and sits after it in its pad', () => {
+  it('a line made after one with an hour shares that hour, and is the Inbox\'s', () => {
     openToday()
     edit(id('N'), 'end')
     cmdEnter(id('N'), 1)
     const made = usePad.getState().editing!.id
     cmdSetText(made, 'N2')
-    expect(all()[made]).toMatchObject({ parentId: work, slot: H9() })
+    expect(all()[made]).toMatchObject({ parentId: null, slot: H9() })
     expect(view()).toBe('^P\nT\nU\nN\nN2\nM')
-    expect(tableShape()).toBe('^P\nA\nT\n@Work\n  \n  U\n  M\n  N\n  N2')
+    expect(tableShape()).toBe('^P\nN2\nA\nT\n@Work\n  \n  U\n  M\n  N')
   })
 
   it('edits a line where it lives, and one undo takes the edit back', () => {
@@ -257,7 +257,7 @@ describe('Today\'s two parts as views of the store', () => {
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
     cmdSetText(made, 'V')
-    expect(all()[made]).toMatchObject({ slot: day(), parentId: work })
+    expect(all()[made]).toMatchObject({ slot: day(), parentId: null })
     expect(view()).toBe('^P\nT\nU\nV')
     openPart('scheduled')
     expect(view()).toBe('N\nM')
@@ -270,7 +270,7 @@ describe('Today\'s two parts as views of the store', () => {
     cmdEnter(id('N'), 1)
     const made = usePad.getState().editing!.id
     cmdSetText(made, 'N2')
-    expect(all()[made]).toMatchObject({ parentId: work, slot: H9() })
+    expect(all()[made]).toMatchObject({ parentId: null, slot: H9() })
     expect(view()).toBe('N\nN2\nM')
   })
 

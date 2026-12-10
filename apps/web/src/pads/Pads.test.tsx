@@ -460,31 +460,31 @@ describe('Today', () => {
     await user.keyboard('{End}{Enter}and eggs{Escape}')
     expect(all()[idOf(all(), 'and eggs')]).toMatchObject({ parentId: null, slot: slotKey(day, 15) })
     expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'buy milk', 'and eggs', '[Stale]', 'old bill'])
-    // Among the Inbox's rows each is right after the line it was typed under, the first with the day on its chip.
-    expect(inbox()).toBe('call mum\nwater the ferns\nbuy milk\nand eggs\nold bill\nplain')
+    // Among the Inbox's rows each new one is at the top, the first with the day on its chip.
+    expect(inbox()).toBe('and eggs\nwater the ferns\ncall mum\nbuy milk\nold bill\nplain')
     expect(chip('water the ferns')).toHaveTextContent('Today')
     expect(chip('water the ferns')).not.toHaveClass('is-late')
     // The Inbox has them under the line of no day, which has no chip.
     await goPad(user)
-    expect(texts()).toBe('plain\ncall mum\nwater the ferns\nbuy milk\nand eggs\nold bill')
+    expect(texts()).toBe('plain\nand eggs\nwater the ferns\ncall mum\nbuy milk\nold bill')
     expect(chip('plain')).toBeNull()
   })
 
-  it('a line typed in Today lands beside the line above it, in that line\'s pad; in an empty Today it goes to the top of the Inbox', async () => {
+  it('a line typed in Today is drawn beside the line above it and is a line of the Inbox, whatever pad that line is in', async () => {
     const user = userEvent.setup()
     const day = await scene()
     await goToday(user)
     // Under a line of the Inbox: an Inbox line, right after it there.
     await userEvent.pointer({ keys: '[MouseLeft>]', target: row('call mum').querySelector('.text')! })
     await user.keyboard('{End}{Enter}water the ferns{Escape}')
-    // Under a line of another pad: a line of that pad, right after it.
+    // Under a line of another pad: a line of the Inbox too, drawn right after it. A new line has no pad.
     await userEvent.pointer({ keys: '[MouseLeft>]', target: row('ship it').querySelector('.text')! })
     await user.keyboard('{End}{Enter}tell the team{Escape}')
     expect(all()[idOf(all(), 'water the ferns')]).toMatchObject({ parentId: null, slot: day })
-    expect(all()[idOf(all(), 'tell the team')]).toMatchObject({ parentId: listPads(all())[0]!.id, slot: day })
+    expect(all()[idOf(all(), 'tell the team')]).toMatchObject({ parentId: null, slot: day })
     // The view keeps them where they were typed.
     expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', 'buy milk', '[Stale]', 'old bill'])
-    expect(inbox()).toBe('call mum\nwater the ferns\nbuy milk\nold bill\nplain')
+    expect(inbox()).toBe('tell the team\nwater the ferns\ncall mum\nbuy milk\nold bill\nplain')
     // Under a late line: it shares that line's day, so it stays in Stale beside it.
     await userEvent.pointer({ keys: '[MouseLeft>]', target: row('old bill').querySelector('.text')! })
     await user.keyboard('{End}{Enter}pay it{Escape}')
@@ -494,7 +494,7 @@ describe('Today', () => {
     expect(texts().split('\n')[0]).toBe('plain')
     expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled]'])
     await user.click(tab('Work'))
-    expect(texts().split('\n').filter(Boolean)).toEqual(['ship it', 'tell the team'])
+    expect(texts().split('\n').filter(Boolean)).toEqual(['ship it'])
   })
 
   it('a line typed in an empty Today goes to the top of the Inbox, with the day', async () => {

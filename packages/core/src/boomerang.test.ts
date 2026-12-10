@@ -177,7 +177,7 @@ describe('Later as a view', () => {
     expect(texts(out, '2026-12-12')).toBe('B A C')
   })
 
-  it('a new line goes beside the line above it, in that line\'s pad, with its day', () => {
+  it('a new line is the Inbox\'s, with the day of the line above it, shown right under that line', () => {
     const { ctx, rows, id } = sample()
     let made = ''
     const out = edit(rows, ctx, (v) => {
@@ -185,10 +185,10 @@ describe('Later as a view', () => {
       made = res.newId
       return res.rows
     })
-    expect(out[made]!.parentId).toBe(work(rows))
+    expect(out[made]!.parentId).toBeNull()
     expect(out[made]!.due).toBe(TODAY)
     expect(later(out)).toBe(`>${TODAY} T\n>${TODAY} N\n>${TODAY} A\n  a1\n>2026-12-12 B\n>2026-12-12 C`)
-    expect(shape(scopePad(out, work(rows), 'shown'))).toBe(`>${TODAY} T\n>${TODAY} N`)
+    expect(shape(scopePad(out, work(rows), 'shown'))).toBe(`>${TODAY} T`)
   })
 
   it('with nothing in Later, a new line is the Inbox\'s, for today', () => {
