@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 
 import { dayKey as dayViewKey, isBack, laterOrder, overdueHours, slotKey, slotProgress, slotsUndone, unscheduledCount } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, slotState, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
@@ -39,6 +39,17 @@ function stepSlot(slot: Slot, by: number): Slot {
 }
 export const sameSlot = (a: Slot, b: Slot) => a.day === b.day && a.hour === b.hour;
 export const slotNow = (now: Date): Slot => ({ day: dayKey(now), hour: now.getHours() });
+
+// Web only: the list's scrollbar belongs at the window's edge, where a page's is, not at the
+// column's, in the middle of a wide window (Kevin, 2026-12-10). So the list reaches out to the
+// window's right edge (`--edge`, the stylesheet's: how far the column's text is from it),
+// and its lines keep the column's width, measured, whether a scrollbar takes room or not.
+const TO_EDGE = Platform.OS === 'web' ? ({ marginRight: 'calc(-1 * var(--edge, 0px))' } as unknown as ViewStyle) : null;
+function useColumn(): { onLayout: ((e: LayoutChangeEvent) => void) | undefined; list: ViewStyle | null; lines: ViewStyle | null } {
+  const [width, setWidth] = useState(0);
+  if (Platform.OS !== 'web') return { onLayout: undefined, list: null, lines: null };
+  return { onLayout: (e) => setWidth(e.nativeEvent.layout.width), list: TO_EDGE, lines: width > 0 ? { width } : null };
+}
 
 type Props = {
   // The hour on screen, a calendar slot; null follows the clock.
@@ -146,6 +157,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
   };
   const refreshControl = useRefreshControl(pulled);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const column = useColumn();
   // While a line is being typed in or lines are selected, the host's toolbar and its own
   // floating buttons have the bottom of the screen.
   const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
@@ -227,8 +239,9 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
         </View>
 
         <PullIndicator list={list} onRefresh={pulled} />
-        <View style={styles.main}>
-        <ScrollView ref={list} role="main" refreshControl={refreshControl} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
+        <View style={styles.main} onLayout={column.onLayout}>
+        <View style={[styles.main, column.list]}>
+        <ScrollView ref={list} role="main" refreshControl={refreshControl} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
           {behind && firstBehind && behind.count > 0 && (
             <Tap
               aria-label={`${behind.count} open ${behind.count === 1 ? 'line' : 'lines'} in earlier hours today. Go to ${hourLabel(firstBehind.hour)}`}
@@ -246,6 +259,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
             <HostedLines key={slotKey(slot.day, slot.hour)} day={slot.day} hour={slot.hour} roomy />
           </View>
         </ScrollView>
+        </View>
         {!busy && (
           <View style={styles.floating} pointerEvents="box-none">
             {findFloats && (
@@ -297,6 +311,7 @@ export function TodayScreen() {
   // of the screen.
   const busy = usePad((s) => s.editing !== null || s.selection.length > 0);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const column = useColumn();
   // The day's archived lines shown or hidden, at the top right (Kevin, 2026-12-03). Today's
   // own setting, apart from the hours' (Kevin, 2026-12-04).
   const archived = usePad((s) => (todayShown(s) ? archivedInView(s) : 0));
@@ -368,10 +383,12 @@ export function TodayScreen() {
             chips (Kevin, 2026-12-10; over the tabs before): it keeps its height when it is
             empty, so a note that comes or goes moves no line. */}
         <View testID="today-notes" style={styles.notes}>{notes}</View>
-        <View style={styles.main}>
-          <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
+        <View style={styles.main} onLayout={column.onLayout}>
+          <View style={[styles.main, column.list]}>
+          <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
             {later ? <LaterLines /> : <TodayLines />}
           </ScrollView>
+          </View>
           {!busy && !later && (
             <View style={styles.floating} pointerEvents="box-none">
               {/* A new line at the top of the day, given the day with no hour (Kevin, 2026-12-08). */}
