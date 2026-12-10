@@ -66,7 +66,7 @@ describe('the Deleted screen', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Pads', pressed: true })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Back to the pad' }))
-    expect(location.hash).toBe('#pads')
+    expect(location.hash).toBe('#pad')
   })
 
   it('says so when nothing is deleted', async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { padTab } from './nav'
+import { newPad, openPad } from './nav'
 
 const SHOTS = process.env.TOOLBAR_SHOTS // a directory: save a screenshot of the open menu
 
@@ -7,14 +7,14 @@ const SHOTS = process.env.TOOLBAR_SHOTS // a directory: save a screenshot of the
 // positioned inside it. The Move to… menu once opened inside the bar and was cut off, so
 // this checks what jsdom cannot: that each item is really the thing under its own centre.
 test('the Move to… menu opens above the toolbar, fully on screen, and moves the line', async ({ page }, info) => {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   for (const name of ['Work', 'Ideas', 'A pad with a much longer name than the others']) {
-    await page.getByRole('button', { name: 'New pad' }).click()
+    await newPad(page)
     await page.getByLabel('Pad name').fill(name)
     await page.getByRole('button', { name: 'Create' }).click()
   }
   await page.keyboard.press('Escape')
-  await padTab(page, /^Inbox/).click()
+  await openPad(page, /^Inbox/)
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const button = page.getByRole('button', { name: 'Move to…' })
   await button.scrollIntoViewIfNeeded()
@@ -54,17 +54,17 @@ test('the Move to… menu opens above the toolbar, fully on screen, and moves th
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/move-held-${info.project.name}.png` })
   await page.getByRole('button', { name: 'Clear selection' }).click()
   await expect(chip).toHaveCount(0)
-  await padTab(page, /^Work/).click()
+  await openPad(page, /^Work/)
   await expect(page.locator('.row .text').first()).toHaveText('Welcome to HissyPad')
 })
 
 test('the Move to… menu closes on Escape and on a click elsewhere', async ({ page }) => {
-  await page.goto('/#pads')
-  await page.getByRole('button', { name: 'New pad' }).click()
+  await page.goto('/#pad')
+  await newPad(page)
   await page.getByLabel('Pad name').fill('Work')
   await page.getByRole('button', { name: 'Create' }).click()
   await page.keyboard.press('Escape')
-  await padTab(page, /^Inbox/).click()
+  await openPad(page, /^Inbox/)
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const button = page.getByRole('button', { name: 'Move to…' })
   await button.scrollIntoViewIfNeeded()
@@ -83,7 +83,7 @@ test('the Move to… menu closes on Escape and on a click elsewhere', async ({ p
 // over the pad when nothing is open.
 test('at phone width the toolbar does not scroll, and the floating buttons are there', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'phone width only')
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   const add = page.getByRole('button', { name: 'Add a line at the top' })
   await expect(add).toBeVisible()
   await page.getByRole('button', { name: 'Select line' }).first().click()
@@ -111,7 +111,7 @@ test('at phone width the toolbar does not scroll, and the floating buttons are t
 
 test('the floating + adds a line at the top on a tap, and where it is dropped on a drag', async ({ page }, info) => {
   test.skip(info.project.name !== 'phone', 'phone width only')
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   const add = page.getByRole('button', { name: 'Add a line at the top' })
   // Count only once the welcome lines are drawn.
   await expect(page.locator('.row', { hasText: 'Oat milk' })).toBeVisible()
@@ -138,7 +138,7 @@ test('the floating + adds a line at the top on a tap, and where it is dropped on
 // the pad when nothing is open.
 test('on a desktop the floating buttons sit above the bar, on screen', async ({ page }, info) => {
   test.skip(info.project.name === 'phone', 'desktop only')
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await expect(page.getByRole('button', { name: 'Add a line at the top' })).toBeVisible()
   await page.getByRole('button', { name: 'Select line' }).first().click()
   const bar = (await page.getByRole('toolbar', { name: 'Selected lines' }).boundingBox())!

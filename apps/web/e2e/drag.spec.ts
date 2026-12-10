@@ -5,7 +5,7 @@ import { goLater, goPads } from './nav'
 // Fresh IndexedDB per test (each Playwright context is a clean profile). Lines are typed
 // through the real editor, then dragged by their bullets with real pointer coordinates.
 async function typeOutline(page: Page, lines: string[]) {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   // A first visit is seeded with the welcome pad: clear it down to one blank line.
   await page.getByRole('button', { name: 'Select line' }).first().click()
   await page.keyboard.press('Control+a')

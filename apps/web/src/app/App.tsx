@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { todayScreenShown, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
+import { todayScreenShown, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -7,6 +7,7 @@ import { DeskHead } from './DeskHead'
 import { Account } from './Account'
 import { PullToRefresh } from './PullToRefresh'
 import { FreshStart } from '../pads/FreshStart'
+import { PadsPage } from '../pads/PadsPage'
 import { Sort } from '../panels/Sort'
 import { Deleted } from '../panels/Deleted'
 import { Settings } from '../panels/Settings'
@@ -22,9 +23,13 @@ import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // #archive is the Pads mode with the Archive open in place of the pad.
-const VIEWS: Record<string, View> = { '#hours': 'hours', '#today': 'today', '#pads': 'pad', '#categories': 'pad', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
+const VIEWS: Record<string, View> = { '#hours': 'hours', '#today': 'today', '#pads': 'pad', '#pad': 'pad', '#categories': 'pad', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
 const HASHES: Record<View, string> = { hours: '#hours', today: '#today', pad: '#pads', fresh: '#pads', sort: '#sort', deleted: '#deleted', settings: '#settings' }
 const viewFromHash = (): View => VIEWS[location.hash] ?? 'hours'
+// With no sidebar the Pads mode is two screens (Kevin, 2026-12-10): the list of pads (#pads),
+// then a pad (#pad). With the sidebar the list is the sidebar, and both addresses are the pad.
+const PAD_HASH = '#pad'
+const listFromHash = (): boolean => location.hash !== PAD_HASH && location.hash !== '#archive'
 
 export function App() {
   const load = usePad((s) => s.load)
@@ -36,18 +41,46 @@ export function App() {
   // for Supabase to read on load.
   // Where Settings was opened from: its Back, and a second press of the gear, go there.
   const before = useRef<View>('pad')
-  const setView = (asked: View) => {
-    const now = shown.current
-    const next = asked === 'settings' && now === 'settings' ? before.current : asked
-    if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' ? 'pad' : now
-    setViewState(next)
-    const hash = HASHES[next]
+  // Whether the Pads mode is on its list of pads, not on a pad. Only read where there is no
+  // sidebar. It starts on the list: the pad is the second screen.
+  const [listing, setListingState] = useState(listFromHash)
+  const listed = useRef(listing)
+  const desk = useDesk()
+  const wide = useRef(desk)
+  wide.current = desk
+  const address = (view: View, list: boolean) => {
+    const hash = view === 'pad' && !list && !wide.current ? PAD_HASH : HASHES[view]
     if (location.hash !== hash) history.replaceState(null, '', hash)
+  }
+  const setListing = (on: boolean) => {
+    if (listed.current === on) return
+    listed.current = on
+    setListingState(on)
+    if (shown.current === 'pad') address('pad', on)
+  }
+  // Going to the Pads mode shows a pad (a line found, a card's pad, Sort's way out), unless
+  // `keep` says to leave the mode on whichever of its two screens it was (the nav's button).
+  const setView = (asked: View, keep = false) => {
+    const now = shown.current
+    const back = asked === 'settings' && now === 'settings'
+    const next = back ? before.current : asked
+    if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' ? 'pad' : now
+    if (next === 'pad' && !keep && !back) { listed.current = false; setListingState(false) }
+    setViewState(next)
+    address(next, listed.current)
+  }
+  // The nav's Pads: back to whichever screen the mode was on, and from a pad to the list.
+  const showPads = () => {
+    if (shown.current !== 'pad') return setView('pad', true)
+    stopEditing()
+    clearSelection()
+    setListing(true)
   }
   useEffect(() => {
     const onHash = () => {
       const next = VIEWS[location.hash]
       if (next) setViewState(next)
+      if (next === 'pad') { listed.current = listFromHash(); setListingState(listed.current) }
       if (location.hash === '#archive' && usePad.getState().load === 'ready') openArchive()
     }
     window.addEventListener('hashchange', onHash)
@@ -109,6 +142,10 @@ export function App() {
     // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a line found
     // in Search), the mode follows it there.
     if (todayScreenShown(s) && !todayScreenShown(was) && shown.current !== 'today') setView('today')
+    // Whatever opens a pad, the Archive or a line of one (a new pad, an import, a jump to a
+    // line) leaves the list of pads for it.
+    // Not while the rows load: that is the pad the device was on, not a pad asked for.
+    if (was.load === 'ready' && (s.padId !== was.padId || archiveShown(s) !== archiveShown(was) || (s.reveal?.n !== was.reveal?.n && !s.reveal?.soft))) setListing(false)
   }), [])
 
   useEffect(() => {
@@ -132,7 +169,6 @@ export function App() {
 
   // The Mac app, and a browser on a wide window: the top bar is a sidebar and everything
   // else is the column at its right.
-  const desk = useDesk()
   // Its sidebar is as wide as it was dragged to, or a rail of icons when it is folded.
   const sideClosed = useDeskSide((d) => d.closed)
   const sideWidth = useDeskSide((d) => d.width)
@@ -143,6 +179,8 @@ export function App() {
     open()
     setView(next)
   }
+  // The list of pads is the page: the Pads mode's first screen where there is no sidebar.
+  const padsList = !desk && view === 'pad' && listing
   const body = (
     <>
       {storageError && (
@@ -151,9 +189,9 @@ export function App() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad')} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => { cmdSortClose(); setView(todayScreenShown() ? 'today' : 'pad') }} /> : view === 'hours' || view === 'today' ? <Hours screen={view === 'today' ? 'today' : 'focus'} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad')} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current)} /> : creating !== null ? null : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => { cmdSortClose(); setView(todayScreenShown() ? 'today' : 'pad') }} /> : view === 'hours' || view === 'today' ? <Hours screen={view === 'today' ? 'today' : 'focus'} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
-      {(view === 'pad' || view === 'hours' || view === 'today') && creating === null && <SelectionBar />}
+      {(view === 'pad' || view === 'hours' || view === 'today') && creating === null && !padsList && <SelectionBar />}
       {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(todayScreenShown() ? 'today' : 'pad') }} />}
       {picking && (
         <SlotDialog
@@ -209,7 +247,7 @@ export function App() {
           cmdOpenArchiveHit(id)
           setView('pad')
         }}
-        {...(desk ? { side: { go } } : {})}
+        {...(desk ? { side: { go } } : { list: { on: listing, back: showPads, pads: showPads } })}
       />
       {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} onSearch={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'search' }))} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && <footer className="foot"><Account /></footer>}

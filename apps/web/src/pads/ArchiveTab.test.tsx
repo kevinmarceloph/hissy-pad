@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { idOf, scopePad, shape } from '@hissypad/core'
 import { cmdDeleteSelection, resetStore, select, usePad } from '@hissypad/state'
 import { App } from '../app/App'
+import { openName, openPad, toList } from '../../test/pads'
 
 const all = () => usePad.getState().all
 const id = (t: string) => Object.values(all()).find((r) => r.text === t)!.id
@@ -14,7 +15,7 @@ const rowOf = (t: string) => screen.getAllByRole('treeitem').find((el) => el.que
 const drawn = () => screen.getAllByRole('treeitem').map((el) => el.querySelector('.text')!.textContent)
 
 async function mount() {
-  location.hash = '#pads'
+  location.hash = '#pad'
   resetStore('keep\nTrip\n  Flights\n  Hotel\nmilk')
   render(<App />)
   await screen.findByRole('tree')
@@ -24,34 +25,37 @@ async function mount() {
   select([], null)
 }
 
-describe('the Archive tab', () => {
+// The Archive is the list of pads' entry after the pads.
+async function openArchive(user: ReturnType<typeof userEvent.setup>) {
+  await toList(user)
+  await user.click(within(screen.getByRole('navigation', { name: 'Pads' })).getByRole('button', { name: 'Archive' }))
+}
+
+describe('the Archive', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = () => {}
   })
 
-  it('shows the archived lines in place of the pad, with the pad each was in; a pad tab goes back', async () => {
+  it('shows the archived lines in place of the pad, with the pad each was in; the list of pads goes back', async () => {
     const user = userEvent.setup()
     await mount()
-    const tab = screen.getByRole('button', { name: 'Open the Archive' })
-    expect(tab).toHaveAttribute('aria-pressed', 'false')
-    await user.click(tab)
-    expect(tab).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('heading', { name: 'Archive' })).toBeInTheDocument()
+    await openArchive(user)
+    expect(openName()).toBe('Archive')
     // The line on top says its pad after its words.
     expect(drawn()).toEqual(['TripInbox', 'Flights', 'Hotel'])
-    // No pad's tab is the open one, nothing is archived from here, and nothing is added.
-    expect(screen.queryByRole('tab', { selected: true })).toBeNull()
+    // Nothing is dealt, nothing is archived from here, and nothing is added.
+    expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Archive \d+ completed$/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add a line at the end' })).toBeNull()
-    await user.click(screen.getByRole('tab', { name: /Inbox/ }))
+    await openPad(user, 'Inbox')
     expect(usePad.getState().archive).toBe(false)
-    expect(tab).toHaveAttribute('aria-pressed', 'false')
+    expect(openName()).toBe('Inbox')
   })
 
   it('a line is edited where it is; the toolbar has no moves and no Archive, and Delete under More', async () => {
     const user = userEvent.setup()
     await mount()
-    await user.click(screen.getByRole('button', { name: 'Open the Archive' }))
+    await openArchive(user)
     await user.click(within(rowOf('Hotel')).getByRole('button', { name: /Select line/ }))
     const bar = screen.getByRole('toolbar', { name: 'Selected lines' })
     expect(within(bar).getByRole('button', { name: 'Move up' })).toBeDisabled()
@@ -71,7 +75,7 @@ describe('the Archive tab', () => {
   it('Move to takes a line out of the Archive, and Search finds archived lines from a pad or from there', async () => {
     const user = userEvent.setup()
     await mount()
-    await user.click(screen.getByRole('button', { name: 'Open the Archive' }))
+    await openArchive(user)
     expect(screen.queryByRole('button', { name: 'Search the Archive' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Search' }))
     await user.type(screen.getByRole('combobox', { name: 'Search every pad', hidden: true }), 'Hotel')

@@ -38,7 +38,13 @@ export type Side = { go: (view: 'pad', open: () => void) => void }
 // at one line: an archived line found in Search. With `side` (the Mac app, and a browser on a wide window: `useDesk`) the same
 // bar is a column at the left of the window: the modes as a list, with every pad and every
 // category in it, and the account line at its foot.
-export function TopBar({ view, onView, onCreate, onArchived, side }: { view: View; onView: (view: View) => void; onCreate: () => void; onArchived: (id: string) => void; side?: Side }) {
+//
+// With no sidebar the Pads mode is two screens (Kevin, 2026-12-10): the list of pads, then
+// a pad. `list` says the list is the one on screen (`on`), `back` goes to it from a pad, and
+// `pads` is the Pads button of the nav, which App answers with whichever of the two was up
+// last, or with the list when a pad is already on screen.
+export type PadsList = { on: boolean; back: () => void; pads: () => void }
+export function TopBar({ view, onView, onCreate, onArchived, side, list }: { view: View; onView: (view: View) => void; onCreate: () => void; onArchived: (id: string) => void; side?: Side; list?: PadsList }) {
   const rows = usePad((s) => s.rows)
   const theme = useTheme((t) => t.theme)
   const toast = useToast((s) => s.text)
@@ -131,6 +137,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // Fresh start is a way of looking at the pad, and Sort a screen of it, so the switcher
   // still says Pad. Deleted is no mode: nothing in the switcher is lit there.
   const mode = view === 'fresh' || view === 'sort' ? 'pad' : view
+  // A pad is on screen as itself: the Pads mode, and not its list of pads.
+  const onPad = view === 'pad' && list?.on !== true
   // Beside Today and Hours in the sidebar (Kevin, 2026-12-10): today's lines that wait for
   // an hour, and how many of the hours left today have a line to do. The day's key is read
   // so the numbers follow the day.
@@ -158,16 +166,16 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
           hidden (in Today), then Archive N completed. */}
       <span className="clear-row">
         {/* In Today: show or hide the day's archived lines. */}
-        {view === 'pad' && inDay && archived > 0 && (
+        {onPad && inDay && archived > 0 && (
           <button type="button" className="clear-done" aria-pressed={archivedShown} onClick={() => setArchivedShown(!archivedShown, 'day')} title={archivedShown ? 'Leave the archived lines of the day out' : 'List the archived lines of the day too'}>
             {archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`}
           </button>
         )}
         {/* In the Archive: its older archives. */}
-        {view === 'pad' && inArchive && archiveOlder && (
+        {onPad && inArchive && archiveOlder && (
           <button type="button" className="clear-done" onClick={() => setArchiveOlder(true)} title="The Archive opens on its last 30 days">Show older lines</button>
         )}
-        {view === 'pad' && !inArchive && doneCount > 0 && (
+        {onPad && !inArchive && doneCount > 0 && (
           <button type="button" className="clear-done" onClick={deleteDone} title="Archive every crossed-out line in this pad (undo brings them back)">
             Archive {doneCount} completed
           </button>
@@ -299,7 +307,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   }
 
   const modeButton = (m: (typeof MODES)[number]) => (
-    <button key={m.view} type="button" aria-label={m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => onView(m.view)}>
+    <button key={m.view} type="button" aria-label={m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => (m.view === 'pad' && list ? list.pads() : onView(m.view))}>
       <m.icon />
     </button>
   )
@@ -313,8 +321,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
         <button type="button" aria-label="Settings" aria-pressed={view === 'settings'} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
       </div>
-      {/* Sort has no tabs: it deals the pad it was opened from. */}
-      {mode === 'pad' && view !== 'sort' && <PadTabs onSort={() => onView('sort')} onSearch={openSearch} />}
+      {/* A pad's first row: the way back to the list of pads, its name, Search and Sort. The
+          list itself is the page (App.tsx), and Sort and Fresh start have their own titles. */}
+      {onPad && list && <PadTabs head={{ onBack: list.back, onSort: () => onView('sort'), onSearch: openSearch }} />}
       {rest}
     </header>
   )

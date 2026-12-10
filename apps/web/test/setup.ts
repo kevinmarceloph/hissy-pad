@@ -10,7 +10,7 @@ configureHoursBackend(createMemoryBackend())
 // The app opens on Hours when the address has no mode in it; the tests are about the pad
 // unless they set a hash of their own.
 beforeEach(() => {
-  history.replaceState(null, '', '/#pads')
+  history.replaceState(null, '', '/#pad')
 })
 
 afterEach(() => {
