@@ -4,8 +4,8 @@
 // those are gone to on the Archive screen, which each app opens itself (cmdOpenHit is for
 // live lines). Plain selectors plus the one command that jumps to a hit; both platforms
 // draw from this, and nothing here knows about the DOM or React Native.
-import { lookKey, buildIndex, childrenOf, compareSiblings, countLines, isLive, isPadNode, kindOf, listNumbers, setCollapsed, stateOf, type LineState, type NodeKind, type NodeRow, type PadId, type Rows } from '@hissypad/core'
-import { apply, applyAll, openArchive, openPad, openToday, unfoldFor, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
+import { lookKey, buildIndex, childrenOf, compareSiblings, countLines, isLive, isPadNode, kindOf, listNumbers, repeatLabel, repeatLink, setCollapsed, slotChip, slotPast, stateOf, type LineState, type NodeKind, type NodeRow, type PadId, type Rows } from '@hissypad/core'
+import { apply, applyAll, dayNow, openArchive, openPad, openToday, unfoldFor, revealRow, setArchiveOlder, setSortMode, usePad, zoomTo } from './store'
 import { select, stopEditing } from './selection'
 import { foldedAncestors, padOf } from './lists'
 import { MAIN_PAD_NAME } from './pads'
@@ -33,8 +33,20 @@ export interface SearchHit {
   number: number | null // a numbered line's place in its run, as its pad shows it
   children: number    // the lines right under it (a pad's own lines), blank ones not counted
   category: string | null // its category's id (Hours' list), drawn as a mark in front of its text
+  slot: string | null // the hour, day or night it is given to (core/slot.ts), as its row has it
+  repeat: HitRepeat | null // a recurring item's template, or one of its instances
   path: string[]      // the lines it sits under, outermost first, the pad itself not included
   parts: SearchPart[] // the line of its text that matched
+}
+
+// How a hit stands with recurring: `rule` is the template's rule in words ("Every week").
+export interface HitRepeat {
+  role: 'template' | 'instance'
+  rule: string
+}
+function hitRepeatOf(all: Rows, id: string): HitRepeat | null {
+  const link = repeatLink(all, id)
+  return link ? { role: link.role, rule: repeatLabel(link.rule) } : null
 }
 
 export interface SearchGroup {
@@ -143,7 +155,7 @@ export function search(all: Rows, query: string, current: PadId = null, limit = 
   }
   const walk = (parentId: string, padId: PadId, path: string[]) => {
     for (const r of childrenOf(index, parentId)) {
-      if (matches(r.text)) add({ id: r.id, padId, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: lookKey(all, r.id), children: countLines(childrenOf(index, r.id)), path, parts: searchParts(r.text, terms) })
+      if (matches(r.text)) add({ id: r.id, padId, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: lookKey(all, r.id), slot: r.slot, repeat: hitRepeatOf(all, r.id), children: countLines(childrenOf(index, r.id)), path, parts: searchParts(r.text, terms) })
       if (childrenOf(index, r.id).length > 0) walk(r.id, padId, [...path, firstLineOf(r.text) || '(blank line)'])
     }
   }
@@ -152,10 +164,10 @@ export function search(all: Rows, query: string, current: PadId = null, limit = 
     const isPad: boolean = isPadNode(r)
     if (isPad) {
       order.push(r.id)
-      if (matches(r.text)) add({ id: r.id, padId: r.id, isPad: true, archived: false, done: false, doing: false, kind: 'plain', number: null, category: lookKey(all, r.id), children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
+      if (matches(r.text)) add({ id: r.id, padId: r.id, isPad: true, archived: false, done: false, doing: false, kind: 'plain', number: null, category: lookKey(all, r.id), slot: null, repeat: null, children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
       walk(r.id, r.id, [])
     } else {
-      if (matches(r.text)) add({ id: r.id, padId: null, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: lookKey(all, r.id), children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
+      if (matches(r.text)) add({ id: r.id, padId: null, isPad: false, archived: false, done: r.done, doing: r.doing, kind: kindOf(r), number: numbers.get(r.id) ?? null, category: lookKey(all, r.id), slot: r.slot, repeat: hitRepeatOf(all, r.id), children: countLines(childrenOf(index, r.id)), path: [], parts: searchParts(r.text, terms) })
       if (childrenOf(index, r.id).length > 0) walk(r.id, null, [firstLineOf(r.text) || '(blank line)'])
     }
   }
@@ -208,7 +220,7 @@ function archivedHits(all: Rows, terms: readonly string[]): SearchHit[] {
       }
       path.unshift(firstLineOf(p.text) || '(blank line)')
     }
-    return { id: r.id, padId: null, isPad, archived: true, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: lookKey(all, r.id), children: under.get(r.id) ?? 0, path: isPad ? [] : [pad, ...path], parts: searchParts(r.text, terms) }
+    return { id: r.id, padId: null, isPad, archived: true, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: lookKey(all, r.id), slot: isPad ? null : r.slot, repeat: hitRepeatOf(all, r.id), children: under.get(r.id) ?? 0, path: isPad ? [] : [pad, ...path], parts: searchParts(r.text, terms) }
   })
 }
 
@@ -243,6 +255,33 @@ export function hitKids(h: SearchHit): string {
   return h.children > 0 ? `+${h.children}` : ''
 }
 
+// What a hit says about when it is for, after its text: the chip its row has in its pad for
+// the hour, day or night it is given to ("Today 3pm", "Tonight", "Fri, Dec 11"), and the
+// recurring mark (a template with its rule, "↻ Every week"; an instance the mark alone).
+// `late` is the row's late style: its time is over and it is not done (never for an archived
+// line). `said` is the chip for a screen reader. Both apps and Hours draw these.
+export interface HitChip {
+  kind: 'slot' | 'repeat'
+  text: string
+  late: boolean
+  said: string
+}
+const HIT_REPEAT_MARK = '↻' // repeat.ts's REPEAT_MARK, which imports this file
+export function hitChips(h: SearchHit, now: Date = new Date()): HitChip[] {
+  const out: HitChip[] = []
+  if (h.slot) {
+    const { day, start } = dayNow()
+    const text = slotChip(h.slot, day, now, start)
+    const late = !h.done && !h.archived && slotPast(h.slot, now, start)
+    out.push({ kind: 'slot', text, late, said: late ? `late, was for ${text}` : `for ${text}` })
+  }
+  if (h.repeat) {
+    const template = h.repeat.role === 'template'
+    out.push({ kind: 'repeat', text: template ? `${HIT_REPEAT_MARK} ${h.repeat.rule}` : HIT_REPEAT_MARK, late: false, said: template ? `recurring, ${h.repeat.rule.toLowerCase()}` : 'recurring' })
+  }
+  return out
+}
+
 // One line as a hit, found or not: what the list of lines done in an hour draws. The path
 // starts with the pad it is in, since nothing groups those by pad. An archived line counts
 // the archived lines under it; a live one the live ones.
@@ -265,7 +304,7 @@ export function lineHit(all: Rows, id: string): SearchHit | null {
     path.unshift(firstLineOf(p.text) || '(blank line)')
   }
   return {
-    id, padId: null, isPad: false, archived: dead, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: lookKey(all, r.id), children,
+    id, padId: null, isPad: false, archived: dead, done: r.done, doing: r.doing, kind: kindOf(r), number: numberAmong(all, r), category: lookKey(all, r.id), slot: r.slot, repeat: hitRepeatOf(all, r.id), children,
     path: [pad, ...path], parts: [{ text: firstLineOf(r.text), hit: false }],
   }
 }

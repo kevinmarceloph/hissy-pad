@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { parseSlot, slotLabel } from '@hissypad/core'
 import { dayNow } from '@hissypad/state'
-import { cmdOpenHit, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
+import { cmdOpenHit, hitChips, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
 import { cmdSlotPut, inSlot, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge, HitMark } from '@hissypad/ui'
 import { serif, type Theme, SHEET_TOP } from '../theme'
@@ -92,6 +92,10 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
                     <Text numberOfLines={2} style={[s.txt, s.grow, h.kind === 'header' && !h.isPad && { fontWeight: '700' },{ color: h.done ? theme.inkMute : h.archived ? theme.inkSoft : theme.ink }, h.archived && { fontStyle: 'italic' }, h.done && { textDecorationLine: 'line-through', textDecorationColor: theme.accent }]}>
                     {h.parts.map((p, k) => (p.hit ? <Text key={k} style={{ color: theme.accent, fontWeight: '600' }}>{p.text}</Text> : p.text))}
                   </Text>
+                    {/* The hour, day or night it is given to and the recurring mark, as its row says them. */}
+                    {hitChips(h).map((c) => (
+                      <Text key={c.kind} numberOfLines={1} accessibilityLabel={c.said} style={[s.chip, { color: theme.inkSoft }, c.late && { color: theme.accent, fontWeight: '700' }]}>{c.text}</Text>
+                    ))}
                     {hitKids(h) !== '' && <Text style={[s.kids, { color: theme.inkSoft }]}>{hitKids(h)}</Text>}
                   </View>
                   {hitNote(h) !== '' && (
@@ -119,6 +123,8 @@ function HitCategory({ id }: { id: string | null }) {
 const s = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   grow: { flex: 1 },
+  // As the pad's rows say an hour (Row.tsx's slot): small, after the text, never wider than the text's share.
+  chip: { fontFamily: serif, fontSize: 12, lineHeight: 24, flexShrink: 0, maxWidth: '45%' },
   kids: { fontFamily: serif, fontSize: 14, lineHeight: 24, fontVariant: ['tabular-nums'] },
   root: { flex: 1, paddingTop: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
