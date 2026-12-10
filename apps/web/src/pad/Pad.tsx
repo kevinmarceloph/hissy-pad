@@ -264,7 +264,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
       <div className="rows" role="tree" aria-multiselectable="true" ref={rowsRef}>
         {displayed.map(({ id, depth, preview }) => (
           <Fragment key={id}>
-          {sections?.get(id)?.map((h) => <SectionHead key={h.section} head={h} />)}
+          {sections?.get(id)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} />)}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {id === NEW_ROW ? (
             <div className="new-row" style={{ '--depth': depth } as React.CSSProperties} aria-hidden="true">+</div>
@@ -288,7 +288,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {id === pinEnd && <div className="pin-divider" role="separator" aria-label="Pinned lines end here" />}
           </Fragment>
         ))}
-        {sections?.get(null)?.map((h) => <SectionHead key={h.section} head={h} />)}
+        {sections?.get(null)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} />)}
       </div>
       {drag && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y - 10 }} aria-hidden="true">

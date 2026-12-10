@@ -297,7 +297,8 @@ export function laterSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
 // day; each line with what is under it, each section in the order the Inbox has its lines.
 // The rows stay where they are: in the view such a line only takes a rank after the last of
 // the others (`shelved` says which and in which section, so what writes an op's rows back
-// can leave their real rank alone). `keep` is the lines that stay in place whatever their
+// can leave their real rank alone). Every other pad has the two sections too (Kevin,
+// 2026-12-10, later: the store hands any pad's view here). `keep` is the lines that stay in place whatever their
 // time: the ones typed in or selected, until they are let go of.
 export type InboxSection = 'timed' | 'away'
 const shelvedRow = new WeakMap<NodeRow, NodeRow>()

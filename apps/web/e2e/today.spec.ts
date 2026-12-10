@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { expectPadOpen, goPads, openPad, padNames, toList } from './nav'
+import { pickLater } from './later'
+import { expectPadOpen, goPads, newPad, openPad, padNames, toList } from './nav'
 
 // Today is a view, not a pad: the lines given to the day, from every pad. In a real browser:
 // a line of the Inbox is given to today with no hour from the toolbar's Hour… picker, Today
@@ -101,5 +102,60 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await expect(page.getByRole('tab', { name: 'Today, 2 to schedule' })).toBeVisible()
   await expect(page.locator('.pad .row')).toHaveCount(2)
   expect(await lines(page)).toEqual(['call the dentist', 'buy stamps'])
+  expect(errors).toEqual([])
+})
+
+// Every pad has the Inbox's two bottom sections (2026-12-10): its lines with a day or an hour
+// under Scheduled, the ones that wait for a reminder's day under Later, the rest on top.
+test('a pad draws its scheduled lines and its Later lines in two sections at its bottom', async ({ page }, info) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+
+  await page.goto('/#pad')
+  await newPad(page)
+  await page.getByLabel('Pad name').fill('Work')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await expectPadOpen(page, /^Work/)
+  await page.locator('.pad .row').first().locator('.text').click()
+  for (const [i, text] of ['send the invoice', 'review the draft', 'renew the domain', 'tidy the backlog'].entries()) {
+    if (i > 0) await page.keyboard.press('Enter')
+    await page.keyboard.type(text)
+  }
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  expect(await lines(page)).toEqual(['send the invoice', 'review the draft', 'renew the domain', 'tidy the backlog'])
+
+  // The first line is given to today; it stays in place until it is let go of.
+  const row = (text: string) => page.locator('.pad .row').filter({ hasText: text })
+  await row('send the invoice').locator('.text').click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Put in an hour', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Pick an hour' }).getByRole('button', { name: 'Today, no hour' }).click()
+  await page.keyboard.press('Escape')
+  await expect(row('send the invoice')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Scheduled, 1 line' })).toBeVisible()
+
+  // The third gets a reminder for tomorrow.
+  await row('renew the domain').locator('.text').click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Later:/ }).click()
+  await pickLater(page, 1)
+  await page.keyboard.press('Escape')
+  await expect(row('renew the domain')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Later, 1 line' })).toBeVisible()
+
+  // Both sections are folded to start; opened, they are under the pad's other lines, Scheduled first.
+  expect(await lines(page)).toEqual(['review the draft', 'tidy the backlog'])
+  await page.getByRole('button', { name: 'Scheduled, 1 line' }).click()
+  await page.getByRole('button', { name: 'Later, 1 line' }).click()
+  expect(await lines(page)).toEqual(['review the draft', 'tidy the backlog', 'send the invoice', 'renew the domain'])
+  expect(await page.locator('.pad .section-head button[aria-expanded]').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual(['Scheduled, 1 line', 'Later, 1 line'])
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pad-two-sections-${info.project.name}.png` })
+
+  // After a reload the pad is the same, and the Inbox has no such section of its own.
+  await page.reload()
+  await openPad(page, /^Work/)
+  expect(await lines(page)).toEqual(['review the draft', 'tidy the backlog', 'send the invoice', 'renew the domain'])
   expect(errors).toEqual([])
 })

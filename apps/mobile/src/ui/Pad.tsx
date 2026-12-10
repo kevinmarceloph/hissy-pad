@@ -773,7 +773,7 @@ export function Pad() {
           >
             {displayed.map(({ id, depth, preview }) => (
               <Fragment key={id}>
-              {sections?.get(id)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
+              {sections?.get(id)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} theme={theme} />)}
               {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} theme={theme} />}
               {id === NEW_ROW ? (
                 <View style={[s.newRow, { marginLeft: depth * INDENT, backgroundColor: theme.accentSoft }]}>
@@ -799,7 +799,7 @@ export function Pad() {
               {id === pinEnd && <View style={s.pinDivider} accessibilityRole="none" accessibilityLabel="Pinned lines end here"><View style={[s.pinRule, { backgroundColor: theme.rule }]} /></View>}
               </Fragment>
             ))}
-            {sections?.get(null)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
+            {sections?.get(null)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} theme={theme} />)}
             {arch && <Text style={[s.hint, { color: theme.inkMute }]}>{displayed.length > 0 ? 'Archived lines, the newest first. Edit one where it is; Move to… or Hour… takes it out of the Archive.' : arch.older ? 'Nothing was archived in the last 30 days. The older lines are behind “Show older lines”.' : 'Nothing is archived. A line you archive is kept here: still found by Search, still yours to edit, and moved back to a pad whenever you like.'}</Text>}
             {lone && !quiet && !arch && (
               <Text style={[s.hint, { color: theme.inkMute }]}>Type anything. Return for a new line, the toolbar for nesting and crossing out. Press and hold a bullet to drag.</Text>
