@@ -289,6 +289,19 @@ export function slotsOpen(all: Rows): Set<string> {
   return out
 }
 
+// The hours with a line left behind: like `slotsOpen`, but a line being worked on (doing)
+// does not count (Kevin, 2026-12-10: the strip's dot is for an hour that has passed with a
+// line nobody took up; whether the hour has passed is the caller's to ask).
+export function slotsUndone(all: Rows): Set<string> {
+  const out = new Set<string>()
+  for (const id in all) {
+    const r = all[id]!
+    if (r.slot === null || r.done || r.doing || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
+    for (const key of slotHours(r.slot)) out.add(key)
+  }
+  return out
+}
+
 // The lines crossed out during each hour (by doneAt, device local time) beyond the ones
 // assigned to that hour, which slotCounts already has, in the order they were crossed out.
 // A line cleared or deleted since still counts: the work was done then. Blank lines and pad

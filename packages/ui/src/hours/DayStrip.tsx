@@ -20,8 +20,9 @@ type Props = {
   // The hour on screen (the focus screen's), marked with a bar over its box. The hour the
   // clock is in has its bar under: where the bar is tells the two apart, not its color.
   at?: number | undefined;
-  // The hours with a line still to do: a dot under the box (Kevin, 2026-12-03). The hour
-  // the clock is in keeps its bar there, dot or no dot: a bar is "now", a dot is "not done".
+  // The hours that have passed with a line left behind: a dot under the box (Kevin,
+  // 2026-12-03; past hours only and no dot for a line being done since 2026-12-10). The hour
+  // the clock is in has its bar there: a bar is "now", a dot is "not done".
   undone?: ReadonlySet<number> | undefined;
   // With this each box is a button for its hour, and a finger dragged along the strip passes
   // over the hours one by one (Kevin, 2026-12-01, round 7). `slot` is the calendar slot.
