@@ -43,8 +43,13 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await page.getByRole('button', { name: /^Previous hour, / }).click()
   await expect(head).toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
   await expect(rows).toHaveCount(1)
-  // Another day, the same hour: the calendar behind the day beside the hour. A day away the
-  // hour has no lines; back on it, it has its own.
+  // Another day, the same hour: the double arrows around the hour's, and the calendar behind
+  // the day beside the hour. A day away the hour has no lines; back on it, it has its own.
+  await page.getByRole('button', { name: 'Later day' }).click()
+  await expect(head).toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('button', { name: 'Earlier day' }).click()
+  await expect(rows).toHaveCount(1)
   await page.getByRole('button', { name: 'Pick a day' }).click()
   await page.getByRole('button', { name: 'Earlier month' }).click()
   await page.getByRole('button', { name: / 15$/ }).click()
