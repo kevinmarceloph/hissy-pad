@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
 } from '@hissypad/core'
@@ -147,7 +147,7 @@ usePad.subscribe((s, prev) => {
   const had = holds.size
   const was = shelf
   const rows = padView(s.all, s.padId)
-  const shelved = s.padId === null && (shelf.size !== was.size || [...shelf].some((id) => !was.has(id)))
+  const shelved = s.padId === null && (shelf.size !== was.size || [...shelf].some(([id, sec]) => was.get(id) !== sec))
   if (Object.keys(rows).length !== Object.keys(s.rows).length || holds.size !== had || shelved) {
     set({ rows })
     if (Object.keys(rows).length === 0) onEmptied?.()
@@ -321,18 +321,18 @@ function plainPadView(all: Rows, padId: PadId): Rows {
   // (Not while Sort deals the Inbox: a card given an hour is still the card on screen, and
   // the lines that are away are no cards.)
   if (sortMode) {
-    shelf = new Set()
+    shelf = new Map()
     return hideAway(rows, dayClock().day, keep)
   }
-  for (const id of shelf) keep.delete(id)
+  for (const id of shelf.keys()) keep.delete(id)
   const out = shelveTimed(rows, dayKeyNow(), dayClock().day, keep)
   shelf = out.shelved
   return out.rows
 }
-let shelf: ReadonlySet<string> = new Set()
+let shelf: ReadonlyMap<string, InboxSection> = new Map()
 // The lines of the Inbox's bottom section; null when what is on screen is not the Inbox as itself.
 type Shelf = Pick<PadState, 'padId' | 'zoomId' | 'slotId' | 'dayId' | 'archive' | 'later'>
-export function inboxShelf(s: Shelf = get()): ReadonlySet<string> | null {
+export function inboxShelf(s: Shelf = get()): ReadonlyMap<string, InboxSection> | null {
   return s.padId !== null || s.zoomId !== null || s.slotId !== null || s.dayId !== null || s.archive || s.later || sortMode ? null : shelf
 }
 
@@ -798,7 +798,8 @@ export function unfoldFor(id: string) {
   let r = rows[id]
   for (let n = 0; r && r.parentId !== null && n < 1000; n++) r = rows[r.parentId]
   if (!day) {
-    if (r && inboxShelf()?.has(r.id)) cmdFoldSection('timed', false)
+    const sec = r && inboxShelf()?.get(r.id)
+    if (sec) cmdFoldSection(sec, false)
     return
   }
   const section = daySection(r, day)

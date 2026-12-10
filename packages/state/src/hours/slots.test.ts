@@ -51,7 +51,7 @@ describe('lines in an hour', () => {
     expect(inboxShelf()!.size).toBe(0);
     const a = id('A');
     usePad.setState({ selection: [], anchorId: null, focusId: null });
-    expect([...inboxShelf()!]).toEqual([a, id('C')]);
+    expect([...inboxShelf()!.keys()]).toEqual([a, id('C')]);
     expect(targetSlot([id('A'), id('C')])).toBe(SLOT);
     cross(id('C'));
     expect(slotCounts(usePad.getState().all)).toEqual({ [SLOT]: { done: 1, open: 1 } });

@@ -386,7 +386,7 @@ describe('Today', () => {
     expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
     expect(listPads(all()).map((r) => r.text)).toEqual(['Work'])
     // The Inbox has what the day holds, the late line too, in its bottom section: the line of no day is over it.
-    expect(drawn()).toEqual(['plain', '[Scheduled and Later]', 'call mum', 'buy milk', 'old bill'])
+    expect(drawn()).toEqual(['plain', '[Scheduled]', 'call mum', 'buy milk', 'old bill'])
     await goToday(user)
     // Its own lines first, the Inbox's then the other pads', then the one with an hour, with no
     // heading between; the late one is under "Stale"; a line of no day is not there.
@@ -492,7 +492,7 @@ describe('Today', () => {
     expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', 'buy milk', '[Stale]', 'old bill', 'pay it'])
     await goPad(user)
     expect(texts().split('\n')[0]).toBe('plain')
-    expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled and Later]'])
+    expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled]'])
     await user.click(tab('Work'))
     expect(texts().split('\n').filter(Boolean)).toEqual(['ship it', 'tell the team'])
   })
@@ -570,7 +570,7 @@ describe('Today', () => {
     expect(chip('call mum')).toHaveTextContent('Today')
     act(() => usePad.setState({ selection: [], anchorId: null, focusId: null }))
     expect(texts()).toBe('buy milk\nplain\ncall mum')
-    expect(drawn()).toEqual(['buy milk', 'plain', '[Scheduled and Later]', 'call mum'])
+    expect(drawn()).toEqual(['buy milk', 'plain', '[Scheduled]', 'call mum'])
     expect(usePad.getState()).toMatchObject({ selection: [], anchorId: null, focusId: null })
     expect(counts()).toEqual(['2'])
     await goToday(user)
@@ -596,7 +596,7 @@ describe('Today', () => {
         return setSlot(out, ctx, [idOf(out, 'dentist')], slotKey(shiftDay(day, 1), 9))
       })
     })
-    expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled and Later]'])
+    expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled]'])
     expect(drawn()).toHaveLength(7)
     expect(counts()).toEqual(['1', '1'])
     await goToday(user)
@@ -609,7 +609,7 @@ describe('Today', () => {
     await mount('a\nb\nc')
     const { day } = dayNow()
     act(() => void cmdBoomerang(shiftDay(day, 2), [idOf(all(), 'b')]))
-    expect(drawn()).toEqual(['a', 'c', '[Scheduled and Later]', 'b'])
+    expect(drawn()).toEqual(['a', 'c', '[Later]', 'b'])
     expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Later'])
     // A line that waits is not the day's: Today stays empty and the Inbox counts its own two.
     expect(counts()).toEqual(['2'])

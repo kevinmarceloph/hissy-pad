@@ -43,7 +43,7 @@ describe('Later', () => {
     // The line is still the Inbox's row, where it was; the Inbox draws it in its bottom section until its day.
     expect(usePad.getState().all[idOf(usePad.getState().all, 'A')]!.parentId).toBeNull()
     expect(shape(usePad.getState().rows)).toMatch(/^B\n>\S+ A$/)
-    expect(screen.getByRole('button', { name: 'Scheduled and Later, 1 line' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Later, 1 line' })).toBeInTheDocument()
 
     // Later lists it under its day, with the pad it is in.
     await user.click(tab('Later'))

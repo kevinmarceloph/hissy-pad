@@ -57,6 +57,9 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await expect(dentist.locator('.slot')).toHaveText('Today')
   await expect(dentist.locator('.slot')).not.toHaveClass(/is-late/)
   await page.keyboard.press('Escape')
+  // (Scheduled is folded until it is opened.)
+  await expect(page.locator('.pad .row').filter({ hasText: 'call the dentist' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Scheduled, 1 line' }).click()
   await expect(page.locator('.pad .section-head ~ .row').filter({ hasText: 'call the dentist' })).toHaveCount(1)
 
   // Hours' Today button counts it, and Today shows it and nothing else. No line has an
@@ -84,7 +87,7 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   await expectPadOpen(page, /^Inbox/)
   // (The two of the day are under it, in the Inbox's bottom section.)
   expect(await lines(page)).toEqual(['read chapter 13', 'call the dentist', 'buy stamps'])
-  await expect(page.getByRole('button', { name: 'Scheduled and Later, 2 lines' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Scheduled, 2 lines' })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inbox-bottom-section-${info.project.name}.png` })
   await expect(page.locator('.pad .row').filter({ hasText: 'read chapter 13' }).locator('.slot')).toHaveCount(0)
 

@@ -109,8 +109,11 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await expect(page.locator('.row .slot')).toHaveText(['Today', 'Today'])
   // They are the Inbox's lines still, in its bottom section with the first card, which
   // waits for tomorrow: Later lists that one under its day.
-  expect(await padLines(page, 'Inbox')).toBe('read chapter 13\ncall the dentist\nplan the trip\n  book flights\n  renew passport\n~water the plants')
-  await expect(page.getByRole('button', { name: 'Scheduled and Later, 3 lines' })).toBeVisible()
+  // (Scheduled and Later, each folded until it is opened.)
+  expect(await padLines(page, 'Inbox')).toBe('read chapter 13')
+  await page.getByRole('button', { name: 'Scheduled, 2 lines' }).click()
+  await page.getByRole('button', { name: 'Later, 1 line' }).click()
+  expect(await padLines(page, 'Inbox')).toBe('read chapter 13\nplan the trip\n  book flights\n  renew passport\n~water the plants\ncall the dentist')
   await padTab(page, /^Later/).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   await expect(page.locator('.row .text')).toHaveText(['call the dentistInbox'])

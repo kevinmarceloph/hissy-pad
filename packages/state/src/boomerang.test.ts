@@ -38,7 +38,7 @@ describe('reminder commands', () => {
     expect(usePad.getState().all[id('A')]!.parentId).toBeNull()
     expect(usePad.getState().selection).toEqual([])
     expect(view()).toBe(`B\nC\n>${D1} A\n  a1`)
-    expect([...inboxShelf()!]).toEqual([id('A')])
+    expect([...inboxShelf()!.keys()]).toEqual([id('A')])
     undo()
     expect(view()).toBe('A\n  a1\nB\nC')
   })

@@ -86,7 +86,7 @@ describe('recurring items', () => {
       expect(next[0]).toMatchObject({ slot: '2026-12-08', fresh: false, done: false })
       // In the Inbox's bottom section (it is scheduled), and listed under Today's Future Dates.
       expect(shape(usePad.getState().rows)).toBe('~A\n  a1\nB\nA\n  a1')
-      expect([...inboxShelf()!]).toEqual([next[0]!.id])
+      expect([...inboxShelf()!.keys()]).toEqual([next[0]!.id])
       openToday()
       expect(Object.keys(usePad.getState().rows)).toContain(next[0]!.id)
       openPad(null)

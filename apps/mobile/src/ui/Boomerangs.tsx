@@ -26,7 +26,7 @@ export function SectionHead({ head, theme }: { head: Head; theme: Theme }) {
         hitSlop={{ top: 8, bottom: 8 }}
         style={s.head}>
         <Text style={[s.fold, { color: theme.inkSoft }]}>{head.folded ? '▸' : '▾'}</Text>
-        {head.section === 'recurring' || head.section === 'tonight' ? <Text style={[s.title, { color: theme.inkSoft }]}>{head.section === 'tonight' ? '☾' : '↻'}</Text> : <LineIcon icon="hour" color={theme.inkSoft} ground={theme.paper} />}
+        {head.section === 'recurring' || head.section === 'tonight' ? <Text style={[s.title, { color: theme.inkSoft }]}>{head.section === 'tonight' ? '☾' : '↻'}</Text> : <LineIcon icon={head.section === 'away' ? 'boomerang' : 'hour'} color={theme.inkSoft} ground={theme.paper} />}
         <Text style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
         <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
       </Pressable>
