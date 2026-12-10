@@ -156,11 +156,10 @@ usePad.subscribe((s, prev) => {
   }
   if (s.load !== 'ready' || s.dayId !== null || s.slotId !== null || s.zoomId !== null || s.archive || s.later) return
   // Any pad keeps a line a move took out of it (or to another part of it) until it is let go of: `holds`.
-  if (s.padId !== null && holds.size === 0) return
   const had = holds.size
   const was = shelf
   const rows = padView(s.all, s.padId)
-  const shelved = s.padId === null && (shelf.size !== was.size || [...shelf].some(([id, sec]) => was.get(id) !== sec))
+  const shelved = (shelf.size !== was.size || [...shelf].some(([id, sec]) => was.get(id) !== sec))
   if (Object.keys(rows).length !== Object.keys(s.rows).length || holds.size !== had || shelved) {
     set({ rows })
     if (Object.keys(rows).length === 0) onEmptied?.()
@@ -318,25 +317,25 @@ export function shownSlot(s: Pick<PadState, 'slotId' | 'zoomId' | 'dayId'> = get
 
 // A pad as the store shows it: every line, the ones with a reminder too, but not the
 // templates of the recurring items, whose place is Today (scopePad's 'shown').
-// The Inbox draws its lines that have a time under the others, in a section of their own at
-// the bottom (shelveTimed; Kevin, 2026-12-10: hidden before): the ones Today holds and the
+// A pad draws its lines that have a time under the others, in two sections at its bottom
+// (shelveTimed; Kevin, 2026-12-10: the Inbox first, hidden there before, then every pad the
+// same day, which had them in place until then): the ones Today holds and the
 // ones that wait for a reminder's day. A line that gets a time while it is typed in or
 // selected stays in place until it is let go of (the watcher under the store's making moves
 // it then); one that is already down there stays there when it is picked up. `shelf` is the
-// lines the Inbox's view last drew in that section.
+// lines the pad's view last drew in those sections.
 function padView(all: Rows, padId: PadId): Rows {
   return withHolds(all, padId, plainPadView(all, padId))
 }
 function plainPadView(all: Rows, padId: PadId): Rows {
   const rows = scopePad(all, padId, 'shown')
-  if (padId !== null) return rows
   const { editing, selection } = get()
   const keep = new Set(editing ? [...selection, editing.id] : selection)
   // (Not while Sort deals the Inbox: a card given an hour is still the card on screen, and
   // the lines that are away are no cards.)
   if (sortMode) {
     shelf = new Map()
-    return hideAway(rows, dayClock().day, keep)
+    return padId === null ? hideAway(rows, dayClock().day, keep) : rows
   }
   for (const id of shelf.keys()) keep.delete(id)
   const out = shelveTimed(rows, dayKeyNow(), dayClock().day, keep)
@@ -344,7 +343,8 @@ function plainPadView(all: Rows, padId: PadId): Rows {
   return out.rows
 }
 let shelf: ReadonlyMap<string, InboxSection> = new Map()
-// The lines of the Inbox's bottom section; null when what is on screen is not the Inbox as itself.
+// The lines of the bottom sections of the pad on screen (the Inbox or any other; the name is
+// from when only the Inbox had them); null when what is on screen is not a pad as itself.
 type Shelf = Pick<PadState, 'padId' | 'zoomId' | 'slotId' | 'dayId' | 'archive' | 'later'>
 // The sections under a view that is not a day: the Inbox's two (inboxShelf), or under
 // Later's own lines the ones given to a later day and the templates (Future Dates and
@@ -355,7 +355,7 @@ function underSections(s: Shelf & Pick<PadState, 'rows'>): ReadonlyMap<string, D
   return down && down.size > 0 ? down : null
 }
 export function inboxShelf(s: Shelf = get()): ReadonlyMap<string, InboxSection> | null {
-  return s.padId !== null || s.zoomId !== null || s.slotId !== null || s.dayId !== null || s.archive || s.later || sortMode ? null : shelf
+  return s.zoomId !== null || s.slotId !== null || s.dayId !== null || s.archive || s.later || sortMode ? null : shelf
 }
 
 // A move waits for the focus to leave (Kevin, 2026-12-09, as in Things): a line that Move
@@ -992,7 +992,9 @@ export function lastOwn(rows: Rows): NodeRow | undefined {
   // late one's neighbor.)
   const day = parseDayKey(shownSlot())
   const own = (r: NodeRow) => { const p = dayPlace(r, day!); return p?.part === 'own' && p.late === 0 }
-  return childrenOf(buildIndex(rows), null).filter((r) => day === null || own(r)).at(-1)
+  // (In a pad, above its bottom sections.)
+  const down = day === null ? inboxShelf() : null
+  return childrenOf(buildIndex(rows), null).filter((r) => (day === null ? !down?.has(r.id) : own(r))).at(-1)
 }
 
 // Multi-line paste or the Import dialog: lines land after `afterId` at its depth, or at the

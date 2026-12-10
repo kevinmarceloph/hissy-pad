@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPad, dedent, idOf, indent, insertAfter, insertAt, moveSibling, remove, setSlot, setText, shape, slotKey } from '@hissypad/core'
+import { boomerang, createPad, dedent, idOf, indent, insertAfter, insertAt, moveSibling, remove, setSlot, setText, shape, slotKey } from '@hissypad/core'
 
 import { resetStore, tableShape } from './testing'
-import { apply, applyAll, closeSlot, dayNow, loadPad, openPad, openSlot, openToday, usePad, zoomTo } from './store'
+import { apply, applyAll, closeSlot, dayHeads, dayNow, inboxShelf, loadPad, openPad, openSlot, openToday, usePad, zoomTo } from './store'
 import { redo, undo } from './history'
 import { LINE_ACTIONS, lineAbilities, lineActions } from './actions'
-import { cmdAddAbove, cmdAddBelow, cmdDeleteSelection, cmdPasteAfterSelection, cmdSetState, cmdSetText } from './commands'
+import { cmdAddAbove, cmdAddBelow, cmdAppendAtEnd, cmdDeleteSelection, cmdPasteAfterSelection, cmdSetState, cmdSetText } from './commands'
 import { cmdMoveToPad, moveList } from './pads'
 import { edit, select } from './selection'
 
@@ -41,7 +41,24 @@ describe('an hour as a view of the store', () => {
     expect(usePad.getState().slotId).toBe(H)
     closeSlot()
     expect(usePad.getState().slotId).toBeNull()
-    expect(view()).toBe('A\n  A1\n  A2\nB\nC')
+    // The pad has its line with an hour under the others, in its Scheduled section.
+    expect(view()).toBe('B\nC\nA\n  A1\n  A2')
+    expect([...inboxShelf()!]).toEqual([[id('A'), 'timed']])
+    expect(dayHeads()!.get(id('A'))).toMatchObject([{ section: 'timed', count: 1 }])
+  })
+
+  it('a pad has its lines with a time in two sections at its bottom, and they stay where they are in the table', () => {
+    const before = usePad.getState().all[id('A')]!.rank
+    // B waits for a day far ahead: it goes under the scheduled line, in Later.
+    applyAll((all, ctx) => boomerang(all, ctx, [id('B')], '2999-01-01', dayNow().day))
+    expect(view()).toBe('C\nA\n  A1\n  A2\n>2999-01-01 B')
+    expect([...inboxShelf()!]).toEqual([[id('A'), 'timed'], [id('B'), 'away']])
+    // An edit to a line down there writes its words, not the place the view drew it at.
+    cmdSetText(id('A'), 'A!')
+    expect(usePad.getState().all[id('A!')]).toMatchObject({ parentId: work, rank: before })
+    // A new line at the end goes over the two sections.
+    cmdAppendAtEnd()
+    expect(view().split('\n').slice(0, 2)).toEqual(['C', ''])
   })
 
   it('is one hour, and ends when a pad is opened or a line is zoomed into', () => {

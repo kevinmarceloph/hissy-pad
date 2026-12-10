@@ -60,7 +60,7 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
     <View>
       {subs && visible.map(({ id: sub, depth }) => (
         <Fragment key={sub}>
-        {sections?.get(sub)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
+        {sections?.get(sub)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} theme={theme} />)}
         <Row
           row={subs[sub]!}
           depth={depth}
@@ -79,7 +79,7 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
         />
         </Fragment>
       ))}
-      {sections?.get(null)?.map((h) => <SectionHead key={h.section} head={h} theme={theme} />)}
+      {sections?.get(null)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} theme={theme} />)}
     </View>
   )
 }
