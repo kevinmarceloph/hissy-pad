@@ -32,7 +32,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const folded = usePad((s) => s.folded)
   const dayShown = usePad((s) => (s.zoomId === null && s.slotId === null ? s.dayId : null))
   // (The line under the hand stays on screen in a folded section until it is let go of.)
-  const held = dayShown !== null && folded.length > 0 ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
+  // (The Inbox's bottom section folds the same way.)
+  const held = folded.length > 0 ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
 
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(rows)
@@ -242,7 +243,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // The rule under the pinned lines, in a pad as itself (not in a card or an open hour).
   // In a day's view (Today, in Hours): its headings, each before the row it goes over, or
   // after the last row (a folded section with nothing shown under it). A press folds or opens.
-  const sections = useMemo(() => (dayShown === null ? null : dayHeads({ ...usePad.getState(), rows })), [dayShown, rows, folded, held])
+  // In the Inbox as itself: the heading of its bottom section, the lines with a time.
+  const sections = useMemo(() => dayHeads({ ...usePad.getState(), rows }), [dayShown, rows, folded, held])
   // In Later: a heading before each group of lines, Now and then each day ahead.
   const laterOn = usePad((s) => laterShown(s))
   const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, displayed, rows])

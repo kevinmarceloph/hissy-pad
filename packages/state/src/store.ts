@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
 } from '@hissypad/core'
@@ -145,8 +145,10 @@ usePad.subscribe((s, prev) => {
   // Any pad keeps a line a move took out of it (or to another part of it) until it is let go of: `holds`.
   if (s.padId !== null && holds.size === 0) return
   const had = holds.size
+  const was = shelf
   const rows = padView(s.all, s.padId)
-  if (Object.keys(rows).length !== Object.keys(s.rows).length || holds.size !== had) {
+  const shelved = s.padId === null && (shelf.size !== was.size || [...shelf].some((id) => !was.has(id)))
+  if (Object.keys(rows).length !== Object.keys(s.rows).length || holds.size !== had || shelved) {
     set({ rows })
     if (Object.keys(rows).length === 0) onEmptied?.()
   }
@@ -302,10 +304,12 @@ export function shownSlot(s: Pick<PadState, 'slotId' | 'zoomId' | 'dayId'> = get
 
 // A pad as the store shows it: every line, the ones with a reminder too, but not the
 // templates of the recurring items, whose place is Today (scopePad's 'shown').
-// The Inbox leaves out its lines that are away (hideAway: a line with no pad that waits for
-// a day is seen in Later until then) and the ones Today holds (hideScheduled): anything with
-// a day or an hour is seen in Today, not here. A line being typed in or selected stays
-// until it is let go of (the watcher under the store's making takes it out then).
+// The Inbox draws its lines that have a time under the others, in a section of their own at
+// the bottom (shelveTimed; Kevin, 2026-12-10: hidden before): the ones Today holds and the
+// ones that wait for a reminder's day. A line that gets a time while it is typed in or
+// selected stays in place until it is let go of (the watcher under the store's making moves
+// it then); one that is already down there stays there when it is picked up. `shelf` is the
+// lines the Inbox's view last drew in that section.
 function padView(all: Rows, padId: PadId): Rows {
   return withHolds(all, padId, plainPadView(all, padId))
 }
@@ -314,9 +318,22 @@ function plainPadView(all: Rows, padId: PadId): Rows {
   if (padId !== null) return rows
   const { editing, selection } = get()
   const keep = new Set(editing ? [...selection, editing.id] : selection)
-  const here = hideAway(rows, dayClock().day, keep)
-  // (Not while Sort deals the Inbox: a card given an hour is still the card on screen.)
-  return sortMode ? here : hideScheduled(here, dayKeyNow(), keep)
+  // (Not while Sort deals the Inbox: a card given an hour is still the card on screen, and
+  // the lines that are away are no cards.)
+  if (sortMode) {
+    shelf = new Set()
+    return hideAway(rows, dayClock().day, keep)
+  }
+  for (const id of shelf) keep.delete(id)
+  const out = shelveTimed(rows, dayKeyNow(), dayClock().day, keep)
+  shelf = out.shelved
+  return out.rows
+}
+let shelf: ReadonlySet<string> = new Set()
+// The lines of the Inbox's bottom section; null when what is on screen is not the Inbox as itself.
+type Shelf = Pick<PadState, 'padId' | 'zoomId' | 'slotId' | 'dayId' | 'archive' | 'later'>
+export function inboxShelf(s: Shelf = get()): ReadonlySet<string> | null {
+  return s.padId !== null || s.zoomId !== null || s.slotId !== null || s.dayId !== null || s.archive || s.later || sortMode ? null : shelf
 }
 
 // A move waits for the focus to leave (Kevin, 2026-12-09, as in Things): a line that Move
@@ -415,7 +432,11 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
       // Later's lines stay in their pads; a move among them changes Later's own order.
       ? unscopeLater(all, shownLater && shownLater.rows === rows ? shownLater : laterView(all), changedRows(rows, next), dayClock().day, ctx.now)
       // (A held line stays where its move put it, whatever the op did to its place here.)
-      : changedRows(rows, next).map((r) => (!zoomed && holds.has(r.id) && all[r.id] ? { ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank } : unscopeRow(r, root)))
+      // (And a line of the Inbox's bottom section keeps its real place in the Inbox: its rank there is the view's.)
+      : changedRows(rows, next).map((r) =>
+          !zoomed && holds.has(r.id) && all[r.id] ? { ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank }
+          : !zoomed && r.parentId === null && all[r.id] && rows[r.id]?.parentId === null && inboxShelf()?.has(r.id) ? { ...unscopeRow(r, root), rank: all[r.id]!.rank }
+          : unscopeRow(r, root))
   for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
   // (Or the Archive's: a move there is not kept.)
   // An hour's view can leave nothing to write (a move among its lines: it keeps no order).
@@ -708,7 +729,7 @@ export function closeToday() {
 // A line under the hand (typed in, or selected) stays on screen with what is under it until
 // it is let go of, the way the Inbox keeps a line that was just given a day: `held` is those
 // lines' top-level ones. Folding a section by hand lets go first (letGoOfFolded).
-type Folds = Pick<PadState, 'rows' | 'zoomId' | 'slotId' | 'dayId' | 'folded' | 'editing' | 'selection'>
+type Folds = Pick<PadState, 'rows' | 'zoomId' | 'slotId' | 'dayId' | 'folded' | 'editing' | 'selection' | 'padId' | 'archive' | 'later'>
 function held(s: Folds): Set<string> {
   const out = new Set<string>()
   for (const id of s.editing ? [s.editing.id, ...s.selection] : s.selection) {
@@ -720,19 +741,29 @@ function held(s: Folds): Set<string> {
 }
 export function unfoldedIds(s: Folds = get(), hold = true): string[] {
   const flat = flatten(buildIndex(s.rows), true)
-  if (s.zoomId !== null || s.slotId !== null || s.dayId === null || s.folded.length === 0) return flat.map((r) => r.id)
+  if (s.zoomId !== null || s.slotId !== null || s.folded.length === 0) return flat.map((r) => r.id)
+  if (s.dayId === null) {
+    // (The Inbox's bottom section folds the same way.)
+    const down = inboxShelf(s)
+    return down && down.size > 0 ? shelfSections(flat, down, s.folded, hold ? held(s) : null).shown.map((r) => r.id) : flat.map((r) => r.id)
+  }
   return daySections(flat, s.rows, s.dayId, s.folded, hold ? held(s) : null).shown.map((r) => r.id)
 }
 // The headings of the day on screen, by the row each is drawn before (null: after the last
 // row); null when what is on screen is not a day as itself.
 export function dayHeads(s: Folds = get()): Map<string | null, SectionHead[]> | null {
-  if (s.zoomId !== null || s.slotId !== null || s.dayId === null) return null
+  if (s.zoomId !== null || s.slotId !== null) return null
+  if (s.dayId === null) {
+    // The Inbox as itself: the heading of its bottom section, when it has one.
+    const down = inboxShelf(s)
+    return down && down.size > 0 ? shelfSections(flatten(buildIndex(s.rows), true), down, s.folded, held(s)).heads : null
+  }
   return daySections(flatten(buildIndex(s.rows), true), s.rows, s.dayId, s.folded, held(s)).heads
 }
 // A section folded by hand takes its lines off the screen, the one under the hand too: it is let go of.
 function letGoOfFolded() {
   const s = get()
-  if (s.dayId === null || s.folded.length === 0 || (s.editing === null && s.selection.length === 0)) return
+  if ((s.dayId === null && !inboxShelf(s)?.size) || s.folded.length === 0 || (s.editing === null && s.selection.length === 0)) return
   const seen = new Set(unfoldedIds(s, false))
   const live = (id: string | null) => (id !== null && seen.has(id) ? id : null)
   if ((s.editing === null || seen.has(s.editing.id)) && s.selection.every((id) => seen.has(id))) return
@@ -764,9 +795,12 @@ export function cmdFoldSection(section: DaySection, on: boolean = !get().folded.
 export function unfoldFor(id: string) {
   const { rows, dayId } = get()
   const day = parseDayKey(dayId)
-  if (!day) return
   let r = rows[id]
   for (let n = 0; r && r.parentId !== null && n < 1000; n++) r = rows[r.parentId]
+  if (!day) {
+    if (r && inboxShelf()?.has(r.id)) cmdFoldSection('timed', false)
+    return
+  }
   const section = daySection(r, day)
   if (section) cmdFoldSection(section, false)
 }

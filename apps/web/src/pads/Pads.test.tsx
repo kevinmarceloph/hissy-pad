@@ -385,8 +385,8 @@ describe('Today', () => {
     await scene()
     expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
     expect(listPads(all()).map((r) => r.text)).toEqual(['Work'])
-    // The Inbox leaves out what the day holds, the late line too: only the line of no day is there.
-    expect(drawn()).toEqual(['plain'])
+    // The Inbox has what the day holds, the late line too, in its bottom section: the line of no day is over it.
+    expect(drawn()).toEqual(['plain', '[Scheduled and Later]', 'call mum', 'buy milk', 'old bill'])
     await goToday(user)
     // Its own lines first, the Inbox's then the other pads', then the one with an hour, with no
     // heading between; the late one is under "Stale"; a line of no day is not there.
@@ -440,7 +440,7 @@ describe('Today', () => {
     await goPad(user)
     expect(usePad.getState().dayId).toBeNull()
     expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
-    expect(texts()).toBe('plain')
+    expect(texts()).toBe('plain\ncall mum\nbuy milk\nold bill')
     await user.click(tab('Work'))
     expect(tab('Work')).toHaveAttribute('aria-selected', 'true')
   })
@@ -464,9 +464,9 @@ describe('Today', () => {
     expect(inbox()).toBe('call mum\nwater the ferns\nbuy milk\nand eggs\nold bill\nplain')
     expect(chip('water the ferns')).toHaveTextContent('Today')
     expect(chip('water the ferns')).not.toHaveClass('is-late')
-    // The Inbox shows none of them: they have a day. The line of no day has no chip.
+    // The Inbox has them under the line of no day, which has no chip.
     await goPad(user)
-    expect(texts()).toBe('plain')
+    expect(texts()).toBe('plain\ncall mum\nwater the ferns\nbuy milk\nand eggs\nold bill')
     expect(chip('plain')).toBeNull()
   })
 
@@ -491,7 +491,8 @@ describe('Today', () => {
     expect(all()[idOf(all(), 'pay it')]).toMatchObject({ parentId: null, slot: shiftDay(day, -1) })
     expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', 'buy milk', '[Stale]', 'old bill', 'pay it'])
     await goPad(user)
-    expect(texts()).toBe('plain')
+    expect(texts().split('\n')[0]).toBe('plain')
+    expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled and Later]'])
     await user.click(tab('Work'))
     expect(texts().split('\n').filter(Boolean)).toEqual(['ship it', 'tell the team'])
   })
@@ -508,9 +509,9 @@ describe('Today', () => {
     expect(drawn()).toEqual(['first of the day'])
     expect(inbox()).toBe('first of the day\na\nb')
     expect(chip('first of the day')).toHaveTextContent('Today')
-    // The Inbox does not show it: it has a day.
+    // The Inbox has it under the others: it has a day.
     await goPad(user)
-    expect(texts()).toBe('a\nb')
+    expect(texts()).toBe('a\nb\nfirst of the day')
   })
 
   it('a line of a past day is in Today with a late "Yesterday" chip; a line of today has a plain one', async () => {
@@ -554,7 +555,7 @@ describe('Today', () => {
     expect(await screen.findByLabelText(/^Today: 1 to schedule, /)).toBeInTheDocument()
   })
 
-  it('a line given to today leaves the Inbox for Today once it is let go of, and the Inbox counts one less', async () => {
+  it('a line given to today goes to the bottom section of the Inbox once it is let go of, and the Inbox counts one less', async () => {
     const user = userEvent.setup()
     await mount('call mum\nbuy milk\nplain')
     const { day } = dayNow()
@@ -568,9 +569,8 @@ describe('Today', () => {
     expect(drawn()).toEqual(['call mum', 'buy milk', 'plain'])
     expect(chip('call mum')).toHaveTextContent('Today')
     act(() => usePad.setState({ selection: [], anchorId: null, focusId: null }))
-    expect(texts()).toBe('buy milk\nplain')
-    expect(drawn()).toEqual(['buy milk', 'plain'])
-    expect(row('call mum')).toBeNull()
+    expect(texts()).toBe('buy milk\nplain\ncall mum')
+    expect(drawn()).toEqual(['buy milk', 'plain', '[Scheduled and Later]', 'call mum'])
     expect(usePad.getState()).toMatchObject({ selection: [], anchorId: null, focusId: null })
     expect(counts()).toEqual(['2'])
     await goToday(user)
@@ -585,7 +585,7 @@ describe('Today', () => {
     expect(counts()).toEqual(['3'])
   })
 
-  it('a line given to a later day leaves the Inbox too, and is in Today under "Future Dates", after the list and Stale', async () => {
+  it('a line given to a later day goes to the bottom section of the Inbox too, and is in Today under "Future Dates", after the list and Stale', async () => {
     const user = userEvent.setup()
     const day = await scene()
     act(() => {
@@ -596,7 +596,8 @@ describe('Today', () => {
         return setSlot(out, ctx, [idOf(out, 'dentist')], slotKey(shiftDay(day, 1), 9))
       })
     })
-    expect(drawn()).toEqual(['plain'])
+    expect(drawn().slice(0, 2)).toEqual(['plain', '[Scheduled and Later]'])
+    expect(drawn()).toHaveLength(7)
     expect(counts()).toEqual(['1', '1'])
     await goToday(user)
     // The earliest first, under their own heading, last.
@@ -604,11 +605,11 @@ describe('Today', () => {
     expect(chip('dentist')).not.toHaveClass('is-late')
   })
 
-  it('a line that waits for a later day leaves the Inbox; Later is a tab after it that lists the line under its day', async () => {
+  it('a line that waits for a later day goes to the bottom section of the Inbox; Later is a tab after it that lists the line under its day', async () => {
     await mount('a\nb\nc')
     const { day } = dayNow()
     act(() => void cmdBoomerang(shiftDay(day, 2), [idOf(all(), 'b')]))
-    expect(drawn()).toEqual(['a', 'c'])
+    expect(drawn()).toEqual(['a', 'c', '[Scheduled and Later]', 'b'])
     expect(screen.getAllByRole('tab').map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Later'])
     // A line that waits is not the day's: Today stays empty and the Inbox counts its own two.
     expect(counts()).toEqual(['2'])

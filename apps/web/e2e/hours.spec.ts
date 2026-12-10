@@ -79,10 +79,10 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   // The hour's row shows no done-out-of-all count, and nothing crossed out (undone above).
   await expect(page.getByText(/^\d+\/\d+$/)).toHaveCount(0)
   await expect(page.getByText(/^✕\d+$/)).toHaveCount(0)
-  // The lines are the Inbox's, but it leaves out what has an hour.
+  // The lines are the Inbox's: it has what has an hour in its bottom section.
   await goPads(page)
   await padTab(page, /^Inbox/).click()
-  await expect(page.locator('.pad .row').filter({ hasText: 'Write the proposal' })).toHaveCount(0)
+  await expect(page.locator('.pad .section-head ~ .row').filter({ hasText: 'Write the proposal' })).toHaveCount(1)
   // Today is the view of the day, behind Hours' Today button: it shows them, under Hourly
   // Schedule, and nothing else.
   await expect(padTab(page, /^Today/)).toHaveCount(0)

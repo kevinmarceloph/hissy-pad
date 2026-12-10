@@ -243,23 +243,22 @@ describe('the toolbar in an open hour', () => {
     expect(view()).toBe('above U\nU\nbelow U\nA\n  A1\n  A2')
   })
 
-  it('moves an hour\'s line to another pad, the open one included, and it leaves the hour: no day, no hour', () => {
+  it('moves an hour\'s line to another pad, the open one included, and it keeps its hour', () => {
     openSlot(H)
     select([id('U')], id('U'))
     // U is in the Inbox; Work is the pad that is open behind the hour.
     expect(cmdMoveToPad(work)).toBe(1)
-    expect(all()[id('U')]).toMatchObject({ parentId: work, slot: null })
-    expect(view()).toBe('A\n  A1\n  A2')
-    // What is under a moved line loses its hour too; one undo brings place and hour back.
+    expect(all()[id('U')]).toMatchObject({ parentId: work, slot: H })
+    expect(view()).toContain('U')
+    // What is under a moved line keeps its hour too; one undo brings the place back.
     applyAll((rows, ctx) => setSlot(rows, ctx, [id('A1')], slotKey('2026-11-25', 11)))
     select([id('A')], id('A'))
     expect(cmdMoveToPad(null)).toBe(3)
-    expect(all()[id('A')]).toMatchObject({ parentId: null, slot: null })
-    expect(all()[id('A1')]!.slot).toBeNull()
-    expect(view()).toBe('')
+    expect(all()[id('A')]).toMatchObject({ parentId: null, slot: H })
+    expect(all()[id('A1')]!.slot).toBe(slotKey('2026-11-25', 11))
+    expect(view()).toContain('A\n  A1\n  A2')
     undo()
     expect(all()[id('A')]).toMatchObject({ parentId: work, slot: H })
-    expect(all()[id('A1')]!.slot).toBe(slotKey('2026-11-25', 11))
   })
 
   it('a move from a pad as itself leaves the hour alone', () => {
@@ -289,7 +288,7 @@ describe('the toolbar in an open hour', () => {
     expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
     select([id('B')], id('B'))
     expect(cmdMoveToPad(null)).toBe(1)
-    expect(all()[id('B')]).toMatchObject({ parentId: null, slot: null })
+    expect(all()[id('B')]).toMatchObject({ parentId: null, slot: day })
   })
 
   it('pastes an outline below a line of the hour as lines of the hour, after it in its pad', () => {

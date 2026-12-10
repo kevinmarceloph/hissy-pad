@@ -32,7 +32,7 @@ describe('Later', () => {
   })
 
   // The picker is in the chunk the app loads on first use, so the first wait is a long one.
-  it('the floating button gives a line a day: it leaves the Inbox for Later, and Now brings it back underlined, with a flag', { timeout: 20000 }, async () => {
+  it('the floating button gives a line a day: it goes to the bottom section of the Inbox and to Later, and Now brings it back underlined, with a flag', { timeout: 20000 }, async () => {
     const user = userEvent.setup()
     await mount('A\nB')
     await user.click(within(rowByText('A')).getByRole('button', { name: /Select line/ }))
@@ -40,9 +40,10 @@ describe('Later', () => {
     await untilTomorrow(user)
     expect(tableShape()).toMatch(/^B\n>\d{4}-\d\d-\d\d A$/)
     expect(screen.getByRole('status').textContent).toMatch(/1 line is in Later until tomorrow/)
-    // The line is still the Inbox's row, where it was, but the Inbox leaves it out until its day.
+    // The line is still the Inbox's row, where it was; the Inbox draws it in its bottom section until its day.
     expect(usePad.getState().all[idOf(usePad.getState().all, 'A')]!.parentId).toBeNull()
-    expect(shape(usePad.getState().rows)).toBe('B')
+    expect(shape(usePad.getState().rows)).toMatch(/^B\n>\S+ A$/)
+    expect(screen.getByRole('button', { name: 'Scheduled and Later, 1 line' })).toBeInTheDocument()
 
     // Later lists it under its day, with the pad it is in.
     await user.click(tab('Later'))

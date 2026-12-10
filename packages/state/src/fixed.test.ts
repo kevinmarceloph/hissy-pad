@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createFakeRemote, createPad, insertAt, laterOrder, listPads, shape, testCtx, type NodeRow } from '@hissypad/core'
 import { resetStore, tableShape } from './testing'
-import { configureLocalStore, dayNow, loadPad, openPad, openToday, closeToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
+import { configureLocalStore, dayNow, inboxShelf, loadPad, openPad, openToday, closeToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
 import { cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, padList, placeList } from './pads'
 import { startSync, stopSync } from './sync'
 import { SAMPLE_OUTLINE } from './sample'
@@ -194,8 +194,9 @@ describe('fixed tabs', () => {
     expect(line('out')).toMatchObject({ parentId: null, due: '2030-01-15' })
     expect(line('plain')).toMatchObject({ parentId: null, due: week, slot: null, pinned: false })
     expect(tableShape()).toBe(`mine\n>${week} plain\n>2030-01-15 out`)
-    // They wait for their days: the Inbox leaves them out until then, and Later lists them.
-    expect(shape(usePad.getState().rows)).toBe('mine')
+    // They wait for their days: the Inbox has them under its other lines until then, and Later lists them.
+    expect(shape(usePad.getState().rows).split('\n')[0]).toBe('mine')
+    expect(inboxShelf()!.size).toBe(2)
     expect(laterOrder(all(), week).map((r) => r.text)).toEqual(['plain', 'out'])
     // The row stays, alive and empty, and is no tab: Later's tab is the view.
     expect(all()[later]).toMatchObject({ text: 'Later', pad: true, parentId: null, deletedAt: null })

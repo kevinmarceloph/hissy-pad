@@ -94,7 +94,8 @@ test('the new item\'s card gives the item a reminder from the start, and No remi
   await expect(card.locator('.sort-top .slot')).toHaveText('Later: Tomorrow')
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/5-create-card-${info.project.name}.png` })
   await card.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.locator('.row .text', { hasText: /^renew the passport/ })).toHaveCount(0)
+  // The Inbox has it in its bottom section, under the heading.
+  await expect(page.locator('.section-head ~ .row .text', { hasText: /^renew the passport/ })).toHaveCount(1)
   await padTab(page, /^Later/).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   const out = page.locator('.row', { has: page.locator('.text', { hasText: /^renew the passport/ }) })

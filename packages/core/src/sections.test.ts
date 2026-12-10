@@ -1,7 +1,7 @@
 // The day's view in sections that fold (schedule.ts): where the headings go, which rows a
 // folded section hides, and the setting as it is kept.
 import { describe, expect, it } from 'vitest'
-import { DAY_SECTIONS, FOLDED_DEFAULT, SECTION_TITLE, daySections, formatFolded, hoursPlanned, parseFolded, type DaySection } from './schedule'
+import { DAY_SECTIONS, FOLDED_DEFAULT, SECTION_TITLE, daySections, shelveTimed, shelfSections, formatFolded, hoursPlanned, parseFolded, type DaySection } from './schedule'
 import { insertAt } from './ops'
 import { buildIndex, flatten } from './tree'
 import { dayKey, scopeSlot } from './slot'
@@ -85,7 +85,7 @@ describe('the folded sections as a setting', () => {
   })
 
   it('the titles are the ones on screen', () => {
-    expect(SECTION_TITLE).toEqual({ tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring' })
+    expect(SECTION_TITLE).toEqual({ tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled and Later' })
   })
 })
 
@@ -96,5 +96,51 @@ describe('the hours planned', () => {
     expect(hoursPlanned(hours, open, '2026-11-27T09')).toEqual({ planned: 1, left: 3 })
     expect(hoursPlanned(hours, open, '2026-11-27T06')).toEqual({ planned: 2, left: 4 })
     expect(hoursPlanned(hours, open, '2026-11-27T12')).toEqual({ planned: 0, left: 0 })
+  })
+})
+
+// The Inbox draws its lines with a time in a section at its bottom (shelveTimed).
+describe('the Inbox\'s bottom section', () => {
+  const names = (rows: Rows) => flatten(buildIndex(rows), true).map((f) => rows[f.id]!.text).join(' ')
+
+  it('puts the lines with a day, an hour, a night or a reminder ahead under the others, in the Inbox\'s order, and leaves their rows alone', () => {
+    let rows = table('free a plain away b@09 -kid c< d> e~')
+    const id = (text: string) => Object.values(rows).find((r) => r.text === text)!.id
+    rows = { ...rows, [id('free')]: { ...rows[id('free')]!, slot: null }, [id('plain')]: { ...rows[id('plain')]!, slot: null }, [id('away')]: { ...rows[id('away')]!, slot: null, due: '2026-12-25' } }
+    const out = shelveTimed(rows, KEY, DAY)
+    expect(names(out.rows)).toBe('free plain a away b kid c d e')
+    expect([...out.shelved].map((i) => rows[i]!.text).sort().join(' ')).toBe('a away b c d e')
+    // Only the view's rank differs, and only for the shelved lines.
+    for (const i in rows) expect({ ...out.rows[i]!, rank: rows[i]!.rank }).toEqual(rows[i])
+    expect(out.rows[id('plain')]).toBe(rows[id('plain')])
+    // The same table gives the same row objects again.
+    expect(shelveTimed(rows, KEY, DAY).rows[id('a')]).toBe(out.rows[id('a')])
+    // A reminder whose day has come is no longer away: it is with the others (the rest are late by then).
+    expect(names(shelveTimed(rows, dayKey('2026-12-25', 0), '2026-12-25').rows)).toBe('free plain away a b kid c d e')
+  })
+
+  it('keeps a line under the hand in place, and has nothing to do in an Inbox with no such line', () => {
+    const rows = table('a b')
+    const id = (text: string) => Object.values(rows).find((r) => r.text === text)!.id
+    const out = shelveTimed(rows, KEY, DAY, new Set([id('a')]))
+    expect(names(out.rows)).toBe('a b')
+    expect([...out.shelved]).toEqual([id('b')])
+    const none = { ...rows, [id('a')]: { ...rows[id('a')]!, slot: null }, [id('b')]: { ...rows[id('b')]!, slot: null } }
+    expect(shelveTimed(none, KEY, DAY).rows).toBe(none)
+  })
+
+  it('has one heading, before its first line, and folds', () => {
+    const rows = table('a b -kid')
+    const id = (text: string) => Object.values(rows).find((r) => r.text === text)!.id
+    const plain = { ...rows, [id('a')]: { ...rows[id('a')]!, slot: null } }
+    const out = shelveTimed(plain, KEY, DAY)
+    const flat = flatten(buildIndex(out.rows), true)
+    const open = shelfSections(flat, out.shelved, [])
+    expect(open.shown.map((f) => plain[f.id]!.text).join(' ')).toBe('a b kid')
+    expect(open.heads.get(id('b'))).toEqual([{ section: 'timed', folded: false, count: 1 }])
+    const shut = shelfSections(flat, out.shelved, ['timed'])
+    expect(shut.shown.map((f) => plain[f.id]!.text).join(' ')).toBe('a')
+    expect(shut.heads.get(null)).toEqual([{ section: 'timed', folded: true, count: 1 }])
+    expect(shelfSections(flat, out.shelved, ['timed'], new Set([id('b')])).shown).toHaveLength(3)
   })
 })

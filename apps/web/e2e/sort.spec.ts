@@ -107,9 +107,10 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   // Today shows the two that went right and up, in the Inbox's order.
   expect(await padLines(page, 'Today')).toBe('plan the trip\n  book flights\n  renew passport\n~water the plants')
   await expect(page.locator('.row .slot')).toHaveText(['Today', 'Today'])
-  // They are the Inbox's lines still, but it leaves out what Today holds, and the first
-  // card, which waits for tomorrow: Later lists that one under its day.
-  expect(await padLines(page, 'Inbox')).toBe('read chapter 13')
+  // They are the Inbox's lines still, in its bottom section with the first card, which
+  // waits for tomorrow: Later lists that one under its day.
+  expect(await padLines(page, 'Inbox')).toBe('read chapter 13\ncall the dentist\nplan the trip\n  book flights\n  renew passport\n~water the plants')
+  await expect(page.getByRole('button', { name: 'Scheduled and Later, 3 lines' })).toBeVisible()
   await padTab(page, /^Later/).click()
   await expect(page.getByRole('heading', { name: 'Tomorrow' })).toBeVisible()
   await expect(page.locator('.row .text')).toHaveText(['call the dentistInbox'])

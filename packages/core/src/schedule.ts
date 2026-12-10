@@ -7,7 +7,9 @@
 // Recurring. Within the day's own lines, an hour's and the night's, the order is the view's
 // own, kept on each line as `slotRank` (slot.ts).
 import type { NodeRow, Rows } from './types'
-import { isBlank, type FlatRow } from './tree'
+import { isBlank, compareSiblings, type FlatRow } from './tree'
+import { ranksBetween } from './rank'
+import { isAway } from './boomerang'
 import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot, slotHours, slotKey, type DayKey, type DayPart } from './slot'
 
 export type TodayPart = DayPart
@@ -147,9 +149,11 @@ export function overdueHours(all: Rows, day: string, start: number, now: string)
 // the hours side); Recurring starts folded.
 // (Until 2026-12-10 the lines with an hour had a section too, 'scheduled', "Hourly Schedule":
 // a kept setting that names it is read as if it did not.)
-export type DaySection = 'tonight' | 'stale' | 'upcoming' | 'recurring'
-export const DAY_SECTIONS: readonly DaySection[] = ['tonight', 'stale', 'upcoming', 'recurring']
-export const SECTION_TITLE: Record<DaySection, string> = { tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring' }
+// ('timed' is no section of a day: it is the Inbox's, see shelveTimed. It folds and is kept
+// the same way, so it is named here.)
+export type DaySection = 'tonight' | 'stale' | 'upcoming' | 'recurring' | 'timed'
+export const DAY_SECTIONS: readonly DaySection[] = ['tonight', 'stale', 'upcoming', 'recurring', 'timed']
+export const SECTION_TITLE: Record<DaySection, string> = { tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled and Later' }
 export const FOLDED_DEFAULT: readonly DaySection[] = ['recurring']
 
 // The setting as it is kept: the folded sections' names with commas between them ('' for
@@ -192,18 +196,28 @@ export function daySections<T extends Pick<FlatRow, 'id' | 'depth'>>(
   folded: readonly DaySection[],
   keep: ReadonlySet<string> | null = null,
 ): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
-  const heads = new Map<string | null, SectionHead[]>()
   const day = parseDayKey(key)
-  if (!day) return { shown: [...flat], heads }
+  if (!day) return { shown: [...flat], heads: new Map() }
+  return sectionsBy(flat, (id) => (rows[id] ? daySection(rows[id], day) : undefined), folded, keep)
+}
+// The same for any way of saying which section a top-level row is in (null: none; undefined:
+// the row is not in the table and stays where it is drawn, in the section of the row before).
+function sectionsBy<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  sectionOf: (id: string) => DaySection | null | undefined,
+  folded: readonly DaySection[],
+  keep: ReadonlySet<string> | null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  const heads = new Map<string | null, SectionHead[]>()
   const shown: T[] = []
   const made = new Map<DaySection, SectionHead>()
   let waiting: SectionHead[] = []
   let at: DaySection | null = null
   let kept = false
   for (const f of flat) {
-    // A row that is not in the table (a placeholder being dragged) stays where it is drawn.
-    if (f.depth === 0 && rows[f.id]) {
-      at = daySection(rows[f.id], day)
+    const sec = f.depth === 0 ? sectionOf(f.id) : undefined
+    if (sec !== undefined) {
+      at = sec
       kept = keep !== null && keep.has(f.id)
       if (at !== null) {
         let head = made.get(at)
@@ -224,6 +238,46 @@ export function daySections<T extends Pick<FlatRow, 'id' | 'depth'>>(
   }
   if (waiting.length > 0) heads.set(null, waiting)
   return { shown, heads }
+}
+
+// The Inbox with its lines that have a time at the bottom (Kevin, 2026-12-10: "a bottom
+// section for scheduled or boomeranged Inbox items (not hidden anymore)"; hidden from
+// 2026-11-30 until then, hideScheduled and hideAway). The Inbox's top is what has no pad and
+// no time; under it, one section that folds holds its top-level lines that Today holds (a
+// day, an hour, a night, late ones too) or that wait for a reminder's day, each with what is
+// under it, in the order the Inbox has them. The rows stay where they are: in the view such
+// a line only takes a rank after the last of the others (`shelved` says which, so what
+// writes an op's rows back can leave their real rank alone). `keep` is the lines that stay
+// in place whatever their time: the ones typed in or selected, until they are let go of.
+const shelvedRow = new WeakMap<NodeRow, NodeRow>()
+export function shelveTimed(rows: Rows, key: string, today: string, keep: ReadonlySet<string> = new Set()): { rows: Rows; shelved: ReadonlySet<string> } {
+  const day = parseDayKey(key)
+  const tops: NodeRow[] = []
+  for (const id in rows) if (rows[id]!.parentId === null) tops.push(rows[id]!)
+  tops.sort(compareSiblings)
+  const timed = tops.filter((r) => !keep.has(r.id) && ((day !== null && dayPlace(r, day) !== null) || isAway(r, today)))
+  if (timed.length === 0) return { rows, shelved: new Set() }
+  const gone = new Set(timed.map((r) => r.id))
+  const free = tops.filter((r) => !gone.has(r.id))
+  const ranks = ranksBetween(free[free.length - 1]?.rank ?? null, null, timed.length)
+  const out: Record<string, NodeRow> = { ...rows }
+  timed.forEach((r, i) => {
+    let l = shelvedRow.get(r)
+    if (!l || l.rank !== ranks[i]) shelvedRow.set(r, (l = { ...r, rank: ranks[i]! }))
+    out[r.id] = l
+  })
+  return { rows: out, shelved: gone }
+}
+// The Inbox's view in sections: the heading of its bottom section before the first shelved
+// row, and `shown` without that section's rows when it is folded (daySections' shape).
+export function shelfSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  shelved: ReadonlySet<string>,
+  folded: readonly DaySection[],
+  keep: ReadonlySet<string> | null = null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  if (shelved.size === 0) return { shown: [...flat], heads: new Map() }
+  return sectionsBy(flat, (id) => (shelved.has(id) ? 'timed' : null), folded, keep)
 }
 
 // How much of what is left of a day has something in it (Kevin, 2026-12-04: Hours' Today

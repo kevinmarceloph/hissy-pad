@@ -118,6 +118,11 @@ kbd {
 .modes button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 30px; border-radius: 4px; color: var(--ink-mute); }
 .modes button:hover { color: var(--ink); background: var(--paper-raised); }
 .modes button[aria-pressed='true'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 0 -2px 0 var(--accent), 0 0 0 1px var(--rule); }
+/* The + in the middle is the create button: a filled circle of the accent, a little larger than
+   the box it sits in, so it stands out from the modes beside it. Its shape and size carry it too. */
+.modes button.create { width: 38px; height: 38px; margin: -4px 3px; border-radius: 50%; background: var(--accent); color: var(--paper); box-shadow: 0 3px 8px -2px rgb(0 0 0 / 0.35); }
+.modes button.create:hover { color: var(--paper); background: color-mix(in oklab, var(--accent) 88%, var(--ink)); }
+.modes button.create:active { transform: translateY(1px); box-shadow: 0 1px 3px -1px rgb(0 0 0 / 0.35); }
 .tools { margin-left: auto; display: flex; align-items: center; gap: 0.25rem; color: var(--ink-soft); }
 .tools .icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 32px; border-radius: 4px; }
 .tools .icon:hover, .tools .icon[aria-expanded='true'] { color: var(--ink); background: var(--paper-raised); }
