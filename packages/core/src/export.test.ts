@@ -55,7 +55,7 @@ describe('exportText', () => {
 describe('exportJson', () => {
   it('keeps every row, archived and deleted ones too, and the hours as given', () => {
     const rows = sample()
-    const hours = { entries: [], categories: [{ id: 'c1' }], flags: [], settings: [{ key: 'dayStart', value: '6', updatedAt: 1 }] }
+    const hours = { entries: [], flags: [{ id: 'f1' }], settings: [{ key: 'dayStart', value: '6', updatedAt: 1 }] }
     const file = JSON.parse(exportJson(rows, hours, new Date('2026-12-08T10:00:00Z')))
     expect(file.app).toBe('HissyPad')
     expect(file.version).toBe(1)

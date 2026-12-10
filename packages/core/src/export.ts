@@ -46,7 +46,6 @@ export function exportText(all: Rows, today: string): string {
 // Whatever Hours keeps, as its store hands it over (core/hours/store.ts, `snapshot`).
 export interface HoursExport {
   entries: readonly unknown[]
-  categories: readonly unknown[]
   flags: readonly unknown[]
   settings: readonly unknown[]
 }

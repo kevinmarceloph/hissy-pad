@@ -36,7 +36,7 @@ async function signOutHere() {
 export function deleteAccountMenu(email: string | null) {
   menu(
     'Delete account',
-    `This deletes ${email ?? 'your account'} and every line, hour, category and setting in it from the server, for good. There is no undo. This phone is emptied too; other devices keep what they have until signed out.`,
+    `This deletes ${email ?? 'your account'} and every line, hour and setting in it from the server, for good. There is no undo. This phone is emptied too; other devices keep what they have until signed out.`,
     [
       { text: 'Export first', onPress: exportMenu },
       {

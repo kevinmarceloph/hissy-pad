@@ -208,9 +208,9 @@ export class HoursStore implements EntryStore, FlagStore {
   }
 
   // Every row of every table, as kept: what an export writes out (core/export.ts).
-  snapshot(): { entries: Entry[]; categories: Category[]; flags: Flag[]; settings: Setting[] } {
+  snapshot(): { entries: Entry[]; flags: Flag[]; settings: Setting[] } {
     const rows = <Row>(map: Map<string, Tracked<Row>>) => [...map.values()].map((t) => t.row);
-    return { entries: rows(this.rows), categories: rows(this.categories), flags: rows(this.flags), settings: rows(this.settings) };
+    return { entries: rows(this.rows), flags: rows(this.flags), settings: rows(this.settings) };
   }
 }
 

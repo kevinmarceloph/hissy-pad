@@ -44,7 +44,7 @@ export function ExportDialog({ dialog }: { dialog: RefObject<HTMLDialogElement |
       <form method="dialog">
         <h2 id="export-title">Export</h2>
         <p>Everything {here} holds, as files of your own. Signed in, that is your whole account as of the last sync.</p>
-        <p><b>Plain text</b>: every pad as an indented outline, to read or paste anywhere. <b>Everything</b>: one JSON file with every line (archived and deleted ones too) and your hours, categories and settings.</p>
+        <p><b>Plain text</b>: every pad as an indented outline, to read or paste anywhere. <b>Everything</b>: one JSON file with every line (archived and deleted ones too) and your hours and settings.</p>
         {note && <p role="status">{note}</p>}
         <div className="actions">
           <button type="button" onClick={() => dialog.current?.close()}>Close</button>
@@ -79,7 +79,7 @@ export function DeleteAccountDialog({ dialog, onExport }: { dialog: RefObject<HT
     <dialog ref={dialog} className="import" aria-labelledby="delete-account-title" onClose={() => { setTyped(''); setProblem('') }}>
       <form onSubmit={(e) => { e.preventDefault(); void run() }}>
         <h2 id="delete-account-title">Delete account</h2>
-        <p>This deletes {who ? <b>{who}</b> : 'your account'} and every line, hour, category and setting in it from the server, at once and for good. There is no undo and no copy kept.</p>
+        <p>This deletes {who ? <b>{who}</b> : 'your account'} and every line, hour and setting in it from the server, at once and for good. There is no undo and no copy kept.</p>
         <p>{here[0]!.toUpperCase() + here.slice(1)} is emptied too. Your other devices keep what they have until they are signed out.</p>
         <p>Want a copy first? <button type="button" className="link" onClick={onExport}>Export</button></p>
         <label className="field">
