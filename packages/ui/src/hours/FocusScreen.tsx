@@ -362,10 +362,12 @@ export function TodayScreen() {
               </Text>
             </View>
           </View>
-          {!brand && <View style={styles.notes}>{notes}</View>}
         </View>
-        {brand && (archived > 0 || done > 0) ? <View style={styles.notesRow}>{notes}</View> : null}
         {tabs}
+        {/* The notes' line, inside the tabs and flush right, as the pad has its own under its
+            chips (Kevin, 2026-12-10; over the tabs before): it keeps its height when it is
+            empty, so a note that comes or goes moves no line. */}
+        <View testID="today-notes" style={styles.notes}>{notes}</View>
         <View style={styles.main}>
           <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.body}>
             {later ? <LaterLines /> : <TodayLines />}
@@ -400,10 +402,10 @@ const FLOAT_RIGHT = Platform.OS === 'web' ? 0 : -(GUTTER - (Dimensions.get('wind
 const styles = StyleSheet.create({
   // The pad's own note style at the top right ("Hide archived items", "Archive N completed").
   archivedText: { fontFamily: serif, fontSize: 13 },
-  // Today's two notes: side by side, one under the other when the row is too narrow.
-  notes: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', marginRight: -10 },
-  notesRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', marginRight: -10 },
-  note: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
+  // Today's two notes, side by side under the tabs: the pad's status line (24pt, whatever it
+  // holds), their words ending at the column's edge.
+  notes: { height: 24, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', overflow: 'hidden', marginRight: -10 },
+  note: { height: 24, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   // Today | Later: the tab on screen is bold over an accent bar (not by color alone).
   tabs: { flexDirection: 'row', gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
   tab: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -StyleSheet.hairlineWidth },

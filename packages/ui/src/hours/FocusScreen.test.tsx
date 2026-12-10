@@ -307,6 +307,19 @@ describe('Today inside Hours', () => {
     expect(screen.queryByLabelText(/completed/)).toBeNull();
   });
 
+  it('keeps the notes\' line under the tabs whether it holds a note or not, so no line moves', async () => {
+    await setup();
+    const line = screen.getByTestId('today-notes');
+    expect(line.textContent).toBe('');
+    // Inside the tabs: after the row of tabs, before the lines.
+    const tabs = screen.getByRole('tablist');
+    expect(tabs.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(screen.getByTestId('host-rows')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => applyAll((rows, ctx) => setDone(rows, ctx, [idOf(rows, 'water the plants')], true)));
+    expect(screen.getByTestId('today-notes')).toBe(line);
+    expect(line.textContent).toBe('Archive 1 completed');
+  });
+
   it('gives the pad back when it goes', async () => {
     const { view } = await setup();
     expect(usePad.getState().dayId).not.toBeNull();
