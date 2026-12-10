@@ -274,16 +274,14 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <header className="top side">
         <div className="side-top">
           <h1>HissyPad</h1>
+          {/* The new item's +, beside the fold (Kevin, 2026-12-10; a row of the nav before). */}
+          <button type="button" className="icon side-new" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
           {fold}
         </div>
         <div className="side-nav">
           <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
           {item(MODES[1]!)}
-          <button type="button" className="side-item" title={NEW_TITLE} onClick={onCreate}>
-            <span className="glyph"><PlusIcon /></span>
-            <span className="name">New item</span>
-          </button>
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
           <button type="button" className="side-item side-settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}>
