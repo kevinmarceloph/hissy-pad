@@ -213,8 +213,12 @@ export function cmdSetPadCount(padId: string, shown: boolean) {
 
 // The category of the pad a line is in, or null. A line carrying that same category does not
 // show its icon there: in a category's own pad, the bullet's color says it (Kevin, 2026-11-27).
+// Only in the pad as itself: where pads mix (Today, an open hour, Later, the Archive) every
+// line of a pad or a sub-pad says it with its icon (Kevin, 2026-12-10; since the pads became
+// the categories on 2026-12-09 a line's category was always its pad's, so none showed).
 export function usePadCategoryOf(id: string): string | null {
   return usePad((s) => {
+    if (shownSlot(s) !== null || laterShown(s) || archiveShown(s)) return null
     const pad = padOf(s.all, id)
     return pad ? lookKey(s.all, pad) : null
   })

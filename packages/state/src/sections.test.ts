@@ -2,7 +2,7 @@
 // rows out of what the keys and the drawing go by, lets go of a line a fold hides, and
 // hands a change to whoever saves it for the account (the hours side).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { idOf, remove, setSlot, slotKey } from '@hissypad/core'
+import { idOf, nightKey, remove, setSlot, slotKey } from '@hissypad/core'
 
 import { resetStore } from './testing'
 import { adoptFolded, applyAll, cmdFoldSection, closeToday, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setArchivedShown, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
@@ -18,7 +18,7 @@ const seen = () => visibleIds().map((i) => usePad.getState().rows[i]!.text).join
 const heads = () =>
   [...(dayHeads() ?? new Map())].map(([before, list]) => `${before === null ? 'end' : all()[before]!.text}:${list.map((h: { section: string; folded: boolean }) => h.section + (h.folded ? '-' : '')).join(',')}`).join(' ')
 
-// The Inbox: A and B given to today, C at 3pm today (with C1 under it), D tomorrow, E no day.
+// The Inbox: A and B given to today, C tonight (with C1 under it), D tomorrow, E no day.
 beforeEach(async () => {
   resetStore('A\nB\nC\n  C1\nD\nE')
   await loadPad()
@@ -28,7 +28,7 @@ beforeEach(async () => {
   const tomorrow = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`
   applyAll((rows, ctx) => {
     let out = setSlot(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B')], day)
-    out = setSlot(out, ctx, [idOf(out, 'C')], slotKey(day, 15))
+    out = setSlot(out, ctx, [idOf(out, 'C')], nightKey(day))
     return setSlot(out, ctx, [idOf(out, 'D')], tomorrow)
   })
   usePad.setState({ past: [], future: [] })
@@ -39,23 +39,23 @@ describe('folding a section of Today', () => {
   it('leaves its rows out of the visible ones, and keeps its heading', () => {
     openToday()
     expect(seen()).toBe('A B C C1 D')
-    expect(heads()).toBe('C:scheduled D:upcoming')
-    cmdFoldSection('scheduled')
-    expect(usePad.getState().folded).toEqual(['scheduled'])
+    expect(heads()).toBe('C:tonight D:upcoming')
+    cmdFoldSection('tonight')
+    expect(usePad.getState().folded).toEqual(['tonight'])
     expect(seen()).toBe('A B D')
     // The folded one's heading waits for the next row drawn, with that row's own.
-    expect(heads()).toBe('D:scheduled-,upcoming')
+    expect(heads()).toBe('D:tonight-,upcoming')
     cmdFoldSection('upcoming', true)
     expect(seen()).toBe('A B')
-    expect(heads()).toBe('end:scheduled-,upcoming-')
-    cmdFoldSection('scheduled')
+    expect(heads()).toBe('end:tonight-,upcoming-')
+    cmdFoldSection('tonight')
     expect(seen()).toBe('A B C C1')
     // The rows are all still the view's: only what is drawn changed.
     expect(Object.keys(usePad.getState().rows)).toHaveLength(5)
   })
 
   it('folds nothing anywhere else: a pad shows all of its rows', () => {
-    cmdFoldSection('scheduled', true)
+    cmdFoldSection('tonight', true)
     openPad(null)
     expect(dayHeads()).toBeNull()
     expect(seen()).toBe('E')
@@ -64,28 +64,28 @@ describe('folding a section of Today', () => {
   it('lets go of a line the fold hides, selected or being typed in', () => {
     openToday()
     select([id('A'), id('C')], id('A'), id('C'))
-    cmdFoldSection('scheduled', true)
+    cmdFoldSection('tonight', true)
     expect(usePad.getState()).toMatchObject({ selection: [id('A')], anchorId: id('A'), focusId: null })
-    cmdFoldSection('scheduled', false)
+    cmdFoldSection('tonight', false)
     edit(id('C1'))
-    cmdFoldSection('scheduled', true)
+    cmdFoldSection('tonight', true)
     expect(usePad.getState().editing).toBeNull()
   })
 
   it('a line that an edit puts in a folded section stays under the hand, and is gone once it is let go of', () => {
     openToday()
-    cmdFoldSection('scheduled', true)
+    cmdFoldSection('tonight', true)
     select([id('A')], id('A'))
-    cmdSetSlot(slotKey(dayNow().day, 16))
+    cmdSetSlot(nightKey(dayNow().day))
     // Still drawn, with what is under it, in its new place; the section's other lines are not.
     expect(seen()).toBe('B A D')
     expect(usePad.getState().selection).toEqual([id('A')])
-    expect(heads()).toBe('A:scheduled- D:upcoming')
+    expect(heads()).toBe('A:tonight- D:upcoming')
     clearSelection()
     expect(seen()).toBe('B D')
-    // The same for a line being typed in: an hour typed at its front does not take it away mid-word.
+    // The same for a line being typed in: a night given to it does not take it away mid-word.
     edit(id('B'))
-    cmdSetSlot(slotKey(dayNow().day, 17), [id('B')])
+    cmdSetSlot(nightKey(dayNow().day), [id('B')])
     expect(seen()).toBe('B D')
     expect(usePad.getState().editing?.id).toBe(id('B'))
     stopEditing()
@@ -102,7 +102,7 @@ describe('folding a section of Today', () => {
     const yesterday = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-${String(before.getDate()).padStart(2, '0')}`
     applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'E')], yesterday))
     openToday()
-    expect(seen()).toBe('A B E C C1 D')
+    expect(seen()).toBe('A B C C1 E D')
     cmdFoldSection('stale', true)
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
@@ -119,7 +119,7 @@ describe('folding a section of Today', () => {
     applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'A')], `${yesterday}T09`))
     applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'B')], yesterday))
     openToday()
-    expect(seen()).toBe('A B C C1 D')
+    expect(seen()).toBe('C C1 A B D')
     cmdAppendAtEnd()
     const made = usePad.getState().editing!.id
     expect(all()[made]).toMatchObject({ slot: day, parentId: null })
@@ -143,7 +143,7 @@ describe('folding a section of Today', () => {
 
   it('the arrows that move a selection skip a folded section', () => {
     openToday()
-    cmdFoldSection('scheduled', true)
+    cmdFoldSection('tonight', true)
     select([id('B')], id('B'))
     cmdMove('down')
     // B is still the last of the day's own lines: there is no line under it to pass.
@@ -166,7 +166,7 @@ describe('folding a section of Today', () => {
 
   it('a jump to a line in a folded section opens it', () => {
     openToday()
-    cmdFoldSection('scheduled', true)
+    cmdFoldSection('tonight', true)
     closeToday()
     expect(todayShown()).toBe(false)
     // C has an hour, so the Inbox leaves it out: the jump lands in Today, on the line.

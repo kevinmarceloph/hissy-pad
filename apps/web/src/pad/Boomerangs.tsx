@@ -7,7 +7,7 @@ import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from '../app/icons'
 
-// A section of the day's view (core/schedule.ts: Stale, Hourly Schedule, Future Dates,
+// A section of the day's view (core/schedule.ts: Tonight, Stale, Future Dates,
 // Recurring), drawn before the first of its lines. A press folds it away or opens it; folded,
 // the heading stays, with how many lines it holds. The fold follows the account.
 export function SectionHead({ head }: { head: Head }) {
@@ -17,7 +17,7 @@ export function SectionHead({ head }: { head: Head }) {
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldSection(head.section)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
-          {head.section === 'recurring' ? <span aria-hidden="true">↻</span> : <LineIcon icon="hour" />}
+          {head.section === 'recurring' ? <span aria-hidden="true">↻</span> : head.section === 'tonight' ? <span aria-hidden="true">☾</span> : <LineIcon icon="hour" />}
           <span className="section-name">{title}</span>
           <span className="section-count" aria-hidden="true">{head.count}</span>
         </button>

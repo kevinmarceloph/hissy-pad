@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, hideScheduled, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DaySection, type SectionHead,
 } from '@hissypad/core'
@@ -896,8 +896,10 @@ export function dayOwnShown(s: Pick<PadState, 'zoomId' | 'slotId' | 'dayId' | 'p
 export function lastOwn(rows: Rows): NodeRow | undefined {
   // (In a day, above every section, Stale too: a line added at the end is the day's, not a
   // late one's neighbor.)
+  // (And above the lines with an hour, which are part of the day's one list since 2026-12-10.)
   const day = parseDayKey(shownSlot())
-  return childrenOf(buildIndex(rows), null).filter((r) => day === null || daySection(r, day) === null).at(-1)
+  const own = (r: NodeRow) => { const p = dayPlace(r, day!); return p?.part === 'own' && p.late === 0 }
+  return childrenOf(buildIndex(rows), null).filter((r) => day === null || own(r)).at(-1)
 }
 
 // Multi-line paste or the Import dialog: lines land after `afterId` at its depth, or at the

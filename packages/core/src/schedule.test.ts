@@ -69,24 +69,57 @@ describe('the order of the day\'s view', () => {
     expect(view(apart).startsWith('c a@')).toBe(true)
   })
 
-  it('a scheduled line dragged above the day\'s own stays in its place; one of the day\'s own dropped in the section stays with its own', () => {
+  // The day is one list (2026-12-10): a line moved past a line of another group joins it.
+  it('a line with an hour dragged up among the day\'s own loses its hour; one of the day\'s own dropped among the hours takes the hour of the line it passed', () => {
     const { ctx, rows, id } = table('a b c@09 d@10 e@11')
     let next = edit(rows, (shown) => moveNodes(shown, ctx, [id('e')], { parentId: null, afterId: null }))
-    expect(view(next)).toBe('a b c@09 d@10 e@11')
+    expect(view(next)).toBe('e a b c@09 d@10')
+    expect(next[id('e')]!.slot).toBe(DAY)
     next = edit(rows, (shown) => moveNodes(shown, ctx, [id('a')], { parentId: null, afterId: id('d') }))
-    expect(view(next).endsWith('c@09 d@10 e@11')).toBe(true)
-    expect(view(next).split(' ').slice(0, 2).sort()).toEqual(['a', 'b'])
+    expect(view(next)).toBe('b c@09 d@10 a@10 e@11')
+    // Up past the first line of an hour: that hour, before it.
+    next = edit(rows, (shown) => moveNodes(shown, ctx, [id('e')], { parentId: null, afterId: id('c') }))
+    expect(view(next)).toBe('a b c@09 e@10 d@10')
+    // Nothing moved in the Inbox.
+    expect(inbox(next)).toBe('a b c d e')
   })
 
-  it('lines in the same hour go as their pad has them', () => {
+  it('a Tonight line sits after every hour, and dragged up it is the day\'s or an hour\'s; a line dropped after it is tonight\'s', () => {
+    const { ctx, rows: base, id } = table('a b@09 n m c@22')
+    const rows = patch(patch(base, id('n'), { slot: `${DAY}N` }), id('m'), { slot: `${DAY}N` })
+    const words = (r: Rows) => childrenOf(buildIndex(scopeSlot(r, KEY).rows), null).map((x) => `${x.text}:${x.slot === DAY ? 'day' : x.slot === `${DAY}N` ? 'night' : x.slot!.slice(11)}`).join(' ')
+    expect(words(rows)).toBe('a:day b:09 c:22 n:night m:night')
+    let next = edit(rows, (shown) => moveNodes(shown, ctx, [id('m')], { parentId: null, afterId: null }))
+    expect(words(next)).toBe('m:day a:day b:09 c:22 n:night')
+    next = edit(rows, (shown) => moveNodes(shown, ctx, [id('m')], { parentId: null, afterId: id('b') }))
+    expect(words(next)).toBe('a:day b:09 m:22 c:22 n:night')
+    next = edit(rows, (shown) => moveNodes(shown, ctx, [id('a')], { parentId: null, afterId: id('n') }))
+    expect(words(next)).toBe('b:09 c:22 n:night a:night m:night')
+    // Among tonight's own, a move is only a move.
+    next = edit(rows, (shown) => moveNodes(shown, ctx, [id('m')], { parentId: null, afterId: id('c') }))
+    expect(words(next)).toBe('a:day b:09 c:22 m:night n:night')
+    // Its parts: the night is one of its own.
+    expect(view(rows, dayKey(DAY, 0, 'tonight'))).toBe('n@ m@')
+    expect(view(rows, dayKey(DAY, 0, 'own'))).toBe('a')
+    // The day after, a Tonight line left open is late.
+    expect(view(rows, dayKey('2026-11-28', 0, 'own'))).toBe('a b@09 n@ m@ c@22')
+  })
+
+  it('lines in the same hour go as their pad has them until one is moved there: then the day keeps its own order', () => {
     const { ctx, rows, id } = table('x c@09 d@09')
     expect(view(rows)).toBe('x c@09 d@09')
     const next = moveNodes(rows, ctx, [id('d')], { parentId: null, afterId: id('x') })
     expect(view(next)).toBe('x d@09 c@09')
-    // Moved in the view, the line moves in its pad.
+    // Moved in the view, the line stays where it is in its pad.
     const up = edit(rows, (shown) => moveNodes(shown, ctx, [id('d')], { parentId: null, afterId: id('x') }))
     expect(view(up)).toBe('x d@09 c@09')
-    expect(inbox(up)).toBe('x d c')
+    expect(inbox(up)).toBe('x c d')
+    // And the hour's own view has the same order.
+    expect(childrenOf(buildIndex(scopeSlot(up, `${DAY}T09`).rows), null).map((r) => r.text).join(' ')).toBe('d c')
+    // A line given the hour later goes last; given another hour, a line forgets its place.
+    const more = setSlot(up, ctx, [id('x')], `${DAY}T09`)
+    expect(view(more)).toBe('d@09 c@09 x@09')
+    expect(setSlot(up, ctx, [id('d')], `${DAY}T10`)[id('d')]!.slotRank).toBeNull()
   })
 
   it('a new line in the section takes the hour of the line above it; a sub item dedented does too', () => {
@@ -183,11 +216,11 @@ describe('upcomingHead', () => {
 })
 
 describe('staleHead', () => {
-  it('lists the late lines after the day\'s own and before the ones with an hour', () => {
+  it('lists the late lines after the day\'s list: its own and the ones with an hour', () => {
     const { rows: base, id } = table('a old b@09 late c')
     // `old` was given to the day before; `late` to an hour of it.
     const rows = patch(patch(base, id('old'), { slot: '2026-11-26' }), id('late'), { slot: '2026-11-25T10' })
-    expect(view(rows)).toBe('a c old late@10 b@09')
+    expect(view(rows)).toBe('a c b@09 old late@10')
     const shown = scopeSlot(rows, KEY).rows
     const flat = flatten(buildIndex(shown), true)
     expect(staleHead(flat, shown, KEY)).toBe(id('old'))

@@ -13,17 +13,17 @@ const DAY = '2026-11-27'
 const KEY = dayKey(DAY, 0)
 
 // The Inbox: "text" given to the day, "text@HH" in that hour of it, "text<" given to the day
-// before (late), "text>" to the day after, "text*" a recurring item's template; "kid" lines
+// before (late), "text>" to the day after, "text~" to the day's night, "text*" a recurring item's template; "kid" lines
 // go under the line before them.
 function table(lines: string): Rows {
   const ctx = testCtx()
   let rows = pad('', ctx)
   let after: string | null = null
   for (const line of lines.split(' ')) {
-    const m = /^(-?)([a-z]+)(?:@(\d\d)|([<>*]))?$/.exec(line)!
+    const m = /^(-?)([a-z]+)(?:@(\d\d)|([<>*~]))?$/.exec(line)!
     const under = m[1] === '-'
     const res = insertAt(rows, ctx, under ? { parentId: after, afterId: null } : { parentId: null, afterId: after }, m[2]!)
-    const slot = under ? null : m[3] ? `${DAY}T${m[3]}` : m[4] === '<' ? '2026-11-26' : m[4] === '>' ? '2026-11-28' : m[4] === '*' ? null : DAY
+    const slot = under ? null : m[3] ? `${DAY}T${m[3]}` : m[4] === '<' ? '2026-11-26' : m[4] === '>' ? '2026-11-28' : m[4] === '~' ? `${DAY}N` : m[4] === '*' ? null : DAY
     const template = m[4] === '*' ? { due: FOREVER, repeat: '{"mode":"every","n":1,"unit":"d"}' } : {}
     rows = { ...res.rows, [res.newId]: { ...res.rows[res.newId]!, slot, ...template } }
     if (!under) after = res.newId
@@ -41,25 +41,25 @@ function drawn(rows: Rows, folded: readonly DaySection[]): string {
 }
 
 describe('the sections of a day', () => {
-  const rows = table('own late< -kid first@09 second@14 soon> every*')
+  const rows = table('own late< -kid first@09 second@14 night~ soon> every*')
 
-  it('are headed in order under the day\'s own lines, each with how many lines it holds', () => {
-    expect(drawn(rows, [])).toBe('own [Stale 1] late kid [Hourly Schedule 2] first second [Future Dates 1] soon [Recurring 1] every')
+  it('are headed in order under the day\'s list (its own lines, then the ones with an hour), each with how many lines it holds', () => {
+    expect(drawn(rows, [])).toBe('own first second [Tonight 1] night [Stale 1] late kid [Future Dates 1] soon [Recurring 1] every')
   })
 
   it('a folded section keeps its heading and loses its rows, the ones under its lines too', () => {
-    expect(drawn(rows, ['stale'])).toBe('own [Stale 1]- [Hourly Schedule 2] first second [Future Dates 1] soon [Recurring 1] every')
-    expect(drawn(rows, ['scheduled', 'upcoming'])).toBe('own [Stale 1] late kid [Hourly Schedule 2]- [Future Dates 1]- [Recurring 1] every')
+    expect(drawn(rows, ['stale'])).toBe('own first second [Tonight 1] night [Stale 1]- [Future Dates 1] soon [Recurring 1] every')
+    expect(drawn(rows, ['tonight', 'upcoming'])).toBe('own first second [Tonight 1]- [Stale 1] late kid [Future Dates 1]- [Recurring 1] every')
   })
 
   it('the headings of folded sections with nothing shown after them go after the last row', () => {
-    expect(drawn(rows, ['upcoming', 'recurring'])).toBe('own [Stale 1] late kid [Hourly Schedule 2] first second [Future Dates 1]- [Recurring 1]-')
-    expect(drawn(rows, DAY_SECTIONS)).toBe('own [Stale 1]- [Hourly Schedule 2]- [Future Dates 1]- [Recurring 1]-')
+    expect(drawn(rows, ['upcoming', 'recurring'])).toBe('own first second [Tonight 1] night [Stale 1] late kid [Future Dates 1]- [Recurring 1]-')
+    expect(drawn(rows, DAY_SECTIONS)).toBe('own first second [Tonight 1]- [Stale 1]- [Future Dates 1]- [Recurring 1]-')
   })
 
-  it('a section with no lines has no heading, and the day\'s own lines never fold', () => {
+  it('a section with no lines has no heading, and the day\'s list never folds', () => {
     expect(drawn(table('own other'), DAY_SECTIONS)).toBe('own other')
-    expect(drawn(table('first@09'), [])).toBe('[Hourly Schedule 1] first')
+    expect(drawn(table('own first@09'), DAY_SECTIONS)).toBe('own first')
   })
 
   it('a view that is not a day\'s has no headings and hides nothing', () => {
@@ -77,13 +77,15 @@ describe('the folded sections as a setting', () => {
     expect(parseFolded('')).toEqual([])
     expect(parseFolded('recurring,stale')).toEqual(['stale', 'recurring'])
     expect(parseFolded('stale, nonsense')).toEqual(['stale'])
+    // The section the lines with an hour had until 2026-12-10 is no section any more.
+    expect(parseFolded('scheduled,tonight')).toEqual(['tonight'])
     expect(formatFolded(['recurring', 'stale'])).toBe('stale,recurring')
     expect(formatFolded([])).toBe('')
     expect(parseFolded(formatFolded(['upcoming']))).toEqual(['upcoming'])
   })
 
   it('the titles are the ones on screen', () => {
-    expect(SECTION_TITLE).toEqual({ stale: 'Stale', scheduled: 'Hourly Schedule', upcoming: 'Future Dates', recurring: 'Recurring' })
+    expect(SECTION_TITLE).toEqual({ tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring' })
   })
 })
 

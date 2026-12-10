@@ -1,7 +1,7 @@
 // Lines of the pad inside an hour. A line carries the slot it is assigned to (core/slot.ts);
 // these are the commands the pad's toolbar and the Hours screen run on it. They go through
 // the pad's own store, so each one is an undo step and syncs like any other edit.
-import { daySlot, slotWithout, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, unarchiveTo, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, type NodeRow } from '@hissypad/core';
+import { daySlot, nightSlot, slotWithout, inTemplate, onRepeatDay, slotOnDay, slotHoursLabel, insertAt, isLive, isTemplate, parseRepeat, repeatSlot, restore, unarchiveTo, setRepeatSlot, setSlot, slotByPrefix, slotCovers, slotKey, slotLabel, slotLeftovers, slotLines, type NodeRow } from '@hissypad/core';
 import { DAY_START_DEFAULT, dayOf } from '@hissypad/core/hours';
 
 import { applyAll, archiveShown, setClassifier, usePad } from '../store';
@@ -206,6 +206,7 @@ export function cmdApplySlot(slot: string | null): string {
   if (templates) return slot === null ? 'Its copies come with no hour.' : `Each copy goes in ${slotHoursLabel(slot)} of its day.`;
   const lines = `${n} ${n === 1 ? 'line' : 'lines'}`;
   const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? DAY_START_DEFAULT);
+  if (slot !== null && nightSlot(slot)) return `${lines} ${n === 1 ? 'is' : 'are'} for ${slotLabel(slot, today)}.`;
   if (slot !== null && daySlot(slot)) return `${lines} ${n === 1 ? 'is' : 'are'} for ${slotLabel(slot, today)}, with no hour.`;
   return slot === null ? `Took ${lines} out of ${n === 1 ? 'its' : 'their'} hour.` : `Put ${lines} in ${slotLabel(slot, today, hoursIfOpen()?.day.getState().start ?? DAY_START_DEFAULT)}.`;
 }

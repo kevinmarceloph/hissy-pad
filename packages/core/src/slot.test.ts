@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPEAT_DAY, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotsOpen, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
+import { REPEAT_DAY, nightKey, nightSlot, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotDoingHour, slotHolds, slotCounts, slotsOpen, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
 import type { NodeRow, Rows } from './types'
 import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
@@ -11,7 +11,7 @@ import { hourCard } from './slot'
 
 const row = (id: string, slot: string | null, done = false): NodeRow => ({
   id, parentId: null, rank: id, text: id, done, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false,
-  slot, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-11-24T00:00:00.000Z', deletedAt: null, trashed: false,
+  slot, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-11-24T00:00:00.000Z', deletedAt: null, trashed: false,
 })
 const table = (...rs: NodeRow[]): Rows => Object.fromEntries(rs.map((r) => [r.id, r]))
 
@@ -296,9 +296,9 @@ describe('a day as a view', () => {
     expect(dayPlace(row('a', '2026-11-30T02'), K)).toEqual({ part: 'scheduled', late: 0, first: '2026-11-30T02' })
     expect(slotHolds(row('a', '2026-11-30T02'), dayKey(DAY, 6))).toBe(true)
     // And 5am on the 29th is the 28th's: not this day's hour, a day late.
-    expect(dayPlace(row('a', `${DAY}T05`), K)).toEqual({ part: 'own', late: 1, first: '!' })
+    expect(dayPlace(row('a', `${DAY}T05`), K)).toEqual({ part: 'own', late: 1, first: '|' })
     // On the 30th it is a day late, not one of that day's hours.
-    expect(dayPlace(row('a', '2026-11-30T02'), parseDayKey(dayKey('2026-11-30', 6))!)).toEqual({ part: 'own', late: 1, first: '!' })
+    expect(dayPlace(row('a', '2026-11-30T02'), parseDayKey(dayKey('2026-11-30', 6))!)).toEqual({ part: 'own', late: 1, first: '|' })
     // With a day that starts at midnight it is the 30th's: to come.
     expect(dayPlace(row('a', '2026-11-30T02'), parseDayKey(dayKey(DAY, 0))!)).toEqual({ part: 'upcoming', late: 0, first: '~2026-11-30T02' })
     expect(dayPlace(row('a', '2026-11-30T02'), parseDayKey(dayKey('2026-11-30', 0))!)?.part).toBe('scheduled')
@@ -306,9 +306,9 @@ describe('a day as a view', () => {
 
   it('keeps a late line that is still open as one of its own, and says how late', () => {
     const key = dayKey(DAY, 6)
-    expect(dayPlace(row('a', '2026-11-28'), K)).toEqual({ part: 'own', late: 1, first: '!' })
-    expect(dayPlace(row('a', '2026-11-26'), K)).toEqual({ part: 'own', late: 3, first: '!' })
-    expect(dayPlace(row('a', '2026-11-26T09+2'), K)).toEqual({ part: 'own', late: 3, first: '!' })
+    expect(dayPlace(row('a', '2026-11-28'), K)).toEqual({ part: 'own', late: 1, first: '|' })
+    expect(dayPlace(row('a', '2026-11-26'), K)).toEqual({ part: 'own', late: 3, first: '|' })
+    expect(dayPlace(row('a', '2026-11-26T09+2'), K)).toEqual({ part: 'own', late: 3, first: '|' })
     expect(lateLabel(row('a', '2026-11-28'), key)).toBe('Yesterday')
     expect(lateLabel(row('a', '2026-11-26'), key)).toBe('3 days late')
     expect(lateLabel(row('a', '2026-11-28T10'), key)).toBe('Yesterday')
@@ -322,8 +322,8 @@ describe('a day as a view', () => {
     const late = (doneAt: string | null): NodeRow => ({ ...row('a', '2026-11-28', true), doneAt })
     expect(dayPlace(late(local(29, 5)), K)).toBeNull()
     expect(dayPlace(late(local(28, 20)), K)).toBeNull()
-    expect(dayPlace(late(local(29, 6)), K)).toEqual({ part: 'own', late: 1, first: '!' })
-    expect(dayPlace(late(local(29, 15)), K)).toEqual({ part: 'own', late: 1, first: '!' })
+    expect(dayPlace(late(local(29, 6)), K)).toEqual({ part: 'own', late: 1, first: '|' })
+    expect(dayPlace(late(local(29, 15)), K)).toEqual({ part: 'own', late: 1, first: '|' })
     // Crossed out before doneAt existed: not in it.
     expect(dayPlace(late(null), K)).toBeNull()
     expect(slotHolds(late(local(29, 5)), dayKey(DAY, 6))).toBe(false)
@@ -392,9 +392,9 @@ describe('the day\'s view', () => {
   const roots = (rows: Rows) => Object.values(rows).filter((r) => r.parentId === null).sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((r) => r.id)
   const merged = (back: NodeRow[]): Rows => ({ ...all, ...Object.fromEntries(back.map((r) => [r.id, r])) })
 
-  it('lists its own lines first, in the order of their pads, then the scheduled ones by their first hour, then the ones to come', () => {
+  it('lists its own lines first, in the order of their pads, then the scheduled ones by their first hour, then the late ones, then the ones to come', () => {
     const view = scopeSlot(all, KEY)
-    expect(roots(view.rows)).toEqual(['i1', 'h1', 'w2', 'i3', 'h2', 'w1', 'i2', 'i5'])
+    expect(roots(view.rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', 'i2', 'i3', 'i5'])
     expect(view.homes.get('h1')).toEqual({ parentId: 'ph', rank: 'a0' })
     expect(view.homes.get('i1')).toEqual({ parentId: null, rank: 'a0' })
     // A line of no day is left out.
@@ -407,7 +407,7 @@ describe('the day\'s view', () => {
       line('u1', 'pw', 'a5', '2026-12-02'), line('u2', 'ph', 'a5', '2026-11-30T07'), line('u3', null, 'a6', '2026-11-30'),
       line('u4', 'ph', 'a6', '2026-11-27T09,2026-12-01T09'), line('u5', 'ph', 'a7', '2026-11-30'),
     ])
-    expect(roots(scopeSlot(more, KEY).rows)).toEqual(['i1', 'h1', 'w2', 'i3', 'h2', 'w1', 'i2', 'i5', 'u3', 'u5', 'u2', 'u4', 'u1'])
+    expect(roots(scopeSlot(more, KEY).rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', 'i2', 'i3', 'i5', 'u3', 'u5', 'u2', 'u4', 'u1'])
     expect(roots(scopeSlot(more, dayKey(DAY, 0, 'upcoming')).rows)).toEqual(['i5', 'u3', 'u5', 'u2', 'u4', 'u1'])
     // The other parts are as they were.
     expect(roots(scopeSlot(more, dayKey(DAY, 0, 'own')).rows)).toEqual(['i1', 'h1', 'w2', 'i3'])
@@ -435,8 +435,12 @@ describe('the day\'s view', () => {
     const view = scopeSlot(all, KEY)
     const made = insertAt(view.rows, ctx, { parentId: null, afterId: 'w2' }, 'new')
     const back = unscopeSlot(all, KEY, view, changedRows(view.rows, made.rows))
-    expect(back.map((r) => [r.text, r.parentId, r.slot])).toEqual([['new', all['w2']!.parentId, DAY]])
-    expect(back[0]!.rank > all['w2']!.rank).toBe(true)
+    const fresh = back.filter((r) => r.text === 'new')
+    expect(fresh.map((r) => [r.text, r.parentId, r.slot])).toEqual([['new', all['w2']!.parentId, DAY]])
+    expect(fresh[0]!.rank > all['w2']!.rank).toBe(true)
+    // The day's own lines are given their places in the day's order with it, where each is in its pad.
+    expect(back.filter((r) => r.text !== 'new').map((r) => [r.id, r.parentId, r.rank])).toEqual([['i1', null, 'a0'], ['h1', 'ph', 'a0'], ['w2', 'pw', 'a1']])
+    expect(roots(scopeSlot(merged(back), KEY).rows).slice(0, 4)).toEqual(['i1', 'h1', 'w2', made.newId])
   })
 
   it('a new line in a day with nothing in it lands at the top of the Inbox with the day alone', () => {
@@ -457,9 +461,9 @@ describe('the day\'s view', () => {
     const view = scopeSlot(all, KEY)
     const made = insertAt(view.rows, ctx, { parentId: null, afterId: 'w1' }, 'new')
     const back = unscopeSlot(all, KEY, view, changedRows(view.rows, made.rows))
-    expect(back.map((r) => [r.text, r.slot])).toEqual([['new', `${DAY}T09`]])
+    expect(back.filter((r) => r.text === 'new').map((r) => [r.text, r.slot])).toEqual([['new', `${DAY}T09`]])
     // It shows right under that line.
-    expect(roots(scopeSlot(merged(back), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'i3', 'h2', 'w1', made.newId, 'i2', 'i5'])
+    expect(roots(scopeSlot(merged(back), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', made.newId, 'i2', 'i3', 'i5'])
   })
 
   it('a new line right after a line to come shares that line\'s slot', () => {
@@ -468,15 +472,16 @@ describe('the day\'s view', () => {
     const made = insertAt(view.rows, ctx, { parentId: null, afterId: 'i5' }, 'new')
     const back = unscopeSlot(all, KEY, view, changedRows(view.rows, made.rows))
     // In that line's pad, right after it, for its day.
-    expect(back.map((r) => [r.text, r.parentId, r.slot])).toEqual([['new', null, '2026-11-30']])
-    expect(back[0]!.rank > all['i5']!.rank && back[0]!.rank < all['ph']!.rank).toBe(true)
-    expect(roots(scopeSlot(merged(back), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'i3', 'h2', 'w1', 'i2', 'i5', made.newId])
+    const fresh = back.filter((r) => r.text === 'new')
+    expect(fresh.map((r) => [r.text, r.parentId, r.slot])).toEqual([['new', null, '2026-11-30']])
+    expect(fresh[0]!.rank > all['i5']!.rank && fresh[0]!.rank < all['ph']!.rank).toBe(true)
+    expect(roots(scopeSlot(merged(back), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', 'i2', 'i3', 'i5', made.newId])
     // The same in the part of what is to come, and after one with an hour.
     const part = dayKey(DAY, 0, 'upcoming')
     const timed = merged([line('u2', 'ph', 'a5', '2026-11-30T07')])
     const shown = scopeSlot(timed, part)
     const next = insertAt(shown.rows, ctx, { parentId: null, afterId: 'u2' }, 'next')
-    expect(unscopeSlot(timed, part, shown, changedRows(shown.rows, next.rows)).map((r) => [r.text, r.parentId, r.slot])).toEqual([['next', 'ph', '2026-11-30T07']])
+    expect(unscopeSlot(timed, part, shown, changedRows(shown.rows, next.rows)).filter((r) => r.text === 'next').map((r) => [r.text, r.parentId, r.slot])).toEqual([['next', 'ph', '2026-11-30T07']])
   })
 
   it('a text edit of a line from a pad goes back to that pad, in place', () => {
@@ -491,19 +496,25 @@ describe('the day\'s view', () => {
     expect(unscopeSlot(all, KEY, view, changedRows(view.rows, timed))).toEqual([{ ...all['w1']!, text: 'w1, again', updatedAt: timed['w1']!.updatedAt }])
   })
 
-  it('a line moved among lines of its pad moves in that pad; past a line of another pad it stays', () => {
+  it('a line moved past a line of another pad stays in its pad and takes its place in the day\'s own order', () => {
     const ctx = testCtx()
     const view = scopeSlot(all, KEY)
-    // i3 above i1: both are the Inbox's.
-    const up = moveNodes(view.rows, ctx, ['i3'], { parentId: null, afterId: null })
+    // w2 (Work's) above i1 (the Inbox's).
+    const up = moveNodes(view.rows, ctx, ['w2'], { parentId: null, afterId: null })
     const back = unscopeSlot(all, KEY, view, changedRows(view.rows, up))
-    expect(back.map((r) => [r.id, r.parentId, r.slot])).toEqual([['i3', null, '2026-11-28']])
-    expect(back[0]!.rank < 'a0').toBe(true)
-    // In the view it is still a late line, listed under the day's own (Stale).
-    expect(roots(scopeSlot(merged(back), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'i3', 'h2', 'w1', 'i2', 'i5'])
-    // w2 above h1: h1 is Home's, so nothing is written.
-    const past = moveNodes(view.rows, ctx, ['w2'], { parentId: null, afterId: 'i3' })
-    expect(unscopeSlot(all, KEY, view, changedRows(view.rows, past))).toEqual([])
+    expect(back.map((r) => [r.id, r.parentId, r.rank, r.slot]).sort()).toEqual([['h1', 'ph', 'a0', DAY], ['i1', null, 'a0', DAY], ['w2', 'pw', 'a1', DAY]])
+    expect(back.every((r) => r.slotRank !== null)).toBe(true)
+    const next = merged(back)
+    expect(roots(scopeSlot(next, KEY).rows)).toEqual(['w2', 'i1', 'h1', 'h2', 'w1', 'i2', 'i3', 'i5'])
+    // Once the group has its order, a move writes the moved line alone.
+    const shown = scopeSlot(next, KEY)
+    const again = unscopeSlot(next, KEY, shown, changedRows(shown.rows, moveNodes(shown.rows, ctx, ['h1'], { parentId: null, afterId: null })))
+    expect(again.map((r) => r.id)).toEqual(['h1'])
+    expect(roots(scopeSlot({ ...next, h1: again[0]! }, KEY).rows).slice(0, 3)).toEqual(['h1', 'w2', 'i1'])
+    // A late line moved up above the list stays late: Stale is not left by a move.
+    const late = unscopeSlot(all, KEY, view, changedRows(view.rows, moveNodes(view.rows, ctx, ['i3'], { parentId: null, afterId: null })))
+    expect(late.find((r) => r.id === 'i3')!.slot).toBe('2026-11-28')
+    expect(roots(scopeSlot(merged(late), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', 'i2', 'i3', 'i5'])
   })
 })
 
@@ -639,3 +650,34 @@ describe('the card of an open hour', () => {
     expect(said({})).toEqual([])
   })
 })
+
+describe('a day\'s night', () => {
+  it('is a slot of its own: no hours, no day alone, and worded by its day', () => {
+    const night = nightKey('2026-11-29')
+    expect(night).toBe('2026-11-29N')
+    expect([nightSlot(night), nightSlot('2026-11-29'), nightSlot('2026-11-29T21'), nightSlot(null)]).toEqual(['2026-11-29', null, null, null])
+    expect([daySlot(night), slotHours(night)]).toEqual([null, []])
+    expect(slotLabel(night, '2026-11-29')).toBe('Tonight')
+    expect(slotLabel(night, '2026-11-30')).toBe('Last night')
+    expect(slotLabel(night, '2026-11-28')).toBe('Tomorrow night')
+    expect(slotLabel(night, '2026-11-20')).toMatch(/, night$/)
+  })
+
+  it('is over when the day after starts, not by the clock before that', () => {
+    const night = nightKey('2026-11-29')
+    expect(slotPast(night, new Date(2026, 10, 29, 23, 30), 6)).toBe(false)
+    expect(slotPast(night, new Date(2026, 10, 30, 2, 0), 6)).toBe(false)
+    expect(slotPast(night, new Date(2026, 10, 30, 6, 0), 6)).toBe(true)
+  })
+
+  it('is part of its day after every hour, late the day after, and to come before it', () => {
+    const k = (day: string) => parseDayKey(dayKey(day, 6))!
+    const r = { ...row('n', nightKey('2026-11-29')) }
+    expect(dayPlace(r, k('2026-11-29'))).toEqual({ part: 'tonight', late: 0, first: '{' })
+    expect(dayPlace(r, k('2026-11-30'))).toEqual({ part: 'own', late: 1, first: '|' })
+    expect(dayPlace(r, k('2026-11-28'))).toEqual({ part: 'upcoming', late: 0, first: '~2026-11-29U' })
+    expect(slotHolds(r, dayKey('2026-11-29', 6, 'tonight'))).toBe(true)
+    expect(slotHolds(r, dayKey('2026-11-29', 6, 'own'))).toBe(false)
+  })
+})
+

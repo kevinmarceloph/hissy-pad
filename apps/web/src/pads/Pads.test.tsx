@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createPad, idOf, insertAt, listPads, scopePad, setSlot, shape, slotKey } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { App } from '../app/App'
-import { applyAll, cmdBoomerang, dayNow, initPrefs, resetStore, usePad } from '@hissypad/state'
+import { applyAll, cmdBoomerang, cmdSetLook, dayNow, initPrefs, resetStore, usePad } from '@hissypad/state'
 import { cmdSetSlot } from '@hissypad/state/hours'
 
 // The Settings screen (the gear): its rows.
@@ -380,7 +380,7 @@ describe('Today', () => {
     return give()
   }
 
-  it('Today is no tab: it is behind Hours\' Today button, and shows the day\'s lines from every pad, the ones with an hour under "Hourly Schedule"', async () => {
+  it('Today is no tab: it is behind Hours\' Today button, and shows the day\'s lines from every pad, the ones with an hour after its own, in one list', async () => {
     const user = userEvent.setup()
     await scene()
     expect(padTabs().map((t) => t.querySelector('.name')!.textContent)).toEqual(['Inbox', 'Work'])
@@ -388,13 +388,26 @@ describe('Today', () => {
     // The Inbox leaves out what the day holds, the late line too: only the line of no day is there.
     expect(drawn()).toEqual(['plain'])
     await goToday(user)
-    // Its own lines first, the Inbox's then the other pads', then the late one under "Stale";
-    // a line of no day is not there.
-    expect(drawn()).toEqual(['call mum', 'ship it', '[Stale]', 'old bill', '[Hourly Schedule]', 'buy milk'])
+    // Its own lines first, the Inbox's then the other pads', then the one with an hour, with no
+    // heading between; the late one is under "Stale"; a line of no day is not there.
+    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
     // The lines are the pads' own rows: an edit here is an edit there.
     await user.click(within(row('ship it')).getByRole('button', { name: 'Select line' }))
     await user.keyboard('{Meta>}{Enter}{/Meta}')
     expect(all()[idOf(all(), 'ship it')]).toMatchObject({ done: true, parentId: listPads(all())[0]!.id })
+  })
+
+  it('a line of a pad with an icon shows it in Today, where pads mix, and not in its own pad', async () => {
+    const user = userEvent.setup()
+    await scene()
+    act(() => cmdSetLook(listPads(all())[0]!.id, { icon: '💼', color: 'moss' }))
+    await goToday(user)
+    expect(within(row('ship it')).getByRole('button', { name: 'Category: Work' })).toHaveTextContent('💼')
+    // A line of the Inbox has no pad to say.
+    expect(within(row('call mum')).queryByRole('button', { name: /^Category/ })).toBeNull()
+    await goPad(user)
+    await user.click(tab('Work'))
+    expect(within(row('ship it')).queryByRole('button', { name: /^Category/ })).toBeNull()
   })
 
   it('a section folds away under its heading and opens again, and a folded one is skipped by the keys', async () => {
@@ -406,19 +419,16 @@ describe('Today', () => {
     await user.click(head(/^Stale, 1 line$/))
     // The heading stays, with its count; its line is not drawn.
     expect(head(/^Stale, 1 line$/)).toHaveAttribute('aria-expanded', 'false')
-    expect(drawn()).toEqual(['call mum', 'ship it', '[Stale]', '[Hourly Schedule]', 'buy milk'])
+    // (Folded with nothing drawn after it, its heading is drawn after the last row.)
+    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]'])
     expect(usePad.getState().folded).toEqual(['stale'])
-    // Down from the last of the day's own lines goes past the folded section.
-    await user.click(within(row('ship it')).getByRole('button', { name: 'Select line' }))
+    // Down from the last line of the list has nowhere to go: the folded section is skipped.
+    await user.click(within(row('buy milk')).getByRole('button', { name: 'Select line' }))
     await user.keyboard('{ArrowDown}')
     expect(usePad.getState().selection).toEqual([idOf(all(), 'buy milk')])
-    // The last section folded: its heading is drawn after the last row.
     await user.keyboard('{Escape}')
-    await user.click(head(/^Hourly Schedule, 1 line$/))
-    expect(drawn()).toEqual(['call mum', 'ship it', '[Stale]', '[Hourly Schedule]'])
-    expect(usePad.getState().selection).toEqual([])
     await user.click(head(/^Stale, 1 line$/))
-    expect(drawn()).toEqual(['call mum', 'ship it', '[Stale]', 'old bill', '[Hourly Schedule]'])
+    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill'])
   })
 
   it('Today is over the pad that was open: back in the Pad mode that pad is on screen, its tab selected', async () => {
@@ -444,13 +454,12 @@ describe('Today', () => {
     expect(all()[idOf(all(), 'water the ferns')]).toMatchObject({ parentId: null, slot: day })
     // It is in the view, among the day's own lines.
     await user.keyboard('{Escape}')
-    expect(drawn().slice(0, drawn().indexOf('[Hourly Schedule]'))).toContain('water the ferns')
-    expect(drawn().slice(drawn().indexOf('[Hourly Schedule]'))).toEqual(['[Hourly Schedule]', 'buy milk'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'buy milk', '[Stale]', 'old bill'])
     // Under a line with an hour, the new line takes that hour.
     await userEvent.pointer({ keys: '[MouseLeft>]', target: row('buy milk').querySelector('.text')! })
     await user.keyboard('{End}{Enter}and eggs{Escape}')
     expect(all()[idOf(all(), 'and eggs')]).toMatchObject({ parentId: null, slot: slotKey(day, 15) })
-    expect(drawn().slice(drawn().indexOf('[Hourly Schedule]')).sort()).toEqual(['[Hourly Schedule]', 'and eggs', 'buy milk'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'buy milk', 'and eggs', '[Stale]', 'old bill'])
     // Among the Inbox's rows each is right after the line it was typed under, the first with the day on its chip.
     expect(inbox()).toBe('call mum\nwater the ferns\nbuy milk\nand eggs\nold bill\nplain')
     expect(chip('water the ferns')).toHaveTextContent('Today')
@@ -474,13 +483,13 @@ describe('Today', () => {
     expect(all()[idOf(all(), 'water the ferns')]).toMatchObject({ parentId: null, slot: day })
     expect(all()[idOf(all(), 'tell the team')]).toMatchObject({ parentId: listPads(all())[0]!.id, slot: day })
     // The view keeps them where they were typed.
-    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', '[Stale]', 'old bill', '[Hourly Schedule]', 'buy milk'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', 'buy milk', '[Stale]', 'old bill'])
     expect(inbox()).toBe('call mum\nwater the ferns\nbuy milk\nold bill\nplain')
     // Under a late line: it shares that line's day, so it stays in Stale beside it.
     await userEvent.pointer({ keys: '[MouseLeft>]', target: row('old bill').querySelector('.text')! })
     await user.keyboard('{End}{Enter}pay it{Escape}')
     expect(all()[idOf(all(), 'pay it')]).toMatchObject({ parentId: null, slot: shiftDay(day, -1) })
-    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', '[Stale]', 'old bill', 'pay it', '[Hourly Schedule]', 'buy milk'])
+    expect(drawn()).toEqual(['call mum', 'water the ferns', 'ship it', 'tell the team', 'buy milk', '[Stale]', 'old bill', 'pay it'])
     await goPad(user)
     expect(texts()).toBe('plain')
     await user.click(tab('Work'))
@@ -576,7 +585,7 @@ describe('Today', () => {
     expect(counts()).toEqual(['3'])
   })
 
-  it('a line given to a later day leaves the Inbox too, and is in Today under "Future Dates", after the "Hourly Schedule" ones', async () => {
+  it('a line given to a later day leaves the Inbox too, and is in Today under "Future Dates", after the list and Stale', async () => {
     const user = userEvent.setup()
     const day = await scene()
     act(() => {
@@ -591,7 +600,7 @@ describe('Today', () => {
     expect(counts()).toEqual(['1', '1'])
     await goToday(user)
     // The earliest first, under their own heading, last.
-    expect(drawn()).toEqual(['call mum', 'ship it', '[Stale]', 'old bill', '[Hourly Schedule]', 'buy milk', '[Future Dates]', 'dentist', 'next week'])
+    expect(drawn()).toEqual(['call mum', 'ship it', 'buy milk', '[Stale]', 'old bill', '[Future Dates]', 'dentist', 'next week'])
     expect(chip('dentist')).not.toHaveClass('is-late')
   })
 

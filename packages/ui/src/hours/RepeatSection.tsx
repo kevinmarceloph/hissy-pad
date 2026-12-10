@@ -102,67 +102,77 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
                 : 'This is one of a recurring item. A change here is for the ones to come too.'}
             </Text>
           )}
-          <View role="radiogroup" aria-label="How it repeats" style={styles.row}>
-            {radio(choice.mode === 'every', 'On a schedule', () => change({ mode: 'every' }))}
-            {radio(choice.mode === 'after', 'After it is done', () => change({ mode: 'after' }))}
+          {/* One card (Kevin, 2026-12-09: "make it prettier"): the rule in words on top, then a
+              row per setting, its name at the left and its choices at the right. */}
+          <View style={[styles.card, { borderColor: theme.line, backgroundColor: theme.paperRaised }]}>
+            <View style={styles.summary}>
+              <Text aria-hidden style={[styles.loop, { color: theme.accent }]}>{'\u21BB'}</Text>
+              <Text aria-live="polite" style={[styles.body, styles.says, { color: theme.ink, fontWeight: '700' }]}>{repeatLabel(choice)}</Text>
+            </View>
+            <View style={[styles.setting, { borderTopColor: theme.line }]}>
+              <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>A new one</Text>
+              <View role="radiogroup" aria-label="How it repeats" style={styles.group}>
+                {radio(choice.mode === 'every', 'On a schedule', () => change({ mode: 'every' }))}
+                {radio(choice.mode === 'after', 'After it is done', () => change({ mode: 'after' }))}
+              </View>
+            </View>
+            <View style={[styles.setting, { borderTopColor: theme.line }]}>
+              <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>{choice.mode === 'every' ? 'Every' : 'Comes'}</Text>
+              <View style={styles.group}>
+                <View style={[styles.stepper, { borderColor: theme.line }]}>
+                  <Tap aria-label="Fewer" disabled={choice.n <= 1} onPress={() => change({ n: choice.n - 1 })} style={styles.step} activeStyle={{ backgroundColor: theme.paper }}>
+                    <Text style={[styles.body, { color: choice.n <= 1 ? theme.inkQuiet : theme.ink }]}>−</Text>
+                  </Tap>
+                  <Text aria-label="How many" aria-live="polite" style={[styles.body, styles.count, { color: theme.ink }]}>
+                    {choice.n}
+                  </Text>
+                  <Tap aria-label="More" disabled={choice.n >= REPEAT_MAX} onPress={() => change({ n: choice.n + 1 })} style={styles.step} activeStyle={{ backgroundColor: theme.paper }}>
+                    <Text style={[styles.body, { color: theme.ink }]}>+</Text>
+                  </Tap>
+                </View>
+                <View role="radiogroup" aria-label="Days, weeks, months or years" style={styles.group}>
+                  {/* The days picked are a week's or a month's: another unit starts with none. */}
+                  {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change(unit === choice.unit ? {} : { unit, on: [] })))}
+                </View>
+                {choice.mode === 'after' && <Text style={[styles.small, { color: theme.inkSoft }]}>after the last is done</Text>}
+              </View>
+            </View>
+            {/* Which days of the week, or of the month, it shows up on. With none picked it is
+                the day the count started on. */}
+            {choice.mode === 'every' && choice.unit === 'w' && (
+              <View style={[styles.setting, { borderTopColor: theme.line }]}>
+                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>On</Text>
+                <View role="group" aria-label="Days of the week" style={styles.group}>
+                  {WEEKDAYS.map((w) => day(w.day, w.name.slice(0, 2), w.name, true))}
+                </View>
+              </View>
+            )}
+            {choice.mode === 'every' && choice.unit === 'm' && (
+              <View style={[styles.setting, { borderTopColor: theme.line }]}>
+                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>On the</Text>
+                <View style={styles.stack}>
+                  <View role="group" aria-label="Days of the month" style={styles.month}>
+                    {Array.from({ length: 31 }, (_, i) => day(i + 1, String(i + 1), ordinal(i + 1), true))}
+                  </View>
+                  {on.some((d) => d > 28) && <Text style={[styles.small, { color: theme.inkSoft }]}>In a shorter month it is the last day.</Text>}
+                </View>
+              </View>
+            )}
+            {choice.mode === 'every' && choice.unit === 'y' && (
+              <View style={[styles.setting, { borderTopColor: theme.line }]}>
+                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>On</Text>
+                <Text style={[styles.small, { color: theme.inkSoft }]}>The date it starts on.</Text>
+              </View>
+            )}
+            {choice.mode === 'every' && (
+              <View style={[styles.setting, { borderTopColor: theme.line }]}>
+                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>If still open</Text>
+                <View role="radiogroup" aria-label="If the last one is still open" style={styles.group}>
+                  {REPEAT_KEEPS.map((keep) => radio(choice.keep === keep, KEEP_WORDS[keep], () => change({ keep })))}
+                </View>
+              </View>
+            )}
           </View>
-          <View style={styles.row}>
-            <Text style={[styles.body, { color: theme.ink }]}>{choice.mode === 'every' ? 'Every' : 'A new one'}</Text>
-            <Tap
-              aria-label="Fewer"
-              disabled={choice.n <= 1}
-              onPress={() => change({ n: choice.n - 1 })}
-              style={[styles.step, { borderColor: theme.line }]}
-              activeStyle={{ borderColor: theme.ink }}>
-              <Text style={[styles.body, { color: theme.ink }]}>−</Text>
-            </Tap>
-            <Text aria-label="How many" aria-live="polite" style={[styles.body, styles.count, { color: theme.ink }]}>
-              {choice.n}
-            </Text>
-            <Tap
-              aria-label="More"
-              disabled={choice.n >= REPEAT_MAX}
-              onPress={() => change({ n: choice.n + 1 })}
-              style={[styles.step, { borderColor: theme.line }]}
-              activeStyle={{ borderColor: theme.ink }}>
-              <Text style={[styles.body, { color: theme.ink }]}>+</Text>
-            </Tap>
-            <View role="radiogroup" aria-label="Days, weeks, months or years" style={styles.group}>
-              {/* The days picked are a week's or a month's: another unit starts with none. */}
-              {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change(unit === choice.unit ? {} : { unit, on: [] })))}
-            </View>
-            {choice.mode === 'after' && <Text style={[styles.body, { color: theme.ink }]}>after the last is done</Text>}
-          </View>
-          {/* Which days of the week, or of the month, it shows up on. With none picked it is
-              the day the count started on. */}
-          {choice.mode === 'every' && choice.unit === 'w' && (
-            <View style={styles.stack}>
-              <Text style={[styles.body, { color: theme.ink }]}>On:</Text>
-              <View role="group" aria-label="Days of the week" style={styles.group}>
-                {WEEKDAYS.map((w) => day(w.day, w.name, w.name))}
-              </View>
-            </View>
-          )}
-          {choice.mode === 'every' && choice.unit === 'm' && (
-            <View style={styles.stack}>
-              <Text style={[styles.body, { color: theme.ink }]}>On the:</Text>
-              <View role="group" aria-label="Days of the month" style={styles.month}>
-                {Array.from({ length: 31 }, (_, i) => day(i + 1, String(i + 1), ordinal(i + 1), true))}
-              </View>
-              {on.some((d) => d > 28) && <Text style={[styles.small, { color: theme.inkSoft }]}>In a shorter month it is the last day.</Text>}
-            </View>
-          )}
-          {choice.mode === 'every' && choice.unit === 'y' && (
-            <Text style={[styles.small, { color: theme.inkSoft }]}>On the date it starts on.</Text>
-          )}
-          {choice.mode === 'every' && (
-            <View style={styles.stack}>
-              <Text style={[styles.body, { color: theme.ink }]}>If the last one is still open:</Text>
-              <View role="radiogroup" aria-label="If the last one is still open" style={styles.group}>
-                {REPEAT_KEEPS.map((keep) => radio(choice.keep === keep, KEEP_WORDS[keep], () => change({ keep })))}
-              </View>
-            </View>
-          )}
           <View style={styles.row}>
             {!link && plain(`Repeat: ${repeatLabel(choice).replace(/^./, (c) => c.toLowerCase())}`, () => cmdMakeRepeat(id, choice, clock()), true)}
             {link?.role === 'instance' &&
@@ -185,16 +195,25 @@ const styles = StyleSheet.create({
   inside: { gap: 10, paddingTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   // A set of choices inside a row: it wraps within the width it is given (a phone's).
-  group: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' },
-  stack: { gap: 6 },
+  group: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, flexShrink: 1, flexGrow: 1, flexBasis: 200, maxWidth: '100%' },
+  stack: { gap: 6, flexShrink: 1, flexGrow: 1, flexBasis: 200 },
   // A month's days, seven to a row.
   month: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, maxWidth: 7 * 36 + 6 * 4 },
-  date: { width: 36, height: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 16 },
+  date: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 17 },
   body: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
-  choice: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderRadius: 18 },
-  step: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 18 },
-  count: { minWidth: 28, textAlign: 'center', fontWeight: '700' },
+  choice: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderRadius: 17 },
+  // The card and its rows: a setting's name in a column at the left, wrapping over its
+  // choices where the window is narrow.
+  card: { borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
+  summary: { flexDirection: 'row', alignItems: 'center', columnGap: 8, paddingVertical: 10, paddingHorizontal: 12 },
+  loop: { fontSize: 20, lineHeight: 24 },
+  setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6, paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  name: { width: 96 },
+  // Fewer, the count, more: one control.
+  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 17, overflow: 'hidden' },
+  step: { width: 34, height: 32, alignItems: 'center', justifyContent: 'center' },
+  count: { minWidth: 24, textAlign: 'center', fontWeight: '700' },
   action: { minHeight: ROW, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1, borderRadius: 4 },
   grow: { flexGrow: 1, alignItems: 'center' },
 });

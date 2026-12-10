@@ -48,7 +48,7 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     pad: false,
     slot: null,
     pinned: false,
-    countHidden: false, icon: null, color: null, hidden: false, laterRank: null,
+    countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null,
     due: null,
     fresh: false,
     repeat: null,
@@ -181,7 +181,8 @@ export function setSlot(rows: Rows, ctx: OpCtx, ids: Iterable<string>, slot: str
   for (const id of ids) {
     const r = out[id]
     if (!r || (!archived && !isLive(r)) || r.slot === slot) continue
-    out = { ...out, [id]: { ...r, slot, updatedAt: ctx.now() } }
+    // (Its place among its old hour's lines says nothing in the new one: it goes last there.)
+    out = { ...out, [id]: { ...r, slot, slotRank: null, updatedAt: ctx.now() } }
   }
   return out
 }

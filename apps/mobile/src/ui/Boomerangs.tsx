@@ -10,7 +10,7 @@ import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { GUTTER, LINE, serif, type Theme } from '../theme'
 
-// A section of the day's view (core/schedule.ts: Stale, Hourly Schedule, Future Dates,
+// A section of the day's view (core/schedule.ts: Tonight, Stale, Future Dates,
 // Recurring), drawn before the first of its lines. A tap folds it away or opens it; folded,
 // the heading stays, with how many lines it holds. The fold follows the account. The same
 // as the web's.
@@ -26,7 +26,7 @@ export function SectionHead({ head, theme }: { head: Head; theme: Theme }) {
         hitSlop={{ top: 8, bottom: 8 }}
         style={s.head}>
         <Text style={[s.fold, { color: theme.inkSoft }]}>{head.folded ? '▸' : '▾'}</Text>
-        {head.section === 'recurring' ? <Text style={[s.title, { color: theme.inkSoft }]}>↻</Text> : <LineIcon icon="hour" color={theme.inkSoft} ground={theme.paper} />}
+        {head.section === 'recurring' || head.section === 'tonight' ? <Text style={[s.title, { color: theme.inkSoft }]}>{head.section === 'tonight' ? '☾' : '↻'}</Text> : <LineIcon icon="hour" color={theme.inkSoft} ground={theme.paper} />}
         <Text style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
         <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
       </Pressable>
