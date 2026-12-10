@@ -77,19 +77,18 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await expect(rows.nth(1)).not.toHaveClass(/is-done/)
 
   // The hour's row shows no done-out-of-all count, and nothing crossed out (undone above).
-  await expect(page.getByText(/^\d+\/\d+$/)).toHaveCount(0)
-  await expect(page.getByText(/^✕\d+$/)).toHaveCount(0)
+  // (In the Hours screen: the sidebar's Hours item has the hours planned, "1/9".)
+  await expect(page.locator('.hours').getByText(/^\d+\/\d+$/)).toHaveCount(0)
+  await expect(page.locator('.hours').getByText(/^✕\d+$/)).toHaveCount(0)
   // The lines are the Inbox's: it has what has an hour in its bottom section.
   await goPads(page)
   await padTab(page, /^Inbox/).click()
   await expect(page.locator('.pad .row').filter({ hasText: 'Write the proposal' })).toHaveCount(0)
   await page.locator('.pad .section-head button', { hasText: 'Scheduled' }).click()
   await expect(page.locator('.pad .section-head ~ .row').filter({ hasText: 'Write the proposal' })).toHaveCount(1)
-  // Today is the view of the day, behind Hours' Today button: it shows them, under Hourly
-  // Schedule, and nothing else.
+  // Today is the view of the day, a mode of its own: it shows them and nothing else.
   await expect(padTab(page, /^Today/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Hours', exact: true }).click()
-  await page.getByRole('button', { name: /^Today: / }).click()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   // (One list since 2026-12-10: the lines with an hour have no heading of their own.)
   await expect(page.getByRole('button', { name: /^Hourly Schedule, / })).toHaveCount(0)
@@ -160,9 +159,10 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and its
   await expect(search).toBeHidden()
   await expect(rows.filter({ hasText: 'Call the bank' })).toHaveCount(1)
 
-  // Today, pinned under the hour as one button with its two counts: the line is in its
+  // Hours has no Today button (2026-12-10): the nav's Today is the way. The line is in its
   // list, and a line added there is given to the day with no hour.
-  await page.getByRole('button', { name: /^Today: \d+ to schedule, [1-9]\d* of \d+ hours? planned$/ }).click()
+  await expect(page.getByRole('button', { name: /^Today: / })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   await expect(rows.filter({ hasText: 'Call the bank' })).toHaveCount(1)
   await expect(page.getByRole('button', { name: /^Hourly Schedule, / })).toHaveCount(0)
@@ -187,8 +187,8 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and its
   await expect(rows.filter({ hasText: 'Water the plants' })).toHaveCount(1)
   await expect(rows.filter({ hasText: 'Water the plants' }).locator('.slot')).toHaveText('Today')
   await expectMode(page, 'Today')
-  await page.getByRole('button', { name: 'Hours', exact: true }).click()
-  await expect(page.getByRole('button', { name: /^Today: [1-9]\d* to schedule, / })).toBeVisible()
+  // Its tab counts the lines still waiting for an hour.
+  await expect(page.getByRole('tab', { name: /^Today, [1-9]\d* to schedule$/ })).toBeVisible()
 })
 
 // The hour picker in a real browser: hours that are apart with a tap on each, and on a

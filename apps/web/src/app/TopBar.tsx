@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { archivedInView, archiveOnScreen, archiveShown, setArchiveOlder, setArchivedShown, usePad } from '@hissypad/state'
-import { cmdDeleteDone, todayScreenShown } from '@hissypad/state'
+import { cmdDeleteDone, navCounts, todayScreenShown } from '@hissypad/state'
 import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
@@ -16,7 +16,7 @@ import { applyTheme, useTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
 import { GearIcon, HoursIcon, PadIcon, PlusIcon, SidebarIcon, TodayIcon } from './icons'
-import { NowCard } from './NowCard'
+import { NowCard, useNow } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
 export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'deleted' | 'settings'
@@ -126,6 +126,16 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // Fresh start is a way of looking at the pad, and Sort a screen of it, so the switcher
   // still says Pad. Deleted is no mode: nothing in the switcher is lit there.
   const mode = view === 'fresh' || view === 'sort' ? 'pad' : view
+  // Beside Today and Hours in the sidebar (Kevin, 2026-12-10): today's lines that wait for
+  // an hour, and how many of the hours left today have a line to do. The day's key is read
+  // so the numbers follow the day.
+  const all = usePad((s) => s.all)
+  const now = useNow()
+  const counts = useMemo(() => navCounts(all, now), [all, now])
+  const said = (m: 'pad' | 'hours' | 'today'): { n: string; title: string } | null =>
+    m === 'today' ? (counts.waiting > 0 ? { n: String(counts.waiting), title: `${counts.waiting} to schedule` } : null)
+    : m === 'hours' ? { n: `${counts.planned}/${counts.left}`, title: `${counts.planned} of ${counts.left} ${counts.left === 1 ? 'hour' : 'hours'} planned` }
+    : null
 
   function deleteDone() {
     const n = cmdDeleteDone()
@@ -242,12 +252,17 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
         </header>
       )
     }
-    const item = (m: (typeof MODES)[number]) => (
-      <button key={m.view} type="button" className="side-item" aria-current={mode === m.view ? 'page' : undefined} title={m.title} onClick={() => onView(m.view)}>
-        <span className="glyph"><m.icon /></span>
-        <span className="name">{m.label}</span>
-      </button>
-    )
+    // The number is in the title too, as a pad's is: the button's name stays the mode's.
+    const item = (m: (typeof MODES)[number]) => {
+      const count = said(m.view)
+      return (
+        <button key={m.view} type="button" className="side-item" aria-current={mode === m.view ? 'page' : undefined} title={count ? `${m.label}: ${count.title}` : m.title} onClick={() => onView(m.view)}>
+          <span className="glyph"><m.icon /></span>
+          <span className="name">{m.label}</span>
+          {count && <span className="n" aria-hidden="true">{count.n}</span>}
+        </button>
+      )
+    }
     return (
       <header className="top side">
         <div className="side-top">

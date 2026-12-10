@@ -47,11 +47,10 @@ async function swipe(page: Page, dx: number, dy: number, touch: boolean, hold?: 
 
 const tabs = (page: Page) => padNames(page).allTextContents()
 
-// Today is no tab (2026-12-04): it is behind Hours' Today button.
+// Today is no tab (2026-12-04): it is a mode of its own.
 async function padLines(page: Page, name: string): Promise<string> {
   if (name === 'Today') {
-    await page.getByRole('button', { name: 'Hours', exact: true }).click()
-    await page.getByRole('button', { name: /^Today: / }).click()
+    await page.getByRole('button', { name: 'Today', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   } else {
     await goPads(page)
