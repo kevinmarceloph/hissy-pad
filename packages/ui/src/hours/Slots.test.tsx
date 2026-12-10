@@ -293,6 +293,20 @@ describe('SlotPicker', () => {
     expect(onPick).toHaveBeenCalledWith(null);
   });
 
+  it('has Right Now: the hour the clock is in, whatever day is on screen, and not for a setting', async () => {
+    const onPick = vi.fn();
+    const view = await render(<SlotPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);
+    await fireEvent.press(screen.getByLabelText('The day after'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Right now, 2pm' }));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith('2026-11-19T14');
+    // A line already in this hour, and nothing else, has the button off.
+    await view.rerender(<SlotPicker key="here" value="2026-11-19T14" onPick={onPick} onCancel={() => {}} clock={clock} />);
+    expect(screen.getByRole('button', { name: 'Right now, 2pm' })).toHaveAttribute('aria-disabled', 'true');
+    await view.rerender(<SlotPicker key="setting" value={null} title="The right side" onPick={onPick} onCancel={() => {}} clock={clock} />);
+    expect(screen.queryByRole('button', { name: 'Right now, 2pm' })).toBeNull();
+  });
+
   it('gives the line to the day on screen with no hour, from the footer', async () => {
     const onPick = vi.fn();
     await render(<SlotPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);

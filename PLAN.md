@@ -561,6 +561,8 @@ To decide (Kevin): whether the watch's Today holds the scheduled and the late li
 
 ## Doing puts a line in this hour, 2026-11-27
 
+Undone on 2026-12-10 (Kevin: no more "automatically set to right now" when switching to Doing, and an easy Right Now in the schedule picker). `slotDoingHour` and `doingState` are gone: the switch and the widget's state action run `setState` alone. The hour picker (`SlotPicker`) has a Right Now box ahead of the day's two: a tap gives the lines the hour the clock is in (the calendar's day and hour), in place of what they had, whatever day the picker is on. It is off for a line that is in that hour and nothing else, away for a template or a line under one, and away when the picker is asked for a setting (Sort's right side), which outlives the hour. Where the hours are in rows (a narrow window, the phone) it has a row of its own. What is below is how it was.
+
 - Kevin: marking a line doing puts it in the current hour, so an hour tells the lines actually worked on in it from the ones crossed out after the fact. Done is unchanged: a line crossed out is not put in the hour, it only shows in that hour's done list (`✕N`).
 - `slotDoingHour` (`core/slot.ts`) adds the hour it is now to the line's slot, beside any hours it already had (9am plus 10am is `T09+2`, 9am plus 3pm is `T09,T15`). Only a line going into doing takes it, from open or from done; not a pad row, a divider, a blank line, or a line already in that hour. `doingState` (`state/commands.ts`) runs it ahead of `setState`, for the floating switch (`cmdSetState`) and the widget's state action. One undo step takes back both.
 - A top-level line of Today marked doing moves into its Scheduled section, since it now has an hour (`settleSchedule`).

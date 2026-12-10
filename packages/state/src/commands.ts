@@ -3,7 +3,7 @@
 // selection goes afterwards.
 import {
   buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
-  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, slotDoingHour, slotKey, todayKey, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type OpCtx, type Placement, type Rows,
+  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
 // dialog fallback; mobile: expo-clipboard). `html` is the same outline as nested lists,
@@ -281,17 +281,12 @@ export function cmdToggleCancelled(held?: readonly string[]) {
   if (ids.length) apply((rows, ctx) => toggleCancelled(rows, ctx, ids), { label: 'cmdToggleCancelled' })
 }
 
-// setState, plus the hour it is now for the lines it makes doing (slotDoingHour). Done
-// stays as it was: a line crossed out shows in its hour's done list, put in it or not.
-export function doingState(rows: Rows, ctx: OpCtx, ids: readonly string[], state: LineState, now: Date = new Date()): Rows {
-  const placed = state === 'doing' ? slotDoingHour(rows, ctx, ids, slotKey(todayKey(now), now.getHours())) : rows
-  return setState(placed, ctx, ids, state)
-}
-
-// The floating switch: each side puts the lines in its state (open, doing, done).
+// The floating switch: each side puts the lines in its state (open, doing, done). Doing
+// gives a line no hour (Kevin, 2026-12-10; it added the hour it is now from 2026-11-27
+// until then): the hour picker's Right Now is how a line gets this hour.
 export function cmdSetState(state: LineState) {
   const ids = targets()
-  if (ids.length) apply((rows, ctx) => doingState(rows, ctx, ids, state), { label: 'cmdSetState' })
+  if (ids.length) apply((rows, ctx) => setState(rows, ctx, ids, state), { label: 'cmdSetState' })
 }
 
 // Fold or unfold. With every target that has lines under it already folded, they all
