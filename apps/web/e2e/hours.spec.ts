@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectMode, goPads, openPad, padTab, toList } from './nav'
+import { expectMode, expectWaiting, goPads, openPad, padTab, toList } from './nav'
 
 // An open hour is drawn by the pad itself (the store shows that hour: openSlot), so this
 // checks in a real browser what the shared screens' tests cannot: that the pad's rows,
@@ -201,7 +201,7 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and its
   await expect(rows.filter({ hasText: 'Water the plants' }).locator('.slot')).toHaveText('Today')
   await expectMode(page, 'Today')
   // Its tab counts the lines still waiting for an hour.
-  await expect(page.getByRole('tab', { name: /^Today, [1-9]\d* to schedule$/ })).toBeVisible()
+  await expectWaiting(page, '[1-9]\\d*')
 })
 
 // The hour picker in a real browser: hours that are apart with a tap on each, and on a

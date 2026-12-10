@@ -1120,6 +1120,10 @@ Kevin: "Future Dates should be at the top, no more header (since it's the top-mo
 - Sort has a scope (`SortScope` in the store): the pad, today's lines, or one group of Later. Today's Sort is a note under the Today screen's tabs, shown while the day has a line left to do. In a scope that is not a pad the queue is the view's open lines, right keeps a line that is today's already (or gives a Later line to today in place of its reminder), left sends it to Later, Cycle deals it again without moving it, and Close goes back to the tab.
 - Checked: Vitest, Playwright (desktop and phone profiles), and in the browser at both widths. The phone's headings and Sort are the same code paths, typechecked only.
 
+## Later is a sidebar item, 2026-12-11
+
+Kevin: "On web/desktop: Later should be a separate sidebar item separate from Today." With the sidebar (`useDesk()`: the Mac app, a browser at 900px and wider) Later is an item under Today, and an icon of the folded rail, with its Now count beside it. Each of the two is then a screen with no tabs: the web has a `later` view (`#later`) and hands `HoursApp` `screen="later"` or `split`, which `TodayScreen` takes as `only`. With no sidebar, and on the phone, the Today screen keeps its two tabs; `#later` there opens it on the Later tab, and a window dragged across 900px stays on Later either way. Nothing in the store changed.
+
 ## Pads is a list, then a pad, 2026-12-10
 
 Kevin: "let's switch from horizontal pad list display to having a two-tier list of pads > pad contents screen structure. Basically the sidebar setup but the sidebar would take up the whole screen, and the pad view would have a back button or list button to get back to the list pads."

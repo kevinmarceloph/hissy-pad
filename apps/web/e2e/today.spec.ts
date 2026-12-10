@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { pickLater } from './later'
-import { expectPadOpen, goPads, newPad, openPad, padNames, toList } from './nav'
+import { expectPadOpen, expectWaiting, goPads, newPad, openPad, padNames, toList } from './nav'
 
 // Today is a view, not a pad: the lines given to the day, from every pad. In a real browser:
 // a line of the Inbox is given to today with no hour from the toolbar's Hour… picker, Today
@@ -66,7 +66,7 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   // Today's tab counts it, and Today shows it and nothing else. No line has an hour: no
   // heading.
   await page.getByRole('button', { name: 'Today', exact: true }).click()
-  await expect(page.getByRole('tab', { name: 'Today, 1 to schedule' })).toBeVisible()
+  await expectWaiting(page, '1')
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   await expect(page.locator('.pad .row')).toHaveCount(1)
   expect(await lines(page)).toEqual(['call the dentist'])
@@ -95,11 +95,11 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
 
   // Today's tab counts both, and Today has them after a reload.
   await page.getByRole('button', { name: 'Today', exact: true }).click()
-  await expect(page.getByRole('tab', { name: 'Today, 2 to schedule' })).toBeVisible()
+  await expectWaiting(page, '2')
   await page.waitForTimeout(1000)
   await page.reload()
   await page.getByRole('button', { name: 'Today', exact: true }).click()
-  await expect(page.getByRole('tab', { name: 'Today, 2 to schedule' })).toBeVisible()
+  await expectWaiting(page, '2')
   await expect(page.locator('.pad .row')).toHaveCount(2)
   expect(await lines(page)).toEqual(['call the dentist', 'buy stamps'])
   expect(errors).toEqual([])
