@@ -7,7 +7,7 @@ import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from '../app/icons'
 
-// A section of the day's view (core/schedule.ts: Tonight, Stale, Future Dates,
+// A section of the day's view (core/schedule.ts: Hourly Items, Tonight, Leftovers, Future Dates,
 // Recurring), or one of the Inbox's two at its bottom (Scheduled and Later), drawn before the first of its lines. A press folds it away or opens it; folded,
 // the heading stays, with how many lines it holds. The fold follows the account.
 export function SectionHead({ head }: { head: Head }) {

@@ -140,7 +140,7 @@ describe('folding a section of Today', () => {
     expect(seen()).toBe('A B')
   })
 
-  it('a line added at the end of Today goes above every section, Stale too', () => {
+  it('a line added at the end of Today goes above every section, Leftovers too', () => {
     const { day } = dayNow()
     const before = new Date(`${day}T12:00:00`)
     before.setDate(before.getDate() - 1)

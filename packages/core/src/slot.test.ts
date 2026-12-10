@@ -518,7 +518,7 @@ describe('the day\'s view', () => {
     const again = unscopeSlot(next, KEY, shown, changedRows(shown.rows, moveNodes(shown.rows, ctx, ['h1'], { parentId: null, afterId: null })))
     expect(again.map((r) => r.id)).toEqual(['h1'])
     expect(roots(scopeSlot({ ...next, h1: again[0]! }, KEY).rows).slice(0, 3)).toEqual(['h1', 'w2', 'i1'])
-    // A late line moved up above the list stays late: Stale is not left by a move.
+    // A late line moved up above the list stays late: Leftovers is not left by a move.
     const late = unscopeSlot(all, KEY, view, changedRows(view.rows, moveNodes(view.rows, ctx, ['i3'], { parentId: null, afterId: null })))
     expect(late.find((r) => r.id === 'i3')!.slot).toBe('2026-11-28')
     expect(roots(scopeSlot(merged(late), KEY).rows)).toEqual(['i1', 'h1', 'w2', 'h2', 'w1', 'i2', 'i3', 'i5'])

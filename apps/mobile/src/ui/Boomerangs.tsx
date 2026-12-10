@@ -10,7 +10,7 @@ import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { GUTTER, LINE, serif, type Theme } from '../theme'
 
-// A section of the day's view (core/schedule.ts: Tonight, Stale, Future Dates,
+// A section of the day's view (core/schedule.ts: Hourly Items, Tonight, Leftovers, Future Dates,
 // Recurring), drawn before the first of its lines. A tap folds it away or opens it; folded,
 // the heading stays, with how many lines it holds. The fold follows the account. The same
 // as the web's.

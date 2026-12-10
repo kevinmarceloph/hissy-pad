@@ -1,10 +1,10 @@
 // Today is a view (Kevin, 2026-11-29; a pad until then): every line given to the day, from
-// every pad, as slot.ts makes it (scopeSlot with a day key). Since 2026-12-10 it is one list
-// with no heading: the day's own lines, then the lines with an hour in the day, earliest
-// first (the Hourly Schedule heading is gone). Under the list, each with a heading that
-// folds: Tonight (the lines given to the day's night), Stale (the day's own lines that are
-// late: given to an earlier day, or to hours of one, and still open), Future Dates and
-// Recurring. Within the day's own lines, an hour's and the night's, the order is the view's
+// every pad, as slot.ts makes it (scopeSlot with a day key). First the day's own lines, with
+// no heading; then, each with a heading that folds: Hourly Items (the lines with an hour in
+// the day, earliest first; one list with the day's own for a few hours of 2026-12-10, and
+// Hourly Schedule before), Tonight (the lines given to the day's night), Leftovers (Stale
+// until 2026-12-10: the day's own lines that are late, given to an earlier day, or to hours
+// of one, and still open), Future Dates and Recurring. Within the day's own lines, an hour's and the night's, the order is the view's
 // own, kept on each line as `slotRank` (slot.ts).
 import type { NodeRow, Rows } from './types'
 import { isBlank, compareSiblings, type FlatRow } from './tree'
@@ -143,17 +143,18 @@ export function overdueHours(all: Rows, day: string, start: number, now: string)
   return { count, first }
 }
 
-// The day's view in sections (Kevin, 2026-12-04): under the day's list, which has no
-// heading, come Tonight, Stale, Future Dates and Recurring, each with a heading that
-// folds it away. Which ones are folded follows the account (an hour_settings row, kept by
-// the hours side); Recurring starts folded.
-// (Until 2026-12-10 the lines with an hour had a section too, 'scheduled', "Hourly Schedule":
-// a kept setting that names it is read as if it did not.)
+// The day's view in sections (Kevin, 2026-12-04): under the day's own lines, which have no
+// heading, come Hourly Items, Tonight, Leftovers, Future Dates and Recurring, each with a
+// heading that folds it away. Which ones are folded follows the account (an hour_settings
+// row, kept by the hours side); Recurring starts folded.
+// (Kevin, 2026-12-10, later: "separate the day tasks and Hourly Items again, and put the
+// Leftovers after that". The lines with an hour are a section again, 'scheduled', and the
+// late ones, still 'stale' in the code and in the kept setting, are called Leftovers.)
 // ('timed' and 'away' are no sections of a day: they are the Inbox's two, Scheduled and
 // Later, see shelveTimed. They fold and are kept the same way, so they are named here.)
-export type DaySection = 'tonight' | 'stale' | 'upcoming' | 'recurring' | 'timed' | 'away'
-export const DAY_SECTIONS: readonly DaySection[] = ['tonight', 'stale', 'upcoming', 'recurring', 'timed', 'away']
-export const SECTION_TITLE: Record<DaySection, string> = { tonight: 'Tonight', stale: 'Stale', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled', away: 'Later' }
+export type DaySection = 'scheduled' | 'tonight' | 'stale' | 'upcoming' | 'recurring' | 'timed' | 'away'
+export const DAY_SECTIONS: readonly DaySection[] = ['scheduled', 'tonight', 'stale', 'upcoming', 'recurring', 'timed', 'away']
+export const SECTION_TITLE: Record<DaySection, string> = { scheduled: 'Hourly Items', tonight: 'Tonight', stale: 'Leftovers', upcoming: 'Future Dates', recurring: 'Recurring', timed: 'Scheduled', away: 'Later' }
 // (The Inbox's two start folded: Kevin, 2026-12-10.)
 export const INBOX_SECTIONS: readonly DaySection[] = ['timed', 'away']
 export const FOLDED_DEFAULT: readonly DaySection[] = ['recurring', 'timed', 'away']
@@ -177,8 +178,7 @@ export function daySection(r: NodeRow | undefined, day: DayKey): DaySection | nu
   const p = dayPlace(r, day)
   if (!p) return null
   if (p.part === 'own') return p.late > 0 ? 'stale' : null
-  // (A line with an hour is part of the day's one list.)
-  return p.part === 'scheduled' ? null : p.part
+  return p.part
 }
 
 export interface SectionHead {
