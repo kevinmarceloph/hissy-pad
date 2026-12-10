@@ -34,7 +34,7 @@ const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; ic
 export type Side = { go: (view: 'pad', open: () => void) => void }
 
 // `onCreate` opens the new item's card (the + of the nav). `onArchived` opens the Archive
-// at one line: an archived line found in Search. With `side` (the Mac app) the same
+// at one line: an archived line found in Search. With `side` (the Mac app, and a browser on a wide window: `useDesk`) the same
 // bar is a column at the left of the window: the modes as a list, with every pad and every
 // category in it, and the account line at its foot.
 export function TopBar({ view, onView, onCreate, onArchived, side }: { view: View; onView: (view: View) => void; onCreate: () => void; onArchived: (id: string) => void; side?: Side }) {
@@ -184,7 +184,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   // column's title stand in for it, and the app fills or restores its window.
   const desk = side !== undefined
   useEffect(() => {
-    if (!desk) return
+    if (!desk || !isMacApp()) return
     const onDouble = (e: MouseEvent) => {
       const at = e.target as HTMLElement
       if (!at.closest?.('.side-top, .desk-head') && !at.matches?.('.top.side')) return
