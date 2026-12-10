@@ -77,11 +77,11 @@ export function GearIcon({ color, ground }: { color: string; ground: string }) {
 }
 
 // New item: a plus.
-export function PlusIcon({ color }: { color: string }) {
+export function PlusIcon({ color, size = 14, stroke = W }: { color: string; size?: number; stroke?: number }) {
   return (
     <View style={i.box}>
-      <View style={{ position: 'absolute', width: 14, height: W, borderRadius: 1, backgroundColor: color }} />
-      <View style={{ position: 'absolute', width: W, height: 14, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ position: 'absolute', width: size, height: stroke, borderRadius: 1, backgroundColor: color }} />
+      <View style={{ position: 'absolute', width: stroke, height: size, borderRadius: 1, backgroundColor: color }} />
     </View>
   )
 }
@@ -127,9 +127,15 @@ export function BottomNav({ mode, onMode, onNew, onMenu, menuOn = false, theme }
     <View style={[i.nav, { borderTopColor: theme.rule, backgroundColor: theme.paper }]}>
       <View accessibilityRole="tablist" style={i.navModes}>
         {MODES.slice(0, 2).map(cell)}
-        {/* The + is no mode: it opens the new item's card over whichever is open. */}
+        {/* The + is no mode: it opens the new item's card over whichever is open. It is the create
+            button (Kevin, 2026-12-10): a filled circle of the accent, larger than the icons beside
+            it and raised a little over the nav's top line. The whole cell still takes the tap. */}
         <Pressable accessibilityRole="button" accessibilityLabel="New item" accessibilityHint="A line with its pad and hour" onPress={onNew} style={[i.navCell, { backgroundColor: theme.paper, borderTopColor: 'transparent' }]}>
-          <PlusIcon color={theme.inkMute} />
+          {({ pressed }) => (
+            <View style={[i.navCreate, { backgroundColor: theme.accent, borderColor: theme.paper, opacity: pressed ? 0.85 : 1 }]}>
+              <PlusIcon color={theme.paper} size={18} stroke={2} />
+            </View>
+          )}
         </Pressable>
         {cell(MODES[2]!)}
       </View>
@@ -147,4 +153,5 @@ const i = StyleSheet.create({
   nav: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
   navModes: { flex: 4, flexDirection: 'row' },
   navCell: { flex: 1, height: 48, borderTopWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  navCreate: { width: 50, height: 50, borderRadius: 25, borderWidth: 2, alignItems: 'center', justifyContent: 'center', transform: [{ translateY: -7 }], shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
 })
