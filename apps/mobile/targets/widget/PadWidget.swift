@@ -5,6 +5,8 @@
 // A tap on the bullet moves the line on through open, doing and done (LineRow, in
 // HourWidget.swift); a crossed-out line stays in the list, crossed out, as it does in the
 // pad. The app writes the state for real when it is next in front.
+// A tap on a line's words opens the app on that line, selected, and a tap anywhere else on
+// the pad itself (Today's mode for Today).
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -78,7 +80,9 @@ struct PadView: View {
       }
       if let pad = entry.pad, !pad.items.isEmpty {
         ForEach(Array(pad.items.prefix(rows))) { item in
-          LineRow(item: item)
+          // A small widget is one tap target (its bullets aside): there the whole of it
+          // opens the pad.
+          LineRow(item: item, link: family == .systemSmall ? nil : appURL("line", pad: pad.id, line: item.id))
         }
       } else {
         Text(entry.ready ? "Nothing in \(entry.pad?.name ?? entry.name)." : "Open the app once and this fills in.")

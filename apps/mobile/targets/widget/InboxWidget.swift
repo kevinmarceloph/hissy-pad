@@ -49,12 +49,20 @@ struct InboxProvider: AppIntentTimelineProvider {
 
 let serif = Font.Design.serif
 
-// hissypad://add?pad=… and hissypad://pad?pad=…; the app's end is handleWidgetUrl (src/widget.ts).
-func appURL(_ path: String, pad: String) -> URL {
+// The links a tap opens the app with; the app's end is handleWidgetUrl (src/widget.ts), which
+// goes to the screen the widget was showing:
+//   hissypad://pad?pad=…           the widget itself: its pad, or Today
+//   hissypad://hours               the Current hour: Hours, on the hour it is now
+//   hissypad://line?pad=…&id=…     a line of the widget's list: that line, selected
+//   hissypad://add?pad=…           the +: the new item's card, over that screen
+func appURL(_ path: String, pad: String? = nil, line: String? = nil) -> URL {
   var parts = URLComponents()
   parts.scheme = "hissypad"
   parts.host = path
-  parts.queryItems = [URLQueryItem(name: "pad", value: pad)]
+  var items: [URLQueryItem] = []
+  if let pad { items.append(URLQueryItem(name: "pad", value: pad)) }
+  if let line { items.append(URLQueryItem(name: "id", value: line)) }
+  if !items.isEmpty { parts.queryItems = items }
   return parts.url ?? URL(string: "hissypad://")!
 }
 
@@ -117,11 +125,14 @@ struct InboxView: View {
         }
       }
       if let top {
-        Text(top.text.isEmpty ? "(blank line)" : top.text)
-          .font(.system(size: family == .systemLarge ? 20 : 18, design: serif))
-          .foregroundStyle(Color("ink"))
-          .lineLimit(family == .systemLarge ? 3 : 2)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        // A tap on a line's words opens the app on that line; anywhere else, on the pad.
+        Link(destination: appURL("line", pad: pad.id, line: top.id)) {
+          Text(top.text.isEmpty ? "(blank line)" : top.text)
+            .font(.system(size: family == .systemLarge ? 20 : 18, design: serif))
+            .foregroundStyle(Color("ink"))
+            .lineLimit(family == .systemLarge ? 3 : 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
         if top.subs > 0 && family == .systemLarge {
           Text("+\(top.subs) under it").font(.system(size: 12, design: serif)).foregroundStyle(Color("inkMute"))
         }
@@ -133,10 +144,13 @@ struct InboxView: View {
         if family == .systemLarge {
           Rectangle().fill(Color("rule")).frame(height: 1)
           ForEach(rest) { item in
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-              Circle().fill(Color("inkMute")).frame(width: 4, height: 4).offset(y: -3)
-              Text(item.text.isEmpty ? "(blank line)" : item.text)
-                .font(.system(size: 15, design: serif)).foregroundStyle(Color("inkSoft")).lineLimit(1)
+            Link(destination: appURL("line", pad: pad.id, line: item.id)) {
+              HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle().fill(Color("inkMute")).frame(width: 4, height: 4).offset(y: -3)
+                Text(item.text.isEmpty ? "(blank line)" : item.text)
+                  .font(.system(size: 15, design: serif)).foregroundStyle(Color("inkSoft")).lineLimit(1)
+                Spacer(minLength: 0)
+              }
             }
           }
           if pad.count > rest.count + 1 {

@@ -28,6 +28,7 @@ import { BottomNav, Brand, type Mode } from './TopIcons'
 import { MenuScreen } from './MenuScreen'
 import { CreateSheet, openCreate, useCreating } from './Create'
 import { useKeyboardHeight } from '../keyboard'
+import { useWidgetScreen } from '../widget'
 
 interface Drag {
   ids: string[]
@@ -133,6 +134,20 @@ export function Pad() {
     // line found in Search), the mode follows it there.
     if (todayShown(st) && !todayShown(was) && shownMode.current !== 'today') setMode('today')
   }), [])
+  // A tap on a widget goes to the screen the widget was showing (the store already shows the
+  // pad, the day or the line): out of the menu, Deleted, Sort and any sheet over the modes.
+  // Hours goes back to the hour it is now, which is what its widget draws.
+  const [hourNow, setHourNow] = useState(0)
+  useWidgetScreen((to) => {
+    Keyboard.dismiss()
+    setDeleted(false)
+    setSheet(null)
+    setAssign(null)
+    setPicking(null)
+    setSending(null)
+    if (to === 'hours') setHourNow((n) => n + 1)
+    setMode(to)
+  })
   // The pad's list is on screen: in the Pad mode.
   const padShown = screen === 'pad'
   // The hour picker the toolbar's "Hour…" (behind More) opens.
@@ -689,7 +704,7 @@ export function Pad() {
         <View style={s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
               the toolbar and the floating buttons below act on them. */}
-          <HoursApp brand={<Brand theme={theme} />} screen={screen === 'today' ? 'today' : 'focus'} onToday={() => switchMode('today')} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : <SubRows today theme={theme} />)} />
+          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={screen === 'today' ? 'today' : 'focus'} onToday={() => switchMode('today')} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : <SubRows today theme={theme} />)} />
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}

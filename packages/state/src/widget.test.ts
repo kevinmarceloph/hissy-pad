@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { idOf, listPads, setSlot } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
-import { applyAll, dayNow, loadPad, openToday, usePad } from './store'
+import { applyAll, dayNow, loadPad, openArchive, openSlot, openToday, todayShown, usePad, zoomTo } from './store'
 import { undo } from './history'
 import { cmdNewPad, cmdMoveToPad } from './pads'
 import { select } from './selection'
@@ -9,7 +9,7 @@ import { openPad } from './store'
 import { cmdToggleDone } from './commands'
 import { setSortTarget } from './sort'
 import { loadBoomerangDistance } from './boomerang'
-import { cmdAddToPad, cmdWidgetActions, widgetHourKey, widgetPadName, widgetSnapshot, WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY } from './widget'
+import { cmdWidgetGo, widgetLink, cmdAddToPad, cmdWidgetActions, widgetHourKey, widgetPadName, widgetSnapshot, WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY } from './widget'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
@@ -263,5 +263,83 @@ describe('the widget', () => {
     // A line marked done stays in its hour.
     cmdWidgetActions([{ dir: 'state', id: id('B'), state: 'done' }])
     expect(widgetSnapshot(all(), { left: null, right: null }, { now }).hours['2026-11-25T14']!.items.map((i) => i.state ?? 'open')).toEqual(['done', 'done', 'open', 'doing'])
+  })
+
+  // ---- a tap on a widget ---------------------------------------------------------------
+
+  it('reads a widget\'s links, and leaves the others alone', () => {
+    expect(widgetLink('hissypad://pad?pad=today')).toEqual({ to: 'pad', pad: 'today' })
+    expect(widgetLink('hissypad://pad')).toEqual({ to: 'pad', pad: WIDGET_MAIN })
+    expect(widgetLink('hissypad://add?pad=hour')).toEqual({ to: 'add', pad: 'hour' })
+    expect(widgetLink('hissypad://hours')).toEqual({ to: 'hours' })
+    expect(widgetLink('hissypad://line?id=a%20b&pad=main')).toEqual({ to: 'line', id: 'a b', pad: 'main' })
+    expect(widgetLink('hissypad://line?pad=x&id=y')).toEqual({ to: 'line', id: 'y', pad: 'x' })
+    // A line's link with no line is the widget's own.
+    expect(widgetLink('hissypad://line?pad=x')).toEqual({ to: 'pad', pad: 'x' })
+    for (const other of ['hissypad://auth?code=1', 'hissypad://card?id=1', 'hissypad://expo-sharing', 'hissypad://padding', 'hissypad://hours-off', 'https://pad']) {
+      expect(widgetLink(other)).toBeNull()
+    }
+  })
+
+  it('a tap on a widget shows its pad, Today or Hours, from wherever the app was', () => {
+    const work = cmdNewPad('Work')!
+    openPad(null)
+    const shown = () => usePad.getState()
+    // From an open hour (the Hours mode) to a pad.
+    openSlot('2026-11-25T14')
+    expect(cmdWidgetGo({ to: 'pad', pad: work })).toBe('pad')
+    expect(shown()).toMatchObject({ padId: work, slotId: null, dayId: null })
+    // From the Archive, and from a line zoomed into (a card), to the Inbox.
+    openArchive()
+    expect(cmdWidgetGo({ to: 'pad', pad: WIDGET_MAIN })).toBe('pad')
+    expect(shown()).toMatchObject({ padId: null, archive: false })
+    zoomTo(id('B'))
+    expect(cmdWidgetGo({ to: 'pad', pad: WIDGET_INBOX })).toBe('pad')
+    expect(shown()).toMatchObject({ padId: null, zoomId: null })
+    // A pad that is gone is the Inbox.
+    openPad(work)
+    expect(cmdWidgetGo({ to: 'pad', pad: 'no-such-pad' })).toBe('pad')
+    expect(shown().padId).toBeNull()
+    // Today is the day's view, Hours no view of the store's.
+    expect(cmdWidgetGo({ to: 'pad', pad: WIDGET_TODAY })).toBe('today')
+    expect(todayShown()).toBe(true)
+    expect(cmdWidgetGo({ to: 'hours' })).toBe('hours')
+    expect(cmdWidgetGo({ to: 'pad', pad: WIDGET_HOUR })).toBe('hours')
+    expect(todayShown()).toBe(true)
+    // An add ends on the screen the new item will be on.
+    expect(cmdWidgetGo({ to: 'add', pad: work })).toBe('pad')
+    expect(shown()).toMatchObject({ padId: work, dayId: null })
+    expect(cmdWidgetGo({ to: 'add', pad: WIDGET_TODAY })).toBe('today')
+    expect(cmdWidgetGo({ to: 'add', pad: WIDGET_HOUR })).toBe('hours')
+  })
+
+  it('a tap on a line of a widget goes to the line and selects it', () => {
+    const work = cmdNewPad('Work')!
+    openPad(null)
+    select([id('C')], id('C'))
+    cmdMoveToPad(work)
+    openPad(null)
+    const shown = () => usePad.getState()
+    // A pad's line, from another pad.
+    expect(cmdWidgetGo({ to: 'line', id: id('C'), pad: work })).toBe('pad')
+    expect(shown()).toMatchObject({ padId: work, selection: [id('C')] })
+    expect(shown().reveal?.id).toBe(id('C'))
+    // Today's line stays in Today, though it lives in a pad.
+    applyAll((rows, ctx) => setSlot(rows, ctx, [id('C'), id('A')], day()), { label: 'test' })
+    openPad(null)
+    expect(cmdWidgetGo({ to: 'line', id: id('C'), pad: WIDGET_TODAY })).toBe('today')
+    expect(todayShown()).toBe(true)
+    expect(shown().selection).toEqual([id('C')])
+    // An Inbox line the widget was drawn with, given to today since: it is in Today now.
+    openPad(work)
+    expect(cmdWidgetGo({ to: 'line', id: id('A'), pad: WIDGET_MAIN })).toBe('today')
+    expect(shown().selection).toEqual([id('A')])
+    // The Current hour's line is in the hour Hours opens on.
+    expect(cmdWidgetGo({ to: 'line', id: id('A'), pad: WIDGET_HOUR })).toBe('hours')
+    // A line that is gone leaves the widget's pad, or Today.
+    expect(cmdWidgetGo({ to: 'line', id: 'gone', pad: work })).toBe('pad')
+    expect(shown()).toMatchObject({ padId: work, dayId: null, selection: [] })
+    expect(cmdWidgetGo({ to: 'line', id: 'gone', pad: WIDGET_TODAY })).toBe('today')
+    expect(shown().selection).toEqual([])
   })
 })
