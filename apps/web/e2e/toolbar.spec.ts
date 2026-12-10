@@ -151,3 +151,22 @@ test('on a desktop the floating buttons sit above the bar, on screen', async ({ 
   await page.getByRole('radio', { name: 'Doing' }).click()
   await expect(page.locator('.row.is-doing')).toHaveCount(1)
 })
+
+// With the sidebar, the new item's card covers the page beside it: the sidebar stays in
+// view, and a press on it keeps the item, closes the card and lands on what was pressed.
+test('the new item\'s card leaves the sidebar in view, and a press on the sidebar keeps the item', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 900, 'the sidebar is at 900px and wider')
+  await page.goto('/#pad')
+  await page.getByRole('button', { name: 'New item' }).click()
+  const card = page.locator('dialog.create')
+  await expect(card).toBeVisible()
+  const side = (await page.locator('.top.side').boundingBox())!
+  expect((await card.boundingBox())!.x).toBeGreaterThanOrEqual(side.x + side.width - 1)
+  await page.keyboard.type('Beside the sidebar')
+  const today = (await page.locator('.top.side').getByRole('button', { name: /^Today/ }).boundingBox())!
+  await page.mouse.click(today.x + today.width / 2, today.y + today.height / 2)
+  await expect(card).toHaveCount(0)
+  await expect(page).toHaveURL(/#today$/)
+  await page.goto('/#pad')
+  await expect(page.locator('.row .text', { hasText: /^Beside the sidebar$/ })).toBeVisible()
+})

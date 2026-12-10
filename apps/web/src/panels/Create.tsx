@@ -111,6 +111,14 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
         line?.setSelectionRange(line.value.length, line.value.length)
       }}
       onClose={() => finish(true)}
+      onClick={(e) => {
+        // With the sidebar in view beside the card, a press on it keeps the item, closes the
+        // card and then lands on what was pressed: the dialog is modal, so the press comes here.
+        if (e.target !== e.currentTarget || e.clientX >= e.currentTarget.getBoundingClientRect().left) return
+        const { clientX, clientY } = e
+        finish(true)
+        setTimeout(() => (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.click(), 0)
+      }}
     >
       {/* As Sort's: the title, then the way out as a link, and the card's round buttons at the
           right, over the card. What keeps the card (Add) is under it, where Sort's sends are. */}
