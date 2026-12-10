@@ -1,5 +1,9 @@
 # HissyPad
 
+HissyPad is an outline that stays open: one page for what is on your mind, with Sort to decide what is today and Hours to give lines an hour. It works offline on the web, iPhone, Android and the Mac. Sign in and it syncs, with every device keeping a full copy. Live at https://hissypad.marcelo.ph. Your data: [privacy](apps/web/public/privacy.html), and Settings > Export… or Delete account… in the app.
+
+Licensed under the [GNU AGPL v3](LICENSE): you can use, change and host it, and a hosted copy has to share its code too.
+
 One freeform outline, always open. The top of the page is what needs attention next. Drag things around in a hierarchy, multi-select, cross things out. Nothing else. Design and roadmap in [PLAN.md](PLAN.md); a map of the code in [docs/MAP.md](docs/MAP.md).
 
 ```

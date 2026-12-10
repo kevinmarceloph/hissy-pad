@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/legal.css" />
+    <title>Privacy · HissyPad</title>
+  </head>
+  <body>
+    <!-- Written 2026-12-08 from what the code stores; blanks filled by Kevin 2026-12-10. Keep it true: a new place data goes is a change here (CLAUDE.md, "Going public"). -->
+    <h1>Privacy</h1>
+    <p class="when">Last changed December 14, 2026</p>
+
+    <p>HissyPad is an outline you type into. This page says what it keeps, where, who can read it, and how to take it all with you or delete it. The code is open, so you can check every word of this at <a href="https://github.com/kevinmarceloph/hissy-pad">github.com/kevinmarceloph/hissy-pad</a>.</p>
+
+    <h2>Without an account</h2>
+    <p>Everything you type stays on your device: in the browser's storage on the web, in the app's own database on a phone or a Mac. Nothing is sent anywhere. Clearing the browser's data for this site, or deleting the app, deletes it.</p>
+
+    <h2>With an account</h2>
+    <p>Signing in turns on sync: a copy of your data is kept on our server so every device you sign in on shows the same thing. What is kept:</p>
+    <ul>
+      <li><b>Your account</b>: your email address, and if you sign in with Google, the name and picture Google gives with it.</li>
+      <li><b>Your lines</b>: their words, where they sit, whether they are done, their hours and days, and your pads' names and looks. Archived and deleted lines are kept too, so they can be brought back, until you delete your account.</li>
+      <li><b>Your hours</b>: what you wrote for each hour, your day start and chime settings.</li>
+      <li><b>An edit history</b>: the server keeps the version a change replaced, for 30 days, so a bad sync can be undone. Then it is removed.</li>
+      <li><b>Capture tokens</b>, if a share sheet or a script adds lines for you: only a fingerprint of each token, never the token.</li>
+      <li><b>A Telegram link</b>, if you link the Telegram bot: your chat's number, and the conversation with the bot.</li>
+    </ul>
+    <p>We don't keep analytics, there are no ads, and no cookies are set. Your data is never sold or shared for marketing.</p>
+
+    <h2>Where it is kept</h2>
+    <ul>
+      <li>The database is on <a href="https://supabase.com">Supabase</a>, in Mumbai, India (AWS ap-south-1). It also sends the sign-in emails.</li>
+      <li>The site's files are served by <a href="https://render.com">Render</a>. Like any web host, it sees your IP address when you load the page.</li>
+      <li>When you capture a link with no title, our server fetches that page once to read its title. The page's site sees our server, not you.</li>
+      <li>If you use the Telegram bot, your question and the lines it needs to answer are sent to <a href="https://www.anthropic.com">Anthropic</a> (Claude) to write the answer, and pass through <a href="https://telegram.org">Telegram</a>. Anthropic does not train on them. If you don't use the bot, nothing goes to either.</li>
+      <li>Google, only if you choose to sign in with Google.</li>
+    </ul>
+
+    <h2>Who can read it</h2>
+    <p>Only you, through your account. Each account's rows are locked to it in the database itself. Your data is encrypted on its way to the server and on the server's disks, but it is not end-to-end encrypted: whoever runs the server (Kevin Marcelo) could technically read it. We look only when you ask us to (to fix a sync problem, say), or when the law requires it.</p>
+
+    <h2>Taking it with you</h2>
+    <p>Settings &gt; Export… gives you every pad as plain text, and one JSON file with everything: every line (archived and deleted ones too), your hours and settings. It works with no account and no network.</p>
+
+    <h2>Deleting it</h2>
+    <p>Settings &gt; Delete account… deletes your account and every row of yours from the server right away, the edit history included, and empties the device you did it from. Other devices keep their own copy until you sign out there or delete the app. The database's daily backups are kept for 7 days, so a backup that still holds your data is gone within 7 days of the deletion.</p>
+
+    <h2>Children</h2>
+    <p>HissyPad is not meant for children under 13, and we don't knowingly keep accounts for them.</p>
+
+    <h2>Changes and questions</h2>
+    <p>If this page changes in a way that matters, the date at the top changes and the app says so. Questions, or a request about your data: <a href="mailto:kevin@marcelo.ph">kevin@marcelo.ph</a>.</p>
+
+    <footer><a href="/">HissyPad</a> · <a href="/terms.html">Terms</a></footer>
+  </body>
+</html>

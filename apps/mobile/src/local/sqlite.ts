@@ -78,7 +78,7 @@ const UPSERT_NODE =
   `insert into nodes (${NODE_COLUMNS.join(', ')}) values (${NODE_COLUMNS.map(() => '?').join(', ')}) ` +
   `on conflict (id) do update set ${NODE_COLUMNS.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}`
 
-export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: HoursBackend } {
+export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: HoursBackend; wipe(): Promise<void> } {
   let dbp: Promise<SQLite.SQLiteDatabase> | null = null
   const db = () =>
     (dbp ??= (async () => {
@@ -159,7 +159,15 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
     },
   }
 
+  // Everything this phone keeps, emptied: after the account was deleted (the menu's Delete
+  // account…). The app reloads right after, so nothing in memory writes it back.
+  async function wipe() {
+    const d = await db()
+    await oneAtATime(() => d.execAsync('delete from nodes; delete from hours_rows; delete from dirty; delete from meta;'))
+  }
+
   return {
+    wipe,
     hours,
     async getAll() {
       const list = await (await db()).getAllAsync<Row>('select * from nodes')

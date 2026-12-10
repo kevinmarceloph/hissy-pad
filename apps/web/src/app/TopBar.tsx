@@ -11,6 +11,7 @@ import { PadTabs } from '../pads/PadTabs'
 import { Account, SignInDialog, signOut } from './Account'
 import { CaptureDialog } from './Capture'
 import { ImportDialog } from './Import'
+import { DeleteAccountDialog, ExportDialog } from './Data'
 import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
@@ -49,6 +50,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
   const searchDialog = useRef<HTMLDialogElement>(null)
   const captureDialog = useRef<HTMLDialogElement>(null)
   const importDialog = useRef<HTMLDialogElement>(null)
+  const exportDialog = useRef<HTMLDialogElement>(null)
+  const deleteAccountDialog = useRef<HTMLDialogElement>(null)
   // The hour Search was opened for, from that hour's search button in Hours: the line
   // picked is put in it. Null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
@@ -91,6 +94,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       else if (what === 'hours') setHoursSettings(true)
       else if (what === 'capture') captureDialog.current?.showModal()
       else if (what === 'import') importDialog.current?.showModal()
+      else if (what === 'export') exportDialog.current?.showModal()
+      else if (what === 'delete-account') deleteAccountDialog.current?.showModal()
       else if (what === 'signin') signInDialog.current?.showModal()
       else if (what === 'signout') void signOut()
       else if (what === 'log') { setLogText(dumpLog()); logDialog.current?.showModal() }
@@ -172,6 +177,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side }: { view: Vie
       <DonePanel dialog={doneDialog} />
       <CaptureDialog dialog={captureDialog} />
       <ImportDialog dialog={importDialog} onDone={(said) => { onView('pad'); setToast(said) }} />
+      <ExportDialog dialog={exportDialog} />
+      <DeleteAccountDialog dialog={deleteAccountDialog} onExport={() => { deleteAccountDialog.current?.close(); exportDialog.current?.showModal() }} />
       <SignInDialog dialog={signInDialog} />
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView(todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />

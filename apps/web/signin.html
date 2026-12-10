@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Sign in · HissyPad</title>
+  </head>
+  <body class="capture-page signin-page">
+    <main>
+      <form id="signin">
+        <h1>Sign in to HissyPad</h1>
+        <p>We email you a link. Open it and you are signed in, with your lines synced.</p>
+        <label class="field">
+          <span>Email</span>
+          <input id="email" type="email" required autocomplete="email" placeholder="you@example.com" />
+        </label>
+        <div id="challenge"></div>
+        <p id="note" role="status"></p>
+        <button id="send" type="submit" class="primary">Send link</button>
+        <p class="signin-foot"><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
+      </form>
+    </main>
+    <script type="module" src="/src/signin/main.ts"></script>
+  </body>
+</html>

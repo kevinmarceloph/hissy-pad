@@ -176,6 +176,16 @@ Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claud
 - The demo pad's rows (`demo.ts`) are written as whole rows, like capture's `line`: a new column on `nodes` goes there too. Its tests hold it to core's ranks, slots and repeat rule.
 - It ships with `supabase functions deploy telegram` and its migration with `supabase db push`.
 
+## Going public
+
+Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): export, account deletion, the privacy and terms pages, a row cap and Turnstile. The rules that bite:
+
+- `delete_my_account()` is the one hard delete. It relies on every table with a `user_id` referencing `auth.users` with `on delete cascade`: a new table has to as well (`tests/delete_my_account.test.sql` counts every such table and fails if one is left behind).
+- The export's JSON is every row as stored: a new column on `nodes` or a new Hours table shows up in it for free; a new store outside those has to be added to `cmdExport`.
+- The row cap is `enforce_row_cap` with the cap as the trigger's argument. A new table a client can insert into without limit gets one too.
+- Turnstile: turn on the dashboard's captcha only after a build with `VITE_TURNSTILE_SITE_KEY` is live. The phone's email sign-in is the site's `signin.html` in its browser sheet; it allows only `hissypad://auth` or the site as where the link goes back (`signin/target.ts`).
+- The privacy page has to stay true: a new place data goes (a new service, a new log, analytics) is a change to `apps/web/public/privacy.html` in the same commit.
+
 ## Commands
 
 ```bash

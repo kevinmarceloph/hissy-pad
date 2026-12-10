@@ -256,6 +256,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       let id = body["tag"] as? String ?? UUID().uuidString
       UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
       replyHandler(nil, nil)
+    case "save":
+      // Export (Settings > Export…): a file the page made, saved where the person picks.
+      // Answers "saved" or "cancelled"; a build from before answers "not understood", and
+      // the page says to update the app.
+      guard let name = body["name"] as? String, let text = body["body"] as? String else { return replyHandler(nil, "not understood") }
+      let panel = NSSavePanel()
+      panel.nameFieldStringValue = name
+      panel.canCreateDirectories = true
+      panel.beginSheetModal(for: window) { answer in
+        guard answer == .OK, let url = panel.url else { return replyHandler("cancelled", nil) }
+        do {
+          try text.write(to: url, atomically: true, encoding: .utf8)
+          replyHandler("saved", nil)
+        } catch {
+          replyHandler(nil, error.localizedDescription)
+        }
+      }
     default:
       replyHandler(nil, "not understood")
     }

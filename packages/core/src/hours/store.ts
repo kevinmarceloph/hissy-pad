@@ -206,6 +206,12 @@ export class HoursStore implements EntryStore, FlagStore {
   putSetting(key: string, value: string, updatedAt: number): Promise<void> {
     return this.write('settings', this.settings, key, { key, value, updatedAt });
   }
+
+  // Every row of every table, as kept: what an export writes out (core/export.ts).
+  snapshot(): { entries: Entry[]; flags: Flag[]; settings: Setting[] } {
+    const rows = <Row>(map: Map<string, Tracked<Row>>) => [...map.values()].map((t) => t.row);
+    return { entries: rows(this.rows), flags: rows(this.flags), settings: rows(this.settings) };
+  }
 }
 
 // For tests: a store that starts with these rows, all of them waiting to be pushed.

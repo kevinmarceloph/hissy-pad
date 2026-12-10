@@ -54,7 +54,10 @@ describe('pads', () => {
     expect(document.querySelector('dialog.pad-sheet')).not.toHaveAttribute('open')
     // Today is behind Hours' Today button (2026-12-04), not in the row of pads.
     await goToday(user)
-    expect(texts()).toBe('')
+    // The Today screen's heading can be up a moment before its lines take the place of the
+    // pad's (openToday runs once the lazy Hours chunk has mounted them): a slow CI runner saw
+    // the pad's 'a\nb' still there on 2026-12-10.
+    await waitFor(() => expect(texts()).toBe(''))
     await goPad(user)
     expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
     expect(texts()).toBe('a\nb')

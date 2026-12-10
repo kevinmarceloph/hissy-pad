@@ -14,7 +14,7 @@ interface PadDB extends DBSchema {
   hours: { key: string; value: StoredRow & { id: string } }
 }
 
-export function createIdbStore(name = 'hissypad'): LocalStore & { hours: HoursBackend } {
+export function createIdbStore(name = 'hissypad'): LocalStore & { hours: HoursBackend; wipe(): Promise<void> } {
   let dbp: Promise<IDBPDatabase<PadDB>> | null = null
   const db = () =>
     (dbp ??= openDB<PadDB>(name, 2, {
@@ -47,8 +47,17 @@ export function createIdbStore(name = 'hissypad'): LocalStore & { hours: HoursBa
     },
   }
 
+  // Everything this device keeps, emptied: after the account was deleted (Settings > Delete
+  // account…). The page reloads right after, so nothing in memory writes it back.
+  async function wipe() {
+    const tx = (await db()).transaction(['nodes', 'dirty', 'meta', 'hours'], 'readwrite')
+    for (const store of ['nodes', 'dirty', 'meta', 'hours'] as const) void tx.objectStore(store).clear()
+    await tx.done
+  }
+
   return {
     hours,
+    wipe,
     async getAll() {
       return (await db()).getAll('nodes')
     },
