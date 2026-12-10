@@ -8,7 +8,7 @@ import { cmdEnter, cmdMoveToBottom, cmdMoveToTop, cmdSetText, cmdToggleDone } fr
 import { undo } from './history'
 import { resetHours } from './hours'
 import { edit, select, clearSelection } from './selection'
-import { dayNow, laterOnScreen, laterShown, loadPad, openLater, openPad, usePad } from './store'
+import { dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, usePad } from './store'
 import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, placeList, tabList } from './pads'
 import { resetStore, tableShape } from './testing'
 import { LINE_ACTIONS } from './actions'
@@ -31,13 +31,14 @@ afterEach(() => {
 })
 
 describe('reminder commands', () => {
-  it('gives the selection a day and lets go of it; it leaves the Inbox, and undo brings it back', () => {
+  it('gives the selection a day and lets go of it; it goes to the bottom section of the Inbox, and undo brings it back', () => {
     select([id('A')], id('A'))
     expect(cmdBoomerang(D1)).toBe(1)
     expect(tableShape()).toBe(`B\nC\n>${D1} A`)
     expect(usePad.getState().all[id('A')]!.parentId).toBeNull()
     expect(usePad.getState().selection).toEqual([])
-    expect(view()).toBe('B\nC')
+    expect(view()).toBe(`B\nC\n>${D1} A\n  a1`)
+    expect([...inboxShelf()!]).toEqual([id('A')])
     undo()
     expect(view()).toBe('A\n  a1\nB\nC')
   })
@@ -159,7 +160,9 @@ describe('Later\'s view', () => {
     const { sortRows } = await import('./sort')
     expect(shape(sortRows())).toBe('')
     openPad(null)
-    expect([laterShown(), view()]).toEqual([false, ''])
+    // The Inbox has them too, all in its bottom section.
+    expect([laterShown(), view()]).toEqual([false, `>${D1} A\n  a1\n>${D1} B\n>${D2} C`])
+    expect(inboxShelf()!.size).toBe(3)
   })
 
   it('Top and Bottom stop at the edges of the day, and one undo takes a move back', () => {

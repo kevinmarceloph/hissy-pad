@@ -206,8 +206,8 @@ describe('Today as a view of the store', () => {
     openPad(null)
     expect(todayShown()).toBe(false)
     expect(usePad.getState().dayId).toBeNull()
-    // The Inbox shows what has no day: P and T are Today's.
-    expect(view()).toBe('A')
+    // The Inbox shows what has no day first: P and T, Today's, are in its bottom section.
+    expect(view()).toBe('A\n^P\nT')
   })
 })
 
@@ -224,8 +224,8 @@ describe('Today\'s two parts as views of the store', () => {
     // The pad open in the Pads tab is left as it was, and is back when the part closes.
     expect(usePad.getState().padId).toBeNull()
     closePart()
-    // The Inbox, less the lines given to the day.
-    expect(view()).toBe('A')
+    // The Inbox, the lines given to the day last.
+    expect(view()).toBe('A\n^P\nT')
     expect(usePad.getState()).toMatchObject({ partId: null, dayId: null })
   })
 

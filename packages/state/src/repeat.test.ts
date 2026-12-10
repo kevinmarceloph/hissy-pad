@@ -8,7 +8,7 @@ import { resetHours } from './hours'
 import { cmdApplySlot, cmdPickSlot, cmdSetSlot, setSlotPickerOpener, slotPickerLines, targetSlot } from './hours/slots'
 import { cmdMakeRepeat, cmdOpenTemplate, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatMark, repeatOf, repeatWords } from './repeat'
 import { select } from './selection'
-import { applyAll, dayNow, loadPad, openPad, openToday, setDayClock, usePad } from './store'
+import { applyAll, dayNow, inboxShelf, loadPad, openPad, openToday, setDayClock, usePad } from './store'
 import { resetStore, tableShape } from './testing'
 
 const all = () => usePad.getState().all
@@ -84,8 +84,9 @@ describe('recurring items', () => {
       const next = Object.values(all()).filter((r) => r.origin === t && r.id !== a && r.deletedAt === null && r.parentId === null)
       expect(next).toHaveLength(1)
       expect(next[0]).toMatchObject({ slot: '2026-12-08', fresh: false, done: false })
-      // Out of the Inbox (it is scheduled), listed under Today's Upcoming.
-      expect(shape(usePad.getState().rows)).toBe('~A\n  a1\nB')
+      // In the Inbox's bottom section (it is scheduled), and listed under Today's Future Dates.
+      expect(shape(usePad.getState().rows)).toBe('~A\n  a1\nB\nA\n  a1')
+      expect([...inboxShelf()!]).toEqual([next[0]!.id])
       openToday()
       expect(Object.keys(usePad.getState().rows)).toContain(next[0]!.id)
       openPad(null)
