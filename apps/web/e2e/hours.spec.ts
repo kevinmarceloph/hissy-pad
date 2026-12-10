@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { padTab, expectMode, goPads } from './nav'
+import { expectMode, goPads, openPad, padTab, toList } from './nav'
 
 // An open hour is drawn by the pad itself (the store shows that hour: openSlot), so this
 // checks in a real browser what the shared screens' tests cannot: that the pad's rows,
@@ -82,11 +82,12 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await expect(page.locator('.hours').getByText(/^✕\d+$/)).toHaveCount(0)
   // The lines are the Inbox's: it has what has an hour in its bottom section.
   await goPads(page)
-  await padTab(page, /^Inbox/).click()
+  await openPad(page, /^Inbox/)
   await expect(page.locator('.pad .row').filter({ hasText: 'Write the proposal' })).toHaveCount(0)
   await page.locator('.pad .section-head button', { hasText: 'Scheduled' }).click()
   await expect(page.locator('.pad .section-head ~ .row').filter({ hasText: 'Write the proposal' })).toHaveCount(1)
   // Today is the view of the day, a mode of its own: it shows them and nothing else.
+  await toList(page)
   await expect(padTab(page, /^Today/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
@@ -194,7 +195,7 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and its
 // The hour picker in a real browser: hours that are apart with a tap on each, and on a
 // touch screen a swipe that goes down from one row of hours to the next.
 test('the hour picker takes hours that are apart, and a swipe across its rows', async ({ page, hasTouch }) => {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   const row = page.locator('.pad .row').filter({ hasText: 'Kitchen towels' })
   await row.locator('.text').click()
   await page.keyboard.press('Escape')
@@ -227,7 +228,7 @@ test('the hour picker takes hours that are apart, and a swipe across its rows', 
 
 // Hours' settings are a row of the Settings screen (the gear), not a menu on the list of hours.
 test('Settings has the hour a day starts at and the chimes', async ({ page }) => {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('region', { name: 'Settings' }).getByRole('button', { name: 'Day start and chimes' }).click()
   const dialog = page.getByRole('dialog', { name: 'Hours settings' })

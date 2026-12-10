@@ -8,7 +8,7 @@ import { cmdBoomerang, cmdNewPad, dayNow, importOutline, resetStore, stopBoomera
 
 async function mount(outline: string) {
   resetStore(outline)
-  history.replaceState(null, '', '#pads')
+  history.replaceState(null, '', '#pad')
   const utils = render(<App />)
   await screen.findByRole('tree')
   return utils
@@ -22,7 +22,6 @@ async function untilTomorrow(user: ReturnType<typeof userEvent.setup>) {
 
 // A row by its words (its flags come after them).
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/\u200b/g, '').trim().startsWith(t))!
-const tab = (name: string) => screen.getAllByRole('tab').find((el) => el.querySelector('.name')?.textContent === name)!
 // Later is the Today screen's other tab (2026-12-10; a tab of the row of pads before).
 async function goLater(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Today' }))
@@ -68,7 +67,7 @@ describe('Later', () => {
 
     // Back in the Inbox, where it was: underlined, with the flag that says Now.
     await goPads(user)
-    expect(tab('Inbox')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('heading', { name: 'Inbox' })).toBeInTheDocument()
     expect(drawn()).toEqual(['A', 'B'])
     expect(rowByText('A').querySelector('.text .fresh')!.textContent).toBe('A')
     expect(rowByText('A').querySelector('.slot.later.is-back')!.textContent).toBe('Now')

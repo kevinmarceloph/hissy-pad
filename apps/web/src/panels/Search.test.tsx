@@ -110,7 +110,7 @@ describe('search', () => {
     expect(usePad.getState().selection).toEqual([gone])
     const line = screen.getAllByRole('treeitem').find((el) => el.textContent?.includes('Buy milk'))!
     expect(line).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('button', { name: 'Open the Archive' })).toHaveAttribute('aria-pressed', 'true')
-    expect(location.hash).toBe('#pads')
+    expect(document.querySelector('.pad-head h2')).toHaveTextContent('Archive')
+    expect(location.hash).toBe('#pad')
   })
 })

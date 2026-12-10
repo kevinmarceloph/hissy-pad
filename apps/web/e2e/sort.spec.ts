@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { padTab, padNames, goLater, goPads } from './nav'
+import { goLater, goPads, openPad, padNames, toList } from './nav'
 
 const SHOTS = process.env.SORT_SHOTS // a directory: save screenshots of the walk-through
 
 async function typeOutline(page: Page, lines: string[]) {
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await page.getByRole('button', { name: 'Select line' }).first().click()
   await page.keyboard.press('Control+a')
   await page.keyboard.press('Delete')
@@ -54,7 +54,7 @@ async function padLines(page: Page, name: string): Promise<string> {
     await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   } else {
     await goPads(page)
-    await padTab(page, new RegExp(`^${name}`)).click()
+    await openPad(page, new RegExp(`^${name}`))
   }
   return page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('.row')]
@@ -102,6 +102,7 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await goPads(page)
 
   // No pad was made: right gives a line to today and left gives it a reminder (Later is a view).
+  await toList(page)
   expect(await tabs(page)).toEqual(['Inbox'])
   // Today shows the two that went right and up, in the Inbox's order.
   expect(await padLines(page, 'Today')).toBe('plan the trip\n  book flights\n  renew passport\n~water the plants')

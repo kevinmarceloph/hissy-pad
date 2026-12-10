@@ -925,59 +925,37 @@ dialog.import input[type='email'], dialog.import input[type='text'] {
   background: var(--paper-raised);
 }
 
-/* Pads: a row of tabs under the title. The open one is underlined in the accent, the
-   way a pen marks the current page; the rest sit in soft ink. */
-.pads { flex-basis: 100%; display: flex; align-items: baseline; gap: 0.25rem; margin-top: -0.25rem; font-size: 0.95rem; min-width: 0; }
-/* The tabs scroll sideways on their own (a mouse wheel too, PadTabs.tsx), the + after the
-   last of them; the list of every pad stays put at the right end. */
-.pads [role='tablist'] { display: flex; gap: 0.15rem; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.pads [role='tablist']::-webkit-scrollbar { display: none; }
-.pads .add, .pads .jump { flex: none; }
-.pads .jump { margin-left: auto; min-width: 32px; min-height: 32px; border-radius: 4px; color: var(--ink-mute); display: inline-flex; align-items: center; justify-content: center; align-self: center; }
-.pads .jump::before { content: ''; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
-.pads .jump:hover, .pads .jump[aria-expanded='true'] { color: var(--ink); background: var(--paper-raised); }
-/* The Archive, beside the list of pads: the same quiet button, lit (and outlined, so it does
-   not rest on color) while the Archive is what is shown. */
-.pads .archive-tab { flex: none; margin-left: auto; min-width: 32px; min-height: 32px; border-radius: 4px; color: var(--ink-mute); display: inline-flex; align-items: center; justify-content: center; align-self: center; }
-.pads .archive-tab + .jump, .pads .archive-tab + .archive-tab { margin-left: 0; }
-.pads .archive-tab:disabled { opacity: 0.4; cursor: default; }
-/* Sort's button comes first, with the same look: Sort, the Archive, then the list of pads. */
-.pads .archive-tab:hover:not(:disabled) { color: var(--ink); background: var(--paper-raised); }
-.pads .archive-tab[aria-pressed='true'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 0 -2px 0 var(--accent); }
+/* A pad's first row where there is no sidebar: the way back to the list of pads, the pad's
+   name, its menu, then Search and Sort at the right (Kevin, 2026-12-10: a row of tabs until
+   then). One height whatever the pad, so the lines under it never move. */
+.pad-head { flex-basis: 100%; display: flex; align-items: center; gap: 0.35rem; min-width: 0; min-height: 32px; margin-top: -0.25rem; }
+.pad-head .back { flex: none; min-height: 32px; margin-left: -0.45rem; padding: 0 0.55rem 0 0.45rem; border-radius: 4px; color: var(--ink-soft); font-size: 0.95rem; white-space: nowrap; }
+.pad-head .back span { display: inline-block; font-size: 1.25em; line-height: 1; transform: translateY(0.04em); margin-right: 0.1rem; }
+.pad-head .back:hover, .pad-head .tool:hover, .pads-page-head .tool:hover { color: var(--ink); background: var(--paper-raised); }
+.pad-head h2 { flex: 0 1 auto; min-width: 0; margin: 0; padding-left: 0.6rem; border-left: 1px solid var(--rule); display: flex; align-items: center; font-size: 1.05rem; font-weight: 400; color: var(--ink); }
+.pad-head h2 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad-head .grow { flex: 1; }
+.pad-head .tool, .pads-page-head .tool { flex: none; min-width: 32px; min-height: 32px; border-radius: 4px; color: var(--ink-mute); display: inline-flex; align-items: center; justify-content: center; }
+.pad-head .tool.edit { line-height: 1; padding-bottom: 0.45em; }
+/* The list of pads as the page: the sidebar's list, with rows a finger can press. */
+.pads-page-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: -1rem 0 0.6rem; }
+.pads-page-head h2 { margin: 0; font-size: 1.05rem; font-weight: 400; color: var(--ink); }
+.pads-page .side-pads, .pads-page .side-group, .pads-page .side-subs { gap: 2px; }
+/* The icons start under the title and the counts end under Search. */
+.pads-page > .side-pads { margin: 0 -0.6rem; }
+.pads-page .side-item { min-height: 44px; font-size: 1.05rem; gap: 0.65rem; padding: 0 0.6rem; }
+.pads-page .side-item.is-sub { min-height: 38px; font-size: 0.98rem; }
+.pads-page .side-item .glyph { width: 22px; }
+.pads-page .side-item .glyph svg { width: 17px; height: 17px; }
+.pads-page .side-row > .n { padding-right: 0.7rem; font-size: 0.85rem; }
+.pads-page .side-subs { margin-left: calc(0.6rem + 10.5px); padding-left: 0.45rem; margin-bottom: 4px; }
+.pads-page .side-subs:not(.has-marks) .side-item { padding-left: 1.2rem; }
 /* The pad a line in the Archive was in. */
 .row .slot.source { border-style: dashed; }
 /* A move that waits for the focus to leave: where the line went, at the row's right. */
 .row > .slot.going { position: absolute; top: 0.15rem; right: 0; margin: 0; border-style: dashed; color: var(--ink); background: var(--paper); font-weight: 600; white-space: nowrap; }
 .row.is-selected > .slot.going { background: var(--paper-raised); }
-.jump-menu { max-height: min(70vh, 30rem); overflow-y: auto; }
-.jump-menu button.is-sub { padding-left: 1.6rem; }
-.jump-menu button[aria-current='page'] { color: var(--accent); font-weight: 600; }
-.jump-menu button.new { color: var(--ink-soft); border-top: 1px solid var(--rule); }
-.jump-menu button.new .plus { display: inline-block; width: 1.1rem; }
-.pads [role='tab'] {
-  min-height: 32px;
-  padding: 0 0.55rem;
-  border-radius: 4px 4px 0 0;
-  color: var(--ink-soft);
-  white-space: nowrap;
-  border-bottom: 2px solid transparent;
-}
-.pads .pad-tab { display: inline-flex; align-items: stretch; }
-/* Today, Inbox and Later: always first, each with its icon, a little apart from the pads after them. */
-.pads [role='tab'] .glyph { display: inline-flex; vertical-align: -0.15em; margin-right: 0.3rem; }
-.pads [role='tab'] .glyph svg { width: 15px; height: 15px; }
-.pads .pad-tab.fixed + .pad-tab:not(.fixed) { margin-left: 0.6rem; }
-/* The chevron beside a pad that has sub-pads (its top-level headers): opens the list to jump to. */
-.pads .subs { min-width: 24px; min-height: 32px; margin-left: -0.3rem; border-radius: 4px; color: var(--ink-mute); display: inline-flex; align-items: center; justify-content: center; }
-.pads .subs::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
-.pads .subs:hover, .pads .subs[aria-expanded='true'] { color: var(--ink); background: var(--paper-raised); }
-.sub-menu .n { color: var(--ink-mute); font-size: 0.8em; font-variant-numeric: tabular-nums; }
 .moveto-menu { max-width: 16rem; }
-.pads [role='tab'] .n { color: var(--ink-mute); font-size: 0.8em; font-variant-numeric: tabular-nums; }
-.pads [role='tab']:hover { color: var(--ink); background: var(--paper-raised); }
-.pads [role='tab'][aria-selected='true'] { color: var(--ink); border-bottom-color: var(--accent); }
-.pads .add { min-width: 32px; min-height: 32px; border-radius: 4px; color: var(--ink-mute); font-size: 1.1rem; line-height: 1; }
-.pads .add:hover { color: var(--ink); background: var(--paper-raised); }
 dialog.pad-sheet { width: min(26rem, calc(100vw - 32px)); }
 dialog.pad-sheet .order div { display: flex; gap: 0.5rem; min-width: 0; }
 dialog.pad-sheet .order button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }

@@ -21,7 +21,7 @@ test('Search marks the lines given to a day, a night or an hour, and the recurri
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 
-  await page.goto('/#pads')
+  await page.goto('/#pad')
   await page.getByRole('button', { name: 'Select line' }).first().click()
   await page.keyboard.press('Control+a')
   await page.keyboard.press('Delete')
