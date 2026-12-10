@@ -971,7 +971,7 @@ Pending, in order:
 
 From the v1 list Kevin approved ("HissyPad ideas, sorted for v1", part 2, item 5).
 
-- Move to… from Today or an open hour clears the day and hour of the lines moved and of what is under them (`cmdMoveTo`): the line is in the place and nowhere else. One undo brings both back. A move from a pad as itself, a category or the Archive leaves a slot alone.
+- Move to… from Today or an open hour cleared the day and hour of the lines moved and of what is under them (`cmdMoveTo`). Reversed on 2026-12-10 (Kevin: "Moving an hour item into a pad took it out of that hour/today. That shouldn't happen"): time and pad are two things, so a move to a place leaves a slot alone wherever it is made from, and the line stays in its hour or day.
 - "Today" is the first entry of Move to… on both toolbars (`moveList`, `cmdMoveToToday` in `state/pads.ts`): the lines get today with no hour, where they are in their pads. It is not a place, so `placeList` still leaves it out; it is not offered while the day is on screen. In Today, Move to… now lists every pad, the one open behind it included, as an hour does.
 - Search always has the archived lines, last, in their group; the toggle is gone from both apps, and `withArchived` with it. A search opened to find a line for an hour still leaves them out.
 - A dedent that puts the line off screen (it goes under the lines that were beside it) scrolls to it: `keepInView` in the store, a `reveal` with `soft`, which each app's pad follows only when the row is out of view, to the middle, with no flash. Checked in Chrome; on the phone the code is in, not checked on a device.

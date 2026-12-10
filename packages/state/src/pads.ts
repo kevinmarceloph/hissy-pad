@@ -2,7 +2,7 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, boomerang, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, onRepeatDay, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, boomerang, unscheduledCount, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, setSlot, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, laterShown, getLocalStore, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, stopEditing, targets } from './selection'
@@ -326,14 +326,12 @@ export function cmdMoveTo(place: Place, remind = false): number {
   const waits = shownSlot() === null && !archived && !laterShown() && usePad.getState().zoomId === null
   if (!waits) stopEditing()
   const n = countOf(ids.flatMap((id) => [id, ...descendantIds(index, id)]), rows)
-  // Out of an hour or a day, the lines stop being scheduled: they and what is under them
-  // lose their day and hour, so they are in the place and nowhere else (Kevin, 2026-12-09).
-  // A recurring item's lines are left to settleRepeats.
-  const unslot = shownSlot() === null ? [] : ids.flatMap((id) => [id, ...descendantIds(index, id)]).filter((id) => rows[id]?.slot && !onRepeatDay(rows[id]!.slot))
+  // Time and pad are two things (Kevin, 2026-12-10): a move to a place changes where the
+  // lines live and nothing else, so from an hour or a day they keep their day and hour and
+  // stay on screen there. (From 2026-12-09 until then such a move cleared the slot.)
   applyAll((table, ctx) => {
     const moved = archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)
-    const out = unslot.length ? setSlot(moved, ctx, unslot, null, true) : moved
-    return remind ? boomerang(out, ctx, ids, dayNow().day, dayNow().day) : out
+    return remind ? boomerang(moved, ctx, ids, dayNow().day, dayNow().day) : moved
   }, { label: 'cmdMoveTo', hold: waits })
   if (!waits) usePad.setState({ selection: [], anchorId: null, focusId: null })
   // The menu took the focus: the caret goes back in the line that was being typed in.
