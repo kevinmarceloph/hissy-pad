@@ -110,6 +110,14 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
         line?.setSelectionRange(line.value.length, line.value.length)
       }}
       onClose={() => finish(true)}
+      onClick={(e) => {
+        // With the sidebar in view beside the card, a press on it keeps the item, closes the
+        // card and then lands on what was pressed: the dialog is modal, so the press comes here.
+        if (e.target !== e.currentTarget || e.clientX >= e.currentTarget.getBoundingClientRect().left) return
+        const { clientX, clientY } = e
+        finish(true)
+        setTimeout(() => (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.click(), 0)
+      }}
     >
       <div className="create-head">
         <button type="button" onClick={() => finish(false)} title={edit ? 'Take back what was changed here: the line stays as it was caught' : 'Take it back: nothing is added'}>Cancel</button>
