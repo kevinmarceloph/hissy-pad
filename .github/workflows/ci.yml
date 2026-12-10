@@ -18,7 +18,20 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm --filter @hissypad/web build
-      - run: pnpm --filter @hissypad/web exec playwright install --with-deps chromium
+      # Some hosted runners come up with no Ubuntu archive among apt's sources (2026-12-10: only
+      # packages.microsoft.com answered `apt-get update`, so the browser's fonts were "unable to
+      # locate" and the job failed before any test ran). When the install fails, say what the
+      # sources are, add the archive and try once more.
+      - name: Install the test browser
+        run: |
+          install() { pnpm --filter @hissypad/web exec playwright install --with-deps chromium; }
+          install && exit 0
+          echo "::warning::The browser install failed; adding the Ubuntu archive to apt's sources and trying again"
+          ls -l /etc/apt/sources.list.d/ /etc/apt/apt-mirrors.txt || true
+          cat /etc/apt/sources.list.d/*.sources || true
+          release=$(. /etc/os-release && echo "$VERSION_CODENAME")
+          printf 'Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-security\nComponents: main universe restricted multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' "$release" "$release" "$release" | sudo tee /etc/apt/sources.list.d/ubuntu-archive-fallback.sources
+          install
       - run: pnpm --filter @hissypad/web e2e
       - uses: actions/upload-artifact@v4
         if: failure()
