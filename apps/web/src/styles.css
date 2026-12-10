@@ -1244,9 +1244,9 @@ dialog.create::backdrop { background: var(--paper); }
 .app.is-desk .top.side.is-closed { padding-left: 0; padding-right: 0; align-items: center; }
 .side-rail { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
 .side-rail .tools, .side-modes { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; color: var(--ink-soft); }
-.side-rail .icon, .side-top .side-fold { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 4px; color: var(--ink-soft); }
-.side-top .side-fold { flex: none; width: 30px; }
-.side-rail .icon:hover, .side-top .side-fold:hover { color: var(--ink); background: var(--paper-raised); }
+.side-rail .icon, .side-top .side-fold, .side-top .side-new { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 4px; color: var(--ink-soft); }
+.side-top .side-fold, .side-top .side-new { flex: none; width: 30px; }
+.side-rail .icon:hover, .side-top .side-fold:hover, .side-top .side-new:hover { color: var(--ink); background: var(--paper-raised); }
 .side-modes { padding-top: 0.6rem; border-top: 1px solid var(--rule); }
 .side-modes .icon[aria-current='page'] { color: var(--ink); background: var(--paper-raised); box-shadow: inset 2px 0 0 var(--accent), 0 0 0 1px var(--rule); }
 .side-nav h2 { margin: 1.1rem 0 0.25rem; padding: 0 0.5rem; font-size: 0.72rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
