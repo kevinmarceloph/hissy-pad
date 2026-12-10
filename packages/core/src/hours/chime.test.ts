@@ -11,6 +11,13 @@ import {
   nextChime,
   parseChimes,
   toggleChime,
+  asleep,
+  chimeTimes,
+  cleanSleep,
+  formatSleep,
+  parseSleep,
+  sleepSpoken,
+  stepSleepHour,
 } from './chime';
 
 const at = (hour: number, minute: number, second = 0) => new Date(2026, 10, 20, hour, minute, second);
@@ -151,5 +158,72 @@ describe('staleChimes', () => {
     expect(staleChimes([])).toEqual([]);
     expect(staleChimes([{ id: 'a', date: 5 }])).toEqual([]);
     expect(staleChimes([{ id: 'a', date: 5 }, { id: 'c', date: 9 }, { id: 'b', date: 7 }])).toEqual(['a', 'b']);
+  });
+});
+
+describe('sleeping time', () => {
+  const night = { on: true, from: 23, to: 7 };
+
+  it('is read from and written to text, and off keeps its hours', () => {
+    expect(parseSleep('23-7')).toEqual(night);
+    expect(parseSleep('22-6 off')).toEqual({ on: false, from: 22, to: 6 });
+    expect(formatSleep(night)).toBe('23-7');
+    expect(formatSleep({ on: false, from: 22, to: 6 })).toBe('22-6 off');
+    for (const bad of [null, '', '7-7', '24-3', 'x']) expect(parseSleep(bad)).toEqual({ on: false, from: 23, to: 7 });
+    expect(cleanSleep({ on: true, from: 5, to: 5 })).toEqual({ on: false, from: 23, to: 7 });
+  });
+
+  it('covers the hours from its start to its end, across midnight or not', () => {
+    expect([22, 23, 0, 6, 7].map((h) => asleep(h, night))).toEqual([false, true, true, true, false]);
+    expect([12, 13, 14, 15].map((h) => asleep(h, { on: true, from: 13, to: 15 }))).toEqual([false, true, true, false]);
+    expect(asleep(2, { ...night, on: false })).toBe(false);
+    expect(asleep(2, null)).toBe(false);
+  });
+
+  it('says itself and steps an end around the clock, never onto the other end', () => {
+    expect(sleepSpoken(night)).toBe('Sleeping time is 11pm to 7am');
+    expect(sleepSpoken({ ...night, on: false })).toBe('Sleeping time is off');
+    expect(stepSleepHour(23, 1, 7)).toBe(0);
+    expect(stepSleepHour(0, -1, 7)).toBe(23);
+    expect(stepSleepHour(6, 1, 7)).toBe(8);
+    expect(stepSleepHour(8, -1, 7)).toBe(6);
+  });
+
+  it('the next chime skips the sleeping hours', () => {
+    expect(nextChime(at(22, 40), [30], night)).toEqual(new Date(2026, 10, 21, 7, 30));
+    expect(nextChime(at(22, 10), [30], night)).toEqual(at(22, 30));
+    expect(nextChime(at(6, 59), [0, 30], night)).toEqual(at(7, 0));
+    expect(nextChime(at(22, 40), [30], { ...night, on: false })).toEqual(at(23, 30));
+    // All but one hour asleep: the one chime of the day is found from anywhere in it.
+    expect(nextChime(at(7, 31), [30], { on: true, from: 8, to: 7 })).toEqual(new Date(2026, 10, 21, 7, 30));
+  });
+
+  it("lists a day's chimes from the hour the sleeping time ends", () => {
+    const times = chimeTimes([30, 0], night);
+    expect(times).toHaveLength(32);
+    expect(times[0]).toEqual({ hour: 7, minute: 0 });
+    expect(times.at(-1)).toEqual({ hour: 22, minute: 30 });
+    expect(chimeTimes([15], null)).toHaveLength(24);
+  });
+
+  it('the chimer stays quiet through the night', () => {
+    let now = at(22, 20).getTime();
+    let timer: { run: () => void; due: number } | null = null;
+    const fired: number[] = [];
+    const chimer = createChimer({
+      now: () => new Date(now),
+      setTimer: (run, ms) => (timer = { run, due: now + ms }),
+      clearTimer: () => (timer = null),
+      fire: (target) => fired.push(target.getHours()),
+    });
+    chimer.set([30], night);
+    const end = new Date(2026, 10, 21, 8, 45).getTime();
+    while (timer && (timer as { due: number }).due <= end) {
+      const { run, due } = timer as { run: () => void; due: number };
+      timer = null;
+      now = due;
+      run();
+    }
+    expect(fired).toEqual([22, 7, 8]);
   });
 });

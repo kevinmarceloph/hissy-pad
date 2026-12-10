@@ -3,7 +3,7 @@
 // itself: a timer, a short sound, and a notification where the browser shows them. All of
 // it stops when the page goes away, and a phone's browser also stops it when the page is
 // in the background. The phone app has local notifications instead (apps/mobile/src/chimes.ts).
-import { chimeTitle, cleanChimes, createChimer, type ChimeOutcome } from '@hissypad/core/hours'
+import { chimeTitle, cleanChimes, createChimer, type ChimeOutcome, type ChimeSleep } from '@hissypad/core/hours'
 import type { ChimePlatform } from '@hissypad/state/hours'
 import { macAsk, macShell } from './os'
 
@@ -114,9 +114,9 @@ const outcome = (minutes: number[]): ChimeOutcome =>
   minutes.length === 0 ? 'off' : canNotify() && permission() === 'granted' ? 'on' : 'sound';
 
 // From a press: starts the timer and asks, once, whether notifications may show.
-async function applyChimes(minutes: number[]): Promise<ChimeOutcome> {
+async function applyChimes(minutes: number[], sleep: ChimeSleep): Promise<ChimeOutcome> {
   const chosen = cleanChimes(minutes);
-  chimer.set(chosen);
+  chimer.set(chosen, sleep);
   if (chosen.length > 0) {
     unlockSound();
     if (canNotify() && permission() === 'default') {
@@ -132,9 +132,9 @@ async function applyChimes(minutes: number[]): Promise<ChimeOutcome> {
 }
 
 // When the page opens: starts the timer from the saved minutes without asking for anything.
-function resumeChimes(minutes: number[]): ChimeOutcome {
+function resumeChimes(minutes: number[], sleep: ChimeSleep): ChimeOutcome {
   const chosen = cleanChimes(minutes);
-  chimer.set(chosen);
+  chimer.set(chosen, sleep);
   return outcome(chosen);
 }
 

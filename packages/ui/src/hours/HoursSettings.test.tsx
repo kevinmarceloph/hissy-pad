@@ -62,4 +62,24 @@ describe("Hours' settings", () => {
     await fireEvent.press(screen.getByRole('checkbox', { name: ':30' }));
     expect(await screen.findByText('Chimes at :55')).toBeTruthy();
   });
+
+  it('sets a sleeping time and moves its two ends', async () => {
+    const saved: string[] = [];
+    await setup(
+      createChimeStore({
+        apply: async () => 'on',
+        resume: () => 'on',
+        save: async () => {},
+        saveSleep: async (sleep) => void saved.push(`${sleep.on ? '' : 'off '}${sleep.from}-${sleep.to}`),
+      }),
+    );
+    expect(await screen.findByText('Sleeping time is off')).toBeTruthy();
+    expect(screen.queryByLabelText('From an hour later')).toBeNull();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Sleeping time' }));
+    expect(await screen.findByText('Sleeping time is 11pm to 7am')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('From an hour earlier'));
+    await fireEvent.press(screen.getByLabelText('Until an hour later'));
+    expect(await screen.findByText('Sleeping time is 10pm to 8am')).toBeTruthy();
+    expect(saved).toEqual(['23-7', '22-7', '22-8']);
+  });
 });

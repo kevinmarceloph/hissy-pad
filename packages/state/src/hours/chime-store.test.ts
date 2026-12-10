@@ -59,3 +59,57 @@ describe('chime store', () => {
     expect(chimes.getState().minutes).toEqual([30, 55]);
   });
 });
+
+describe('sleeping time', () => {
+  const night = { on: true, from: 23, to: 7 };
+  function sleepy(answer: ChimeOutcome = 'on') {
+    const applied: unknown[] = [];
+    const saved: unknown[] = [];
+    const chimes = createChimeStore({
+      apply: async (minutes, sleep) => {
+        applied.push([minutes, sleep]);
+        return answer;
+      },
+      resume: () => 'on',
+      save: async () => {},
+      saveSleep: async (sleep) => void saved.push(sleep),
+    });
+    return { chimes, applied, saved };
+  }
+
+  it('starts off, and is adopted with the minutes', () => {
+    const { chimes, applied } = sleepy();
+    expect(chimes.getState().sleep).toEqual({ on: false, from: 23, to: 7 });
+    chimes.getState().adopt([30], night);
+    expect(chimes.getState().sleep).toEqual(night);
+    chimes.getState().adopt([55]);
+    expect(chimes.getState().sleep).toEqual(night);
+    expect(applied).toEqual([]);
+  });
+
+  it('schedules the chimes again around a change, then saves it', async () => {
+    const { chimes, applied, saved } = sleepy();
+    chimes.getState().adopt([30]);
+    await chimes.getState().setSleep(night);
+    expect(applied).toEqual([[[30], night]]);
+    expect(saved).toEqual([night]);
+    await chimes.getState().set([30, 55]);
+    expect(applied.at(-1)).toEqual([[30, 55], night]);
+  });
+
+  it('is saved without asking the device when there are no chimes', async () => {
+    const { chimes, applied, saved } = sleepy('denied');
+    await chimes.getState().setSleep(night);
+    expect(chimes.getState().sleep).toEqual(night);
+    expect(applied).toEqual([]);
+    expect(saved).toEqual([night]);
+  });
+
+  it('is taken back when the device says no', async () => {
+    const { chimes, saved } = sleepy('denied');
+    chimes.getState().adopt([30]);
+    await chimes.getState().setSleep(night);
+    expect(chimes.getState().sleep.on).toBe(false);
+    expect(saved).toEqual([]);
+  });
+});
