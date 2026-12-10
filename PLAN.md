@@ -1026,3 +1026,12 @@ Kevin: "Let's switch to the sidebar layout for desktop web too". The Mac app's s
 - The sidebar has no button for the Pads mode (its Pads is the heading that folds the list): a pad's item goes there. The e2e tests go through `e2e/nav.ts`, which finds a pad's tab or its sidebar item by the viewport's width.
 - Checked: Vitest, Playwright (Chromium) in the desktop profile (1280 wide, the sidebar) and the phone profile (the top bar), and by eye in Chromium at 1440, 1024, 900, 899 and 390. Not checked: Safari and Firefox in a browser window (the Mac app is WebKit and has drawn this layout since 2026-11-29).
 
+
+## The strip's dot is for a past hour, 2026-12-10
+
+Kevin: "Red dots in the color line should only show up for past hours + undone items (doing state shouldn't show red dots)." Since 2026-12-03 the dot under a box of Hours' strip was any hour with an open line, ahead or behind, doing or not.
+
+- The dot is now an hour that has passed (`slotState` is `'past'`) with a live line that is neither done nor doing: `slotsUndone` in `core/slot.ts`, asked by `FocusScreen`. The hour it is now keeps its bar, and an hour ahead has no dot whatever is in it.
+- `slotsOpen` is unchanged: "x/y hours planned" still counts an hour whose line is being done. The hint of earlier hours (`overdueHours`) still counts a line being done; it was not asked for.
+- The strip is `DayStrip` in `packages/ui`, so the web, the Mac app and the phone share the rule. The watch and the widgets draw no strip.
+- Checked: Vitest (core and the focus screen), typecheck, and by eye in Chromium with the clock held at 2:25pm (a past hour's open line has the dot, the hour it is now and a later hour have none, and the dot goes when the line is marked doing). Not checked: the phone and the Mac app on a device.

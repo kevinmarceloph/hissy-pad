@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { idOf, insertAt, nightKey, remove, setDone, setSlot, slotKey } from '@hissypad/core';
+import { idOf, insertAt, nightKey, remove, setDone, setSlot, setState, slotKey } from '@hissypad/core';
 import { MemoryStore } from '@hissypad/core/hours';
 import { applyAll, cmdFoldSection, dayNow, loadPad, resetStore, todayShown, usePad, visibleIds } from '@hissypad/state';
 import { cmdSetSlot, createDayStore, createFlagStore } from '@hissypad/state/hours';
@@ -63,12 +63,12 @@ describe('the focus screen', () => {
     // Under it, the day's hours as boxes: a tap on one goes to that hour (the hour the clock
     // is in as following it), and the hour on screen is marked.
     expect(screen.getByRole('group', { name: /^No hour of this day is marked done yet\./ })).toBeTruthy();
-    expect(screen.getByLabelText('Go to 2pm, lines left to do')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByLabelText('Go to 2pm')).toHaveAttribute('aria-current', 'true');
     await fireEvent.press(screen.getByLabelText('Go to 9am'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 9 });
     await fireEvent.press(screen.getByLabelText('Go to 11pm'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 23 });
-    await fireEvent.press(screen.getByLabelText('Go to 2pm, lines left to do'));
+    await fireEvent.press(screen.getByLabelText('Go to 2pm'));
     expect(on.onGo).toHaveBeenLastCalledWith(null);
     // Another day, the same hour: a day back and a day on at the two ends of the strip, and
     // the day beside the hour opens the calendar.
@@ -96,6 +96,24 @@ describe('the focus screen', () => {
     // How the sync stands, at the bottom.
     expect(screen.getByRole('status')).toHaveTextContent('Saved on this device only.');
     expect(screen.queryByLabelText('Back to the hour it is now')).toBeNull();
+  });
+
+  it('puts a dot under an hour that has passed with a line left to do, and under no other', async () => {
+    await setup();
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 11), [id('call the bank')]));
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 14), [id('send invoice')]));
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 16), [id('buy milk')]));
+    // Past and open: a dot. The hour it is now and an hour ahead: none.
+    expect(screen.getByLabelText('Go to 11am, lines left to do')).toBeTruthy();
+    expect(screen.getByLabelText('Go to 2pm')).toBeTruthy();
+    expect(screen.getByLabelText('Go to 4pm')).toBeTruthy();
+    // A line being worked on is not left behind.
+    await act(async () => void applyAll((rows, ctx) => setState(rows, ctx, [id('call the bank')], 'doing')));
+    expect(screen.getByLabelText('Go to 11am')).toBeTruthy();
+    await act(async () => void applyAll((rows, ctx) => setState(rows, ctx, [id('call the bank')], 'open')));
+    expect(screen.getByLabelText('Go to 11am, lines left to do')).toBeTruthy();
+    await act(async () => void applyAll((rows, ctx) => setDone(rows, ctx, [id('call the bank')], true)));
+    expect(screen.getByLabelText('Go to 11am')).toBeTruthy();
   });
 
   it('adds a line at the top of the hour from the floating +, given the hour', async () => {

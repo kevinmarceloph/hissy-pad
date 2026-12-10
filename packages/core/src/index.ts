@@ -58,7 +58,7 @@ export {
 } from './ops'
 export { hourCard, type CardPlace } from './slot'
 export { ARCHIVE_GAP_MS, archiveBatches, archiveSource, batchSubtree, unarchiveTo, scopeArchive, unscopeArchive, type ArchiveView, type ArchivedRow } from './archive'
-export { slotKey, slotDoingHour, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotCounts, slotsOpen, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotCurrent, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView } from './slot'
+export { slotKey, slotDoingHour, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotCounts, slotsOpen, slotsUndone, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotCurrent, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView } from './slot'
 export { canHaveLook, hasLook, lookOfRow, lookRow, lookKey, padLooks, setLook, setHidden, moveByEmoji, type PadLook } from './padlook'
 export {
   type PadId,
