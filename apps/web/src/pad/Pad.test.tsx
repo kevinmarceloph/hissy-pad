@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { setKind, setLook, shape } from '@hissypad/core'
+import { moveToPlace, setKind, setLook, shape } from '@hissypad/core'
 import { App } from '../app/App'
-import { applyAll, configureLocalStore, resetStore, usePad } from '@hissypad/state'
+import { applyAll, cmdNewPad, configureLocalStore, openPad, resetStore, usePad } from '@hissypad/state'
 
 // The Settings screen (the gear): its rows.
 const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
@@ -170,7 +170,12 @@ describe('Pad', () => {
     await mount('a\n  b')
     // A line's category is its pad's look: here the sub-pad it is under.
     const a = Object.values(usePad.getState().rows).find((r) => r.text === 'a')!
-    act(() => applyAll((all, ctx) => setLook(setKind(all, ctx, [a.id], 'header'), ctx, a.id, { icon: '💻' })))
+    // (A sub-pad of a pad: the Inbox's headers carry no look.)
+    act(() => {
+      const work = cmdNewPad('Work')!
+      applyAll((all, ctx) => setLook(setKind(moveToPlace(all, ctx, [a.id], { padId: work, subId: null }), ctx, [a.id], 'header'), ctx, a.id, { icon: '💻' }))
+      openPad(work)
+    })
     const badge = (await screen.findAllByRole('button', { name: 'Category: a' })).at(-1)!
     const row = badge.closest('[role="treeitem"]')!
     expect(row).toHaveAttribute('aria-selected', 'false')

@@ -97,9 +97,14 @@ describe('search', () => {
   it('carries a line\'s category, and reads any line as a hit that says its pad', () => {
     const trip = id('Trip to Cebu')
     applyAll((rows) => ({ ...rows, [trip]: { ...rows[trip]!, header: true, icon: '✈️' } }))
-    expect(search(all(), 'flights').groups[0]!.hits[0]!.category).toBe(trip)
+    // A header of the Inbox gives no category: the Inbox is what has none.
+    expect(search(all(), 'flights').groups[0]!.hits[0]!.category).toBeNull()
     const hit = lineHit(all(), id('Book flights'))!
-    expect(hit).toMatchObject({ category: trip, children: 1, archived: false })
+    expect(hit).toMatchObject({ category: null, children: 1, archived: false })
+    // A pad's look is its lines' category.
+    const work = all()[id('work one')]!.parentId!
+    applyAll((rows) => ({ ...rows, [work]: { ...rows[work]!, icon: '💼' } }))
+    expect(lineHit(all(), id('work one'))!.category).toBe(work)
     // Nothing groups these by pad, so the pad leads where it sits.
     expect(hitNote(hit)).toBe('Inbox › Trip to Cebu')
     expect(hitNote(lineHit(all(), id('work one'))!)).toBe('Work')
