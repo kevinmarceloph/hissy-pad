@@ -35,9 +35,16 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   const backToNow = page.getByRole('button', { name: 'Back to the hour it is now' })
   if (await backToNow.count()) await backToNow.click()
   await expect(rows).toHaveCount(1)
-  // Another day, the same hour: the chevrons at the two ends of the strip, and the calendar
-  // behind the day beside the hour. A day away the hour has no lines; back on it, it has its own.
+  // The hour's two arrows: an hour on has no lines, and an hour back is the hour with its own.
   const hourNow = (await head.getAttribute('aria-label'))!.split(',')[0]!
+  await page.getByRole('button', { name: /^Next hour, / }).click()
+  await expect(head).not.toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
+  await expect(rows).toHaveCount(0)
+  await page.getByRole('button', { name: /^Previous hour, / }).click()
+  await expect(head).toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
+  await expect(rows).toHaveCount(1)
+  // Another day, the same hour: the double arrows around the hour's, and the calendar behind
+  // the day beside the hour. A day away the hour has no lines; back on it, it has its own.
   await page.getByRole('button', { name: 'Later day' }).click()
   await expect(head).toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
   await expect(rows).toHaveCount(0)

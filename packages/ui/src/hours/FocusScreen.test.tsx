@@ -70,12 +70,13 @@ describe('the focus screen', () => {
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-19', hour: 23 });
     await fireEvent.press(screen.getByLabelText('Go to 2pm'));
     expect(on.onGo).toHaveBeenLastCalledWith(null);
-    // Another day, the same hour: a day back and a day on at the two ends of the strip, and
-    // the day beside the hour opens the calendar.
+    // Another day, the same hour: the double arrows around the hour's own, and the day beside
+    // the hour opens the calendar.
     await fireEvent.press(screen.getByLabelText('Earlier day'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-18', hour: 14 });
     await fireEvent.press(screen.getByLabelText('Later day'));
     expect(on.onGo).toHaveBeenLastCalledWith({ day: '2026-11-20', hour: 14 });
+    expect(screen.getByLabelText('Pick a day')).toHaveTextContent('Right nowThu, Nov 19');
     expect(screen.queryByLabelText('Sat, Nov 28')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Pick a day'));
     expect(screen.getByLabelText('Thu, Nov 19, today')).toHaveAttribute('aria-current', 'date');
