@@ -8,7 +8,7 @@ import type { Session } from '@supabase/supabase-js'
 import {
   buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
-  type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
+  NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -432,7 +432,9 @@ let lastCoalesce: { key: string; at: number } | null = null
 export function breakCoalesce() {
   lastCoalesce = null
 }
-export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string } = {}): Rows {
+// `give`: the when each line the op makes at the top of a day's view or of Later is to take,
+// by its id (filled by the op itself: the floating + dropped at the top of a section).
+export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string; give?: ReadonlyMap<string, When> } = {}): Rows {
   const { rows, all, padId, zoomId, slotId, dayId, archive, later } = get()
   const zoomed = zoomId !== null && isLive(all[zoomId])
   const root = zoomed ? zoomId : padId
@@ -446,13 +448,13 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
   }
   // An hour's lines go back to the pads they came from; a pad's or a zoom's to their one root.
   const changed = key !== null
-    ? unscopeSlot(all, key, slotViewFor(all, key), changedRows(rows, next), padId)
+    ? unscopeSlot(all, key, slotViewFor(all, key), changedRows(rows, next), padId, opts.give ?? null)
     : archive && !zoomed
       // The Archive's lines stay where they are, archived; a removed one is deleted.
       ? unscopeArchive(all, shownArchive && shownArchive.rows === rows ? shownArchive : archiveView(all), changedRows(rows, next))
     : later && !zoomed
       // Later's lines stay in their pads; a move among them changes Later's own order.
-      ? unscopeLater(all, shownLater && shownLater.rows === rows ? shownLater : laterView(all), changedRows(rows, next), dayClock().day, ctx.now)
+      ? unscopeLater(all, shownLater && shownLater.rows === rows ? shownLater : laterView(all), changedRows(rows, next), dayClock().day, ctx.now, opts.give ?? null)
       // (A held line stays where its move put it, whatever the op did to its place here.)
       // (And a line of the Inbox's bottom section keeps its real place in the Inbox: its rank there is the view's.)
       : changedRows(rows, next).map((r) =>
@@ -850,6 +852,51 @@ export function unfoldFor(id: string) {
   }
   const section = daySection(r, day)
   if (section) cmdFoldSection(section, false)
+}
+
+// A heading of the view on screen, as a drop names it: a section of the day, or one of
+// Later's groups (NOW, or a day). `headKey` is the same in one word, for an element or a key.
+export interface SectionRef {
+  section: DaySection
+  group?: string
+}
+export function headKey(h: SectionRef): string {
+  return h.group === undefined ? h.section : `group:${h.group}`
+}
+export function parseHeadKey(key: string): SectionRef {
+  return key.startsWith('group:') ? { section: 'away', group: key.slice(6) } : { section: key as DaySection }
+}
+// The top of a section of Today or of Later, for a line made there (the floating + dropped
+// under its heading; Kevin, 2026-12-11): where it goes, over the section's first line
+// whether the section is folded or not, and the when it takes, which is the section's. In
+// Today that is the first line's: its hour, the night, the day it was left over from. In
+// Later it is the group's day. null when the view on screen has no such section (Later's
+// Now is the exception: with nothing in it yet, its top is over the first group there is).
+export function sectionTop(into: SectionRef, s: PadState = get()): { placement: Placement; when: When | null } | null {
+  if (s.zoomId !== null || s.slotId !== null) return null
+  const tops = childrenOf(buildIndex(s.rows), null)
+  const before = (first: NodeRow | undefined): Placement => {
+    const at = first ? tops.indexOf(first) : tops.length
+    return { parentId: null, afterId: tops[at - 1]?.id ?? null }
+  }
+  const day = parseDayKey(s.dayId)
+  if (day) {
+    if (into.group !== undefined) return null
+    const first = tops.find((r) => daySection(r, day) === into.section)
+    if (!first) return null
+    return { placement: before(first), when: first.slot && !first.repeat ? { slot: first.slot } : null }
+  }
+  const view = laterOnScreen(s)
+  if (!view) return null
+  if (into.group === undefined) {
+    const first = tops.find((r) => view.extra.get(r.id) === into.section)
+    return first ? { placement: before(first), when: null } : null
+  }
+  const today = dayClock().day
+  const first = tops.find((r) => view.groups.get(r.id) === into.group)
+  if (first) return { placement: before(first), when: { due: into.group === NOW ? today : into.group } }
+  if (into.group !== NOW) return null
+  return { placement: before(tops.find((r) => view.groups.has(r.id) || view.extra.get(r.id) === 'recurring')), when: { due: today } }
 }
 
 // The day moved on (its start passed, or the setting changed): the day on screen follows.
