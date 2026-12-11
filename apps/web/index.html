@@ -4,13 +4,232 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="HissyPad is an outline that stays open: one page for what is on your mind, Sort to decide what is today, and Hours to give a line an hour. Free on one device, no account needed." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="HissyPad" />
+    <meta property="og:title" content="HissyPad: get it out of your head, decide what is today, give it an hour" />
+    <meta property="og:description" content="An outline that stays open, a way to sort it a card at a time, and a day of hours to put it in. Free on one device, no account needed." />
+    <!-- The address changes with the domain (PLAN.md, "Going public", part 1 item 1). -->
+    <meta property="og:url" content="https://hissypad.marcelo.ph/" />
+    <meta property="og:image" content="https://hissypad.marcelo.ph/lander/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>HissyPad</title>
+    <!-- The lander (2026-12-11, PLAN.md under "The lander"): this page is the lander and the
+         app in one file. A first visit to / with nothing after it reads the lander; anyone
+         who has used the app here, and every address with a # or a ? (a mode, a sign-in's way
+         back, a card), gets the app and never sees it. /welcome is the lander for everyone.
+         Decided here, before the first paint; src/boot.ts starts the app. -->
+    <script>
+      (function () {
+        var root = document.documentElement
+        var lander = location.pathname === '/welcome'
+        if (!lander && location.pathname === '/' && !location.hash && !location.search && !window.hissypadMac) {
+          lander = true
+          try {
+            if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) lander = false
+            // Started from the lander before, or a device from before the lander: the app's
+            // own keys, or a sign-in's.
+            for (var i = 0; lander && i < localStorage.length; i++) if (/^(hissypad\.|sb-)/.test(localStorage.key(i))) lander = false
+          } catch (e) { /* no storage: the lander's button still starts the app */ }
+        }
+        if (lander) root.classList.add('is-lander')
+        try {
+          var theme = localStorage.getItem('hissypad.theme')
+          if (!lander && (theme === 'light' || theme === 'dark')) root.dataset.theme = theme
+        } catch (e) { /* the system's */ }
+      })()
+    </script>
+    <style>
+      /* The paper before the app's stylesheet is in, so a start is never a white flash. */
+      html { background: #f7f4ec; }
+      @media (prefers-color-scheme: dark) { html:not([data-theme='light']) { background: #1b1a17; } }
+      html[data-theme='dark'] { background: #1b1a17; }
+      html:not(.is-lander) #lander { display: none; }
+
+      /* The lander: the paper, the serif and the one accent of src/styles.css, repeated here
+         so the page needs nothing else (as public/legal.css does). */
+      .is-lander { --paper: #f7f4ec; --raised: #fffdf8; --ink: #1f1c17; --soft: #4d4842; --mute: #6b6559; --rule: #d9d3c6; --accent: #b5452b; --on-accent: #fffdf8; color-scheme: light dark; }
+      @media (prefers-color-scheme: dark) { .is-lander { --paper: #1b1a17; --raised: #24221e; --ink: #ebe6db; --soft: #c9c3b6; --mute: #a39d90; --rule: #3a3731; --accent: #e0755a; --on-accent: #1b1a17; } }
+      .is-lander body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.55 Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+      #lander *, #lander *::before { box-sizing: border-box; }
+      #lander a { color: inherit; text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+      #lander a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+      #lander .wrap { max-width: 66rem; margin: 0 auto; padding: 0 1.5rem; }
+      #lander .text { max-width: 36rem; }
+      #lander header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-top: 1.75rem; }
+      #lander .name { font-style: italic; font-size: 1.35rem; text-decoration: none; }
+      #lander nav { display: flex; gap: 1.5rem; font-size: 0.95rem; color: var(--soft); }
+      #lander h1 { font-size: clamp(2.3rem, 6.2vw, 4rem); line-height: 1.08; font-weight: normal; letter-spacing: -0.015em; margin: 4.5rem 0 1.5rem; max-width: 17em; text-wrap: balance; }
+      #lander h1 em { color: var(--accent); }
+      #lander .lede { font-size: 1.25rem; line-height: 1.5; color: var(--soft); margin: 0 0 2.25rem; text-wrap: pretty; }
+      #lander .start { display: inline-block; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 1.15rem; text-decoration: none; padding: 0.8rem 1.5rem; border-radius: 999px; }
+      #lander .start:hover { filter: brightness(1.08); }
+      #lander .start-note { color: var(--mute); font-size: 0.95rem; margin: 0.9rem 0 0; }
+      #lander figure { margin: 3.5rem 0 0; }
+      #lander figure img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 18px 40px -24px rgba(31, 28, 23, 0.35); }
+      #lander section { padding: 5.5rem 0 0; }
+      #lander .part { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3.5rem; align-items: center; }
+      #lander .part figure { margin: 0; }
+      #lander .part figure.tall { width: 100%; max-width: 23rem; justify-self: center; }
+      #lander .part:nth-of-type(even) .words { order: 2; }
+      #lander .kicker { font-style: italic; color: var(--accent); font-size: 1.1rem; margin: 0 0 0.35rem; }
+      #lander h2 { font-size: clamp(1.7rem, 3.4vw, 2.3rem); line-height: 1.15; font-weight: normal; letter-spacing: -0.01em; margin: 0 0 1rem; text-wrap: balance; }
+      #lander p { margin: 0 0 0.9rem; text-wrap: pretty; }
+      #lander .words p:not(.kicker) { color: var(--soft); }
+      #lander kbd { font: inherit; font-size: 0.85em; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 5px; padding: 0 0.35em; background: var(--raised); white-space: nowrap; }
+      #lander .rest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 3rem; margin: 2.25rem 0 0; padding: 0; list-style: none; }
+      #lander .rest li { border-top: 1px solid var(--rule); padding-top: 1rem; color: var(--soft); font-size: 0.98rem; }
+      #lander .rest b { display: block; color: var(--ink); font-weight: normal; font-size: 1.1rem; margin-bottom: 0.2rem; }
+      #lander .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 2.25rem; max-width: 46rem; }
+      #lander .plan { background: var(--raised); border: 1px solid var(--rule); border-radius: 12px; padding: 1.5rem 1.6rem 1.2rem; }
+      #lander .plan h3 { font-size: 1.1rem; font-style: italic; font-weight: normal; color: var(--soft); margin: 0; }
+      #lander .plan .price { color: var(--ink); font-size: 2.2rem; line-height: 1.2; margin: 0.2rem 0 0.8rem; }
+      #lander .price small { font-size: 1rem; color: var(--mute); }
+      #lander .plan p { color: var(--soft); font-size: 0.98rem; }
+      #lander .fine { color: var(--mute); font-size: 0.95rem; margin-top: 1.25rem; max-width: 46rem; }
+      #lander .again { text-align: center; padding-bottom: 1rem; }
+      #lander .again h2 { margin-bottom: 1.75rem; }
+      #lander footer { margin-top: 5.5rem; border-top: 1px solid var(--rule); padding: 1.5rem 0 3rem; color: var(--mute); font-size: 0.92rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; justify-content: space-between; }
+      #lander footer span { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+      @media (max-width: 760px) {
+        .is-lander body { font-size: 17px; }
+        #lander h1 { margin-top: 3rem; }
+        #lander section { padding-top: 4rem; }
+        #lander .part { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+        #lander .part:nth-of-type(even) .words { order: 0; }
+        /* The wide picture is too small to read here, and the pad's own section is next. */
+        #lander .hero figure { display: none; }
+        #lander .rest, #lander .plans { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+        #lander nav .wide { display: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="lander">
+      <div class="wrap">
+        <header>
+          <a class="name" href="/welcome">HissyPad</a>
+          <nav>
+            <a class="wide" href="#pricing">Pricing</a>
+            <a class="wide" href="https://github.com/kevinmarceloph/hissy-pad">Source</a>
+            <a href="/#pad" data-start>Open the app</a>
+          </nav>
+        </header>
+
+        <main>
+          <div class="hero">
+            <h1>Get it out of your head. Decide what is today. <em>Give it an hour.</em></h1>
+            <p class="lede text">HissyPad is an outline that stays open. Type whatever is on your mind, sort it a card at a time, and put the lines that matter in the hours of your day.</p>
+            <a class="start" href="/#pad" data-start>Start typing, no account needed</a>
+            <p class="start-note">Free on one device. Your lines stay in this browser until you choose to sync.</p>
+            <figure>
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/lander/pad-dark.webp" />
+                <img src="/lander/pad-light.webp" width="1800" height="885" loading="lazy" alt="A pad in HissyPad: an outline of things to do, with a few lines nested under others and one crossed out." />
+              </picture>
+            </figure>
+          </div>
+
+          <section class="part">
+            <div class="words">
+              <p class="kicker">The pad</p>
+              <h2>Get it out of your head</h2>
+              <p>One freeform outline, always open. <kbd>Enter</kbd> starts a line, <kbd>Tab</kbd> puts it under the one above, and a drag on a bullet moves it anywhere. Cross things out as you go.</p>
+              <p>The Inbox takes whatever has no place yet. When one page is not enough, make a pad for each part of your life and give it an icon and a color.</p>
+            </div>
+            <figure class="tall">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/lander/select-dark.webp" />
+                <img src="/lander/select-light.webp" width="780" height="1400" loading="lazy" alt="A line selected with what is under it, and the toolbar that moves, nests, copies and archives lines." />
+              </picture>
+            </figure>
+          </section>
+
+          <section class="part">
+            <div class="words">
+              <p class="kicker">Sort</p>
+              <h2>Decide what is today</h2>
+              <p>Sort deals your lines back to you, one card at a time. Right is today, left is later, up is done. Use the arrow keys, or swipe the card on a phone.</p>
+              <p>A long list becomes a short day in a couple of minutes, and nothing is left sitting where you have to look at it again tomorrow.</p>
+            </div>
+            <figure>
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/lander/sort-dark.webp" />
+                <img src="/lander/sort-light.webp" width="1450" height="1040" loading="lazy" alt="Sort: one line on a card, with buttons for Later, Done, Cycle and Today." />
+              </picture>
+            </figure>
+          </section>
+
+          <section class="part">
+            <div class="words">
+              <p class="kicker">Hours</p>
+              <h2>Give it an hour</h2>
+              <p>Every hour of the day is a small pad of its own. Put a line in the hour you mean to do it, and Hours shows that hour alone: the one thing to do now, and what is under it.</p>
+              <p>A strip of the day shows which hours are planned and which have something left. A chime on the hour, if you want one, asks how it went.</p>
+            </div>
+            <figure class="tall">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/lander/hours-dark.webp" />
+                <img src="/lander/hours-light.webp" width="780" height="1400" loading="lazy" alt="Hours: the hour it is now, with the line to do in it on a card and the day's hours in a strip above." />
+              </picture>
+            </figure>
+          </section>
+
+          <section>
+            <p class="kicker">And the rest</p>
+            <h2>Small things that add up</h2>
+            <ul class="rest">
+              <li><b>Works with no network</b>Every device keeps a full copy. Edits made offline sync when the network is back.</li>
+              <li><b>Later</b>Give a line a day and it steps out of the way until then. A recurring item comes back on its schedule, or so long after you last did it.</li>
+              <li><b>Capture from anywhere</b>A bookmarklet, a phone's share sheet, or one address a script can post to. It all lands in the Inbox.</li>
+              <li><b>Ask your pad</b>A Telegram bot, <a href="https://t.me/hissypad_bot">@hissypad_bot</a>, answers questions about your lines.</li>
+              <li><b>Yours to take</b>Export everything as plain text or JSON at any time. Deleting your account deletes all of it.</li>
+              <li><b>Nothing watching</b>No ads, no analytics, no cookies. The code is open under the AGPL, so you can check.</li>
+            </ul>
+          </section>
+
+          <section id="pricing">
+            <p class="kicker">Pricing</p>
+            <h2>Free on one device. Pay only to sync.</h2>
+            <div class="plans">
+              <div class="plan">
+                <h3>On one device</h3>
+                <p class="price">Free</p>
+                <p>Everything on this page, with no account, for as long as you like. Your lines are kept on the device.</p>
+              </div>
+              <div class="plan">
+                <h3>Sync</h3>
+                <p class="price">$6.99 <small>a month</small></p>
+                <p>Sign in and every device shows the same pads and hours. The first 30 days are free.</p>
+              </div>
+            </div>
+            <p class="fine">If you stop paying, sync stops and nothing else does: your lines stay on each device, and export still works. Billing is not open yet. Until it is, sync is free, and you will be asked before anything is charged.</p>
+            <p class="fine">HissyPad runs in the browser today and installs to a phone's home screen from there. Apps for the Mac, iPhone, Android and Apple Watch come next.</p>
+          </section>
+
+          <section class="again">
+            <h2>The page is already open.</h2>
+            <a class="start" href="/#pad" data-start>Start typing, no account needed</a>
+          </section>
+        </main>
+
+        <footer>
+          <span>Made by Kevin Marcelo.</span>
+          <span>
+            <a href="/privacy.html">Privacy</a>
+            <a href="/terms.html">Terms</a>
+            <a href="https://github.com/kevinmarceloph/hissy-pad">GitHub</a>
+            <a href="mailto:kevin@marcelo.ph">kevin@marcelo.ph</a>
+          </span>
+        </footer>
+      </div>
+    </div>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

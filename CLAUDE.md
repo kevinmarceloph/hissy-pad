@@ -199,6 +199,16 @@ Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): expor
 - Turnstile: turn on the dashboard's captcha only after a build with `VITE_TURNSTILE_SITE_KEY` is live. The phone's email sign-in is the site's `signin.html` in its browser sheet; it allows only `hissypad://auth` or the site as where the link goes back (`signin/target.ts`).
 - The privacy page has to stay true: a new place data goes (a new service, a new log, analytics) is a change to `apps/web/public/privacy.html` in the same commit.
 
+## The lander
+
+Since 2026-12-11 a first visit to `/` reads a landing page (details in `PLAN.md` under "The lander"). The rules that bite:
+
+- `apps/web/index.html` is the lander and the app in one file. Its inline script decides before the first paint (`is-lander` on `<html>`): the lander only for `/` with no `#` and no `?`, outside the Mac app and an installed app, on a device with no `hissypad.*` or `sb-*` key in `localStorage`. `/welcome` is the lander for everyone. A new way into the app from outside has to carry a `#` or a `?`, or it lands a new device on the lander.
+- The app starts from `src/boot.ts`, which imports `main.tsx`: at once, or on the lander's button. So the app is on screen a moment after the page's load event, not at it, and nothing of the app may run from `index.html` or `boot.ts` (reading the lander leaves nothing on the device).
+- The lander's styles are in `index.html`, scoped to `#lander`, with the colors of `styles.css` repeated (as `public/legal.css` does). The app's stylesheet is not there.
+- Its words have to stay true: the price, the trial, what is free, which apps exist, what the privacy line promises. A change to any of those is a change to `index.html` in the same commit. Its pictures (`public/lander/`) are screenshots of the app and go stale when the pad, Sort or Hours changes its look.
+- The e2e tests are a device that has started (`storageState` in `playwright.config.ts`); `e2e/lander.spec.ts` is the one that has not.
+
 ## Commands
 
 ```bash
