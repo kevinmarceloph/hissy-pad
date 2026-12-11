@@ -1135,6 +1135,7 @@ Kevin: "Make the Today/Later into Today/Future/Remind and take up the whole hori
 - The store's `later` still says the view is on screen; `laterPart` (`'future'` or `'remind'`) says which half, and `openLater(part)` asks for one (Remind with none). `scopeLater` takes the part: Remind has no `extra`, Future no lines of Later's own. A search hit on a template opens Future.
 - With no sidebar (the phone, a narrow browser) the Today screen has three tabs, each a third of the row's width. Today's number is its lines waiting for an hour, Remind's the reminders that came; Future has none.
 - With the sidebar the three are items after Hours: the web's `future` and `remind` views (`#future`, `#remind`; `#later` is Remind), each drawn by `HoursApp` with that `screen` and `split`.
+- The floating + (carried onto Today and Later the same day): on Remind a tap is a reminder for now, at the top of Now; on Future a tap is a line given to tomorrow. Dropped after a line, it takes that line's when on either.
 - Not renamed: the toolbar's Later… (it sets a reminder), the pads' bottom section Later, and the code's names (`later`, boomerang).
 
 Checked in the browser at 1440px and 390px (screenshots in the project files under `today-future-remind`); the phone app draws the same shared screen and was not run in a simulator.

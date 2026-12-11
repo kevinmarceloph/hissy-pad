@@ -422,12 +422,12 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
           {!busy && (
             <View style={styles.floating} pointerEvents="box-none">
               {/* A new line at the top of the day, given the day with no hour (Kevin, 2026-12-08);
-                  in Later, at the top of Now: a reminder for today. Dragged onto the lines
+                  in Remind, at the top of Now: a reminder for today; in Future, a line for tomorrow. Dragged onto the lines
                   where the host can carry it (Kevin, 2026-12-11; `useAddDrag`), it opens the
                   line where it is let go, with the when of the line before it or of the
                   section it was dropped at the top of. */}
               <Tap
-                aria-label={later ? 'New line in Later' : 'New line in Today'}
+                aria-label={on === 'future' ? 'New line in Future' : on === 'remind' ? 'New line in Remind' : 'New line in Today'}
                 {...addDrag?.props}
                 onPress={() => {
                   if (addDrag?.dragged()) return;
