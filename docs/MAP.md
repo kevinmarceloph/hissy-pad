@@ -137,6 +137,17 @@ The Mac app: `apps/web` in a WKWebView. Its README says how to build and check i
 
 On the web side: `apps/web/src/platform/os.ts` (`isMacApp`, `macAsk`, `authRedirect`), `platform/mac.ts` (the sign-in link, and `bindMacCapture`: quick capture's way into the page, with `CARD_EVENT` for the card), `app/TopBar.tsx` with `side` (the sidebar), `app/DeskHead.tsx` (the column's title, with Sort's button after a pad's name), `app/NowCard.tsx` (the current task's card over Hours: `slotCurrent` in core, `cmdDoneLine` in state), `app/deskSide.ts` (`useDesk`: whether the sidebar is drawn, which is always in the Mac app and in a browser at `DESK_MIN`, 900px, and wider; the sidebar's width and whether it is folded to a rail, kept per device; `SideGrip` in `TopBar.tsx` is the edge that drags), `PadTabs` with `side` (the list in the sidebar), the `.is-desk` block at the end of `styles.css`, and `fileList` in `vite.config.ts` (`files.json`). Tests: `app/Side.test.tsx`. The e2e tests find a pad through `e2e/nav.ts`, since the desktop profile has the sidebar and the phone profile the top bar, where Pads is the list of pads and then a pad.
 
+## apps/chrome
+
+The Chrome extension: a thin client of the web's capture page. Plain JavaScript, no build, no package; loaded as it is. Its README says how.
+
+| file | what is in it |
+|---|---|
+| `manifest.json` | Manifest V3: the button, its key, the permissions (`activeTab`, `scripting`, `contextMenus`), the content script on the site |
+| `background.js` | the worker: the button and the right click's "Add to HissyPad" open the site's capture page in a window; closes that window when `done.js` says the card was closed |
+| `link.js` | `captureUrl`: the fragment the capture page is handed (the bookmarklet's, plus `window=1`), `SITE`, the window's size. No chrome API; `apps/web/src/capture/share.test.ts` runs it (`link.d.ts` is its types) |
+| `done.js` | on the site's pages: passes the app's `CAPTURE_DONE` event to the worker |
+
 ## apps/web
 
 Vite, React 19, a PWA. `src/main.tsx` wires the platform (IndexedDB, clipboard, sync wake-ups) into the state package and mounts the app. `src/styles.css` is all the CSS, with the look's dials in its header.
@@ -144,7 +155,7 @@ Vite, React 19, a PWA. `src/main.tsx` wires the platform (IndexedDB, clipboard, 
 | folder | what is in it |
 |---|---|
 | `src/app/` | the shell: `App.tsx` (which view is open: pad, Fresh start, Sort, Hours, Today, Future and Remind (Later's two halves; with the sidebar only, `#future` and `#remind`) or Deleted; `#archive` is the pad with the Archive open), `icons.tsx` (every icon as SVG: the top bar's and the line toolbar's `LineIcon`), `TopBar.tsx` (the mode switcher: Hours, Today, Pad; the + for a new item, Search, which starts with the archived lines in when the Archive is on screen, the menu with Done, Deleted, Log, Fresh start, Sign in or out and the theme, the pad tabs, "Archive N completed", and in the Archive "Show older lines"), `Account.tsx` (the footer's sync line, the sign-in dialog and sign out for the menu), `PullToRefresh.tsx`, `toast.ts` |
-| `src/capture/`, `capture.html` | the capture page, a second page of the build: `main.ts` sends what it was handed to the capture function with the browser's session and closes; `share.ts` reads the fragment or query it was handed and builds the bookmarklet. `app/Capture.tsx` is More > Capture…, where the bookmarklet is picked up. After the save the page offers the line's card: `cardUrl` is the app asked for it (`/?card=<id>`, read in `app/App.tsx`), and `CAPTURE_WINDOW` names the bookmarklet's small window, which the card's Done closes |
+| `src/capture/`, `capture.html` | the capture page, a second page of the build: `main.ts` sends what it was handed to the capture function with the browser's session and goes straight on to the line's card; `share.ts` reads the fragment or query it was handed and builds the bookmarklet. `app/Capture.tsx` is Settings > Capture…, where the bookmarklet is picked up. `cardUrl` is the app asked for the card (`/?card=<id>`, read in `app/App.tsx`), `CAPTURE_WINDOW` names the bookmarklet's window (and the Chrome extension's, which says `window=1`: `ownWindow`), which the card's Done closes, and `CAPTURE_DONE` is the event that tells the extension to close its own |
 | `src/app/Import.tsx` | Settings > Import…: picks a browser's exported bookmarks file, says what is in it and imports it into a pad of its own (`cmdImportBookmarks`) |
 | `src/app/Data.tsx` | Settings > Export… (`cmdExport`, saved through `platform/download.ts`: a download in a browser, a save panel in the Mac app) and Settings > Delete account… (`cmdDeleteAccount`, behind a typed "delete") |
 | `src/signin/`, `signin.html` | the sign-in page, a third page of the build: the email sign-in with Turnstile (`platform/turnstile.ts`), for the phone (in its browser sheet) and the Mac app (in the browser); `target.ts` allows only `hissypad://auth` or the site as where the link goes back to |

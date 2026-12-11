@@ -1,9 +1,10 @@
 // What the capture page (capture.html) is handed, and the bookmarklet that hands it.
 //
-// The page is opened three ways: by the bookmarklet (a small window, the link and title in
-// the fragment so they are in no request and no server log), by the installed app's share
-// target on Android (the manifest's share_target, which can only send a query string), and
-// by hand. Both the fragment and the query are read; the fragment wins.
+// The page is opened four ways: by the bookmarklet (a window of its own, the link and title
+// in the fragment so they are in no request and no server log), by the Chrome extension
+// (apps/chrome: the same fragment, in a window the extension opens), by the installed app's
+// share target on Android (the manifest's share_target, which can only send a query
+// string), and by hand. Both the fragment and the query are read; the fragment wins.
 
 export interface Shared {
   text: string  // a title, or what was typed
@@ -13,9 +14,21 @@ export interface Shared {
 
 const NOTE_MAX = 5000
 
-// The name of the small window the bookmarklet opens. The app knows by it that closing a
+// The name of the window the bookmarklet opens. The app knows by it that closing a
 // captured line's card is the end of the window (App.tsx).
 export const CAPTURE_WINDOW = 'hissypad'
+// The window is as large as the card it goes on to (Kevin, 2026-12-11: no stop on the way).
+export const CAPTURE_SIZE = { width: 560, height: 720 }
+
+// A window the Chrome extension opened has neither that name nor an opener, so the
+// extension says so in the fragment (`window=1`) and the page takes the name itself.
+export function ownWindow(hash: string): boolean {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('window') === '1'
+}
+
+// The app says with this event that the card in a capture window was closed: a window the
+// extension opened may not close itself, so the extension listens for it (apps/chrome/done.js).
+export const CAPTURE_DONE = 'hissypad:capture-done'
 
 export function readShare(search: string, hash: string): Shared | null {
   const q = new URLSearchParams(search)
@@ -38,7 +51,7 @@ export function captureBody(s: Shared): Record<string, string> {
   return body
 }
 
-// The bookmarklet: opens the capture page of this site in a small window with the page
+// The bookmarklet: opens the capture page of this site in a window of its own with the page
 // that is open, its title and what is selected on it. Where a page keeps windows from
 // opening, it goes to the capture page in the tab itself.
 export function bookmarklet(origin: string): string {
@@ -46,7 +59,7 @@ export function bookmarklet(origin: string): string {
   const body =
     `var e=encodeURIComponent,s=String(window.getSelection?window.getSelection():'').slice(0,${NOTE_MAX}),` +
     `u=${page}+'url='+e(location.href)+'&title='+e(document.title)+(s?'&note='+e(s):''),` +
-    `w=window.open(u,'${CAPTURE_WINDOW}','width=440,height=280');if(!w)location.href=u`
+    `w=window.open(u,'${CAPTURE_WINDOW}','width=${CAPTURE_SIZE.width},height=${CAPTURE_SIZE.height}');if(!w)location.href=u`
   return `javascript:(function(){${body}})()`
 }
 

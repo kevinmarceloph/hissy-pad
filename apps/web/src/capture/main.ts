@@ -1,8 +1,9 @@
 // The capture page: sends what it was handed (share.ts) to the capture function as the
-// account signed in to this browser, says how it went, and gets out of the way. No React
-// and no store: it is a small window over another page, so it has to be there at once.
+// account signed in to this browser and, the line saved, goes straight on to the app with
+// that line's card open (Kevin, 2026-12-11; it said how it went and closed before). No
+// React and no store: it is a window over another page, so it has to be there at once.
 import { supabase } from '../platform/supabase'
-import { captureBody, cardUrl, CAPTURE_WINDOW, readShare, type Shared } from './share'
+import { captureBody, cardUrl, CAPTURE_SIZE, CAPTURE_WINDOW, ownWindow, readShare, type Shared } from './share'
 import '../styles.css'
 
 // The theme picked in the app's menu (TopBar.tsx).
@@ -12,6 +13,9 @@ try {
 } catch { /* the device's own */ }
 
 const root = document.getElementById('capture')!
+// The Chrome extension's window: it takes the bookmarklet's window's name, which stays
+// with the window on the way to the app.
+if (ownWindow(location.hash)) window.name = CAPTURE_WINDOW
 const popup = window.name === CAPTURE_WINDOW || window.opener !== null
 
 function show(title: string, detail = '', action?: { label: string; run: () => void }) {
@@ -37,20 +41,12 @@ function show(title: string, detail = '', action?: { label: string; run: () => v
 const openApp = { label: 'Open HissyPad', run: () => { if (popup) window.open('/', '_blank'); else location.assign('/') } }
 
 // The line is saved. Its card, in the app, is where it can be edited: its words, its pad,
-// its hour, the lines under it. The small window grows for it.
+// its hour, the lines under it. A window from a bookmarklet of before grows for it.
 function edit(id: string) {
   if (popup) {
-    try { window.resizeTo(560, 720) } catch { /* the browser keeps its size */ }
+    try { window.resizeTo(CAPTURE_SIZE.width, CAPTURE_SIZE.height) } catch { /* the browser keeps its size */ }
   }
   location.replace(cardUrl(id))
-}
-
-// Out of the way. A window the bookmarklet opened closes after a moment, unless Edit is
-// pressed first. Anything else (Share on Android, the page opened in a tab) is on its way
-// to the app anyway, so it goes there with the line's card open.
-function leave(id: string | undefined): number {
-  if (!popup) return window.setTimeout(() => (id ? edit(id) : location.replace('/')), 1000)
-  return window.setTimeout(() => window.close(), 2600)
 }
 
 async function send(shared: Shared) {
@@ -72,14 +68,13 @@ async function send(shared: Shared) {
   }
   const answer = (await res.json().catch(() => null)) as { id?: string; text?: string; duplicate?: boolean; error?: string } | null
   if (!res.ok || !answer) return show('Not added', answer?.error ?? `The server said ${res.status}.`, retry)
-  const id = answer.id
-  const timer = leave(id)
-  const editIt = popup && id ? { label: 'Edit', run: () => { window.clearTimeout(timer); edit(id) } } : undefined
-  show(answer.duplicate ? 'Already in your pad' : 'Added to your Inbox', answer.text ?? '', editIt)
+  // Saved: on to its card, with no stop here. The window stays until the card is closed.
+  if (answer.id) return edit(answer.id)
+  show(answer.duplicate ? 'Already in your pad' : 'Added to your Inbox', answer.text ?? '', openApp)
 }
 
 const shared = readShare(location.search, location.hash)
 // What was handed over does not stay in the address bar or the history.
 history.replaceState(null, '', location.pathname)
 if (shared) void send(shared)
-else show('Nothing to add', 'This page takes a link or a few words from the HissyPad bookmarklet or from Share.', openApp)
+else show('Nothing to add', 'This page takes a link or a few words from the HissyPad bookmarklet, the Chrome extension or Share.', openApp)

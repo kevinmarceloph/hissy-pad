@@ -19,7 +19,7 @@ import {
 import { showToast } from './toast'
 import { SIDE, useDesk, useDeskSide } from './deskSide'
 import { MOD } from '../platform/os'
-import { CAPTURE_WINDOW } from '../capture/share'
+import { CAPTURE_DONE, CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // #archive is the Pads mode with the Archive open in place of the pad.
@@ -102,9 +102,10 @@ export function App() {
   // answer the keys.
   // It holds the undo depth the card opened at.
   const [creating, setCreating] = useState<{ depth: number; edit?: string } | null>(null)
-  // ?card=<id>: the capture page's Edit (src/capture/main.ts). The line was saved by the
-  // server before this page opened, so it is waited for, then its card opens. In the small
-  // window the bookmarklet opened, closing the card closes the window.
+  // ?card=<id>: where the capture page goes once the line is saved (src/capture/main.ts).
+  // The server has it before this page opens, so it is waited for, then its card opens. In
+  // the window the bookmarklet or the Chrome extension opened, closing the card closes the
+  // window (the extension closes its own, on CAPTURE_DONE).
   // The Mac app's quick capture asks the same with an event (platform/mac.ts).
   const captured = useRef(false)
   useEffect(() => {
@@ -131,7 +132,10 @@ export function App() {
   }, [load])
   const endCreating = () => {
     setCreating(null)
-    if (captured.current) window.close()
+    if (captured.current) {
+      window.dispatchEvent(new Event(CAPTURE_DONE))
+      window.close()
+    }
   }
 
   // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
