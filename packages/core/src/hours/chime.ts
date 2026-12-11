@@ -108,6 +108,72 @@ export function chimeTimes(minutes: readonly number[], sleep: ChimeSleep | null 
   return times;
 }
 
+// An hour that already has contents gets no chime (Kevin, 2026-12-11): the chimes ask where
+// an hour is going, and an hour with a line in it, still to do or done, has said. The hours
+// are slot keys, 'YYYY-MM-DDTHH' of the calendar, as `slotsPlanned` in core gives them.
+export type FilledHours = ReadonlySet<string>;
+export function chimeHourKey(at: Date): string {
+  return `${dayKey(at)}T${String(at.getHours()).padStart(2, '0')}`;
+}
+
+// What a phone has to schedule when some of the coming hours are filled. The operating
+// system rings with the app closed, so nothing can be asked when a chime is due: the hours
+// are read when the schedule is made. `daily` rings every day at its time. A time whose
+// next ring falls in a filled hour is left out of it and gets `once` in its place: its
+// rings on the days after, each by its date, for as far as ONCE_DAYS, leaving out the ones
+// in an hour filled by then. The app makes the schedule again whenever it runs, so the
+// dates only have to last until then. `limit` is the most the device holds: the daily ones
+// come first, from the hour it is now (or from the end of the sleeping time, as before),
+// then the dated ones, soonest first.
+export const ONCE_DAYS = 3;
+// `skipped` counts the times left out of the daily ones for a filled hour.
+export type ChimePlan = { daily: { hour: number; minute: number }[]; once: Date[]; skipped: number };
+export function chimePlan(
+  now: Date,
+  minutes: readonly number[],
+  sleep: ChimeSleep | null | undefined,
+  filled: FilledHours,
+  limit?: number | null,
+): ChimePlan {
+  let times = chimeTimes(minutes, sleep);
+  if (!sleep?.on) {
+    const from = times.findIndex((t) => t.hour === now.getHours());
+    if (from > 0) times = [...times.slice(from), ...times.slice(0, from)];
+  }
+  const daily: ChimePlan['daily'] = [];
+  const once: Date[] = [];
+  let skipped = 0;
+  for (const time of times) {
+    const next = new Date(now);
+    next.setHours(time.hour, time.minute, 0, 0);
+    if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
+    if (!filled.has(chimeHourKey(next))) {
+      daily.push(time);
+      continue;
+    }
+    skipped++;
+    for (let ahead = 1; ahead <= ONCE_DAYS; ahead++) {
+      const at = new Date(next);
+      at.setDate(next.getDate() + ahead);
+      if (!filled.has(chimeHourKey(at))) once.push(at);
+    }
+  }
+  once.sort((a, b) => a.getTime() - b.getTime());
+  if (limit === null || limit === undefined) return { daily, once, skipped };
+  const kept = daily.slice(0, limit);
+  return { daily: kept, once: once.slice(0, Math.max(0, limit - kept.length)), skipped };
+}
+
+// The filled hours a phone's schedule rests on, as one text: the schedule is made again
+// when it changes. Only the hours from the one it is now to the last a plan reads.
+export function filledAhead(now: Date, filled: FilledHours): string {
+  const first = chimeHourKey(now);
+  const end = new Date(now);
+  end.setDate(now.getDate() + ONCE_DAYS + 2);
+  const last = chimeHourKey(end);
+  return [...filled].filter((key) => key >= first && key <= last).sort().join(',');
+}
+
 // The first chime strictly after `now` that is not in the sleeping time, or null when
 // chimes are off.
 export function nextChime(now: Date, minutes: readonly number[], sleep?: ChimeSleep | null): Date | null {
@@ -158,6 +224,8 @@ export function staleChimes(shown: readonly { id: string; date: number }[]): str
 
 type ChimerDeps = {
   now(): Date;
+  // The hours that have contents, asked when a chime is due: it does not ring in one.
+  filled?(): FilledHours;
   setTimer(run: () => void, ms: number): unknown;
   clearTimer(id: unknown): void;
   fire(at: Date): void;
@@ -187,7 +255,7 @@ export function createChimer(deps: ChimerDeps) {
     if (!target) return;
     const now = deps.now();
     if (now.getTime() < target.getTime()) return wait();
-    if (now.getTime() - target.getTime() <= LATE_MS) deps.fire(target);
+    if (now.getTime() - target.getTime() <= LATE_MS && !deps.filled?.().has(chimeHourKey(target))) deps.fire(target);
     arm();
   };
   const arm = () => {
