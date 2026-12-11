@@ -7,7 +7,7 @@
 // chimes are simply not offered (see shake.ts for why the native side is asked first).
 import { AppState, Platform } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
-import { chimeSlot, chimeTimes, chimeTitle, cleanChimes, staleChimes, type ChimeOutcome, type ChimeSleep, type DayKey } from '@hissypad/core/hours'
+import { chimePlan, chimeSlot, chimeTitle, cleanChimes, staleChimes, type ChimeOutcome, type ChimeSleep, type DayKey, type FilledHours } from '@hissypad/core/hours'
 import type { ChimePlatform } from '@hissypad/state/hours'
 
 type Notifications = typeof import('expo-notifications')
@@ -33,7 +33,11 @@ function notifications(): Notifications | null {
     // operating system rings them by itself, so the older ones are taken away whenever the
     // app gets to run: when one rings while it is alive, and when it comes to the front.
     N.addNotificationReceivedListener(() => void keepLatest(N))
-    AppState.addEventListener('change', (state) => { if (state === 'active') void keepLatest(N) })
+    AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return
+      void keepLatest(N)
+      again(N)
+    })
     void keepLatest(N)
     loaded = N
   } catch {
@@ -61,7 +65,7 @@ async function cancelAll(N: Notifications): Promise<void> {
 }
 
 // Replaces the whole schedule with one chime per chosen minute. An empty list turns it off.
-async function applyChimes(minutes: number[], sleep: ChimeSleep): Promise<ChimeOutcome> {
+async function applyChimes(minutes: number[], sleep: ChimeSleep, filled: () => FilledHours): Promise<ChimeOutcome> {
   const N = notifications();
   if (!N) return 'denied';
   const chosen = cleanChimes(minutes);
@@ -72,7 +76,7 @@ async function applyChimes(minutes: number[], sleep: ChimeSleep): Promise<ChimeO
 
   const permission = await N.requestPermissionsAsync();
   if (!permission.granted) return 'denied';
-  await schedule(N, chosen, sleep);
+  await schedule(N, chosen, sleep, filled);
   return 'on';
 }
 
@@ -80,17 +84,30 @@ async function applyChimes(minutes: number[], sleep: ChimeSleep): Promise<ChimeO
 // caller's to have asked for. One run at a time: a press and a quiet resume interleaved
 // would leave doubles.
 let queue: Promise<void> = Promise.resolve()
-function schedule(N: Notifications, chosen: number[], sleep: ChimeSleep): Promise<void> {
-  const run = queue.then(() => scheduleNow(N, chosen, sleep))
+function schedule(N: Notifications, chosen: number[], sleep: ChimeSleep, filled: () => FilledHours): Promise<void> {
+  last = { chosen, sleep, filled, dated: false }
+  const run = queue.then(() => scheduleNow(N, chosen, sleep, filled))
   queue = run.catch(() => {})
   return run
+}
+
+// The schedule as it was last made. One that left an hour out because it had contents
+// holds dated chimes for the days after, which run out: it is made again whenever the app
+// comes to the front (and when the filled hours change, which the store sees to).
+let last: { chosen: number[]; sleep: ChimeSleep; filled: () => FilledHours; dated: boolean } | null = null
+function again(N: Notifications): void {
+  const was = last
+  if (!was?.dated) return
+  void N.getPermissionsAsync()
+    .then((p) => (p.granted && last === was ? schedule(N, was.chosen, was.sleep, was.filled) : undefined))
+    .catch(() => {})
 }
 
 // An iPhone holds 64 scheduled notifications for an app. With no sleeping time a chime is
 // one of them (every hour at its minute); with one, each waking hour's chime is its own.
 const IOS_LIMIT = 64
 
-async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep): Promise<void> {
+async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep, filled: () => FilledHours): Promise<void> {
   await N.setNotificationCategoryAsync(CATEGORY, [
     {
       identifier: LOG_ACTION,
@@ -109,7 +126,11 @@ async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep
     // A reply needs to know which chime it answers: see chimeSlot.
     data: { minute },
   });
-  if (Platform.OS === 'ios' && !sleep.on) {
+  // An hour that already has contents gets no chime (Kevin, 2026-12-11). The phone rings
+  // with the app closed, so the hours are read now: see `chimePlan`.
+  const plan = chimePlan(new Date(), chosen, sleep, filled(), Platform.OS === 'ios' ? IOS_LIMIT : null);
+  if (last) last.dated = plan.skipped > 0;
+  if (Platform.OS === 'ios' && !sleep.on && plan.skipped === 0) {
     // Every hour at this minute: a calendar match on the minute with no hour set.
     for (const minute of chosen) {
       await N.scheduleNotificationAsync({
@@ -119,17 +140,24 @@ async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep
     }
     return;
   }
-  // One a day for each hour that is not in the sleeping time. Android has no "every hour
-  // at this minute" at all; the iPhone has no "every hour but these". Past the iPhone's
-  // limit the last ones before the sleeping time are left out (Settings says so).
-  const times = chimeTimes(chosen, sleep);
-  for (const { hour, minute } of Platform.OS === 'ios' ? times.slice(0, IOS_LIMIT) : times) {
+  // One a day for each hour that is not in the sleeping time and has no contents. Android
+  // has no "every hour at this minute" at all; the iPhone has no "every hour but these".
+  // Past the iPhone's limit the last ones before the sleeping time are left out (Settings
+  // says so).
+  for (const { hour, minute } of plan.daily) {
     await N.scheduleNotificationAsync({
       content: content(minute),
       trigger:
         Platform.OS === 'ios'
           ? { type: N.SchedulableTriggerInputTypes.CALENDAR, hour, minute, repeats: true }
           : { type: N.SchedulableTriggerInputTypes.DAILY, hour, minute },
+    });
+  }
+  // A time left out for today rings on the days after, each by its date.
+  for (const date of plan.once) {
+    await N.scheduleNotificationAsync({
+      content: content(date.getMinutes()),
+      trigger: { type: N.SchedulableTriggerInputTypes.DATE, date },
     });
   }
 }
@@ -139,12 +167,12 @@ async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep
 // was made with: a chime scheduled by an older build keeps that build's title. So when the
 // app opens it schedules again, quietly: only where notifications are already allowed, never
 // with a prompt.
-function resumeChimes(minutes: number[], sleep: ChimeSleep): ChimeOutcome {
+function resumeChimes(minutes: number[], sleep: ChimeSleep, filled: () => FilledHours): ChimeOutcome {
   const chosen = cleanChimes(minutes)
   const N = notifications()
   if (N && chosen.length > 0) {
     void N.getPermissionsAsync()
-      .then((p) => (p.granted ? schedule(N, chosen, sleep) : undefined))
+      .then((p) => (p.granted ? schedule(N, chosen, sleep, filled) : undefined))
       .catch(() => {})
   }
   return chosen.length > 0 ? 'on' : 'off'
@@ -169,5 +197,5 @@ function listenForReplies(onReply: (day: DayKey, hour: number, note: string) => 
 // Null on a build without the native module: Hours then leaves the chimes out of Settings.
 export function mobileChimes(): ChimePlatform | null {
   if (!notifications()) return null
-  return { apply: applyChimes, resume: resumeChimes, needsPageOpen: false, sound: null, limit: Platform.OS === 'ios' ? IOS_LIMIT : null, listenForReplies }
+  return { apply: applyChimes, resume: resumeChimes, schedulesAhead: true, needsPageOpen: false, sound: null, limit: Platform.OS === 'ios' ? IOS_LIMIT : null, listenForReplies }
 }

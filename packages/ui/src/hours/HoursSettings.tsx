@@ -83,7 +83,7 @@ export function Settings({ start, onStart }: { start: number; onStart(hour: numb
                 {chimesSpoken(chimes)}
               </Text>
               <Text style={[styles.count, { color: theme.inkSoft }]}>
-                Minutes past every hour to chime. Pick as many as you like.
+                Minutes past every hour to chime. Pick as many as you like. An hour that already has a line in it does not chime.
                 {chimesNeedThePageOpen ? ' A browser can only chime while this page is open.' : ''}
               </Text>
               <View role="group" aria-label="Chime at" style={styles.choices}>
