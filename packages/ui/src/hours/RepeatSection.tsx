@@ -118,7 +118,10 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
             </View>
             <View style={[styles.setting, { borderTopColor: theme.line }]}>
               <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>{choice.mode === 'every' ? 'Every' : 'Comes'}</Text>
-              <View style={styles.group}>
+              {/* The units are children of the row itself, beside the count. In a group of
+                  their own (a basis that may shrink, inside one that wraps) a phone gave them
+                  no width: four empty rings, one over the other (Kevin, 2026-12-11). */}
+              <View role="radiogroup" aria-label="Days, weeks, months or years" style={styles.group}>
                 <View style={[styles.stepper, { borderColor: theme.line }]}>
                   <Tap aria-label="Fewer" disabled={choice.n <= 1} onPress={() => change({ n: choice.n - 1 })} style={styles.step} activeStyle={{ backgroundColor: theme.paper }}>
                     <Text style={[styles.body, { color: choice.n <= 1 ? theme.inkQuiet : theme.ink }]}>−</Text>
@@ -130,11 +133,9 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
                     <Text style={[styles.body, { color: theme.ink }]}>+</Text>
                   </Tap>
                 </View>
-                <View role="radiogroup" aria-label="Days, weeks, months or years" style={styles.group}>
-                  {/* The days picked are a week's or a month's: another unit starts with none. */}
-                  {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change(unit === choice.unit ? {} : { unit, on: [] })))}
-                </View>
-                {choice.mode === 'after' && <Text style={[styles.small, { color: theme.inkSoft }]}>after the last is done</Text>}
+                {/* The days picked are a week's or a month's: another unit starts with none. */}
+                {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change(unit === choice.unit ? {} : { unit, on: [] })))}
+                {choice.mode === 'after' && <Text style={[styles.small, styles.tail, { color: theme.inkSoft }]}>after the last is done</Text>}
               </View>
             </View>
             {/* Which days of the week, or of the month, it shows up on. With none picked it is
@@ -196,6 +197,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   // A set of choices inside a row: it wraps within the width it is given (a phone's).
   group: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, flexShrink: 1, flexGrow: 1, flexBasis: 200, maxWidth: '100%' },
+  tail: { flexShrink: 1 },
   stack: { gap: 6, flexShrink: 1, flexGrow: 1, flexBasis: 200 },
   // A month's days, seven to a row.
   month: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, maxWidth: 7 * 36 + 6 * 4 },

@@ -615,7 +615,8 @@ export function Pad() {
               onOpenTemplate={() => {
                 setPicking(null)
                 setDeleted(false)
-                setMode('pad')
+                // The template is in Later, a tab of the Today screen.
+                setMode(todayScreenShown() ? 'today' : 'pad')
               }}
               onPick={(slot) => {
                 const said = cmdApplySlot(slot)
