@@ -788,6 +788,18 @@ dialog.import .actions { display: flex; justify-content: flex-end; gap: 0.5rem; 
 dialog.import .actions button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
 dialog.import .actions .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 dialog.import .actions button:disabled { opacity: 0.5; cursor: default; }
+/* The keyboard shortcuts' sheet: groups side by side where there is room. */
+dialog.shortcuts { width: min(46rem, calc(100vw - 2rem)); }
+.shortcuts-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0.5rem 2rem; }
+.shortcuts-groups h3 { margin: 0.75rem 0 0.25rem; font-weight: 400; font-size: 0.82rem; color: var(--ink-soft); letter-spacing: 0.04em; text-transform: uppercase; }
+.shortcuts-groups dl { margin: 0; }
+.shortcuts-groups dl > div { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.75rem; padding: 0.3rem 0; border-top: 1px solid var(--rule); align-items: baseline; }
+.shortcuts-groups dt { white-space: nowrap; }
+.shortcuts-groups dt kbd + kbd { margin-left: 0.2rem; }
+.shortcuts-groups dd { margin: 0; font-size: 0.92rem; }
+.shortcuts-or { color: var(--ink-mute); }
+/* The one nudge to sign in, where the footer's line is: the ink's own color, so it is read. */
+.account.nudge { color: var(--ink); }
 
 /* Trash and Recently done: day headings, one line per entry, the action on the right. */
 dialog.list { max-height: min(80vh, 40rem); }

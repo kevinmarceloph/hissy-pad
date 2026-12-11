@@ -34,17 +34,17 @@ describe('the welcome', () => {
     expect(live().map((r) => r.text)).toEqual(['mine'])
   })
 
-  it('clearing it deletes every untouched line and the pad, from Today and Later too, and leaves the Inbox empty', async () => {
+  it('clearing it deletes every untouched line and the pad, from Today and Later too, and leaves the Inbox one blank line', async () => {
     await loadPad()
     const n = live().length
     expect(cmdClearWelcome()).toBe(n)
     expect(listPads(all())).toEqual([])
-    expect(live()).toEqual([])
+    expect(live().map((r) => r.text)).toEqual([''])
     expect(welcomeLeft()).toBe(0)
     // Deleted, not archived: the lines are under Deleted and in no hour.
     expect(Object.values(all()).filter((r) => r.deletedAt !== null).every((r) => r.trashed)).toBe(true)
     openToday()
-    expect(usePad.getState().rows).toEqual({})
+    expect(Object.values(usePad.getState().rows).filter((r) => r.text !== '')).toEqual([])
   })
 
   it('keeps a line whose words were changed, with the header over it, and a line typed under the sample', async () => {
@@ -68,7 +68,7 @@ describe('the welcome', () => {
     const n = live().length
     cmdClearWelcome()
     undo()
-    expect(live().filter((r) => r.text !== '').length).toBe(n)
+    expect(live().length).toBe(n)
   })
 
   it('is worded for a finger on a touch device', async () => {
@@ -80,7 +80,7 @@ describe('the welcome', () => {
     expect(crossed.text).toContain('switch')
     expect(sampleOutline(true)).toContain(SAMPLE_PAD)
     cmdClearWelcome()
-    expect(live()).toEqual([])
+    expect(live().map((r) => r.text)).toEqual([''])
   })
 })
 

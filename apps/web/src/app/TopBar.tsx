@@ -10,6 +10,7 @@ import { HoursSettingsDialog } from '../panels/Hours'
 import { clearLog, dumpLog } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { Account, SignInDialog, signOut } from './Account'
+import { ShortcutsDialog } from './Shortcuts'
 import { CaptureDialog } from './Capture'
 import { TelegramDialog } from './Telegram'
 import { ImportDialog } from './Import'
@@ -62,6 +63,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const logDialog = useRef<HTMLDialogElement>(null)
   const doneDialog = useRef<HTMLDialogElement>(null)
   const signInDialog = useRef<HTMLDialogElement>(null)
+  const shortcutsDialog = useRef<HTMLDialogElement>(null)
   const searchDialog = useRef<HTMLDialogElement>(null)
   const captureDialog = useRef<HTMLDialogElement>(null)
   const importDialog = useRef<HTMLDialogElement>(null)
@@ -115,6 +117,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       else if (what === 'telegram') setTelegram(true)
       else if (what === 'signin') signInDialog.current?.showModal()
       else if (what === 'signout') void signOut()
+      else if (what === 'shortcuts') shortcutsDialog.current?.showModal()
       else if (what === 'log') { setLogText(dumpLog()); logDialog.current?.showModal() }
     }
     window.addEventListener('hissypad:menu', onMenu)
@@ -206,6 +209,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       <ExportDialog dialog={exportDialog} />
       <DeleteAccountDialog dialog={deleteAccountDialog} onExport={() => { deleteAccountDialog.current?.close(); exportDialog.current?.showModal() }} />
       <SignInDialog dialog={signInDialog} />
+      <ShortcutsDialog dialog={shortcutsDialog} />
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? 'later' : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
       {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}

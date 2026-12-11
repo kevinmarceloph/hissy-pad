@@ -4,7 +4,8 @@
 // dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
 // event, app/TopBar.tsx), since the dialogs live there.
 import type { ReactNode } from 'react'
-import { logEnabled, telegramReady, usePad } from '@hissypad/state'
+import { cmdClearWelcome, logEnabled, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
+import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
 import { isMacApp } from '../platform/os'
@@ -24,6 +25,14 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
   const signedIn = usePad((s) => s.session !== null)
   // Fresh start needs something in the open pad to pick from.
   const empty = usePad((s) => s.zoomId === null && !Object.values(s.rows).some((r) => r.deletedAt === null))
+
+  // What is left of the welcome a first visit was given: its row is here until it is cleared.
+  useWelcome((s) => s.tick)
+  const welcome = usePad((s) => welcomeLeft(s.all))
+  const clearWelcome = () => {
+    const n = cmdClearWelcome()
+    showToast(`Cleared the welcome: ${n} ${n === 1 ? 'line' : 'lines'}. They are under Deleted.`)
+  }
 
   const row = (label: string, says: string, onClick: () => void, disabled = false) => (
     <button type="button" className="settings-row" onClick={onClick} disabled={disabled} aria-label={label} title={says}>
@@ -56,6 +65,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {row('Deleted', 'Lines you deleted: restore one from here', onDeleted)}
       </>)}
       {group('Set up', <>
+        {welcome > 0 && row('Clear the welcome', 'Removes the sample lines you have not changed, and the Someday pad. What you typed stays', clearWelcome)}
         {row('Day start and chimes', 'Hours: the hour a day starts at, and the minutes past each hour it chimes', () => ask('hours'))}
         {row('Fresh start…', 'Pick what stays in the open pad; the rest moves to a new pad', onFresh, empty)}
         <label className="settings-row">
@@ -73,6 +83,9 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       {group('Bring in', <>
         {row('Capture…', 'Send links and thoughts to the Inbox from outside HissyPad: the bookmarklet', () => ask('capture'))}
         {row('Import…', "A browser's exported bookmarks, as a pad of their own", () => ask('import'))}
+      </>)}
+      {group('Help', <>
+        {row('Keyboard shortcuts', 'The keys for lines, moving and crossing out. Press ? anywhere to see them', () => ask('shortcuts'))}
       </>)}
       {group('Take out', <>
         {row('Export…', `Every pad as plain text, or everything ${here === 'this Mac' ? 'here' : 'this browser holds'} as JSON`, () => ask('export'))}

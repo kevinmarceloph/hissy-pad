@@ -4,7 +4,7 @@
 // any of it is left on this device, the command that takes the untouched lines away, and a
 // nudge, shown once per device, for someone who has typed real lines and is not signed in.
 import { create } from 'zustand'
-import { isBlank, remove, type Rows } from '@hissypad/core'
+import { insertAt, isBlank, remove, type Rows } from '@hissypad/core'
 import { applyAll, forgetSeed, getLocalStore, seedRows, usePad } from './store'
 import { sampleAsMade, untouchedSeed } from './sample'
 import { log } from './log'
@@ -17,13 +17,21 @@ export function welcomeLeft(all: Rows = usePad.getState().all): number {
 }
 
 // Settings > Clear the welcome: the sample's untouched lines are deleted (they are listed
-// under Deleted, and one undo brings them back); a line the person edited stays, with
+// under Deleted, and one undo brings them back; a line the person edited stays, with
 // whatever holds it. The device then forgets which rows were the sample.
 export function cmdClearWelcome(): number {
   const seed = seedRows()
   if (!seed) return 0
   const ids = untouchedSeed(usePad.getState().all, seed)
-  if (ids.length) applyAll((r, ctx) => remove(r, ctx, ids, true), { label: 'clearWelcome' })
+  if (ids.length) {
+    applyAll((r, ctx) => {
+      const out = remove(r, ctx, ids, true)
+      // An Inbox left with nothing gets its blank first line in the same step, so one undo
+      // brings the welcome back as it was.
+      const left = Object.values(out).some((x) => x.deletedAt === null && x.parentId === null && !x.pad)
+      return left ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
+    }, { label: 'clearWelcome' })
+  }
   void forgetSeed()
   // The rows did not change if nothing was left: say that the sample is gone anyway.
   useWelcome.setState((s) => ({ tick: s.tick + 1 }))
