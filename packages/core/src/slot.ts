@@ -10,6 +10,7 @@ import { sameRow, type NodeRow, type Rows } from './types'
 import { buildIndex, childrenOf, isBlank, isLive } from './tree'
 import { listPads } from './pads'
 import { between, ranksBetween } from './rank'
+import { offLater } from './boomerang'
 
 export const MAX_SLOT_HOURS = 24
 
@@ -709,6 +710,9 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
       }
       const rank = ranked.get(r.id)
       if (rank !== undefined) back = { ...back, slotRank: rank }
+      // A line the view gave a slot (one that joined it, or moved to another of a day's
+      // groups) is out of Later: scheduled or in Later, never both.
+      if (back.slot && back.slot !== (stored?.slot ?? null)) back = offLater(back)
     }
     const was = all[r.id]
     if (was && view.archived.has(r.id) && back.deletedAt === null) back = { ...back, deletedAt: was.deletedAt }

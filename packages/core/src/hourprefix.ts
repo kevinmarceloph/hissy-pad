@@ -9,6 +9,7 @@
 // the day starting at 6am, "11pm-1am" is tonight until 1am tomorrow, and "2am" is the night
 // after today, not the one before.
 import { isLive } from './tree'
+import { offLater } from './boomerang'
 import { slotKey, slotOfHours } from './slot'
 import type { OpCtx, Rows } from './types'
 
@@ -65,14 +66,14 @@ export function hourPrefix(text: string, day: string, start: number): { slot: st
 }
 
 // Lines whose text starts with an hour go in it, with the hour taken off the text. A pad
-// row is left as it is.
+// row is left as it is. A line given an hour this way is out of Later (`offLater`).
 export function slotByPrefix(rows: Rows, ctx: OpCtx, ids: Iterable<string>, day: string, start: number): Rows {
   let out = rows
   for (const id of ids) {
     const r = out[id]
     if (!isLive(r) || (r.pad && r.parentId === null)) continue
     const hit = hourPrefix(r.text, day, start)
-    if (hit) out = { ...out, [id]: { ...r, slot: hit.slot, text: hit.text, updatedAt: ctx.now() } }
+    if (hit) out = { ...out, [id]: { ...offLater(r), slot: hit.slot, text: hit.text, updatedAt: ctx.now() } }
   }
   return out
 }
