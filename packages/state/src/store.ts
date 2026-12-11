@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
 } from '@hissypad/core'
@@ -48,6 +48,7 @@ export interface PadState {
   archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
   archiveOlder: boolean     // whether the Archive shows the archives from before its first 30 days too
   laterTurned: readonly string[] // Later's groups (NOW, or a day) whose fold was turned from how it starts: a day ahead starts folded, Now open. This device's, while the app is open
+  laterPart: LaterPart      // which of Later's two tabs `rows` is while `later` is on (Kevin, 2026-12-11): Remind, the lines with a reminder, or Future, the lines given to a later day and the recurring items
   later: boolean            // Later shown in place of the pad: `rows` is every line with a reminder, from every pad, Now first (scopeLater)
   load: LoadState
   storageError: string | null
@@ -128,6 +129,7 @@ export const usePad = create<PadState>(() => ({
   archive: false,
   archiveOlder: false,
   later: false,
+  laterPart: 'remind',
   laterTurned: [],
   load: 'loading',
   storageError: null,
@@ -203,8 +205,8 @@ function archiveView(all: Rows): ArchiveView {
 // apply hands back to unscopeLater.
 let shownLater: LaterView | null = null
 function laterView(all: Rows): LaterView {
-  // (With the day's key: the lines given to a later day and the templates are under Later's own.)
-  shownLater = scopeLater(all, dayClock().day, dayKeyNow())
+  // (One of its two tabs: Remind is Later's own lines, Future the later days' and the templates.)
+  shownLater = scopeLater(all, dayClock().day, dayKeyNow(), get().laterPart)
   return shownLater
 }
 // Later's view as it is on screen (its headings); null when Later is not what is shown.
@@ -886,12 +888,14 @@ export function openArchive() {
 // then the days ahead (scopeLater in core). A fixed tab of the Pads side, after the Inbox:
 // the pad's own editor draws it and its commands edit the lines, which stay in their pads.
 // Opening a pad, Today or the Archive ends it. Not remembered: the app opens on a pad.
-export function openLater() {
+// `part` is which of its two tabs (Kevin, 2026-12-11): Remind, the lines with a reminder, or
+// Future, the lines given to a later day and the recurring items.
+export function openLater(part: LaterPart = 'remind') {
   const { all, padId } = get()
-  if (laterShown()) return
-  log('pad:open', { padId: 'later' })
+  if (laterShown() && get().laterPart === part) return
+  log('pad:open', { padId: part })
   todayTab = false
-  set({ later: true, archive: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null })
+  set({ later: true, laterPart: part, archive: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null })
   set({ rows: view(all, padId, null, null, null, false, true) })
 }
 // Back from Later to the pad that was under it (Later is a tab of the Today screen, which

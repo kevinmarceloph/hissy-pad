@@ -244,23 +244,29 @@ describe('Today inside Hours', () => {
     expect(screen.getByRole('tab', { name: 'Today' })).toHaveTextContent(/^Today$/);
   });
 
-  it('has Later as its other tab: what is given to a later day is there, not in Today, and the pad is back when the screen goes', async () => {
+  it('has Future and Remind as its other tabs: what is given to a later day is in Future, a reminder in Remind, neither in Today, and the pad is back when the screen goes', async () => {
     const { view, day } = await setup();
     await act(async () => applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'water the plants')], '2099-01-01')));
     expect(day < '2099').toBe(true);
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
     expect(screen.getByRole('tab', { name: /^Today/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('New line in Today')).toBeTruthy();
-    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Later' })));
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Future' })));
     expect(laterShown()).toBe(true);
-    expect(screen.getByRole('tab', { name: 'Later' }).getAttribute('aria-selected')).toBe('true');
+    expect(usePad.getState().laterPart).toBe('future');
+    expect(screen.getByRole('tab', { name: 'Future' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('host-rows').textContent).toBe('water the plants');
+    // Remind has the lines with a reminder and nothing else; from tab to tab Later is never given back.
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Remind' })));
+    expect([laterShown(), usePad.getState().laterPart]).toEqual([true, 'remind']);
+    expect(screen.getByRole('tab', { name: 'Remind' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('host-rows').textContent).toBe('');
     expect(screen.queryByLabelText('New line in Today')).toBeNull();
     await act(async () => fireEvent.press(screen.getByRole('tab', { name: /^Today/ })));
     expect(todayShown()).toBe(true);
     expect(screen.getByTestId('host-rows').textContent).toBe('draft the post');
     // Left on Later, the screen gives the pad back as it goes.
-    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Later' })));
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Future' })));
     await act(async () => view.unmount());
     expect([laterShown(), todayShown()]).toEqual([false, false]);
   });

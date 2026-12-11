@@ -312,7 +312,8 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
 // The host's own pad editor draws it, so every pad command works.
 // `only`: the host has a way to Later beside Today's (the web's sidebar, Kevin, 2026-12-11),
 // so this is one of the two alone, with no tabs, and the host says which.
-export function TodayScreen({ only = null }: { only?: 'today' | 'later' | null }) {
+export type TodayTab = 'today' | 'future' | 'remind';
+export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
   const theme = useTheme();
   const today = dayNow();
   // The same new-line button as the hour's, away while the host's toolbar has the bottom
@@ -336,26 +337,34 @@ export function TodayScreen({ only = null }: { only?: 'today' | 'later' | null }
   // under it ask the store for their view (TodayLines, LaterLines). Not read off the store
   // alone: those give the view back when they go, as React's strict mode makes them do once
   // on the way in. Later's number is its Now: the reminders that came.
-  const [tab, setLater] = useState(() => usePad.getState().later);
-  const later = only ? only === 'later' : tab;
-  const name = only === 'later' ? 'Later' : 'Today';
+  // Three since 2026-12-11 (Kevin: "Today/Future/Remind"): Later is two, Future (the lines
+  // given to a later day, the recurring items) and Remind (the lines with a reminder).
+  const [tab, setTab] = useState<TodayTab>(() => (usePad.getState().later ? usePad.getState().laterPart : 'today'));
+  const on = only ?? tab;
+  const later = on !== 'today';
+  const name = only === 'future' ? 'Future' : only === 'remind' ? 'Remind' : 'Today';
   useEffect(() => usePad.subscribe((s, was) => {
-    if (laterShown(s) && !laterShown(was)) setLater(true);
-    else if (todayShown(s) && !todayShown(was)) setLater(false);
+    if (laterShown(s) && (!laterShown(was) || s.laterPart !== was.laterPart)) setTab(s.laterPart);
+    else if (todayShown(s) && !todayShown(was)) setTab('today');
   }), []);
   const all = usePad((s) => s.all);
   // Today's number is its lines still waiting for an hour (Kevin, 2026-12-10; on Hours' Today
   // button before).
   const waiting = useMemo(() => unscheduledCount(all, dayViewKey(today.day, today.start)), [all, today.day, today.start]);
   const came = useMemo(() => laterOrder(all, today.day).filter((r) => isBack(r, today.day) && !r.done).length, [all, today.day]);
+  // The three share the row's whole width (Kevin, 2026-12-11).
+  const TABS: { tab: TodayTab; label: string; n: number; said: string }[] = [
+    { tab: 'today', label: 'Today', n: waiting, said: `${waiting} to schedule` },
+    { tab: 'future', label: 'Future', n: 0, said: '' },
+    { tab: 'remind', label: 'Remind', n: came, said: `${came} now` },
+  ];
   const tabs = (
-    <View role="tablist" aria-label="Today or Later" style={[styles.tabs, { borderBottomColor: theme.rule }]}>
-      <Tap role="tab" aria-selected={!later} aria-label={waiting > 0 ? `Today, ${waiting} to schedule` : 'Today'} onPress={() => setLater(false)} style={[styles.tab, !later && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
-        <Text style={[styles.tabText, { color: later ? theme.inkSoft : theme.ink }, !later && styles.tabOn]}>Today{waiting > 0 ? `  ${waiting}` : ''}</Text>
-      </Tap>
-      <Tap role="tab" aria-selected={later} aria-label={came > 0 ? `Later, ${came} now` : 'Later'} onPress={() => setLater(true)} style={[styles.tab, later && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
-        <Text style={[styles.tabText, { color: later ? theme.ink : theme.inkSoft }, later && styles.tabOn]}>Later{came > 0 ? `  ${came}` : ''}</Text>
-      </Tap>
+    <View role="tablist" aria-label="Today, Future or Remind" style={[styles.tabs, { borderBottomColor: theme.rule }]}>
+      {TABS.map((t) => (
+        <Tap key={t.tab} role="tab" aria-selected={on === t.tab} aria-label={t.n > 0 ? `${t.label}, ${t.said}` : t.label} onPress={() => setTab(t.tab)} style={[styles.tab, on === t.tab && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+          <Text numberOfLines={1} style={[styles.tabText, { color: on === t.tab ? theme.ink : theme.inkSoft }, on === t.tab && styles.tabOn]}>{t.label}{t.n > 0 ? `  ${t.n}` : ''}</Text>
+        </Tap>
+      ))}
     </View>
   );
   const sortable = usePad((s) => todayShown(s) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.divider && r.text.trim() !== ''));
@@ -390,7 +399,7 @@ export function TodayScreen({ only = null }: { only?: 'today' | 'later' | null }
               <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }, brand ? styles.right : null]}>
                 {name}
               </Text>
-              {only !== 'later' && (
+              {(only === null || only === 'today') && (
                 <Text numberOfLines={1} style={[styles.date, { color: theme.inkSoft }, brand ? styles.right : null]}>
                   {dayDate(today.day)}
                 </Text>
@@ -406,7 +415,7 @@ export function TodayScreen({ only = null }: { only?: 'today' | 'later' | null }
         <View style={styles.main} onLayout={column.onLayout}>
           <View style={[styles.main, column.list]}>
           <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
-            {later ? <LaterLines /> : <TodayLines />}
+            {on === 'today' ? <TodayLines /> : <LaterLines part={on} />}
           </ScrollView>
           </View>
           {!busy && !later && (
@@ -454,11 +463,11 @@ const styles = StyleSheet.create({
   // holds), their words ending at the column's edge.
   notes: { height: 24, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', overflow: 'hidden', marginRight: -10 },
   note: { height: 24, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
-  // Today | Later: the tab on screen is bold over an accent bar (not by color alone).
+  // Today | Future | Remind, each a third of the row: the tab on screen is bold over an accent bar (not by color alone).
   // Where the tabs' line is, on a screen that is Today or Later alone.
   rule: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
-  tabs: { flexDirection: 'row', gap: 4, borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
-  tab: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -StyleSheet.hairlineWidth },
+  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
+  tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -StyleSheet.hairlineWidth },
   tabText: { fontFamily: serif, fontSize: SMALL + 1, lineHeight: 20, fontVariant: ['tabular-nums'] },
   tabOn: { fontWeight: '700' },
   screen: { flex: 1 },

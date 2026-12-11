@@ -30,6 +30,10 @@ export interface LaterView {
   extra: ReadonlyMap<string, LaterExtra>
 }
 export type LaterExtra = 'upcoming' | 'recurring'
+// Later is two tabs since 2026-12-11 (Kevin: "Today/Future/Remind"): Remind is Later's own
+// lines (the reminders, Now and each day ahead), Future the lines given to a later day and
+// the recurring items' templates. A view asked for with no part holds both, as before.
+export type LaterPart = 'future' | 'remind'
 
 // A lifted line is the same object for as long as its row and its place in the view are.
 const raised = new WeakMap<NodeRow, NodeRow>()
@@ -42,10 +46,12 @@ function raise(r: NodeRow, rank: string): NodeRow {
 const views = new WeakMap<Rows, Map<string, LaterView>>()
 // `key` is the day's key (its day and the hour it starts at): with it the view also holds
 // the lines given to a later day and the templates (`extra`); without, Later's own only.
-export function scopeLater(all: Rows, today: string, key: string | null = null): LaterView {
+// `part`: one of the two tabs alone (Remind needs no key; Future is empty without one).
+export function scopeLater(all: Rows, today: string, key: string | null = null, part: LaterPart | null = null): LaterView {
   let byDay = views.get(all)
   if (!byDay) views.set(all, (byDay = new Map()))
-  const cached = `${today}|${key ?? ''}`
+  if (part === 'remind') key = null
+  const cached = `${today}|${key ?? ''}|${part ?? ''}`
   const had = byDay.get(cached)
   if (had) return had
   const index = buildIndex(all)
@@ -60,7 +66,7 @@ export function scopeLater(all: Rows, today: string, key: string | null = null):
     }
     return false
   }
-  const tops = laterOrder(all, today).filter((r) => !covered(r.id))
+  let tops = laterOrder(all, today).filter((r) => !covered(r.id))
   // What else is ahead, as the day's view lists it; a line Later already holds is left out.
   const extra = new Map<string, LaterExtra>()
   const ahead: NodeRow[] = []
@@ -79,6 +85,8 @@ export function scopeLater(all: Rows, today: string, key: string | null = null):
       }
     }
   }
+  // (Future leaves Later's own lines out; a line with a reminder is still Remind's alone.)
+  if (part === 'future') tops = []
   const ranks = ranksBetween(null, null, ahead.length + tops.length + templates.length)
   const rows: Record<string, NodeRow> = {}
   const heads = new Map<string, string>()

@@ -1126,6 +1126,19 @@ Kevin: "Future Dates should be at the top, no more header (since it's the top-mo
 
 Kevin: "On web/desktop: Later should be a separate sidebar item separate from Today." With the sidebar (`useDesk()`: the Mac app, a browser at 900px and wider) Later is an item under Today, and an icon of the folded rail, with its Now count beside it. Each of the two is then a screen with no tabs: the web has a `later` view (`#later`) and hands `HoursApp` `screen="later"` or `split`, which `TodayScreen` takes as `only`. With no sidebar, and on the phone, the Today screen keeps its two tabs; `#later` there opens it on the Later tab, and a window dragged across 900px stays on Later either way. Nothing in the store changed.
 
+## Today, Future and Remind, 2026-12-11
+
+Kevin: "Make the Today/Later into Today/Future/Remind and take up the whole horizontal space on mobile/mobile web. On desktop/desktop web they'll be three tabs now after Hours." Later is two things now, and the apps no longer say Later for the screen:
+
+- **Remind** is Later's own lines: the lines with a reminder, Now and then each day ahead, each group under its heading with its count and its Sort, as before.
+- **Future** is what else was ahead: the lines given to a later day (no heading, earliest first), then Recurring, the templates, folded until it is opened.
+- The store's `later` still says the view is on screen; `laterPart` (`'future'` or `'remind'`) says which half, and `openLater(part)` asks for one (Remind with none). `scopeLater` takes the part: Remind has no `extra`, Future no lines of Later's own. A search hit on a template opens Future.
+- With no sidebar (the phone, a narrow browser) the Today screen has three tabs, each a third of the row's width. Today's number is its lines waiting for an hour, Remind's the reminders that came; Future has none.
+- With the sidebar the three are items after Hours: the web's `future` and `remind` views (`#future`, `#remind`; `#later` is Remind), each drawn by `HoursApp` with that `screen` and `split`.
+- Not renamed: the toolbar's Later… (it sets a reminder), the pads' bottom section Later, and the code's names (`later`, boomerang).
+
+Checked in the browser at 1440px and 390px (screenshots in the project files under `today-future-remind`); the phone app draws the same shared screen and was not run in a simulator.
+
 ## Pads is a list, then a pad, 2026-12-10
 
 Kevin: "let's switch from horizontal pad list display to having a two-tier list of pads > pad contents screen structure. Basically the sidebar setup but the sidebar would take up the whole screen, and the pad view would have a back button or list button to get back to the list pads."

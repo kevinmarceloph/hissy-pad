@@ -16,10 +16,12 @@ import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 // 'focus' is Hours (Kevin, 2026-11-27, round 4): one hour. 'today' is Today, whole: a mode
 // of its own in both apps, between Hours and Pad (Kevin, 2026-12-04; a screen behind Hours'
 // Today button for a few hours before that). The host says which is on screen. The list of
-// a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin). 'later' is Later as a screen
-// of its own, for a host that has a way to it beside Today's (the web's sidebar, Kevin,
-// 2026-12-11): there `split` takes the two tabs off the Today screen as well.
-export type HoursScreen = 'focus' | 'today' | 'later';
+// a day's hours (DayScreen) was deleted on 2026-12-03 (Kevin). 'future' and 'remind' are Later's
+// two halves (Kevin, 2026-12-11: "Today/Future/Remind"), each a screen of its own for a host
+// that has a way to it beside Today's (the web's sidebar): there `split` takes the tabs off
+// the Today screen. With no `split` the three are the Today screen's tabs, and the host
+// says 'today'.
+export type HoursScreen = 'focus' | 'today' | 'future' | 'remind';
 
 type Props = {
   // The host's own Light / Dark choice; null or absent follows the device.
@@ -32,7 +34,7 @@ type Props = {
   brand?: ReactNode;
   // Which of the two screens to draw: the hour (Hours) or the day (Today).
   screen?: HoursScreen;
-  // Today and Later are two screens the host goes to itself: neither draws the tabs.
+  // Today, Future and Remind are three screens the host goes to itself: none draws the tabs.
   split?: boolean;
   // A number the host changes to bring the hour's screen back to the hour it is now (the
   // phone, when the Current hour widget is tapped).
@@ -65,7 +67,7 @@ export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'f
             {screen === 'focus' ? (
               <FocusScreen at={at} onGo={setAt} />
             ) : (
-              <TodayScreen only={screen === 'later' ? 'later' : split ? 'today' : null} />
+              <TodayScreen only={split ? screen : null} />
             )}
           </LinesContext.Provider>
         </StoresProvider>
