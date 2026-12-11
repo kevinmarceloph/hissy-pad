@@ -11,8 +11,12 @@ export const isDesk = (page: Page): boolean => (page.viewportSize()?.width ?? 0)
 export const toList = async (page: Page) => {
   if (isDesk(page)) return
   const back = page.getByRole('button', { name: 'All pads' })
+  const list = page.getByRole('navigation', { name: 'Pads' })
+  // The app starts a moment after the page has loaded (src/boot.ts), so wait for one of the
+  // two screens before asking which it is.
+  await expect(back.or(list)).toBeVisible()
   if (await back.isVisible()) await back.click()
-  await expect(page.getByRole('navigation', { name: 'Pads' })).toBeVisible()
+  await expect(list).toBeVisible()
 }
 
 // A pad's item in the list of pads.

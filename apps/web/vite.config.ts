@@ -15,7 +15,8 @@ function fileList(): Plugin {
     apply: 'build',
     configResolved(config) { out = config.build.outDir.startsWith('/') ? config.build.outDir : join(config.root, config.build.outDir) },
     closeBundle() {
-      const skip = /^(files\.json|sw\.js|registerSW\.js|workbox-.*\.js|manifest\.webmanifest|drop-demo\.html)$/
+      // Nor the lander's pictures and robots.txt: the Mac app never shows the lander.
+      const skip = /^(files\.json|sw\.js|registerSW\.js|workbox-.*\.js|manifest\.webmanifest|drop-demo\.html|robots\.txt|lander\/.*)$/
       const files: string[] = []
       const walk = (dir: string, under: string) => {
         for (const name of readdirSync(dir).sort()) {
@@ -57,7 +58,8 @@ export default defineConfig({
       },
       // The capture page is its own file, never the app: with a query string on it the
       // service worker would not find it among its files and would answer with index.html.
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], navigateFallbackDenylist: [/^\/capture\.html/, /^\/(privacy|terms|signin)\.html/] },
+      // The lander's pictures are not kept for offline: whoever has the app has left the lander.
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], globIgnores: ['lander/**'], navigateFallbackDenylist: [/^\/capture\.html/, /^\/(privacy|terms|signin)\.html/] },
     }),
     fileList(),
   ],
