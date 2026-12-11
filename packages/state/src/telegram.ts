@@ -5,9 +5,9 @@
 // Unlinking is unlink_telegram(). The app keeps nothing of this: the server has it all.
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-// The bot's username, as made with BotFather, without the @. Empty until the bot is made:
-// then neither app shows the Telegram row.
-export const TELEGRAM_BOT = ''
+// The bot's username, as made with BotFather, without the @ (Kevin, 2026-12-11). Empty
+// hides the Telegram row in both apps.
+export const TELEGRAM_BOT = 'hissypad_bot'
 
 export const telegramReady = (bot = TELEGRAM_BOT) => bot.trim() !== ''
 

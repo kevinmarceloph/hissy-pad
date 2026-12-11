@@ -176,7 +176,7 @@ Since 2026-11-29 a line can be put in the Inbox from outside the apps: `POST /fu
 
 ## The Telegram bot
 
-Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claude (`supabase/functions/telegram`, Managed Agents, Claude Haiku 5.5). Built, waiting for its keys. Details and what is pending in `PLAN.md` under "The Telegram bot"; the rules that bite:
+Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claude (`supabase/functions/telegram`, Managed Agents, Claude Haiku 5.5). Live since 2026-12-11 as @hissypad_bot. Details and what is pending in `PLAN.md` under "The Telegram bot"; the rules that bite:
 
 - It only reads. A tool that writes is a decision for Kevin, not a change to slip in; capture from the chat is to go through the capture endpoint.
 - The function reads with the service role, so every query in it names the user. A chat linked to nobody is the demo account (`TELEGRAM_DEMO_USER`), never anyone else's.
@@ -184,7 +184,7 @@ Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claud
 - `lines.ts`, `demo.ts`, `shape.ts` and `agent.ts` have no Deno API and no import, so `apps/web/src/telegram.test.ts` can run them; `index.ts` has no test of its own and is checked on the local stack with a stand-in for Telegram (`TELEGRAM_API` points the function at one).
 - The agent lives on Anthropic's side. A change to `agent.ts` does nothing until `node scripts/telegram.mjs agent` is run with `TELEGRAM_AGENT_ID` set; never make a new agent for a change.
 - The demo pad's rows (`demo.ts`) are written as whole rows, like capture's `line`: a new column on `nodes` goes there too. Its tests hold it to core's ranks, slots and repeat rule.
-- The apps link a chat through Settings > Telegram (`packages/state/src/telegram.ts`), hidden in both until `TELEGRAM_BOT` there has the bot's name.
+- The apps link a chat through Settings > Telegram (`packages/state/src/telegram.ts`; the bot is @hissypad_bot, `TELEGRAM_BOT` there, and an empty name hides the row in both).
 - A day in the tools is Hours' day: it starts at the account's day start, and `+N` in a slot is N hours in all, as core writes it. `lines.ts` repeats those rules (it cannot import core); change them with `slot.ts`.
 - `eval.ts` is the eval (`node scripts/telegram.mjs eval`): a demo line it names that is renamed fails a test. Run it after a change to `agent.ts`, the tools or the model.
 - It ships with `supabase functions deploy telegram` and its migrations with `supabase db push`.
