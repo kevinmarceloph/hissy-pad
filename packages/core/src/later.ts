@@ -160,6 +160,9 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
       anchor = r
       continue
     }
+    // A line of Later an op took the reminder off (an hour typed in front of it): it has no
+    // place here any more and stays where it is in its pad.
+    if (wasTop.has(r.id) && all[r.id] && !r.due) continue
     // Made beside a line given to a later day: the Inbox's, for that line's day and hours.
     // (Beside a template it is for now: a template has no day to share.)
     const beside = near(r)
@@ -169,7 +172,7 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
       const rank = between(last.get('') ?? null, first?.rank ?? null)
       last.set('', rank)
       const shares = view.extra.get(over.id) === 'upcoming' && !!over.slot
-      placed.set(r.id, { ...r, parentId: null, rank, due: shares ? null : today, slot: shares ? over.slot : r.slot, laterRank: null })
+      placed.set(r.id, { ...r, parentId: null, rank, due: shares || r.slot ? null : today, slot: shares ? over.slot : r.slot, laterRank: null })
       continue
     }
     // Brought up from under a line given to a later day: beside it in its pad, with its day.
@@ -188,7 +191,8 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
       const first = childrenOf(index, null)[0]
       const rank = between(last.get('') ?? null, first?.rank ?? null)
       last.set('', rank)
-      placed.set(r.id, { ...r, parentId: null, rank, due: by?.due ?? today, laterRank: null })
+      // (One typed with an hour in front is for that hour, not for Later.)
+      placed.set(r.id, { ...r, parentId: null, rank, due: r.slot ? null : (by?.due ?? today), laterRank: null })
       continue
     }
     const home = all[by.id]!
@@ -203,7 +207,8 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
       rank = between(last.get(`<${by.id}`) ?? sibs[at - 1]?.rank ?? null, home.rank)
       last.set(`<${by.id}`, rank)
     }
-    placed.set(r.id, { ...r, parentId: parent, rank, due: by.due, laterRank: null })
+    // It takes that line's day in place of a day or an hour of its own.
+    placed.set(r.id, { ...r, parentId: parent, rank, due: by.due, slot: null, slotRank: null, laterRank: null })
   }
   // Later's order, as the ranks have to run: the furthest day first, Now last, each group
   // in the order it is drawn in after the op.
