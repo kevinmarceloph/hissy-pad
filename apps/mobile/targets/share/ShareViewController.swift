@@ -1,5 +1,5 @@
 // HissyPad in the iPhone's share sheet: a link, or some text, from any app to the top of
-// the Inbox, without leaving that app (PLAN.md, "Capture").
+// the Inbox, and then straight to that line's card in HissyPad (PLAN.md, "Capture").
 //
 // It sends to the capture function itself (supabase/functions/capture), which gives a bare
 // link its title and keeps a link caught twice as one line. It signs in with a capture
@@ -11,10 +11,12 @@
 // is (widget.actions, QueuedAction in targets/_shared/Models.swift) and the app adds it
 // the next time it is in front.
 //
-// The line is saved first. Then the card has an Edit button for a moment: it opens the app
-// at hissypad://card?id=<the line's id>, where the line's own card is (its words, its pad,
+// The line is saved first. Then, with no stop here (Kevin, 2026-12-11; an Edit button for
+// three seconds before, and the sheet closed by itself), the app is opened at
+// hissypad://card?id=<the line's id>, where the line's own card is (its words, its pad,
 // its hour, the lines under it; apps/mobile/src/capture.ts). A queued line's id is the
-// queued action's, which the app keeps as the row's.
+// queued action's, which the app keeps as the row's. Only if the app cannot be opened does
+// the sheet say how it went, with the Edit button to try again, and close after a moment.
 import UIKit
 import UniformTypeIdentifiers
 
@@ -109,6 +111,8 @@ final class ShareViewController: UIViewController {
       let capture = await gather()
       let (outcome, id) = capture.isEmpty ? (Outcome.nothing, nil) : await send(capture)
       lineId = id
+      // Saved: on to its card in the app.
+      if id != nil, openCard() { return finish() }
       show(outcome)
       // Long enough to reach Edit; a queued line's words take longer to read.
       try? await Task.sleep(nanoseconds: outcome == .added || outcome == .duplicate ? 3_000_000_000 : 3_500_000_000)
@@ -122,10 +126,11 @@ final class ShareViewController: UIViewController {
     extensionContext?.completeRequest(returningItems: nil)
   }
 
-  // Edit: the app, at the line's card. An extension is not handed a way to open its app,
-  // so the application object is found up the responder chain and asked by name.
-  @objc private func edit() {
-    guard let id = lineId, let url = URL(string: "hissypad://card?id=\(id)") else { return }
+  // The app, at the line's card. An extension is not handed a way to open its app, so the
+  // application object is found up the responder chain and asked by name. False when
+  // there was nobody to ask.
+  private func openCard() -> Bool {
+    guard let id = lineId, let url = URL(string: "hissypad://card?id=\(id)") else { return false }
     let selector = NSSelectorFromString("openURL:options:completionHandler:")
     var responder: UIResponder? = self
     while let here = responder {
@@ -133,10 +138,16 @@ final class ShareViewController: UIViewController {
         typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
         let open = unsafeBitCast(here.method(for: selector), to: Open.self)
         open(here, selector, url as NSURL, NSDictionary(), nil)
-        break
+        return true
       }
       responder = here.next
     }
+    return false
+  }
+
+  // Edit, on the sheet that stayed because the app did not open: once more.
+  @objc private func edit() {
+    _ = openCard()
     finish()
   }
 
