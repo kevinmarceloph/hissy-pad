@@ -4,7 +4,7 @@
 //   X-Telegram-Bot-Api-Secret-Token  the secret the webhook was set with: the only caller
 //
 // What it does:
-//   - A text message in a private chat is a question (or /start, /help, /new, /unlink).
+//   - A text message in a private chat is a question (or /start, /help, /new, /link, /unlink).
 //     Anything else is left alone.
 //   - A chat linked to an account (the app's Settings makes a link that opens the chat
 //     with /start <code>) asks about that account's pad. Any other chat asks about the
@@ -201,6 +201,7 @@ Deno.serve(async (req) => {
       }
     } else if (cmd.kind === 'start') await say(msg.chat, linked ? TEXT.welcomeLinked : TEXT.welcomeDemo)
     else if (cmd.kind === 'help') await say(msg.chat, TEXT.help)
+    else if (cmd.kind === 'link') await say(msg.chat, linked ? TEXT.linkedAlready : TEXT.link)
     else if (cmd.kind === 'new') {
       await admin.from('telegram_chats').update({ session_id: null }).eq('chat_id', msg.chat)
       await say(msg.chat, TEXT.fresh)
