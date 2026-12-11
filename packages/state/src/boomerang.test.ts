@@ -12,6 +12,8 @@ import { cmdFoldLater, dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, o
 import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, padList, placeList, tabList } from './pads'
 import { resetStore, tableShape } from './testing'
 import { LINE_ACTIONS } from './actions'
+import { cmdApplySlot, cmdSetSlot } from './hours/slots'
+import { cmdSortSend } from './sort'
 
 const id = (text: string) => idOf(usePad.getState().all, text)
 const view = () => shape(usePad.getState().rows)
@@ -28,6 +30,48 @@ beforeEach(async () => {
 afterEach(() => {
   stopBoomerangTimer()
   setBoomerangPickerOpener(null)
+})
+
+describe('scheduled or in Later, never both (Kevin, 2026-12-11)', () => {
+  const row = (text: string) => usePad.getState().all[id(text)]!
+
+  it('the hour picker takes a line out of Later, and undo puts it back', () => {
+    cmdBoomerang(D1, [id('A')])
+    cmdRemindNow([id('B')])
+    cmdSetSlot(`${today()}T09`, [id('A')])
+    select([id('B')], id('B'))
+    cmdApplySlot(today())
+    expect([row('A').due, row('A').laterRank, row('B').due]).toEqual([null, null, null])
+    expect(boomerangList()).toEqual([])
+    undo()
+    expect(row('B').due).toBe(today())
+  })
+
+  it('"Not scheduled" leaves a reminder alone', () => {
+    cmdBoomerang(D1, [id('A')])
+    cmdSetSlot(null, [id('A')])
+    expect(row('A').due).toBe(D1)
+  })
+
+  it('the Later picker takes a line out of its day, its hour or its night, for Now as for a day ahead', () => {
+    cmdSetSlot(`${today()}T09`, [id('A')])
+    cmdSetSlot(today(), [id('B')])
+    cmdSetSlot(`${today()}N`, [id('C')])
+    select([id('A')], id('A'))
+    cmdApplyBoomerang(NOW, today())
+    cmdBoomerang(D1, [id('B')])
+    cmdRemindNow([id('C')])
+    expect(['A', 'B', 'C'].map((t) => [row(t).slot, row(t).due])).toEqual([[null, today()], [null, D1], [null, today()]])
+  })
+
+  it("Sort's right side gives a line to the day in place of its reminder", () => {
+    cmdRemindNow([id('B')])
+    cmdSortSend(id('B'), 'right')
+    expect(row('B')).toMatchObject({ slot: today(), due: null, laterRank: null })
+    cmdSortSend(id('B'), 'left')
+    expect(row('B').slot).toBeNull()
+    expect(row('B').due).not.toBeNull()
+  })
 })
 
 describe('reminder commands', () => {

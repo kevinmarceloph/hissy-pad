@@ -261,8 +261,9 @@ export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<Sor
       moved = out !== all
     }
   } else if (target.act === 'today' && target.day) {
-    // Out of one of Later's groups, the line is given to the day in place of its reminder.
-    if (sortScope().kind === 'later') out = clearLater(out, ctx, [id])
+    // The line is given to the day in place of its reminder, if it has one (out of one of
+    // Later's groups it always has): scheduled or in Later, never both.
+    out = clearLater(out, ctx, [id])
     // A line that has hours in the day keeps them: it is in Today already.
     const { start } = dayNow()
     const place = dayPlace(out[id], { day: target.day, start, part: null })
