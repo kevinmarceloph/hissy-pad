@@ -983,7 +983,7 @@ Done the same day, after (2026-12-08, later):
 Pending, in order:
 Live on the Anthropic side (2026-12-11): the agent (version 1, Claude Haiku 5.5) and its environment exist, all eight secrets are on the hosted project, and the telegram and capture functions are deployed from main. The first eval scored 29/31; the two misses listed the open lines right and added that the done one was done, which the grader counted against them, so those two checks no longer forbid naming a done line.
 
-1. Send the bot a few questions from Telegram and read the sessions in the Console. Then put the bot's name in `TELEGRAM_BOT` and ship, so Settings > Telegram shows.
+1. Send the bot a few questions from Telegram and read the sessions in the Console. The bot is @hissypad_bot, in `TELEGRAM_BOT` since 2026-12-11, so Settings > Telegram shows on the web and in the phone's menu.
 2. Capture from the chat (`/add`, a forwarded message) through the capture endpoint.
 3. The write-up for kevin.marcelo.ph and the demo page.
 
