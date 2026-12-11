@@ -123,7 +123,7 @@ export {
 } from './sync/engine'
 export { createFakeRemote, type FakeRemote } from './sync/fakeRemote'
 export { resolveDrop, type LayoutRow, type DropTarget, type DropInput } from './drop'
-export { inlineSpans, linkHost, shortLinks, smallCapsRuns, URL_RE, type InlineSpan } from './inline'
+export { inlineSpans, linkHost, shortLinks, URL_RE, type InlineSpan } from './inline'
 export { TEXT_SIZE, LINE_RATIO_WEB, LINE_WEB, LINE_NATIVE, PAPER_LIGHT, PAPER_DARK, type PaperColors } from './look'
 export {
   parseRepeat, formatRepeat, isTemplate, makeRepeat, setRepeat, setRepeatSlot, stopRepeat, unlinkRepeat, settleRepeats, deliverRepeats, spawnUpcoming, comingRepeats, nextRepeatDay,
