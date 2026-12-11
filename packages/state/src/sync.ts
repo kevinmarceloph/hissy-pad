@@ -4,9 +4,10 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { createSyncEngine, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
 import { createSupabaseRemote } from './remote'
-import { applyAll, clock, getLocalStore, SEED_KEY, setAll, setOnLocalChange, settleFixed, usePad } from './store'
+import { applyAll, clock, forgetSeed, getLocalStore, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, usePad } from './store'
 import { remove } from '@hissypad/core'
 import { log, rowBrief } from './log'
+import { untouchedSeed } from './sample'
 import { refreshHours, startHoursSync, stopHoursSync } from './hours'
 import { deliverBoomerangs } from './boomerang'
 
@@ -25,23 +26,12 @@ export function setSyncTriggers(t: SyncTriggers) {
 // already has a pad: the sample rows nobody touched are removed so they do not pile onto
 // the real pad. Lines the person edited stay, and so does whatever holds a line that is not
 // the sample's (a line typed under the sample's Today): removing a row removes what is under
-// it. `raw` is what SEED_KEY held. Returns whether the sample is dealt with.
-function dropUntouchedSeed(raw: string | null, incoming: readonly NodeRow[]): boolean {
-  if (!raw) return false
-  const seed = JSON.parse(raw) as Record<string, string>
+// it (`untouchedSeed`). Returns whether the sample is dealt with.
+function dropUntouchedSeed(seed: Record<string, string> | null, incoming: readonly NodeRow[]): boolean {
+  if (!seed) return false
   const foreign = incoming.some((r) => !(r.id in seed))
   if (!foreign) return false
-  const rows = usePad.getState().all
-  const keep = new Set<string>()
-  for (const r of Object.values(rows)) {
-    if (r.deletedAt !== null || (r.id in seed && r.updatedAt === seed[r.id])) continue
-    let cur: string | null = r.id
-    while (cur && !keep.has(cur)) {
-      keep.add(cur)
-      cur = rows[cur]?.parentId ?? null
-    }
-  }
-  const untouched = Object.keys(seed).filter((id) => rows[id]?.deletedAt === null && !keep.has(id))
+  const untouched = untouchedSeed(usePad.getState().all, seed)
   if (untouched.length) {
     applyAll((r, ctx) => remove(r, ctx, untouched, true), { label: 'dropSeed' })
     log('seed:dropped', { n: untouched.length })
@@ -56,7 +46,7 @@ function dropUntouchedSeed(raw: string | null, incoming: readonly NodeRow[]): bo
 async function mergeRemote(incoming: readonly NodeRow[]) {
   log('sync:merge', { n: incoming.length, rows: incoming.slice(0, 8).map(rowBrief) })
   const local = getLocalStore()
-  const seed = await local.getMeta(SEED_KEY).catch(() => null)
+  const seed = readSeed(await local.getMeta(SEED_KEY).catch(() => null))
   const s = usePad.getState()
   const all: Record<string, NodeRow> = { ...s.all }
   for (const r of incoming) {
@@ -78,7 +68,7 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
     anchorId: s.anchorId && live(s.anchorId) ? s.anchorId : null,
     focusId: s.focusId && live(s.focusId) ? s.focusId : null,
   })
-  if (dropped) await local.setMeta(SEED_KEY, '').catch(() => {})
+  if (dropped) await forgetSeed()
 }
 
 export function startSync(remote: Remote, opts: { pageSize?: number } = {}) {

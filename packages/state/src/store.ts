@@ -63,6 +63,25 @@ export interface PadState {
 }
 
 export const SEED_KEY = 'seed.rows'
+// The welcome sample's rows on this device, each id with the stamp it was made with; null
+// once the sample is dealt with (cleared, or dropped for an account's lines) or was never
+// here. `firstRun` is true for the session that made it: the apps open on the Inbox then.
+let seed: Record<string, string> | null = null
+let firstRun = false
+export const seedRows = () => seed
+export const isFirstRun = () => firstRun
+export async function forgetSeed() {
+  seed = null
+  await local.setMeta(SEED_KEY, '').catch(() => {})
+}
+export function readSeed(raw: string | null | undefined): Record<string, string> | null {
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as Record<string, string>
+  } catch {
+    return null
+  }
+}
 export const PAD_KEY = 'pad.current' // which pad this device had open
 
 // Sort deals the pad that is open (Kevin, 2026-12-04: its button is beside the pads'; from
@@ -101,6 +120,8 @@ export const ctx: OpCtx = { now: () => clock.tick(), newId: newUuid }
 let local: LocalStore = createMemoryStore()
 export function configureLocalStore(store: LocalStore) {
   local = store
+  seed = null
+  firstRun = false
 }
 export function getLocalStore(): LocalStore {
   return local
@@ -625,11 +646,16 @@ async function loadPadOnce() {
     if (!live) {
       // First visit on this device: a welcome pad. Its rows are remembered with their
       // stamps so sync can drop the untouched ones if a real pad arrives from the account.
-      const res = seedSample(rows, ctx)
+      const res = seedSample(rows, ctx, { day: dayClock().day, now: new Date() })
       state = res.rows
       await local.upsertMany(changedRows(rows, state), { dirty: true })
-      await local.setMeta(SEED_KEY, JSON.stringify(Object.fromEntries(res.ids.map((id) => [id, state[id]!.updatedAt]))))
+      seed = Object.fromEntries(res.ids.map((id) => [id, state[id]!.updatedAt]))
+      firstRun = true
+      await local.setMeta(SEED_KEY, JSON.stringify(seed))
       log('seed', { n: res.ids.length })
+    } else {
+      seed = readSeed(await local.getMeta(SEED_KEY))
+      firstRun = false
     }
     // Reopen the pad this device had open, if it still exists; else the Inbox (the root).
     const remembered = await local.getMeta(PAD_KEY)

@@ -8,7 +8,7 @@ if (!g.crypto?.randomUUID) g.crypto = { ...(g.crypto ?? {}), randomUUID }
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Clipboard from 'expo-clipboard'
-import { bindAuth, configureLocalStore, configureWipe, initLog, initPrefs, refreshClipboard, setClipboard, setClipboardProbe, setClipboardReader, setLogEnabled, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, configureLocalStore, configureWipe, initLog, initPrefs, refreshClipboard, setClipboard, setClipboardProbe, setClipboardReader, setLogEnabled, setSampleTouch, setSyncTriggers } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createSqliteStore } from './local/sqlite'
 import { mobileChimes } from './chimes'
@@ -62,6 +62,8 @@ export async function setupApp() {
   if (__DEV__) setLogEnabled(true) // Metro shows the op log while developing
   const store = createSqliteStore()
   configureLocalStore(store)
+  // A first run's welcome is worded for a finger.
+  setSampleTouch(true)
   configureWipe(store.wipe)
   configureHoursBackend(store.hours)
   configureChimes(mobileChimes())

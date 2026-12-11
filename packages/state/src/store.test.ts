@@ -16,8 +16,7 @@ describe('loadPad', () => {
     const mem = reset()
     await loadPad()
     const text = shape(usePad.getState().rows)
-    expect(text.startsWith('Welcome to HissyPad\n  This is one page.')).toBe(true)
-    expect(text).toContain('  1.One small thing')
+    expect(text.startsWith('Welcome to HissyPad\n  This is your Inbox.')).toBe(true)
     expect(text).toContain('~Cross a line out')
     // Crossed out by no one: no hour lists it as done while it ran.
     const crossed = Object.values(usePad.getState().all).find((r) => r.text.startsWith('Cross a line out'))!

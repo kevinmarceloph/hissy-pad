@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { serif, type Theme } from '../theme'
-import { usePad } from '@hissypad/state'
+import { cmdClearWelcome, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { Account } from './Account'
 import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
@@ -22,6 +22,9 @@ export interface MenuActions {
 
 export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActions }) {
   const session = usePad((st) => st.session)
+  // What is left of the welcome a first run was given: its row is here until it is cleared.
+  useWelcome((st) => st.tick)
+  const welcome = usePad((st) => welcomeLeft(st.all))
   const tile = (label: string, hint: string, icon: ReactNode, onPress: () => void) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={({ pressed }) => [s.tile, { backgroundColor: theme.paperRaised, borderColor: pressed ? theme.accent : theme.rule }]}>
       {icon}
@@ -53,6 +56,7 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {row('Recently done', 'What was crossed out, newest first', actions.onDone, true)}
       </>)}
       {group('Set up', <>
+        {welcome > 0 && row('Clear the welcome', 'Removes the sample lines you have not changed', () => void cmdClearWelcome())}
         {row('Hours settings', 'When a day starts, and the chimes', actions.onSettings)}
         {/* What Delete took: in no pad, not in the Archive, not in Search. Restored from here. */}
         {row('Deleted', 'Lines you deleted: restore one from here', actions.onDeleted, !actions.onLog)}

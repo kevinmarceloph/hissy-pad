@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { todayScreenShown, todayShown, laterShown, openLater, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
+import { todayScreenShown, todayShown, laterShown, openLater, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -92,6 +92,15 @@ export function App() {
     if (load !== 'ready' || !wantArchive.current) return
     wantArchive.current = false
     openArchive()
+  }, [load])
+  // A first visit (the store has just made the welcome) opens on the Inbox, where the welcome
+  // is, in place of Hours: once, and only when the address asked for nothing (a mode's hash
+  // is the person's choice, and a sign-in's #access_token is left for Supabase to read).
+  const bare = useRef(location.hash === '')
+  useEffect(() => {
+    if (load !== 'ready' || !bare.current) return
+    bare.current = false
+    if (isFirstRun()) setView('pad')
   }, [load])
   // The hour picker the toolbar's "Hour…" opens: the slot the lines share and how many they are.
   const [picking, setPicking] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)

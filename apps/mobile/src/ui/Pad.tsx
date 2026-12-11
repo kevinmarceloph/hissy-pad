@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, dayHeads, archiveOnScreen, archiveShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
+import { apply, isFirstRun, dayHeads, archiveOnScreen, archiveShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -25,6 +25,7 @@ import {
 import { SearchSheet } from './Search'
 import { PadHead, PadList, PadListTools } from './PadList'
 import { BottomNav, Brand, type Mode } from './TopIcons'
+import { SyncNudge } from './SyncNudge'
 import { MenuScreen } from './MenuScreen'
 import { openTelegram } from './Telegram'
 import { CreateSheet, openCreate, useCreating } from './Create'
@@ -109,7 +110,9 @@ export function Pad() {
   const [logText, setLogText] = useState<string | null>(null)
   // Hours, Today or Pad: the bottom nav. The pad stays mounted under the other
   // ones, so it is where it was left on the way back.
-  const [mode, setModeState] = useState<Mode>('hours')
+  // A first run (the store has just made the welcome) opens on the Inbox, where the welcome
+  // is: this screen mounts once the rows are loaded, so the store can be asked here.
+  const [mode, setModeState] = useState<Mode>(() => (isFirstRun() ? 'pad' : 'hours'))
   // Sort: a screen of the open pad, over the Pad mode (Kevin, 2026-12-04: a mode with a pad of
   // its own until then). The button is at the pad's top right; the nav still says Pad.
   const [sorting, setSorting] = useState(false)
@@ -117,7 +120,7 @@ export function Pad() {
   const [menuOpen, setMenuOpen] = useState(false)
   // The Pads mode is two screens (Kevin, 2026-12-10): the list of pads, then a pad. It starts
   // on the list.
-  const [listing, setListing] = useState(true)
+  const [listing, setListing] = useState(() => !isFirstRun())
   // Going to a mode always leaves the menu, and Sort. Going to the Pads mode this way is
   // going to a pad (a line found, a card's pad, a widget's): the nav's own button keeps the
   // mode on whichever of its two screens it was (`switchMode`).
@@ -829,6 +832,7 @@ export function Pad() {
       {!creating && <Toolbar theme={theme} />}
       {/* The bottom nav: the modes and the menu. Away while the keyboard is up, so the
           toolbar sits on the keyboard as before. */}
+      {kb === 0 && !creating && <SyncNudge theme={theme} onSignIn={openMenu} />}
       {kb === 0 && <BottomNav mode={deleted || menuOpen ? null : mode} onMode={switchMode} onNew={() => openCreate()} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
     </View>
   )
