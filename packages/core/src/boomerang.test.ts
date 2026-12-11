@@ -154,9 +154,12 @@ describe('Later as a view', () => {
     // A line made under one given to a later day is the Inbox's, for that day.
     const made = insertAt(view.rows, ctx, { parentId: null, afterId: b.id }, 'new')
     const put = unscopeLater(rows, view, changedRows(view.rows, made.rows), TODAY, ctx.now)
-    expect(put).toHaveLength(1)
+    // It keeps the place it was made at, after that line: the two take the day's own order.
+    expect(put).toHaveLength(2)
     expect(put[0]).toMatchObject({ id: made.newId, parentId: null, slot: b.slot, due: null })
     expect(put[0]!.rank < rows[idOf(rows, 'A')]!.rank).toBe(true)
+    expect(put[1]).toMatchObject({ id: b.id, parentId: b.parentId, rank: b.rank, slot: b.slot })
+    expect(put[1]!.slotRank! < put[0]!.slotRank!).toBe(true)
   })
 
   it('lists lines of every pad with what is under them, with a heading per group', () => {

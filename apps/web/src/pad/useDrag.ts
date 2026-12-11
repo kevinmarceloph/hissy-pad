@@ -5,7 +5,7 @@
 // the rows' live boxes; this hook only measures, draws state and commits the move.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { buildIndex, countLines, descendantIds, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, cmdAddAt, paintSelect, select, usePad, visibleIds, archiveShown } from '@hissypad/state'
+import { apply, cmdAddAt, paintSelect, parseHeadKey, select, todayScreenShown, usePad, visibleIds, archiveShown } from '@hissypad/state'
 import { log } from '@hissypad/state'
 
 export interface DragState {
@@ -17,6 +17,9 @@ export interface DragState {
   target: DropTarget | null
   indicatorLeft: number  // px, relative to the rows container
   add?: boolean          // the floating + being carried to where a new line should go: nothing moves
+  // The + is under a heading of Today or Later, at the top of its section: the heading's key
+  // (`headKey`). The new line takes the section's when; null, the line before's.
+  into?: string | null
 }
 
 const MOVE_THRESHOLD = 5
@@ -116,21 +119,39 @@ export function useDrag(rowsEl: React.RefObject<HTMLElement | null>) {
     const state = usePad.getState()
     const index = buildIndex(state.rows)
     const rootTop = root.getBoundingClientRect().top
+    const layout = measure()
     const target = resolveDrop({
       rows: state.rows,
       index,
-      layout: measure(),
+      layout,
       moving: l.moving,
       pointerY: y - rootTop,
       // A new line lands level with the line below it (the shallowest the gap allows); a
       // moved row follows the pointer's x.
       pointerDepth: l.add ? 0 : (x - l.basePx) / l.indentPx,
     })
-    const prevT = dragRef.current?.target
-    if ((prevT?.placement.parentId ?? null) !== (target?.placement.parentId ?? null) || (prevT?.placement.afterId ?? null) !== (target?.placement.afterId ?? null) || prevT?.depth !== target?.depth) {
-      log('drag:target', target ? { parent: target.placement.parentId?.slice(0, 8) ?? null, after: target.placement.afterId?.slice(0, 8) ?? null, depth: target.depth, gap: target.gapIndex } : null)
+    // The + in Today or Later: the headings in the gap it is over, and the last one the
+    // pointer has passed. Under that one it is at the top of its section. (Recurring has no
+    // when to give: its heading is the end of what is over it.)
+    let into: string | null = null
+    if (l.add && target && todayScreenShown(state)) {
+      const prev = layout[target.gapIndex - 1]
+      const next = layout[target.gapIndex]
+      const from = prev ? prev.top + prev.height - 1 : -Infinity
+      const to = next ? next.top + 1 : Infinity
+      for (const el of root.querySelectorAll<HTMLElement>('.section-head[data-head]')) {
+        const r = el.getBoundingClientRect()
+        const top = r.top - rootTop
+        if (top < from || top >= to) continue
+        if (el.dataset.head === 'recurring' || top + r.height / 2 >= y - rootTop) break
+        into = el.dataset.head!
+      }
     }
-    setDrag((d) => (d ? { ...d, x, y, target, indicatorLeft: target ? l.gutterPx + target.depth * l.indentPx : 0 } : d))
+    const prevT = dragRef.current?.target
+    if ((prevT?.placement.parentId ?? null) !== (target?.placement.parentId ?? null) || (prevT?.placement.afterId ?? null) !== (target?.placement.afterId ?? null) || prevT?.depth !== target?.depth || (dragRef.current?.into ?? null) !== into) {
+      log('drag:target', target ? { parent: target.placement.parentId?.slice(0, 8) ?? null, after: target.placement.afterId?.slice(0, 8) ?? null, depth: target.depth, gap: target.gapIndex, into } : null)
+    }
+    setDrag((d) => (d ? { ...d, x, y, target, into, indicatorLeft: target ? l.gutterPx + target.depth * l.indentPx : 0 } : d))
     edgeScroll(x, y, update)
   }, [measure, rowsEl, setDrag])
 
@@ -178,7 +199,7 @@ export function useDrag(rowsEl: React.RefObject<HTMLElement | null>) {
     log('drag:end', { commit, target: target ? { parent: target.placement.parentId?.slice(0, 8) ?? null, after: target.placement.afterId?.slice(0, 8) ?? null, depth: target.depth } : null })
     if (l.add) {
       const far = last ? Math.hypot(last.x - l.add.x, last.y - l.add.y) > ADD_CANCEL : false
-      if (commit && far && target) cmdAddAt(target.placement)
+      if (commit && far && target) cmdAddAt(target.placement, last?.into ? parseHeadKey(last.into) : undefined)
       return
     }
     if (commit && target) {
@@ -292,7 +313,7 @@ export function useDrag(rowsEl: React.RefObject<HTMLElement | null>) {
 
   // Attach to the floating +: a press that moves carries it onto the pad (no hold: the
   // button takes no scrolling, see touch-action in the CSS); one that does not is a click.
-  const onAddPointerDown = useCallback((e: ReactPointerEvent) => {
+  const onAddPointerDown = useCallback((e: Pick<ReactPointerEvent, 'button' | 'clientX' | 'clientY' | 'pointerId'>) => {
     if (e.button !== 0) return
     pending.current = { id: ADD, x: e.clientX, y: e.clientY, pointerId: e.pointerId, touch: false, timer: null }
   }, [])
@@ -305,5 +326,9 @@ export function useDrag(rowsEl: React.RefObject<HTMLElement | null>) {
     }
   }, [])
 
-  return { drag, onBulletPointerDown, onBulletClickCapture, onAddPointerDown }
+  // Whether the press that just ended was a drag: a + that is not this hook's own button
+  // (Today's and Later's, drawn by the shared screen) asks before it takes the tap.
+  const wasDrag = useCallback(() => suppressClick.current, [])
+
+  return { drag, onBulletPointerDown, onBulletClickCapture, onAddPointerDown, wasDrag }
 }

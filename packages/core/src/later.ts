@@ -11,7 +11,7 @@ import { sameRow, type NodeRow, type Rows } from './types'
 import { buildIndex, childrenOf, compareSiblings, descendantIds } from './tree'
 import { between, ranksBetween } from './rank'
 import { FOREVER, NOW, isBoomeranged, laterGroup, laterOrder } from './boomerang'
-import { dayKey, parseDayKey, scopeSlot } from './slot'
+import { dayKey, dayPlace, parseDayKey, scopeSlot, type DayKey, type When } from './slot'
 
 export interface LaterView {
   rows: Rows
@@ -28,6 +28,8 @@ export interface LaterView {
   // should be at the top"), the templates last.
   // They are in the view to be read and edited where they are: nothing here moves one.
   extra: ReadonlyMap<string, LaterExtra>
+  // The day the view was asked for, when it holds what else is ahead.
+  day: DayKey | null
 }
 export type LaterExtra = 'upcoming' | 'recurring'
 
@@ -107,7 +109,7 @@ export function scopeLater(all: Rows, today: string, key: string | null = null):
     }
   })
   templates.forEach((r, i) => aside(r, ranks[ahead.length + tops.length + i]!))
-  const view: LaterView = { rows, tops: tops.map((r) => r.id), heads, groups, extra }
+  const view: LaterView = { rows, tops: tops.map((r) => r.id), heads, groups, extra, day }
   byDay.set(cached, view)
   return view
 }
@@ -123,7 +125,10 @@ export function scopeLater(all: Rows, today: string, key: string | null = null):
 //     another) is stored as the op left it.
 // A row that ends up as the table has it is left out. `now` stamps the rows that only take
 // a new place in the order.
-export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeRow[], today: string, now: () => string): NodeRow[] {
+// `give`: the reminder's day a line made at the top level is to take, by its id, in place of
+// the one the line beside it would hand it (the floating + dropped at the top of a group:
+// the group's day).
+export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeRow[], today: string, now: () => string, give: ReadonlyMap<string, When> | null = null): NodeRow[] {
   const byId = new Map(changed.map((r) => [r.id, r]))
   const cur = (id: string): NodeRow | undefined => byId.get(id) ?? view.rows[id]
   const wasTop = new Set(view.tops)
@@ -154,10 +159,21 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
     for (let i = at + 1; i < drawn.length; i++) if (fixed(drawn[i]!)) return drawn[i]
     return undefined
   }
+  // The lines made beside one given to a later day, which they share.
+  const joined = new Set<string>()
   let anchor: NodeRow | undefined
   for (const r of tops) {
     if (kept(r)) {
       anchor = r
+      continue
+    }
+    // Made for a day it was told (the top of a group): the Inbox's, with that day.
+    const told = all[r.id] ? undefined : give?.get(r.id)?.due
+    if (told) {
+      const first = childrenOf(index, null)[0]
+      const rank = between(last.get('') ?? null, first?.rank ?? null)
+      last.set('', rank)
+      placed.set(r.id, { ...r, parentId: null, rank, due: told, laterRank: null })
       continue
     }
     // Made beside a line given to a later day: the Inbox's, for that line's day and hours.
@@ -170,6 +186,7 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
       last.set('', rank)
       const shares = view.extra.get(over.id) === 'upcoming' && !!over.slot
       placed.set(r.id, { ...r, parentId: null, rank, due: shares ? null : today, slot: shares ? over.slot : r.slot, laterRank: null })
+      if (shares) joined.add(r.id)
       continue
     }
     // Brought up from under a line given to a later day: beside it in its pad, with its day.
@@ -250,6 +267,40 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
       }
     }
   }
+  // A line made beside one given to a later day keeps the place it was made at among the
+  // lines of that day and hour: the order a day's view has of its own (`slotRank`, as
+  // unscopeSlot gives it). The others of its group have theirs when they run in order as
+  // they are drawn; else each line of the group is given its place.
+  const slotRanked = new Map<string, string>()
+  if (joined.size > 0 && view.day) {
+    const firstOf = (r: NodeRow) => dayPlace(placed.get(r.id) ?? r, view.day!)?.first ?? ''
+    const ahead = drawn.filter((r) => joined.has(r.id) || (view.extra.get(r.id) === 'upcoming' && !!all[r.id]))
+    const byFirst = new Map<string, NodeRow[]>()
+    for (const r of ahead) {
+      const f = firstOf(r)
+      const list = byFirst.get(f)
+      if (list) list.push(r)
+      else byFirst.set(f, [r])
+    }
+    for (const list of byFirst.values()) {
+      if (!list.some((r) => joined.has(r.id))) continue
+      const had = (r: NodeRow) => all[r.id]?.slotRank ?? null
+      const fixed = list.filter((r) => !joined.has(r.id))
+      if (fixed.every((r, i) => had(r) !== null && (i === 0 || had(fixed[i - 1]!)! < had(r)!))) {
+        let lo: string | null = null
+        list.forEach((r, i) => {
+          if (!joined.has(r.id)) return void (lo = had(r))
+          const next = list.slice(i + 1).find((o) => !joined.has(o.id))
+          lo = between(lo, next ? had(next) : null)
+          slotRanked.set(r.id, lo)
+        })
+      } else ranksBetween(null, null, list.length).forEach((rank, i) => slotRanked.set(list[i]!.id, rank))
+    }
+    for (const [id, slotRank] of slotRanked) {
+      const put = placed.get(id)
+      if (put) placed.set(id, { ...put, slotRank })
+    }
+  }
   const out: NodeRow[] = []
   const done = new Set<string>()
   const push = (back: NodeRow) => {
@@ -262,7 +313,7 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
     const put = placed.get(r.id)
     // A line given to a later day, or a template: its words and state as the op left them,
     // its place in its pad as it was.
-    if (aside(r.id) && all[r.id]) push({ ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank })
+    if (aside(r.id) && all[r.id]) push({ ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank, slotRank: slotRanked.get(r.id) ?? r.slotRank })
     else if (put) push({ ...put, laterRank: ranked.get(r.id) ?? put.laterRank })
     else if (wasTop.has(r.id) && r.parentId === null && all[r.id]) {
       const was = all[r.id]!
@@ -277,6 +328,12 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
     const put = placed.get(id)
     if (put) push({ ...put, laterRank })
     else if (was && was.laterRank !== laterRank) push({ ...was, laterRank, updatedAt: now() })
+  }
+  // And the lines of a later day that were given their place with a new one.
+  for (const [id, slotRank] of slotRanked) {
+    const was = all[id]
+    if (done.has(id) || !was || was.slotRank === slotRank) continue
+    push({ ...was, slotRank, updatedAt: now() })
   }
   return out
 }

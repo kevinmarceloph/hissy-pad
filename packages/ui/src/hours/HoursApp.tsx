@@ -5,7 +5,7 @@ import { openHours, type HoursStores } from '@hissypad/state/hours';
 import type { Slot } from '@hissypad/core/hours';
 
 import { Settings } from './HoursSettings';
-import { BrandContext } from './host';
+import { AddDragContext, BrandContext, type AddDragHost } from './host';
 import { FocusScreen, TodayScreen } from './FocusScreen';
 import { LinesContext, type RenderLines } from './HostedLines';
 import { StoresProvider, useDay } from './provider';
@@ -37,6 +37,9 @@ type Props = {
   // A number the host changes to bring the hour's screen back to the hour it is now (the
   // phone, when the Current hour widget is tapped).
   now?: number;
+  // The host's drag for the floating + of Today and Later (host.tsx); without it the + only
+  // takes a tap.
+  addDrag?: AddDragHost;
 };
 
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
@@ -44,7 +47,7 @@ type Props = {
 // any other hour or day (its strip, its chevrons, its calendar), Today's lines with no hour
 // and its schedule. The web app and the phone both mount this; it opens the hours' local
 // rows on first use.
-export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', split = false, now = 0 }: Props) {
+export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', split = false, now = 0, addDrag }: Props) {
   const { ready: stores, failed } = useHoursStores();
   // The hour the focus screen is on; null follows the clock.
   const [at, setAt] = useState<Slot | null>(null);
@@ -62,11 +65,13 @@ export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'f
           sync={stores.sync}
           chimes={stores.chimes}>
           <LinesContext.Provider value={renderLines ?? null}>
+          <AddDragContext.Provider value={addDrag ?? null}>
             {screen === 'focus' ? (
               <FocusScreen at={at} onGo={setAt} />
             ) : (
               <TodayScreen only={screen === 'later' ? 'later' : split ? 'today' : null} />
             )}
+          </AddDragContext.Provider>
           </LinesContext.Provider>
         </StoresProvider>
       )}
