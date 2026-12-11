@@ -105,15 +105,15 @@ test('the + carried onto Later opens a reminder for the day of the group it is d
   await expect(heads).toHaveCount(2)
 
   // After the line of the first day: a reminder for that day.
-  await carry(page, 'New line in Later', await bottom(page, 'in three'), 'plus: with three')
+  await carry(page, 'New line in Remind', await bottom(page, 'in three'), 'plus: with three')
   // Under the second day's heading: a reminder for that day, first in it.
   const second = await heads.nth(1).boundingBox()
-  await carry(page, 'New line in Later', second!.y + second!.height + 4, 'plus: top of five')
+  await carry(page, 'New line in Remind', second!.y + second!.height + 4, 'plus: top of five')
   expect((await texts(page)).filter((t) => t.startsWith('plus:'))).toEqual(['plus: in three', 'plus: with three', 'plus: top of five', 'plus: in five'])
   await expect(heads.nth(0).locator('.section-count')).toHaveText('2')
   await expect(heads.nth(1).locator('.section-count')).toHaveText('2')
   // A tap is a reminder for now.
-  await page.getByRole('button', { name: 'New line in Later' }).click()
+  await page.getByRole('button', { name: 'New line in Remind' }).click()
   await page.keyboard.type('plus: now')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')

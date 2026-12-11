@@ -23,8 +23,8 @@ import { CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // #archive is the Pads mode with the Archive open in place of the pad.
-const VIEWS: Record<string, View> = { '#hours': 'hours', '#today': 'today', '#later': 'later', '#pads': 'pad', '#pad': 'pad', '#categories': 'pad', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
-const HASHES: Record<View, string> = { hours: '#hours', today: '#today', later: '#later', pad: '#pads', fresh: '#pads', sort: '#sort', deleted: '#deleted', settings: '#settings' }
+const VIEWS: Record<string, View> = { '#hours': 'hours', '#today': 'today', '#future': 'future', '#remind': 'remind', '#later': 'remind', '#pads': 'pad', '#pad': 'pad', '#categories': 'pad', '#sort': 'sort', '#archive': 'pad', '#deleted': 'deleted', '#settings': 'settings' }
+const HASHES: Record<View, string> = { hours: '#hours', today: '#today', future: '#future', remind: '#remind', pad: '#pads', fresh: '#pads', sort: '#sort', deleted: '#deleted', settings: '#settings' }
 const viewFromHash = (): View => VIEWS[location.hash] ?? 'hours'
 // With no sidebar the Pads mode is two screens (Kevin, 2026-12-10): the list of pads (#pads),
 // then a pad (#pad). With the sidebar the list is the sidebar, and both addresses are the pad.
@@ -141,10 +141,11 @@ export function App() {
   useEffect(() => usePad.subscribe((s, was) => {
     // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a line found
     // in Search), the mode follows it there.
-    // With the sidebar Later is a view of its own beside Today (Kevin, 2026-12-11), so each
+    // With the sidebar Future and Remind (Later's two halves) are views of their own beside
+    // Today (Kevin, 2026-12-11), so each
     // of the two is followed by itself; without one both are the Today screen, on its tabs.
     if (wide.current) {
-      if (laterShown(s) && !laterShown(was) && shown.current !== 'later') setView('later')
+      if (laterShown(s) && (!laterShown(was) || s.laterPart !== was.laterPart) && shown.current !== s.laterPart) setView(s.laterPart)
       else if (todayShown(s) && !todayShown(was) && shown.current !== 'today') setView('today')
     } else if (todayScreenShown(s) && !todayScreenShown(was) && shown.current !== 'today') setView('today')
     // Whatever opens a pad, the Archive or a line of one (a new pad, an import, a jump to a
@@ -153,8 +154,9 @@ export function App() {
     if (was.load === 'ready' && (s.padId !== was.padId || archiveShown(s) !== archiveShown(was) || (s.reveal?.n !== was.reveal?.n && !s.reveal?.soft))) setListing(false)
   }), [])
 
-  // Later is a view only with the sidebar. A window made narrow on it, or a link to #later
-  // in one, is the Today screen on its Later tab; one made wide on that tab is Later.
+  // Future and Remind are views only with the sidebar. A window made narrow on one, or a
+  // link to #future or #remind in one, is the Today screen on that tab; one made wide on
+  // that tab is the view.
   // The column is mounted again when the sidebar comes or goes, and the lines that go give
   // Later back to the store: so the wide way reads the store before they do (a layout
   // effect), and the narrow way asks for Later after (an effect).
@@ -162,13 +164,13 @@ export function App() {
   useLayoutEffect(() => {
     const turned = wasDesk.current !== desk
     wasDesk.current = desk
-    if (desk && turned && view === 'today' && laterShown()) setView('later')
+    if (desk && turned && view === 'today' && laterShown()) setView(usePad.getState().laterPart)
   }, [desk, view])
   useEffect(() => {
-    if (load === 'ready' && !desk && view === 'later') { openLater(); setView('today') }
+    if (load === 'ready' && !desk && (view === 'future' || view === 'remind')) { openLater(view); setView('today') }
   }, [desk, view, load])
   // The mode a line that was gone to is in: Today's or Later's when its view is up.
-  const home = (): View => (wide.current && laterShown() ? 'later' : todayScreenShown() ? 'today' : 'pad')
+  const home = (): View => (wide.current && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')
 
   useEffect(() => {
     void loadPad()
@@ -211,9 +213,9 @@ export function App() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'later' ? <Hours screen={view === 'hours' ? 'focus' : view === 'later' && desk ? 'later' : 'today'} split={desk} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
-      {(view === 'pad' || view === 'hours' || view === 'today' || view === 'later') && creating === null && !padsList && <SelectionBar />}
+      {(view === 'pad' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !padsList && <SelectionBar />}
       {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(home()) }} />}
       {picking && (
         <SlotDialog
@@ -258,7 +260,7 @@ export function App() {
   )
 
   return (
-    <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' || view === 'today' || view === 'later' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')} style={desk ? ({ '--side': `${sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
+    <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')} style={desk ? ({ '--side': `${sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
       <PullToRefresh />
       <TopBar
         view={view}
@@ -272,7 +274,7 @@ export function App() {
         {...(desk ? { side: { go } } : { list: { on: listing, back: showPads, pads: showPads } })}
       />
       {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} onSearch={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'search' }))} />}{body}</div> : body}
-      {!desk && view !== 'hours' && view !== 'today' && view !== 'later' && <footer className="foot"><Account /></footer>}
+      {!desk && view !== 'hours' && view !== 'today' && view !== 'future' && view !== 'remind' && <footer className="foot"><Account /></footer>}
     </main>
   )
 }

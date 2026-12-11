@@ -139,8 +139,8 @@ describe('the + dropped in Today', () => {
 describe('the + dropped in Later', () => {
   let day = ''
   let tomorrow = ''
-  // F is given to tomorrow (Future Dates); R is a reminder that came (Now); A and B wait
-  // for D1, C for D2; E is plain.
+  // F is given to tomorrow (Future's); R is a reminder that came (Now); A and B wait
+  // for D1, C for D2 (Remind's); E is plain. The tests start on Remind.
   beforeEach(async () => {
     resetStore('F\nR\nA\nB\nC\nE')
     await loadPad()
@@ -157,23 +157,33 @@ describe('the + dropped in Later', () => {
     openLater()
   })
 
-  it('starts as the later days, Now, and each day ahead folded', () => {
-    expect(seen()).toBe('F R')
+  it('starts as Now, and each day ahead folded; the later days are Future\'s', () => {
+    expect(seen()).toBe('R')
     cmdFoldLater(D1, false)
     cmdFoldLater(D2, false)
-    expect(seen()).toBe('F R A B C')
+    expect(seen()).toBe('R A B C')
+    openLater('future')
+    expect(seen()).toBe('F')
   })
 
   it('after a line of a day\'s group it is a reminder for that day', () => {
     cmdFoldLater(D1, false)
     const made = drop('A', 'X')
     expect(made).toMatchObject({ due: D1, parentId: null, slot: null })
-    expect(seen()).toBe('F R A X B')
+    expect(seen()).toBe('R A X B')
   })
 
-  it('after a line given to a later day it is given to that day', () => {
+  it('in Future, after a line given to a later day it is given to that day; a tap on the + is a line for tomorrow', () => {
+    openLater('future')
     expect(drop('F', 'X')).toMatchObject({ slot: tomorrow, due: null })
-    expect(seen()).toBe('F X R')
+    expect(seen()).toBe('F X')
+    const made = cmdAddAtTop()
+    cmdSetText(made, 'Y')
+    stopEditing()
+    expect(all()[made]!).toMatchObject({ slot: tomorrow, due: null, parentId: null })
+    expect(seen()).toContain('Y')
+    openLater()
+    expect(seen()).toBe('R')
   })
 
   it('under a group\'s heading it is a reminder for the group\'s day, first in it', () => {
@@ -181,20 +191,20 @@ describe('the + dropped in Later', () => {
     cmdFoldLater(D2, false)
     expect(drop('R', 'X', { section: 'away', group: D1 }).due).toBe(D1)
     expect(drop('B', 'Y', { section: 'away', group: D2 }).due).toBe(D2)
-    expect(drop('F', 'Z', { section: 'away', group: NOW }).due).toBe(day)
-    expect(seen()).toBe('F Z R X A B Y C')
+    expect(drop('R', 'Z', { section: 'away', group: NOW }).due).toBe(day)
+    expect(seen()).toBe('Z R X A B Y C')
   })
 
   it('under a folded group\'s heading it joins the group, which stays folded', () => {
     const made = cmdAddAt({ parentId: null, afterId: id('R') }, { section: 'away', group: D2 })
-    expect(seen()).toBe('F R _')
+    expect(seen()).toBe('R _')
     cmdSetText(made, 'X')
     stopEditing()
     expect(all()[made]!).toMatchObject({ due: D2, parentId: null })
-    expect(seen()).toBe('F R')
+    expect(seen()).toBe('R')
     cmdFoldLater(D1, false)
     cmdFoldLater(D2, false)
-    expect(seen()).toBe('F R A B X C')
+    expect(seen()).toBe('R A B X C')
   })
 
   it('a tap on the + is a reminder for now, at the top of Now, with a Now or without', () => {
@@ -202,13 +212,13 @@ describe('the + dropped in Later', () => {
     cmdSetText(made, 'X')
     stopEditing()
     expect(all()[made]!).toMatchObject({ due: day, parentId: null })
-    expect(seen()).toBe('F X R')
+    expect(seen()).toBe('X R')
     applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'X'), idOf(rows, 'R')], D1, day))
-    expect(seen()).toBe('F')
+    expect(seen()).toBe('')
     const next = cmdAddAtTop()
     cmdSetText(next, 'Y')
     stopEditing()
     expect(all()[next]!.due).toBe(day)
-    expect(seen()).toBe('F Y')
+    expect(seen()).toBe('Y')
   })
 })
