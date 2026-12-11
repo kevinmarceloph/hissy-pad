@@ -75,7 +75,9 @@ export function Pad() {
   // An hour of Hours, or one of Today's two sections there: the store's rows are that, and
   // Hours draws them.
   // (Or Today, whole: it is Hours' screen since 2026-12-04.)
-  const hourOpen = usePad((s) => s.slotId !== null || s.dayId !== null)
+  // (Or Later, the Today screen's other tab since 2026-12-10: left out here, its lines had
+  // no floating buttons, Kevin, 2026-12-11.)
+  const hourOpen = usePad((s) => s.slotId !== null || s.dayId !== null || s.later)
   // The Archive in place of the pad: a heading where the day of archiving changes, no way
   // to add a line from nothing, and no drag (its order is the order things were archived in).
   const arch = usePad(archiveOnScreen)
