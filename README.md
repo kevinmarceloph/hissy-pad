@@ -144,13 +144,13 @@ curl https://<project>.supabase.co/functions/v1/capture \
 
 On the web, Settings (the gear) > Capture… has a bookmarklet to drag to the bookmarks bar: pressed on a page, it sends the page's title, its link and what is selected. On Android, the app installed from the browser is in the share sheet. In Chrome there is an extension too (`apps/chrome`; its README says how to load it): a toolbar button, Alt+Shift+H and a right click's "Add to HissyPad". All three open `capture.html`, which sends as the account signed in to that browser.
 
-Every one of these saves the line first, then offers its card (the new item's card, on the line that was caught) to change its words, its pad, its hour or the lines under it (a link's name and its link are two fields there, with a box to leave the link out; the line is still the two together): the bookmarklet's and the extension's window go straight to it and stay until it is closed, the iPhone's share card has an Edit button, and straight away after a share on Android, where the app is in front anyway.
+Every one of these saves the line first, then offers its card (the new item's card, on the line that was caught) to change its words, its pad, its hour or the lines under it (a link's name and its link are two fields there, with a box to leave the link out; the line is still the two together): the bookmarklet's and the extension's window go straight to it and stay until it is closed, the iPhone's share sheet opens the app on it, and straight away after a share on Android, where the app is in front anyway.
 
-On the Mac, Control-Option-Space in any app opens one line for the Inbox (the Mac app has to be running); Command-Return also opens the line's card.
+On the Mac, Control-Option-Space in any app opens one line for the Inbox (the Mac app has to be running): Return adds it and opens the line's card in the app, Command-Return only adds it.
 
 Settings > Import… on the web and the Mac takes a browser's exported bookmarks (the HTML file Chrome, Firefox, Safari and Edge write) and makes a pad of its own from them: a folder is a line, its bookmarks under it.
 
-The phone apps are in the share sheet too: share a link or text from any app and pick HissyPad. On an iPhone it is sent without leaving the app you are in (a share extension, `apps/mobile/targets/share`); on Android the share opens HissyPad. Signed out or offline, the line is added on the phone and syncs like any other. Both need a build, not an update.
+The phone apps are in the share sheet too: share a link or text from any app and pick HissyPad. On an iPhone a share extension sends it (`apps/mobile/targets/share`) and then opens HissyPad on the line's card; on Android the share opens HissyPad, which does the same. Signed out or offline, the line is added on the phone and syncs like any other. Both need a build, not an update.
 
 ## Telegram bot
 
