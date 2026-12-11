@@ -482,6 +482,12 @@ export interface SlotHome {
   parentId: string | null
   rank: string
 }
+// A when for a line that is being made: an hour, a day or a night (`slot`), or a reminder's
+// day (`due`).
+export interface When {
+  slot?: string
+  due?: string
+}
 export interface SlotView {
   rows: Rows
   homes: ReadonlyMap<string, SlotHome>
@@ -555,7 +561,9 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
 // stored as the op left it. A row that ends up as the table has it is left out.
 // An archived line the view shows stays archived whatever the op did to it, and a line put
 // under one is archived with it: it would have no live line over it in its pad.
-export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: readonly NodeRow[], fallbackPad: string | null = null): NodeRow[] {
+// `give`: the when a line made at the root is to take, by its id, in place of the one the
+// line above it would hand it (the floating + dropped at the top of a section: the section's).
+export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: readonly NodeRow[], fallbackPad: string | null = null, give: ReadonlyMap<string, When> | null = null): NodeRow[] {
   const { homes, rows } = view
   // The lowest rank among the live lines right under `parentId` that is above `after`.
   const nextRank = (parentId: string | null, after: string | null) => {
@@ -619,6 +627,8 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
   const dayOf = parseDayKey(slot)
   const tag = (r: NodeRow): string => {
     if (!dayOf) return slot
+    const given = all[r.id] ? undefined : give?.get(r.id)?.slot
+    if (given) return given
     const above = beside(r.rank, 'above')
     // (A line to come is shared with the same way: a line typed under it is for its day.
     // So is a late one: a line typed in Leftovers stays there, beside it. One typed under a

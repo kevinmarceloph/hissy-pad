@@ -2,7 +2,7 @@
 // Now, then each day ahead. This is the heading drawn before the first row of each group;
 // the first one also carries the view's name.
 import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
-import { cmdFoldLater, cmdFoldSection, cmdSortBegin } from '@hissypad/state'
+import { cmdFoldLater, cmdFoldSection, cmdSortBegin, headKey } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon, SortIcon } from '../app/icons'
@@ -14,7 +14,7 @@ export function SectionHead({ head }: { head: Head }) {
   if (head.group !== undefined) return <GroupHead head={head} group={head.group} />
   const title = SECTION_TITLE[head.section]
   return (
-    <div className={head.folded ? 'due-head is-first section-head is-folded' : 'due-head is-first section-head'}>
+    <div className={head.folded ? 'due-head is-first section-head is-folded' : 'due-head is-first section-head'} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldSection(head.section)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
@@ -35,7 +35,7 @@ function GroupHead({ head, group }: { head: Head; group: string }) {
   const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
   const title = dueLabel(group, today)
   return (
-    <div className={head.folded ? 'due-head is-first section-head is-group is-folded' : 'due-head is-first section-head is-group'}>
+    <div className={head.folded ? 'due-head is-first section-head is-group is-folded' : 'due-head is-first section-head is-group'} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldLater(group)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>

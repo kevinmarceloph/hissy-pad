@@ -10,7 +10,7 @@ import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
 import { DayStrip } from './DayStrip';
 import { drawHours } from './drawn';
 import { FindAddIcon, HostedLines, LaterLines, TodayLines, useHostedLines, useHourCurrent } from './HostedLines';
-import { useBrand } from './host';
+import { useAddDrag, useBrand } from './host';
 import type { HourCell } from './Mark';
 import { useDay, useSync } from './provider';
 import { PullIndicator, useRefreshControl } from './PullRefresh';
@@ -330,6 +330,7 @@ export function TodayScreen({ only = null }: { only?: 'today' | 'later' | null }
   // A mode of its own (Kevin, 2026-12-04): no way back here. On the phone the first row is
   // the app's name at the left, as on its other screens, and the notes go under it.
   const brand = useBrand();
+  const addDrag = useAddDrag();
   // Two tabs (Kevin, 2026-12-10): Today, and Later, what is not for today (reminders, later
   // days, recurring items). The tab is the screen's own, and follows the store when something
   // else opens Later or the day (a search hit on a template lands on Later's tab); the lines
@@ -409,10 +410,23 @@ export function TodayScreen({ only = null }: { only?: 'today' | 'later' | null }
             {later ? <LaterLines /> : <TodayLines />}
           </ScrollView>
           </View>
-          {!busy && !later && (
+          {!busy && (
             <View style={styles.floating} pointerEvents="box-none">
-              {/* A new line at the top of the day, given the day with no hour (Kevin, 2026-12-08). */}
-              <Tap aria-label="New line in Today" onPress={() => { cmdAddAtTop(); list.current?.scrollTo({ y: 0, animated: true }); }} style={[styles.round, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paper }}>
+              {/* A new line at the top of the day, given the day with no hour (Kevin, 2026-12-08);
+                  in Later, at the top of Now: a reminder for today. Dragged onto the lines
+                  where the host can carry it (Kevin, 2026-12-11; `useAddDrag`), it opens the
+                  line where it is let go, with the when of the line before it or of the
+                  section it was dropped at the top of. */}
+              <Tap
+                aria-label={later ? 'New line in Later' : 'New line in Today'}
+                {...addDrag?.props}
+                onPress={() => {
+                  if (addDrag?.dragged()) return;
+                  cmdAddAtTop();
+                  if (!later) list.current?.scrollTo({ y: 0, animated: true });
+                }}
+                style={[styles.round, addDrag ? styles.carried : null, { backgroundColor: theme.paperRaised, borderColor: theme.accent }]}
+                activeStyle={{ backgroundColor: theme.paper }}>
                 <Plus color={theme.accent} size={18} />
               </Tap>
             </View>
@@ -505,6 +519,8 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
+  // The + while a host can carry it (the web): a drag on it is not a scroll, and selects nothing.
+  carried: { touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle,
   bottom: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, paddingBottom: 6, gap: 4 },
   sync: { fontFamily: serif, fontSize: 12, lineHeight: 16, textAlign: 'center' },
   right: { textAlign: 'right' },
