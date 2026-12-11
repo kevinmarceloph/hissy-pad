@@ -3,6 +3,7 @@
 // rows whose updatedAt advanced.
 import { kindOf, stateOf, type LineState, type NodeKind, type NodeRow, type OpCtx, type Rows } from './types'
 import { between } from './rank'
+import { offLater } from './boomerang'
 import {
   allocateRanks,
   buildIndex,
@@ -175,14 +176,16 @@ export function sharedState(rows: Rows, ids: Iterable<string>): LineState | null
 }
 
 // Assign lines to an hour of a day in Hours (slot.ts), or take them out of it with null.
-// `archived` lets it reach an archived line too (an open hour still lists them).
+// `archived` lets it reach an archived line too (an open hour still lists them). A line
+// given a slot is out of Later (boomerang.ts, `offLater`); taking a slot off leaves a
+// reminder alone.
 export function setSlot(rows: Rows, ctx: OpCtx, ids: Iterable<string>, slot: string | null, archived = false): Rows {
   let out = rows
   for (const id of ids) {
     const r = out[id]
     if (!r || (!archived && !isLive(r)) || r.slot === slot) continue
     // (Its place among its old hour's lines says nothing in the new one: it goes last there.)
-    out = { ...out, [id]: { ...r, slot, slotRank: null, updatedAt: ctx.now() } }
+    out = { ...out, [id]: { ...(slot === null ? r : offLater(r)), slot, slotRank: null, updatedAt: ctx.now() } }
   }
   return out
 }

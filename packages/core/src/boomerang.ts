@@ -92,9 +92,20 @@ export function laterRankFor(all: Rows, due: string, today: string, skip: Readon
   return between(lo, hi)
 }
 
+// A line is scheduled or in Later, never both (Kevin, 2026-12-11): a line that is given a
+// day, an hour or a night loses its reminder, and one given a reminder loses its slot (see
+// `boomerang`). This is the first half, for whatever writes a slot: the row as it is to be
+// stored once it has one. A template's day is no reminder and stays. Lines that had both
+// before that day are left as they are until one of the two is set again.
+export function offLater<R extends NodeRow>(r: R): R {
+  if (!r.due || r.due === FOREVER || r.repeat) return r
+  return { ...r, due: null, laterRank: null }
+}
+
 // Give lines (each with what is under it) a reminder for `due`. They stay where they are. A
-// day ahead takes the line out of its hour, since Later is where it waits; a reminder for a
-// day that has come (Now is today) leaves the hour alone. A line that has the day already
+// reminder takes the line out of its day, hour or night, since Later is where it waits
+// (Kevin, 2026-12-11: scheduled or in Later, never both; until then Now, a reminder for a
+// day that has come, left the hour alone). A line that has the day already
 // is left as it is, a pad row and a template are never given one. Returns `all` itself for
 // a day that is not one, or when nothing changes.
 export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: string, today?: string): Rows {
@@ -104,11 +115,10 @@ export function boomerang(all: Rows, ctx: OpCtx, ids: Iterable<string>, due: str
   const at = today ?? ''
   for (const id of tops) {
     const r = out[id]!
-    const ahead = today === undefined || due > today
     const same = r.due !== null && laterGroup(r.due, at) === laterGroup(due, at)
-    if (r.due === due && r.laterRank !== null && (!ahead || r.slot === null)) continue
+    if (r.due === due && r.laterRank !== null && r.slot === null) continue
     const laterRank = same && r.laterRank !== null ? r.laterRank : laterRankFor(out, due, at, new Set([id]))
-    out = { ...out, [id]: { ...r, due, laterRank, slot: ahead ? null : r.slot, slotRank: ahead ? null : r.slotRank, fresh: false, updatedAt: ctx.now() } }
+    out = { ...out, [id]: { ...r, due, laterRank, slot: null, slotRank: null, fresh: false, updatedAt: ctx.now() } }
   }
   return out
 }

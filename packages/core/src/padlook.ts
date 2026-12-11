@@ -115,7 +115,10 @@ export function moveByEmoji(all: Rows, ctx: OpCtx, ids: Iterable<string>, today:
     if (!to || !place) continue
     out = { ...out, [id]: { ...r, text: r.text.slice(m[0].length), updatedAt: ctx.now() } }
     if (lookRow(out, id)?.id === to) continue
-    out = boomerang(moveToPlace(out, ctx, [id], place), ctx, [id], today, today)
+    // (A line with a day or an hour keeps it and gets no reminder: scheduled or in Later,
+    // never both, and a move is no reason to take a line out of its hour.)
+    out = moveToPlace(out, ctx, [id], place)
+    if (!out[id]?.slot) out = boomerang(out, ctx, [id], today, today)
   }
   return out
 }
