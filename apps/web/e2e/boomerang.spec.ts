@@ -75,7 +75,7 @@ test('Sort\'s card gives its line a reminder and deals the next one', async ({ p
   await page.locator('.card-fab').getByRole('button', { name: /^Later:/ }).click()
   await pickLater(page, 3)
   await expect(page.getByRole('status')).toContainText('1 line is in Later until')
-  await expect(text).toHaveText('Today')
+  await expect(text).toHaveText('A line has a when and a where')
   await page.goto('/#pad')
   await expectPadOpen(page, /^Inbox/)
   await expect(page.locator('.row .text', { hasText: /^Welcome to HissyPad$/ })).toHaveCount(0)
@@ -145,7 +145,7 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/6-sort-move-${info.project.name}.png` })
   await item.click()
   await expect(page.getByRole('status')).toContainText('Moved to “Work”')
-  await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Today')
+  await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('A line has a when and a where')
 
   await page.goto('/#pad')
   await page.getByRole('button', { name: 'New item' }).click()

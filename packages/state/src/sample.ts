@@ -54,6 +54,14 @@ export function setSampleTouch(on: boolean) {
   touch = on
 }
 
+// The welcome as plain lines of the Inbox: nothing given a time, no pad. For the browser
+// tests, which each build the pad they need on top of a known Inbox (the web reads it from
+// localStorage, `hissypad.sample` = `plain`; e2e/first-run.spec.ts runs without it).
+let plain = false
+export function setSamplePlain(on: boolean) {
+  plain = on
+}
+
 export interface SampleClock {
   // The day Hours is in (a line given to the day, and the day a reminder counts from).
   day: string
@@ -75,6 +83,7 @@ export function seedSample(rows: Rows, ctx: OpCtx, clock: SampleClock = { day: t
     out = setDone(out, ctx, [done], true)
     out = { ...out, [done]: { ...out[done]!, doneAt: null } }
   }
+  if (plain) return { rows: out, ids: Object.keys(out).filter((id) => !(id in rows)) }
   const today = find(SAMPLE_TODAY_LINE)
   if (today) out = setSlot(out, ctx, [today], clock.day)
   const hour = find(SAMPLE_HOUR_LINE)
