@@ -4,7 +4,7 @@ import { AGENT } from '../../../supabase/functions/telegram/agent'
 import { EVAL, grade } from '../../../supabase/functions/telegram/eval'
 import { addDays, DEMO_MARKER, demoId, demoRows, type DemoRow } from '../../../supabase/functions/telegram/demo'
 import { categoryOf, dayOf, getLine, listLines, listPads, onDay, placeOf, runTool, search, slotDays, slotWords, table, wordsOf, type Line, type Table } from '../../../supabase/functions/telegram/lines'
-import { chunks, command, nowLine, readStart, readUpdate, todayIn } from '../../../supabase/functions/telegram/shape'
+import { chunks, command, nowLine, readStart, readUpdate, TEXT, todayIn } from '../../../supabase/functions/telegram/shape'
 
 // The Telegram bot (supabase/functions/telegram) runs on Deno and has no test runner of
 // its own, so its pure half is tested from here, like capture's: the demo pad's rows
@@ -262,6 +262,7 @@ describe('telegram: reading a message', () => {
     expect(command(`/start tg_${'ab'.repeat(16)}`)).toEqual({ kind: 'start', code: `tg_${'ab'.repeat(16)}` })
     expect(command('/start not-a-code')).toEqual({ kind: 'start', code: null })
     expect(command('/help@hissypad_bot')).toEqual({ kind: 'help' })
+    expect(command('/link')).toEqual({ kind: 'link' })
     expect(command('/new')).toEqual({ kind: 'new' })
     expect(command('/unlink')).toEqual({ kind: 'unlink' })
     expect(command('/find the dentist')).toEqual({ kind: 'ask', text: 'the dentist' })
@@ -302,5 +303,12 @@ describe('telegram: the eval', () => {
     expect(grade('- Power bank\n- Jacket', c)).toEqual({ pass: false, missing: ['Umbrella'], wrong: ['Jacket'] })
     expect(grade('I can\u2019t add lines', { q: 'Add', must: [], any: ["can't"] }).pass).toBe(true)
     expect(grade('Breakfast at Café by the Ruins', { q: 'x', must: ['Cafe by the Ruins'] }).pass).toBe(true)
+  })
+})
+
+describe('telegram: how to link', () => {
+  it('a chat on the demo pad is told how to link, on /start, /help, /link and /unlink', () => {
+    for (const t of [TEXT.welcomeDemo, TEXT.link, TEXT.notLinked]) expect(t).toContain('Settings > Telegram')
+    expect(TEXT.help).toContain('/link')
   })
 })

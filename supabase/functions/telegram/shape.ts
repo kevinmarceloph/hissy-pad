@@ -27,6 +27,7 @@ export type Command =
   | { kind: 'help' }
   | { kind: 'unlink' }
   | { kind: 'new' }
+  | { kind: 'link' }
   | { kind: 'ask'; text: string }
 
 // "/start tg_..." is what the link from the app's Settings opens the chat with.
@@ -39,6 +40,7 @@ export function command(text: string): Command {
     case 'help': return { kind: 'help' }
     case 'unlink': return { kind: 'unlink' }
     case 'new': return { kind: 'new' }
+    case 'link': return { kind: 'link' }
     default: return rest ? { kind: 'ask', text: rest } : { kind: 'help' }
   }
 }
@@ -83,15 +85,20 @@ export function chunks(text: string, max = MAX_MESSAGE): string[] {
   return out
 }
 
+// How a chat is linked: the app makes the link (packages/state/src/telegram.ts).
+const HOW_TO_LINK = 'To ask about your own HissyPad instead, open the app (hissypad.marcelo.ph or the phone app), go to Settings > Telegram and press Link a chat. It opens this chat with a one-time code and links it.'
+
 export const TEXT = {
-  welcomeDemo: 'Hi. I answer questions about a HissyPad.\n\nThis chat is not linked to an account, so you are asking about a made-up demo pad. Try:\n- What is on today?\n- What do I still need to pack for Baguio?\n- What did I finish yesterday?\n- Find the line about the dentist',
+  welcomeDemo: 'Hi. I answer questions about a HissyPad.\n\nThis chat is not linked to an account, so you are asking about a made-up demo pad. Try:\n- What is on today?\n- What do I still need to pack for Baguio?\n- What did I finish yesterday?\n- Find the line about the dentist\n\n' + HOW_TO_LINK,
   welcomeLinked: 'This chat is linked to your HissyPad. Ask me anything about your lines: what is on today, what is in a pad, or to find one.\n\n/new starts a fresh conversation. /unlink takes the link away.',
   linked: 'Linked. This chat now answers from your own HissyPad. Ask away.',
   badCode: 'That link has expired or was used already. Make a new one in HissyPad > Settings > Telegram.',
   unlinked: 'Unlinked. This chat is back on the demo pad.',
-  notLinked: 'This chat is not linked to an account.',
+  link: HOW_TO_LINK,
+  linkedAlready: 'This chat is already linked to your HissyPad. /unlink takes the link away.',
+  notLinked: 'This chat is not linked to an account.\n\n' + HOW_TO_LINK,
   fresh: 'Started a new conversation.',
-  help: 'Ask me about the lines in the pad, in your own words. I can search, list a pad, and say what a day holds. I cannot change anything.\n\n/new: forget this conversation\n/unlink: take this chat off your account',
+  help: 'Ask me about the lines in the pad, in your own words. I can search, list a pad, and say what a day holds. I cannot change anything.\n\n/new: forget this conversation\n/link: how to link this chat to your own HissyPad\n/unlink: take this chat off your account',
   busy: 'One at a time: I am still on your last question.',
   over: 'That is all the questions for today. Ask again tomorrow.',
   failed: 'Something went wrong on my side. Please ask again.',
