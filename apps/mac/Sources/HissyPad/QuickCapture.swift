@@ -3,10 +3,12 @@ import Carbon.HIToolbox
 import HissyPadKit
 
 // Quick capture (PLAN.md, "Capture", step 4): a key pressed in any app opens one line over
-// whatever is in front, and Return puts it at the top of the Inbox. The tool for a thought,
-// though a pasted link works too. The page does the adding (window.hissypadCapture,
-// apps/web/src/platform/mac.ts): the capture function when signed in and online, a line
-// made here otherwise. Command-Return adds it and opens its card in the app's window.
+// whatever is in front, and Return puts it at the top of the Inbox and opens its card in
+// the app's window (Kevin, 2026-12-11: straight to the editor, like the bookmarklet; that
+// was Command-Return's before). The tool for a thought, though a pasted link works too.
+// The page does the adding (window.hissypadCapture, apps/web/src/platform/mac.ts): the
+// capture function when signed in and online, a line made here otherwise. Command-Return
+// only adds it, and the app in front stays in front.
 
 // A key that works while another app is in front. Carbon's hot keys need no permission
 // (an event tap would want Accessibility).
@@ -63,7 +65,7 @@ final class QuickCapture: NSObject, NSTextFieldDelegate, NSWindowDelegate {
   private let field = NSTextField()
   private let hint = NSTextField(labelWithString: "")
   private var sending = false
-  private static let rest = "Return adds it to the Inbox.  ⌘Return adds it and opens its card.  Esc closes."
+  private static let rest = "Return adds it to the Inbox and opens it to edit.  ⌘Return only adds it.  Esc closes."
 
   var isShown: Bool { panel?.isVisible ?? false }
   var view: NSView? { panel?.contentView }
@@ -131,7 +133,7 @@ final class QuickCapture: NSObject, NSTextFieldDelegate, NSWindowDelegate {
   // Return and Escape in the field.
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
     if selector == #selector(NSResponder.insertNewline(_:)) {
-      submit(card: NSApp.currentEvent?.modifierFlags.contains(.command) ?? false)
+      submit(card: !(NSApp.currentEvent?.modifierFlags.contains(.command) ?? false))
       return true
     }
     if selector == #selector(NSResponder.cancelOperation(_:)) {
@@ -160,7 +162,7 @@ final class QuickCapture: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     panel.isReleasedWhenClosed = false
     panel.delegate = self
-    panel.onCommandReturn = { [weak self] in self?.submit(card: true) }
+    panel.onCommandReturn = { [weak self] in self?.submit(card: false) }
     // The app's paper and inks (packages/core/src/look.ts), light and dark.
     let paperColor = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? paperDark : paper }
     let ink = NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(srgbRed: 0xeb / 255, green: 0xe6 / 255, blue: 0xdb / 255, alpha: 1) : NSColor(srgbRed: 0x1f / 255, green: 0x1c / 255, blue: 0x17 / 255, alpha: 1) }

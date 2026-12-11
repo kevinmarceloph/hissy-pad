@@ -146,7 +146,7 @@ On the web, Settings (the gear) > Capture… has a bookmarklet to drag to the bo
 
 Every one of these saves the line first, then offers its card (the new item's card, on the line that was caught) to change its words, its pad, its hour or the lines under it (a link's name and its link are two fields there, with a box to leave the link out; the line is still the two together): the bookmarklet's and the extension's window go straight to it and stay until it is closed, the iPhone's share card has an Edit button, and straight away after a share on Android, where the app is in front anyway.
 
-On the Mac, Control-Option-Space in any app opens one line for the Inbox (the Mac app has to be running); Command-Return also opens the line's card.
+On the Mac, Control-Option-Space in any app opens one line for the Inbox (the Mac app has to be running): Return adds it and opens the line's card in the app, Command-Return only adds it.
 
 Settings > Import… on the web and the Mac takes a browser's exported bookmarks (the HTML file Chrome, Firefox, Safari and Edge write) and makes a pad of its own from them: a folder is a line, its bookmarks under it.
 

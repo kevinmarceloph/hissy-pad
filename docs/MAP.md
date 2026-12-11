@@ -128,7 +128,7 @@ The Mac app: `apps/web` in a WKWebView. Its README says how to build and check i
 | file | what is in it |
 |---|---|
 | `Sources/HissyPad/main.swift` | the window, the `app://hissypad/` scheme (`Files`), the menus, the `hissypad://` sign-in link, notifications, the update check, the probe, the file panel for a file input on the page |
-| `Sources/HissyPad/QuickCapture.swift` | quick capture: `HotKey` (Control-Option-Space from any app, a Carbon hot key, no permission asked) and `QuickCapture`, a one-line panel over whatever is in front; Return hands the words to the page (`window.hissypadCapture`), Command-Return also opens the line's card in the app's window |
+| `Sources/HissyPad/QuickCapture.swift` | quick capture: `HotKey` (Control-Option-Space from any app, a Carbon hot key, no permission asked) and `QuickCapture`, a one-line panel over whatever is in front; Return hands the words to the page (`window.hissypadCapture`) and opens the line's card in the app's window, Command-Return only adds the line |
 | `Sources/HissyPadKit/QuickText.swift` | the quick line's words: one line out of what was typed or pasted, and what it says after |
 | `Sources/HissyPadKit/WebBundle.swift` | a build on disk and its `files.json`, which of two builds is shown (`pick`), `safePath`, `fileFor`, `linkParams` |
 | `Sources/HissyPadKit/Updater.swift` | fetches the live site's build into Application Support, whole or not at all |
