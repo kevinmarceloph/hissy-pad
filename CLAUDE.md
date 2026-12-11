@@ -25,7 +25,7 @@ apps/mac         the Mac app: a Swift shell (AppKit + WKWebView) around apps/web
 supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines), local stack on ports 54421-54429
 ```
 
-Platform logic goes in `packages/state` or `packages/core`, never in an app. If web and mobile would both need it, it belongs in a package. A toolbar button is an entry in `LINE_ACTIONS` (`packages/state/src/actions.ts`), not markup in either app. Both toolbars draw `lineActions(can)`; an action that belongs only in an open hour in Hours (or only outside one) says so with `offered` and `can.hour`.
+Platform logic goes in `packages/state` or `packages/core`, never in an app. If web and mobile would both need it, it belongs in a package. A toolbar button is an entry in `LINE_ACTIONS` (`packages/state/src/actions.ts`), not markup in either app. Both toolbars draw `lineActions(can)`; an action that belongs only in an open hour in Hours (or only outside one) says so with `offered` and `can.hour`. A floating action can have a second half (`clear`, since 2026-12-11): Hour… and Later… are drawn as a pill of two, the icon and a × that takes the schedule or the reminder off, while a target has one (`can.slotted`, `can.reminded`).
 
 ## Hours
 

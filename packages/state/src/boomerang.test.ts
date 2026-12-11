@@ -11,7 +11,7 @@ import { edit, select, clearSelection } from './selection'
 import { cmdFoldLater, dayNow, inboxShelf, laterOnScreen, laterShown, loadPad, openLater, openPad, todayScreenShown, usePad } from './store'
 import { cmdMoveTo, cmdNewPad, isPadItemOpen, moveList, padKey, padList, placeList, tabList } from './pads'
 import { resetStore, tableShape } from './testing'
-import { LINE_ACTIONS } from './actions'
+import { LINE_ACTIONS, lineAbilities } from './actions'
 import { cmdApplySlot, cmdSetSlot } from './hours/slots'
 import { cmdSortSend } from './sort'
 
@@ -71,6 +71,49 @@ describe('scheduled or in Later, never both (Kevin, 2026-12-11)', () => {
     cmdSortSend(id('B'), 'left')
     expect(row('B').slot).toBeNull()
     expect(row('B').due).not.toBeNull()
+  })
+})
+
+describe('the floating buttons clear what they give (Kevin, 2026-12-11)', () => {
+  const row = (text: string) => usePad.getState().all[id(text)]!
+  const action = (name: string) => LINE_ACTIONS.find((a) => a.id === name)!
+  const can = () => lineAbilities(usePad.getState().rows, usePad.getState().selection)
+
+  it('Hour… has a second half only while a target is scheduled, and it takes the schedule off', () => {
+    select([id('B')], id('B'))
+    expect(action('slot').clear!.when(can())).toBe(false)
+    expect(action('boomerang').clear!.when(can())).toBe(false)
+    cmdSetSlot(today(), [id('B')])
+    expect(action('slot').clear!.when(can())).toBe(true)
+    expect(action('boomerang').clear!.when(can())).toBe(false)
+    select([id('B'), id('C')], id('B'))
+    expect(action('slot').clear!.when(can())).toBe(true)
+    expect(action('slot').clear!.run()).toBe('Took 1 line off the schedule.')
+    expect(row('B').slot).toBeNull()
+    expect(action('slot').clear!.when(can())).toBe(false)
+    undo()
+    expect(row('B').slot).toBe(today())
+  })
+
+  it('Later… has one only while a target has a reminder, and it takes the reminder off', () => {
+    cmdBoomerang(D1, [id('B')])
+    select([id('B')], id('B'))
+    expect(action('boomerang').clear!.when(can())).toBe(true)
+    expect(action('slot').clear!.when(can())).toBe(false)
+    expect(action('boomerang').clear!.run()).toBe('Took the reminder off 1 line.')
+    expect(row('B')).toMatchObject({ due: null, laterRank: null })
+    expect(action('boomerang').clear!.when(can())).toBe(false)
+    expect(action('boomerang').clear!.run()).toBeUndefined()
+  })
+
+  it('in Later, a line whose reminder was cleared is let go of with the view', () => {
+    cmdRemindNow([id('B')])
+    openLater()
+    select([id('B')], id('B'))
+    expect(usePad.getState().selection).toEqual([id('B')])
+    action('boomerang').clear!.run()
+    expect(usePad.getState().selection).toEqual([])
+    expect(row('B').due).toBeNull()
   })
 })
 

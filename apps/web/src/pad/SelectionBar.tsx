@@ -238,13 +238,13 @@ export function SelectionBar() {
   }
   // What an action says back: a plain line (Paste could not read the clipboard) is shown as
   // it is; anything that changed the pad also says how to undo it.
+  function say(a: LineAction, said: string | void) {
+    if (said) showToast(a.group === 'clip' ? said : `${said} ${MOD}+Z undoes it.`)
+  }
   function run(a: LineAction) {
-    const say = (said: string | void) => {
-      if (said) showToast(a.group === 'clip' ? said : `${said} ${MOD}+Z undoes it.`)
-    }
     const said = a.run()
-    if (said instanceof Promise) void said.then(say)
-    else say(said)
+    if (said instanceof Promise) void said.then((line) => say(a, line))
+    else say(a, said)
   }
   // Mixed selections show the first line's type; a tap sets them all.
   const first = rows[ids[0]!]
@@ -293,7 +293,16 @@ export function SelectionBar() {
     // one). Mousedown is swallowed on both so a tap never blurs the textarea.
     <div ref={ref} className="selwrap" onMouseDown={(e) => e.preventDefault()}>
       <div className="fab">
-        {FLOATING.map((a) => (
+        {/* A line that is scheduled, or has a reminder, gets the button in two halves: the
+            icon, which opens the picker as ever, and a × that takes it off. */}
+        {FLOATING.map((a) => a.clear?.when(can) ? (
+          <div key={a.id} className="split" role="group" aria-label={a.label.replace('…', '')}>
+            <button type="button" className="on" onClick={() => run(a)} aria-label={a.name} title={a.hint}>
+              <LineIcon icon={a.icon!} />
+            </button>
+            <button type="button" className="clear" onClick={() => say(a, a.clear!.run())} aria-label={a.clear.name} title={a.clear.hint}>×</button>
+          </div>
+        ) : (
           <button key={a.id} type="button" className="round" onClick={() => run(a)} aria-label={a.name} title={a.hint}>
             <LineIcon icon={a.icon!} />
           </button>
