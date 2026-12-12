@@ -10,12 +10,16 @@
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown } from '@hissypad/core'
-import { dayHeads, laterShown, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { cmdMoveLineTo, cmdPickBoomerang, dayHeads, laterShown, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { categoryPrefix, cmdPickSlot } from '@hissypad/state/hours'
+import { menu } from './Menu'
+import { CardButtons } from './CardButtons'
 import type { Theme } from '../theme'
 import { Row } from './Row'
 import { SectionHead } from './Boomerangs'
 
 const noop = () => {}
+const cardTools = { marginTop: 4, marginBottom: 6 }
 
 // `id` is the line whose sub items these are, or null when it is not made yet; `slot` is
 // the hour whose lines these are instead. (A new sub item is the caller's: the small button
@@ -61,6 +65,23 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
       {subs && visible.map(({ id: sub, depth }) => (
         <Fragment key={sub}>
         {sections?.get(sub)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} theme={theme} />)}
+        {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
+        {/* Away while a line is typed in: the toolbar's pill has the same three then, and the
+            list scrolls for the keyboard, which left the row cut in half over the card. */}
+        {editing === null && (card?.get(sub) === 'first' || card?.get(sub) === 'only') && (
+          <CardButtons
+            theme={theme}
+            slot={subs[sub]!.slot}
+            due={subs[sub]!.due}
+            onHour={() => cmdPickSlot([sub])}
+            onBoomerang={() => cmdPickBoomerang([sub])}
+            onMove={() => menu('Move to', undefined, [
+              ...moveList().map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdMoveLineTo(sub, p) })),
+              { text: 'Cancel', style: 'cancel' as const },
+            ])}
+            style={cardTools}
+          />
+        )}
         <Row
           row={subs[sub]!}
           depth={depth}
