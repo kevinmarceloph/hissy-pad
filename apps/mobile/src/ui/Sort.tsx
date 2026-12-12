@@ -230,6 +230,9 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
       </View>
     </Pressable>
   )
+  // Where Move to can send the card: with nowhere to go (the Inbox alone, sorted as itself)
+  // the round button is left out, not a menu of Cancel alone.
+  const places = placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId)
   // Each way's icon: a boomerang for Later, a clock for today, the pad icon for a pad.
   const sideIcon = (act: typeof left.act) =>
     act === 'boomerang' ? <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} /> : act === 'today' ? <HoursIcon color={theme.inkSoft} /> : <PadIcon color={theme.inkSoft} />
@@ -247,10 +250,12 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
               due={row.due}
               onHour={() => cmdPickSlot([id])}
               onBoomerang={() => cmdPickBoomerang([id])}
-              onMove={() => menu('Move to', undefined, [
-                ...placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId).map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdSortMoveTo(id, p) })),
-                { text: 'Cancel', style: 'cancel' as const },
-              ])}
+              {...(places.length > 0 && {
+                onMove: () => menu('Move to', undefined, [
+                  ...places.map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdSortMoveTo(id, p) })),
+                  { text: 'Cancel', style: 'cancel' as const },
+                ]),
+              })}
               style={s.tools}
             />
           )}

@@ -66,7 +66,9 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
         <Fragment key={sub}>
         {sections?.get(sub)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} theme={theme} />)}
         {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
-        {(card?.get(sub) === 'first' || card?.get(sub) === 'only') && (
+        {/* Away while a line is typed in: the toolbar's pill has the same three then, and the
+            list scrolls for the keyboard, which left the row cut in half over the card. */}
+        {editing === null && (card?.get(sub) === 'first' || card?.get(sub) === 'only') && (
           <CardButtons
             theme={theme}
             slot={subs[sub]!.slot}
