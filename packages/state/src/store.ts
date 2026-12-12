@@ -61,6 +61,9 @@ export interface PadState {
   future: HistoryEntry[]
   session: Session | null   // Supabase auth; null = local only
   sync: SyncStatus | null   // null until the engine runs
+  // A sign-in on a device that has not yet read the account whole: the first sync is running
+  // (or failed and waits), and the apps draw nothing but a note until it is over (sync.ts).
+  joining: boolean
 }
 
 export const SEED_KEY = 'seed.rows'
@@ -142,6 +145,7 @@ export const usePad = create<PadState>(() => ({
   future: [],
   session: null,
   sync: null,
+  joining: false,
 }))
 
 const get = usePad.getState

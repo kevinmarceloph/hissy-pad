@@ -195,6 +195,15 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
         for (const id of ids) await d.runAsync('delete from dirty where id = ?', id)
       }))
     },
+    async forget(ids) {
+      const d = await db()
+      await oneAtATime(() => d.withTransactionAsync(async () => {
+        for (const id of ids) {
+          await d.runAsync('delete from nodes where id = ?', id)
+          await d.runAsync('delete from dirty where id = ?', id)
+        }
+      }))
+    },
     async getMeta(key) {
       const r = await (await db()).getFirstAsync<{ value: string }>('select value from meta where key = ?', key)
       return r?.value ?? null

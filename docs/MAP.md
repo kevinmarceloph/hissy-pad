@@ -88,14 +88,14 @@ The app without a screen. Zustand for the store, plain functions for everything 
 | `import.ts` | Import: `cmdImportBookmarks` makes a pad of its own from a browser's exported bookmarks (core's `parseBookmarks`) in one op and opens it, folders inside folders folded; `freePadName` |
 | `watch.ts` | when the phone should hand the Apple Watch a sign-in, and how long to wait before trying again |
 | `moved.ts` | when a page at the site's old address may send its visitor on: `moveAnswer` (signed in and synced, or signed out with only the welcome sample), `MOVED_NOTE` |
-| `sync.ts` | wires the engine to the store and to Supabase auth; `refresh`, `forceSync`, the status line (`syncLine`) |
+| `sync.ts` | wires the engine to the store and to Supabase auth; `refresh`, `forceSync`, the status line (`syncLine`); the welcome sample forgotten on a sign-in (`dropUntouchedSeed`) and `joining`, the wait for a sign-in's first sync (drawn by the web's `app/Joining.tsx` and the phone's `ui/Joining.tsx`) |
 | `remote.ts` | the `Remote` the engine talks to, over Supabase |
 | `log.ts` | the debug log (`?debug=1`) |
 | `prefs.ts` | per-device preferences, not synced (empty now; it hands over the pad counts a device hid before they synced, `takeLegacyHiddenCounts`): `usePrefs`; each app hands in its storage with `initPrefs` |
 | `hours/` | the Hours mode's state, exported as `@hissypad/state/hours`: `index.ts` (opens the store, wires the stores, starts and stops hours sync, `configureHoursBackend`, which `openHours` waits for, `configureChimes`), `test-setup.ts` (the in-memory backend the package's tests open on), the day, flag and chime stores, `engine.ts` and `remote.ts` (sync for `hour_entries`, `hour_flags` and `hour_settings`), `followSettings` and `adoptDeviceSettings` in `index.ts` (settings from another device take effect; settings kept on the device before they synced become rows), `slots.ts` (lines in an hour: assign, cross out, take out, add, find one to put in, the picker's opener), `line-categories.ts` (a line's category: `lineCategories`, the pads and sub-pads with a look as the list the apps draw icons from, the classifier that moves a line by its pad's emoji, `categoryPrefix`, `useLineCategory`, `useLook`) |
 | `boomerang.ts` | Later's commands (`cmdBoomerang`, `cmdRemindNow`, `cmdClearLater`, `cmdClearFresh`), the day picker's opener and answer (a day, `NOW`, or null for no reminder), the picker's one-tap days (`boomerangChoices`), and the day's turn (`deliverBoomerangs`: the views follow the day and the recurring items' instances are made; after load and each merge, on refresh, and by a timer) |
 | `repeat.ts` | recurring items' commands (`cmdMakeRepeat`, `cmdSetRepeat`, `cmdStopRepeat`, `cmdUnlinkRepeat`, `cmdOpenTemplate`), how a line stands (`repeatOf`), and what a row says after its text (`repeatMark`, `repeatWords`). The delivery is `deliverBoomerangs` in `boomerang.ts`, which makes the instances too and arms one timer for both |
-| `sample.ts` | the welcome pad a new device starts with |
+| `sample.ts` | the welcome pad a new device starts with, and what its lines say (`SAMPLE_TEXTS`: how sync knows a row is still the sample's) |
 | `testing.ts` | `resetStore(outline)` for tests here and in the apps (the outline lands in the Inbox, the root), and `tableShape()`: the whole table as one outline, Inbox first, then each pad as `@Name`, an empty Today or Later left out |
 
 ## packages/ui
@@ -199,6 +199,7 @@ Expo. `App.tsx` mounts the pad; `src/setup.ts` wires the platform (SQLite, clipb
 | `src/ui/SubRows.tsx` | the sub items of one line as the pad's own rows, while the store is zoomed into it: Sort's card and the new item's sheet |
 | `src/ui/Create.tsx` | the new item's sheet: Sort's card with the place, the hour and the pad icon, and the pad's rows, toolbar and floating buttons for its sub items. The menu's New item opens it, and so do the widget's + and the Add control (`openCreate`). `openCard(id)` opens it on a line that is there already (a captured one), under "Captured" |
 | `src/keyboard.ts` | the keyboard's height, for a toolbar that sits right above it |
+| `src/ui/Joining.tsx` | all that is drawn from a sign-in until the first sync is through (`joining` in the store): one line, or why it failed with Try again and Sign out |
 | `src/ui/Account.tsx` | sign in and out with the sync line (the menu screen), or the sync line alone (`statusOnly`: the pad's foot) |
 | `src/chimes.ts` | Hours' chimes on the phone: local notifications with a text reply (needs a build with `expo-notifications`) |
 | `src/shake.ts` | shake to undo (needs a build with `expo-sensors`) |
