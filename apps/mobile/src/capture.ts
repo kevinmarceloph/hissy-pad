@@ -25,7 +25,7 @@ import { supabase } from './supabase'
 
 type Sharing = typeof import('expo-sharing')
 
-const APP_GROUP = 'group.ph.marcelo.hissypad'
+const APP_GROUP = 'group.com.hissypad.app'
 const TOKEN_KEY = 'capture.token'
 const INSTALL_KEY = 'capture.install'
 const RETRY_MS = 60_000

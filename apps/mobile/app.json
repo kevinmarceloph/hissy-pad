@@ -2,12 +2,12 @@
   "expo": {
     "name": "HissyPad",
     "slug": "hissy-pad",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "ph.marcelo.hissypad",
+      "bundleIdentifier": "com.hissypad.app",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -20,12 +20,12 @@
       "appleTeamId": "22M56484D3",
       "entitlements": {
         "com.apple.security.application-groups": [
-          "group.ph.marcelo.hissypad"
+          "group.com.hissypad.app"
         ]
       }
     },
     "android": {
-      "package": "ph.marcelo.hissypad",
+      "package": "com.hissypad.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f7f4ec"

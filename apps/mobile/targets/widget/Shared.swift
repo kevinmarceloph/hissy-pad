@@ -15,7 +15,7 @@
 // and the watch bridge use it.
 import Foundation
 
-let appGroup = "group.ph.marcelo.hissypad"
+let appGroup = "group.com.hissypad.app"
 
 enum Shared {
   static let snapshotKey = "widget.snapshot"

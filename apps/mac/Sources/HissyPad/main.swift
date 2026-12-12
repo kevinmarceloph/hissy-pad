@@ -84,6 +84,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   // ---- launch ----------------------------------------------------------------------------
 
   func applicationDidFinishLaunching(_ note: Notification) {
+    // Before any web view: the data of the app under its identifier of before (CarryOver.swift).
+    if probe == nil, let id = Bundle.main.bundleIdentifier,
+       let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
+      switch carryOverWebData(to: id, library: library) {
+      case .copied(let old):
+        // Its zoom too, the one setting the shell keeps.
+        if let zoom = UserDefaults(suiteName: old)?.object(forKey: "zoom") as? Double { UserDefaults.standard.set(zoom, forKey: "zoom") }
+      case .failed(let why): NSLog("HissyPad: the data of the app before was not carried over: %@", why)
+      case .nothing: break
+      }
+    }
     let shipped = (env["HISSYPAD_WEB"].map { URL(fileURLWithPath: $0) } ?? Bundle.main.resourceURL?.appendingPathComponent("web")).flatMap(WebBundle.at)
     if probe == nil, env["HISSYPAD_WEB"] == nil,
        let site = (Bundle.main.object(forInfoDictionaryKey: "HissyPadSite") as? String).flatMap(URL.init(string:)) {

@@ -35,7 +35,7 @@ import { supabase } from './supabase'
 import { openCreate } from './ui/Create'
 import { syncShareToken } from './capture'
 
-export const APP_GROUP = 'group.ph.marcelo.hissypad'
+export const APP_GROUP = 'group.com.hissypad.app'
 const SNAPSHOT_KEY = 'widget.snapshot'
 const ACTIONS_KEY = 'widget.actions'
 const OPEN_KEY = 'widget.open'
