@@ -195,7 +195,8 @@ Expo. `App.tsx` mounts the pad; `src/setup.ts` wires the platform (SQLite, clipb
 | `src/ui/Lists.tsx` | the Recently done sheet |
 | `src/ui/Deleted.tsx` | the Deleted screen (no mode lit in the switcher): deleted lines as the pad draws them, a chip for the pad each was in, tap to select, Restore |
 | `src/ui/Search.tsx` | the Search sheet, archived lines always in as on the web; with `assign` (an hour, from Hours' search button through `setSlotFinder`) the line picked is put in that hour |
-| `src/ui/Sort.tsx` | the Sort screen (PanResponder swipe), which deals the pad it was opened from and has Close at its top right; the card's sub items are `SubRows` |
+| `src/ui/Sort.tsx` | the Sort screen (PanResponder swipe), which deals the pad it was opened from, with the card's round buttons at its top right and Close after its title; the card's sub items are `SubRows` |
+| `src/ui/CardButtons.tsx` | a card's row of round buttons (hour, Later, Move to) over Sort's card, the new item's and an open hour's current item; the web's is `pad/CardFab.tsx` |
 | `src/ui/SubRows.tsx` | the sub items of one line as the pad's own rows, while the store is zoomed into it: Sort's card and the new item's sheet |
 | `src/ui/Create.tsx` | the new item's sheet: Sort's card with the place, the hour and the pad icon, and the pad's rows, toolbar and floating buttons for its sub items. The menu's New item opens it, and so do the widget's + and the Add control (`openCreate`). `openCard(id)` opens it on a line that is there already (a captured one), under "Captured" |
 | `src/keyboard.ts` | the keyboard's height, for a toolbar that sits right above it |
