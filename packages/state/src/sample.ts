@@ -24,6 +24,10 @@ When you are ready, select the top line and press Delete, or paste your own list
 
 export const SAMPLE_DONE_LINE = 'Cross a line out from the toolbar, or with Cmd+Enter. Like this one.'
 
+// What the sample's lines say, as rows hold them: a row of the sample that still says one of
+// these is the sample's, whatever else was done to it (sync.ts).
+export const SAMPLE_TEXTS: ReadonlySet<string> = new Set(parseOutline(SAMPLE_OUTLINE).map((l) => l.text))
+
 // The sample goes in the Inbox (the root). Today and Later are made here too and are part of
 // the seed, so a device that then signs in to an account drops them with the untouched lines
 // instead of keeping a second Today and Later beside the account's.

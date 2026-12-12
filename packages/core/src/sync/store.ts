@@ -9,6 +9,9 @@ export interface LocalStore {
   upsertMany(rows: readonly NodeRow[], opts: { dirty: boolean }): Promise<void>
   dirtyIds(): Promise<string[]>
   markClean(ids: readonly string[]): Promise<void>
+  // Rows taken out of this device as if they had never been: only for rows the server never
+  // had (the welcome sample when an account's own rows arrive). Nothing is pushed for them.
+  forget(ids: readonly string[]): Promise<void>
   getMeta(key: string): Promise<string | null>
   setMeta(key: string, value: string): Promise<void>
 }
@@ -33,6 +36,12 @@ export function createMemoryStore(initial: readonly NodeRow[] = []): LocalStore 
     },
     async markClean(ids) {
       for (const id of ids) dirty.delete(id)
+    },
+    async forget(ids) {
+      for (const id of ids) {
+        rows.delete(id)
+        dirty.delete(id)
+      }
     },
     async getMeta(key) {
       return meta.get(key) ?? null
