@@ -4,9 +4,10 @@ import { StatusBar } from 'expo-status-bar'
 import * as Linking from 'expo-linking'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
-import { loadPad } from '@hissypad/state'
+import { loadPad, usePad } from '@hissypad/state'
 import { setupApp } from './src/setup'
 import { Pad } from './src/ui/Pad'
+import { Joining } from './src/ui/Joining'
 import { MenuHost } from './src/ui/Menu'
 import { completeAuthFromUrl } from './src/ui/Account'
 import { useTheme } from './src/theme'
@@ -21,6 +22,8 @@ function report(msg: string | null) {
 export default function App() {
   const theme = useTheme()
   const [ready, setReady] = useState(false)
+  // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12).
+  const joining = usePad((st) => st.joining)
   useShakeToUndo()
   useWidgetBridge(ready)
   useShareIntake(ready)
@@ -42,7 +45,7 @@ export default function App() {
       <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
           <StatusBar style="auto" />
-          {ready && <Pad />}
+          {ready && (joining ? <Joining /> : <Pad />)}
           <MenuHost />
         </SafeAreaView>
       </SafeAreaProvider>

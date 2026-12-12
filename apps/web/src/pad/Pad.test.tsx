@@ -215,7 +215,7 @@ describe('Pad', () => {
   it('shows the storage banner when the store fails', async () => {
     configureLocalStore({
       getAll: async () => { throw new Error('quota') },
-      upsertMany: async () => {}, dirtyIds: async () => [], markClean: async () => {},
+      upsertMany: async () => {}, dirtyIds: async () => [], markClean: async () => {}, forget: async () => {},
       getMeta: async () => null, setMeta: async () => {},
     })
     usePad.setState({ all: {}, rows: {}, padId: null, load: 'loading', storageError: null, editing: null, selection: [], anchorId: null, focusId: null, past: [], future: [] })
