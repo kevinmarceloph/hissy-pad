@@ -408,7 +408,7 @@ private enum Disk {
 private enum Keychain {
   private static let item: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: "ph.marcelo.hissypad.watch",
+    kSecAttrService as String: "com.hissypad.app.watch",
     kSecAttrAccount as String: "session",
   ]
 

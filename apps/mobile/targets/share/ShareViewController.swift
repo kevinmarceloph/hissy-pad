@@ -20,7 +20,7 @@
 import UIKit
 import UniformTypeIdentifiers
 
-private let appGroup = "group.ph.marcelo.hissypad"
+private let appGroup = "group.com.hissypad.app"
 private let tokenKey = "capture.token"
 private let actionsKey = "widget.actions"
 

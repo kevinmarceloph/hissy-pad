@@ -152,7 +152,7 @@ actor SiriSync {
 private enum Keychain {
   private static let item: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: "ph.marcelo.hissypad.siri",
+    kSecAttrService as String: "com.hissypad.app.siri",
     kSecAttrAccount as String: "session",
   ]
 

@@ -29,7 +29,7 @@ import WidgetKit
 final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
   static let shared = WatchBridge()
 
-  private let log = Logger(subsystem: "ph.marcelo.hissypad", category: "watch")
+  private let log = Logger(subsystem: "com.hissypad.app", category: "watch")
   private var started = false
   private var lastSent: String?
   private var pending: DispatchWorkItem?
