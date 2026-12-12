@@ -1,6 +1,6 @@
 # HissyPad
 
-HissyPad is an outline that stays open: one page for what is on your mind, with Sort to decide what is today and Hours to give lines an hour. It works offline on the web, iPhone, Android and the Mac. Sign in and it syncs, with every device keeping a full copy. Live at https://hissypad.marcelo.ph. Your data: [privacy](apps/web/public/privacy.html), and Settings > Export… or Delete account… in the app.
+HissyPad is an outline that stays open: one page for what is on your mind, with Sort to decide what is today and Hours to give lines an hour. It works offline on the web, iPhone, Android and the Mac. Sign in and it syncs, with every device keeping a full copy. Live at https://hissypad.com. Your data: [privacy](apps/web/public/privacy.html), and Settings > Export… or Delete account… in the app.
 
 Licensed under the [GNU AGPL v3](LICENSE): you can use, change and host it, and a hosted copy has to share its code too.
 
@@ -142,15 +142,15 @@ curl https://<project>.supabase.co/functions/v1/capture \
 
 `text` (or `title`) or `url`, or both; `note` becomes a line under it. A link with no words gets its page's title. The same link caught twice is one line. The token is a session's access token or a capture token: `select create_capture_token('my script')` as a signed-in user gives one, shown once (`hp_...`), and `revoke_capture_token(id)` ends it. It needs the function on the Supabase project: `supabase functions deploy capture`.
 
-On the web, Settings (the gear) > Capture… has a bookmarklet to drag to the bookmarks bar: pressed on a page, it sends the page's title, its link and what is selected. On Android, the app installed from the browser is in the share sheet. Both open `capture.html`, which sends as the account signed in to that browser.
+On the web, Settings (the gear) > Capture… has a bookmarklet to drag to the bookmarks bar: pressed on a page, it sends the page's title, its link and what is selected. On Android, the app installed from the browser is in the share sheet. In Chrome there is an extension too (`apps/chrome`; its README says how to load it): a toolbar button, Alt+Shift+H and a right click's "Add to HissyPad". All three open `capture.html`, which sends as the account signed in to that browser.
 
-Every one of these saves the line first, then offers its card (the new item's card, on the line that was caught) to change its words, its pad, its hour or the lines under it (a link's name and its link are two fields there, with a box to leave the link out; the line is still the two together): an Edit button in the bookmarklet's window and on the iPhone's share card, and straight away after a share on Android, where the app is in front anyway.
+Every one of these saves the line first, then offers its card (the new item's card, on the line that was caught) to change its words, its pad, its hour or the lines under it (a link's name and its link are two fields there, with a box to leave the link out; the line is still the two together): the bookmarklet's and the extension's window go straight to it and stay until it is closed, the iPhone's share sheet opens the app on it, and straight away after a share on Android, where the app is in front anyway.
 
-On the Mac, Control-Option-Space in any app opens one line for the Inbox (the Mac app has to be running); Command-Return also opens the line's card.
+On the Mac, Control-Option-Space in any app opens one line for the Inbox (the Mac app has to be running): Return adds it and opens the line's card in the app, Command-Return only adds it.
 
 Settings > Import… on the web and the Mac takes a browser's exported bookmarks (the HTML file Chrome, Firefox, Safari and Edge write) and makes a pad of its own from them: a folder is a line, its bookmarks under it.
 
-The phone apps are in the share sheet too: share a link or text from any app and pick HissyPad. On an iPhone it is sent without leaving the app you are in (a share extension, `apps/mobile/targets/share`); on Android the share opens HissyPad. Signed out or offline, the line is added on the phone and syncs like any other. Both need a build, not an update.
+The phone apps are in the share sheet too: share a link or text from any app and pick HissyPad. On an iPhone a share extension sends it (`apps/mobile/targets/share`) and then opens HissyPad on the line's card; on Android the share opens HissyPad, which does the same. Signed out or offline, the line is added on the phone and syncs like any other. Both need a build, not an update.
 
 ## Telegram bot
 
@@ -175,7 +175,7 @@ Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top b
 
 ## Deploy
 
-Live at https://hissypad.marcelo.ph (Render static site `hissypad`, auto-deploys from `main`; `render.yaml` is the blueprint, built from the repo root). The two `VITE_SUPABASE_*` env vars on the service point at the hosted Supabase project. A new migration needs `supabase db push` against that project; Auth settings carry the site URL and the Google provider. The app icon is a placeholder (the letter H in the body serif).
+Live at https://hissypad.com (`hissypad.marcelo.ph` until 2026-12-12; it serves the same build, and a page opened there goes on to the new address: `packages/core/src/site.ts`, `apps/web/src/platform/moved.ts`) (Render static site `hissypad`, both domains on it, auto-deploys from `main`; `render.yaml` is the blueprint, built from the repo root). The two `VITE_SUPABASE_*` env vars on the service point at the hosted Supabase project. A new migration needs `supabase db push` against that project; Auth settings carry the site URL and the Google provider. The app icon is a placeholder (the letter H in the body serif).
 
 ## Status
 

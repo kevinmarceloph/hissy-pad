@@ -18,25 +18,28 @@ import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { CalendarIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, SidebarIcon, TodayIcon } from './icons'
+import { CalendarIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard, useNow } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
-// 'later' is a view only with the sidebar (Kevin, 2026-12-11): without one Later is a tab of
-// the Today screen, and App turns the view into Today's.
-export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'later' | 'deleted' | 'settings'
+// 'future' and 'remind' (Later's two halves; one view, 'later', for a few hours before) are
+// views only with the sidebar (Kevin, 2026-12-11): without one they are tabs of the Today
+// screen, and App turns the view into Today's.
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'future' | 'remind' | 'deleted' | 'settings'
 
 // Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
 // the pads' (PadTabs; the column's title in the Mac app, DeskHead).
-type Mode = { view: 'pad' | 'hours' | 'today' | 'later'; label: string; title: string; icon: () => ReactNode }
+type Mode = { view: 'pad' | 'hours' | 'today' | 'future' | 'remind'; label: string; title: string; icon: () => ReactNode }
 const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
   { view: 'pad', label: 'Pads', title: 'Pads: the Inbox and each pad, one at a time', icon: PadIcon },
 ]
-// Later, in the sidebar and its rail only, under Today (Kevin, 2026-12-11: "a separate
+// Future and Remind, in the sidebar and its rail only, under Today (Kevin, 2026-12-11:
+// "three tabs now after Hours"; one item, Later, for a few hours before: "a separate
 // sidebar item"; a tab of the Today screen where there is no sidebar).
-const LATER: Mode = { view: 'later', label: 'Later', title: 'Later: the reminders, the lines given to a later day and the recurring items', icon: CalendarIcon }
+const FUTURE: Mode = { view: 'future', label: 'Future', title: 'Future: the lines given to a later day and the recurring items', icon: CalendarIcon }
+const REMIND: Mode = { view: 'remind', label: 'Remind', title: 'Remind: the lines with a reminder, the ones that came and each day ahead', icon: RemindIcon }
 const TODAY_ALONE = 'Today: the lines given to the day, the hourly schedule, tonight and the late ones'
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
@@ -147,7 +150,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const archivedShown = usePad((s) => s.dayArchivedShown)
   // Fresh start is a way of looking at the pad, and Sort a screen of it, so the switcher
   // still says Pad. Deleted is no mode: nothing in the switcher is lit there.
-  const mode = view === 'fresh' || view === 'sort' ? 'pad' : view === 'later' && !side ? 'today' : view
+  const mode = view === 'fresh' || view === 'sort' ? 'pad' : (view === 'future' || view === 'remind') && !side ? 'today' : view
   // A pad is on screen as itself: the Pads mode, and not its list of pads.
   const onPad = view === 'pad' && list?.on !== true
   // Beside Today and Hours in the sidebar (Kevin, 2026-12-10): today's lines that wait for
@@ -156,14 +159,14 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const all = usePad((s) => s.all)
   const now = useNow()
   const counts = useMemo(() => navCounts(all, now), [all, now])
-  // Beside Later: its Now, the reminders that came and are still to do (its tab's number).
+  // Beside Remind: its Now, the reminders that came and are still to do (its tab's number).
   const came = useMemo(() => {
     if (!side) return 0
     const { day } = dayNow()
     return laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length
   }, [all, now, side !== undefined])
   const said = (m: Mode['view']): { n: string; title: string } | null =>
-    m === 'later' ? (came > 0 ? { n: String(came), title: `${came} now` } : null)
+    m === 'remind' ? (came > 0 ? { n: String(came), title: `${came} now` } : null)
     : m === 'today' ? (counts.waiting > 0 ? { n: String(counts.waiting), title: `${counts.waiting} to schedule` } : null)
     : m === 'hours' ? { n: `${counts.planned}/${counts.left}`, title: `${counts.planned} of ${counts.left} ${counts.left === 1 ? 'hour' : 'hours'} planned` }
     : null
@@ -207,7 +210,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       <DeleteAccountDialog dialog={deleteAccountDialog} onExport={() => { deleteAccountDialog.current?.close(); exportDialog.current?.showModal() }} />
       <SignInDialog dialog={signInDialog} />
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? 'later' : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
       {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
@@ -276,7 +279,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
             {fold}
             <nav className="side-modes" aria-label="Mode">
               {MODES.slice(0, 2).map(railItem)}
-              {railItem(LATER)}
+              {railItem(FUTURE)}
+              {railItem(REMIND)}
               <button type="button" className="icon" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
               {railItem(MODES[2]!)}
               {/* A second press goes back. */}
@@ -310,7 +314,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
           <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
           {item(MODES[1]!)}
-          {item(LATER)}
+          {item(FUTURE)}
+          {item(REMIND)}
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
           <button type="button" className="side-item side-settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}>

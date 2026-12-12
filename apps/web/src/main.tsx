@@ -11,6 +11,7 @@ import { copyText, readClipboard } from './platform/clipboard'
 import { isMacApp } from './platform/os'
 import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
+import { watchMove } from './platform/moved'
 import './styles.css'
 
 initLog(
@@ -50,7 +51,11 @@ if (isMacApp()) {
   bindMacLinks(supabase, showToast)
   bindMacCapture(import.meta.env.VITE_SUPABASE_URL as string | undefined)
 }
-else registerSW({ immediate: true })
+else {
+  registerSW({ immediate: true })
+  // At the address of before: on to hissypad.com once nothing would be left behind here.
+  watchMove(supabase, showToast)
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

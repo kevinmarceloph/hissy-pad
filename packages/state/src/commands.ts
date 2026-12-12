@@ -3,7 +3,7 @@
 // selection goes afterwards.
 import {
   buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
-  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows,
+  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows, NOW, type When,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
 // dialog fallback; mobile: expo-clipboard). `html` is the same outline as nested lists,
@@ -42,7 +42,8 @@ export async function refreshClipboard() {
   if (probe === p) useClipboard.setState({ hasText: has })
 }
 import { create } from 'zustand'
-import { apply, archiveShown, laterShown, importOutline, keepInView, lastOwn, usePad } from './store'
+import { shiftDay } from '@hissypad/core/hours'
+import { apply, archiveShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
 import { edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -126,7 +127,25 @@ export function cmdAddChildOf(id: string) {
 
 // The floating +: a new blank line at the very top of the pad, ready to type into.
 // Returns its id.
+// In Later's Remind the top is the top of Now (Kevin, 2026-12-11: Later has the + too): the
+// line is a reminder for today.
 export function cmdAddAtTop(): string {
+  // Future (Kevin, 2026-12-11: Later is Future and Remind): the top of the lines given to a
+  // later day, and the line is given to tomorrow, the nearest of those days.
+  if (laterShown() && usePad.getState().laterPart === 'future') {
+    const give = new Map<string, When>()
+    let made = ''
+    apply((rows, ctx) => {
+      const res = insertAt(rows, ctx, { parentId: null, afterId: null }, '')
+      made = res.newId
+      give.set(made, { slot: shiftDay(dayNow().day, 1) })
+      return res.rows
+    }, { label: 'cmdAddAtTop', give })
+    edit(made, 0)
+    openedBlank(made)
+    return made
+  }
+  if (laterShown()) return cmdAddAt({ parentId: null, afterId: null }, { section: 'away', group: NOW })
   let newId = ''
   apply((rows, ctx) => {
     const res = insertAtTop(rows, ctx, '')
@@ -140,13 +159,21 @@ export function cmdAddAtTop(): string {
 
 // The floating + dragged onto the pad and dropped: a new blank line at that spot, ready to
 // type into. Returns its id.
-export function cmdAddAt(placement: Placement): string {
+// In Today and in Later the line takes the when of the line before it (its hour, the night,
+// its day, its reminder's day): that is what a line made in those views does (unscopeSlot,
+// unscopeLater). `into`: it was dropped under a section's heading, at its top, and takes the
+// section's when instead (`sectionTop`), whether the section is folded or not.
+export function cmdAddAt(placement: Placement, into?: SectionRef): string {
+  const top = into ? sectionTop(into) : null
+  const at = top?.placement ?? placement
+  const give = new Map<string, When>()
   let newId = ''
   apply((rows, ctx) => {
-    const res = insertAt(rows, ctx, placement, '')
+    const res = insertAt(rows, ctx, at, '')
     newId = res.newId
+    if (top?.when) give.set(newId, top.when)
     return res.rows
-  }, { label: 'cmdAddAt' })
+  }, { label: 'cmdAddAt', give })
   edit(newId, 0)
   openedBlank(newId)
   return newId

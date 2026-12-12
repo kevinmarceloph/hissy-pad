@@ -180,15 +180,18 @@ export function TodayLines() {
 // Drawn the way the day is: the store is asked to show Later (openLater) and gives the pad
 // back when this goes. A line gets in here by its time (Later and Hour… on the toolbar), so
 // there is no empty space to tap for a new one.
-export function LaterLines() {
+// Two tabs since 2026-12-11 (Kevin: "Today/Future/Remind"): `part` says which, Remind (the
+// lines with a reminder) or Future (the later days' lines and the recurring items). One
+// mount for both, so going from one to the other gives nothing back in between.
+export function LaterLines({ part = 'remind' }: { part?: 'future' | 'remind' }) {
   const theme = useTheme();
   const render = useHostedLines();
-  const shown = usePad((s) => laterShown(s));
+  const shown = usePad((s) => laterShown(s) && s.laterPart === part);
   const busy = usePad((s) => s.slotId !== null || s.zoomId !== null);
   const empty = usePad((s) => laterShown(s) && Object.keys(s.rows).length === 0);
   useEffect(() => {
-    if (render && !busy && !shown) openLater();
-  }, [render, busy, shown]);
+    if (render && !busy && !shown) openLater(part);
+  }, [render, busy, shown, part]);
   useEffect(() => () => closeLater(), []);
   const mine = render !== null && shown;
   return (
@@ -196,7 +199,7 @@ export function LaterLines() {
       {mine && render({ later: true })}
       {mine && empty && (
         <View style={styles.blank}>
-          <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing is waiting. A line with a reminder, a later day or a repeat is listed here, and stays in its pad.</Text>
+          <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>{part === 'future' ? 'Nothing is ahead. A line given to a later day or made a recurring item is listed here, and stays in its pad.' : 'Nothing is waiting. A line with a reminder is listed here, and stays in its pad.'}</Text>
         </View>
       )}
     </View>

@@ -16,7 +16,7 @@ function fileList(): Plugin {
     configResolved(config) { out = config.build.outDir.startsWith('/') ? config.build.outDir : join(config.root, config.build.outDir) },
     closeBundle() {
       // Nor the lander's pictures and robots.txt: the Mac app never shows the lander.
-      const skip = /^(files\.json|sw\.js|registerSW\.js|workbox-.*\.js|manifest\.webmanifest|drop-demo\.html|robots\.txt|lander\/.*)$/
+      const skip = /^(files\.json|sw\.js|registerSW\.js|workbox-.*\.js|manifest\.webmanifest|drop-demo\.html|robots\.txt|sitemap\.xml|lander\/.*)$/
       const files: string[] = []
       const walk = (dir: string, under: string) => {
         for (const name of readdirSync(dir).sort()) {

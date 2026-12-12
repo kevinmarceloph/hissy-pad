@@ -7,6 +7,9 @@ import {
   chimeTitle,
   cleanChimes,
   createChimer,
+  chimeHourKey,
+  chimePlan,
+  filledAhead,
   formatChimes,
   nextChime,
   parseChimes,
@@ -87,7 +90,7 @@ describe('what a chime asks about', () => {
 });
 
 // A clock and a timer the test moves by hand.
-function bench(start: Date) {
+function bench(start: Date, filled: Set<string> = new Set()) {
   let now = start.getTime();
   let timer: { run: () => void; due: number } | null = null;
   const fired: string[] = [];
@@ -95,6 +98,7 @@ function bench(start: Date) {
     now: () => new Date(now),
     setTimer: (run, ms) => (timer = { run, due: now + ms }),
     clearTimer: () => (timer = null),
+    filled: () => filled,
     fire: (target) => fired.push(`${target.getHours()}:${String(target.getMinutes()).padStart(2, '0')}`),
   });
   // Runs every timer that comes due on the way to `to`, as a foreground page would.
@@ -118,6 +122,18 @@ function bench(start: Date) {
 }
 
 describe('the chimer', () => {
+  it('does not ring in an hour that has contents, asked when the chime is due', () => {
+    const filled = new Set<string>([chimeHourKey(at(15, 0))]);
+    const { chimer, fired, runUntil } = bench(at(14, 25), filled);
+    chimer.set([30, 55]);
+    runUntil(at(16, 40));
+    expect(fired).toEqual(['14:30', '14:55', '16:30']);
+    // A line put in the hour after its first chime quiets the rest of it.
+    filled.add(chimeHourKey(at(16, 0)));
+    runUntil(at(17, 40));
+    expect(fired).toEqual(['14:30', '14:55', '16:30', '17:30']);
+  });
+
   it('rings at each chosen minute, hour after hour', () => {
     const { chimer, fired, runUntil } = bench(at(14, 25));
     chimer.set([30, 55]);
@@ -225,5 +241,56 @@ describe('sleeping time', () => {
       run();
     }
     expect(fired).toEqual([22, 7, 8]);
+  });
+});
+
+describe('a phone\'s schedule around the filled hours', () => {
+  const key = (d: Date) => chimeHourKey(d);
+  const day = (n: number, h: number, m = 0) => new Date(2026, 10, 20 + n, h, m);
+
+  it('is every time of the day, each daily, when no hour is filled', () => {
+    const plan = chimePlan(at(14, 25), [30], null, new Set());
+    expect(plan.once).toEqual([]);
+    expect(plan.daily).toHaveLength(24);
+    expect(plan.daily[0]).toEqual({ hour: 14, minute: 30 });
+  });
+
+  it('leaves a filled hour out of the daily ones and dates its rings on the days after', () => {
+    const plan = chimePlan(at(14, 25), [30], null, new Set([key(day(0, 16))]));
+    expect(plan.daily).toHaveLength(23);
+    expect(plan.daily.some((t) => t.hour === 16)).toBe(false);
+    expect(plan.once).toEqual([day(1, 16, 30), day(2, 16, 30), day(3, 16, 30)]);
+  });
+
+  it('reads the hour of the next ring: an hour already past today is tomorrow\'s', () => {
+    // 9am today has a line, but its chime has rung: tomorrow's 9am is the one that counts.
+    expect(chimePlan(at(14, 25), [30], null, new Set([key(day(0, 9))])).daily).toHaveLength(24);
+    const plan = chimePlan(at(14, 25), [30], null, new Set([key(day(1, 9))]));
+    expect(plan.daily.some((t) => t.hour === 9)).toBe(false);
+    expect(plan.once).toEqual([day(2, 9, 30), day(3, 9, 30), day(4, 9, 30)]);
+  });
+
+  it('leaves out a dated ring in an hour filled by then, and the sleeping time', () => {
+    const sleep = { on: true, from: 23, to: 7 };
+    const plan = chimePlan(at(14, 25), [0], sleep, new Set([key(day(0, 16)), key(day(2, 16))]));
+    expect(plan.daily).toHaveLength(15);
+    expect(plan.daily[0]).toEqual({ hour: 7, minute: 0 });
+    expect(plan.once).toEqual([day(1, 16), day(3, 16)]);
+  });
+
+  it('keeps to what the device holds, daily ones first', () => {
+    const filled = new Set([key(day(0, 16)), key(day(0, 17))]);
+    const plan = chimePlan(at(14, 25), [0, 20, 40], null, filled, 64);
+    expect(plan.daily).toHaveLength(64);
+    expect(plan.once).toEqual([]);
+    const two = chimePlan(at(14, 25), [0, 30], null, filled, 64);
+    expect(two.daily).toHaveLength(44);
+    expect(two.once).toHaveLength(12);
+  });
+
+  it('says the filled hours ahead as one text, and nothing of the ones behind', () => {
+    const filled = new Set([key(day(0, 9)), key(day(0, 16)), key(day(1, 8)), key(day(30, 8))]);
+    expect(filledAhead(at(14, 25), filled)).toBe(`${key(day(0, 16))},${key(day(1, 8))}`);
+    expect(filledAhead(at(14, 25), new Set())).toBe('');
   });
 });

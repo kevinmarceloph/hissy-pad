@@ -42,6 +42,6 @@
   </array>
   <!-- The site whose build the app keeps a copy of. Empty: the app's own copy only. -->
   <key>HissyPadSite</key>
-  <string>https://hissypad.marcelo.ph</string>
+  <string>https://hissypad.com</string>
 </dict>
 </plist>

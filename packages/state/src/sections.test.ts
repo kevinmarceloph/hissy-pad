@@ -53,33 +53,39 @@ describe('folding a section of Today', () => {
     expect(Object.keys(usePad.getState().rows)).toHaveLength(4)
   })
 
-  it('Later lists the later days first, with no heading, then its own groups, each folded with its count until it is opened', () => {
+  it('Future lists the later days, with no heading; Remind has its own groups, each folded with its count until it is opened', () => {
     applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'E')], '2099-01-01', dayNow().day))
-    openLater()
+    openLater('future')
     expect(laterShown()).toBe(true)
     expect(todayScreenShown()).toBe(true)
-    // D, given to tomorrow, is the top of the tab; E's day is folded away under its heading.
+    // D, given to tomorrow, is Future's; E, with a reminder, is not there.
     expect(seen()).toBe('D')
+    expect(Object.keys(usePad.getState().rows)).toEqual([id('D')])
+    // An edit to a line given to a later day leaves it where it is in its pad.
+    const was = all()[id('D')]!
+    apply((rows, ctx) => setText(rows, ctx, was.id, 'D2'))
+    expect(all()[was.id]).toMatchObject({ text: 'D2', parentId: was.parentId, rank: was.rank, slot: was.slot })
+    // Remind: E's day is folded away under its heading, and D is not there.
+    openLater()
+    expect(usePad.getState().laterPart).toBe('remind')
+    expect(seen()).toBe('')
+    expect(Object.keys(usePad.getState().rows)).toEqual([id('E')])
     const head = () => [...dayHeads()!].map(([at, hs]) => hs.map((h) => `${at === null ? 'end' : usePad.getState().rows[at]!.text}:${h.group ?? h.section}${h.folded ? '-' : ''}:${h.count}`).join(',')).join(' ')
     expect(head()).toBe('end:2099-01-01-:1')
     cmdFoldLater('2099-01-01')
-    expect(seen()).toBe('D E')
+    expect(seen()).toBe('E')
     expect(head()).toBe('E:2099-01-01:1')
     cmdFoldLater('2099-01-01')
-    expect(seen()).toBe('D')
+    expect(seen()).toBe('')
     // A jump to a line a folded group holds opens it.
     unfoldFor(id('E'))
-    expect(seen()).toBe('D E')
+    expect(seen()).toBe('E')
     // Now is open until it is folded.
     applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'E')], dayNow().day, dayNow().day))
     expect(head()).toBe('E:now:1')
     cmdFoldLater('now')
     expect(head()).toBe('end:now-:1')
-    expect(seen()).toBe('D')
-    // An edit to a line given to a later day leaves it where it is in its pad.
-    const was = all()[id('D')]!
-    apply((rows, ctx) => setText(rows, ctx, was.id, 'D2'))
-    expect(all()[was.id]).toMatchObject({ text: 'D2', parentId: was.parentId, rank: was.rank, slot: was.slot })
+    expect(seen()).toBe('')
     closeLater()
     expect(laterShown()).toBe(false)
     expect(usePad.getState().laterTurned).toEqual(['2099-01-01', 'now'])

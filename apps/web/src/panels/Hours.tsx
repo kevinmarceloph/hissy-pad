@@ -4,6 +4,7 @@
 // use so the pad itself does not carry them.
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Pad } from '../pad/Pad'
+import { addDragHost } from '../pad/addHandle'
 
 // The screens' code is a chunk of its own (react-native-web and packages/ui, about 180 KB).
 // It used to be fetched on the first switch to Hours, which is what "Opening your hours…"
@@ -54,14 +55,14 @@ const hourLines = () => (
 
 // Drawn under the app's own header: the mode switcher there is the way back to the pad.
 // `screen`: the hour (the Hours mode) or the day (the Today mode); the same mount for both,
-// so going from one to the other loads nothing. With the sidebar Later is a screen of its
-// own beside Today (Kevin, 2026-12-11): `split` takes the two tabs off, and 'later' is it.
-export function Hours({ screen = 'focus', split = false }: { screen?: 'focus' | 'today' | 'later'; split?: boolean }) {
+// so going from one to the other loads nothing. With the sidebar Future and Remind are screens
+// of their own beside Today (Kevin, 2026-12-11): `split` takes the tabs off.
+export function Hours({ screen = 'focus', split = false }: { screen?: 'focus' | 'today' | 'future' | 'remind'; split?: boolean }) {
   const scheme = useScheme()
   return (
-    <section className="hours" aria-label={screen === 'later' ? 'Later' : screen === 'today' ? 'Today' : 'Hours'}>
+    <section className="hours" aria-label={screen === 'future' ? 'Future' : screen === 'remind' ? 'Remind' : screen === 'today' ? 'Today' : 'Hours'}>
       <Suspense fallback={<p className="hint" aria-busy="true">Opening your hours…</p>}>
-        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} />
+        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} addDrag={addDragHost} />
       </Suspense>
     </section>
   )

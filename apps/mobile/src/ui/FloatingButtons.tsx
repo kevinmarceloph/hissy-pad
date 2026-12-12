@@ -1,5 +1,7 @@
 // The round buttons floating at the bottom right of the pad, above the toolbar and the
 // keyboard. While editing, Hour… and Later (LINE_ACTIONS marked `floats`) and Move to… come first
+// (on a line that is scheduled or has a reminder, that button is two halves in one pill: its
+// icon, and a × that takes the schedule or the reminder off),
 // (five round buttons and the switch fit a 375pt phone with a gap of 6). With nothing targeted: + adds a line at the top when tapped, or where it is
 // dropped when dragged onto the pad (like the + in Things). While a line is being edited
 // (or lines are selected): a switch of three sides, each a button that puts it in that state
@@ -12,7 +14,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
 import { CancelledMark } from '@hissypad/ui'
-import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, moveList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
+import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, lineAbilities, moveList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { serif, type Theme } from '../theme'
@@ -53,6 +55,7 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   const later = usePad((s) => s.later)
   const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later])
   const targets = selection.length > 0 ? selection : editing ? [editing.id] : []
+  const can = useMemo(() => lineAbilities(rows, targets), [rows, selection, editing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const addAtTop = () => {
     void Haptics.selectionAsync().catch(() => {})
@@ -120,7 +123,36 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   return (
     <View style={s.wrap} pointerEvents="box-none">
       {/* Hour… and Later: the actions marked `floats` that have an icon. */}
-      {FLOATING.map((a) => (
+      {FLOATING.map((a) => a.clear?.when(can) ? (
+        // Scheduled, or with a reminder: the icon's half is filled (the line has it) and
+        // opens the picker; the × takes it off.
+        <View key={a.id} style={[s.round, s.split, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={a.name}
+            hitSlop={{ top: 6, bottom: 6 }}
+            onPress={() => {
+              void Haptics.selectionAsync().catch(() => {})
+              void a.run()
+            }}
+            style={[s.side, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
+          >
+            <LineIcon icon={a.icon!} color={theme.ink} ground={theme.accentSoft} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={a.clear.name}
+            hitSlop={{ top: 6, bottom: 6 }}
+            onPress={() => {
+              void Haptics.selectionAsync().catch(() => {})
+              a.clear!.run()
+            }}
+            style={({ pressed }) => [s.side, pressed && { backgroundColor: theme.accentFaint }]}
+          >
+            <Text style={[s.glyph, s.mark, { color: theme.inkMute }]}>×</Text>
+          </Pressable>
+        </View>
+      ) : (
         <Round key={a.id} theme={theme} label={a.name} onPress={() => {
           void Haptics.selectionAsync().catch(() => {})
           void a.run()
@@ -204,6 +236,7 @@ const s = StyleSheet.create({
   glyph: { fontFamily: serif, fontSize: 21, lineHeight: 26 },
   mark: { fontSize: 24, lineHeight: 26 },
   switch: { width: 104, flexDirection: 'row', padding: 3, gap: 2 },
+  split: { width: NARROW ? 72 : 78, flexDirection: 'row', padding: 3, gap: 2 },
   ring: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 5, height: 5, borderRadius: 2.5 },
   side: { flex: 1, alignSelf: 'stretch', borderRadius: 19, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },

@@ -9,9 +9,10 @@
     <meta property="og:site_name" content="HissyPad" />
     <meta property="og:title" content="HissyPad: get it out of your head, decide what is today, give it an hour" />
     <meta property="og:description" content="An outline that stays open, a way to sort it a card at a time, and a day of hours to put it in. Free on one device, no account needed." />
-    <!-- The address changes with the domain (PLAN.md, "Going public", part 1 item 1). -->
-    <meta property="og:url" content="https://hissypad.marcelo.ph/" />
-    <meta property="og:image" content="https://hissypad.marcelo.ph/lander/og.png" />
+    <!-- The site's address, repeated from core/site.ts (SITE), which this page cannot import. -->
+    <link rel="canonical" href="https://hissypad.com/" />
+    <meta property="og:url" content="https://hissypad.com/" />
+    <meta property="og:image" content="https://hissypad.com/lander/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -36,6 +37,12 @@
             // own keys, or a sign-in's.
             for (var i = 0; lander && i < localStorage.length; i++) if (/^(hissypad\.|sb-)/.test(localStorage.key(i))) lander = false
           } catch (e) { /* no storage: the lander's button still starts the app */ }
+        }
+        // The address of before (OLD_HOSTS in core/site.ts): the lander holds nothing, so its
+        // reader goes on to hissypad.com at once. The app goes by platform/moved.ts.
+        if (lander && location.hostname === 'hissypad.marcelo.ph') {
+          location.replace('https://hissypad.com' + location.pathname)
+          return
         }
         if (lander) root.classList.add('is-lander')
         try {
@@ -185,7 +192,7 @@
             <h2>Small things that add up</h2>
             <ul class="rest">
               <li><b>Works with no network</b>Every device keeps a full copy. Edits made offline sync when the network is back.</li>
-              <li><b>Later</b>Give a line a day and it steps out of the way until then. A recurring item comes back on its schedule, or so long after you last did it.</li>
+              <li><b>Reminders</b>Give a line a day and it steps out of the way until then. A recurring item comes back on its schedule, or so long after you last did it.</li>
               <li><b>Capture from anywhere</b>A bookmarklet, a phone's share sheet, or one address a script can post to. It all lands in the Inbox.</li>
               <li><b>Ask your pad</b>A Telegram bot, <a href="https://t.me/hissypad_bot">@hissypad_bot</a>, answers questions about your lines.</li>
               <li><b>Yours to take</b>Export everything as plain text or JSON at any time. Deleting your account deletes all of it.</li>

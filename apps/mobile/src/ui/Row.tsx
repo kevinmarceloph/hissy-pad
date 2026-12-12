@@ -3,7 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useCol
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
-import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, scopeSlot, smallCapsRuns, slotPast, toggleCollapsed } from '@hissypad/core'
+import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, scopeSlot, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -251,10 +251,8 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
         <Pressable style={[s.textWrap, s.divider]} onPress={() => edit(row.id, 'end')} accessibilityLabel={row.text.trim() ? `Divider: ${row.text.trim()}` : 'Divider'}>
           <View style={[s.dividerRule, { backgroundColor: theme.rule }]} />
           {row.text.trim() !== '' && (
-            // In small caps, cut by hand: Charter on iOS has no small caps to switch on.
-            <Text style={[s.dividerText, { color: theme.inkMute }]}>
-              {smallCapsRuns(row.text.trim()).map((r, i) => (r.small ? <Text key={i} style={s.smallCap}>{r.text}</Text> : r.text))}
-            </Text>
+            // The Settings headings' type (MenuScreen's heading): small, spaced capitals, all one height.
+            <Text style={[s.dividerText, { color: theme.inkMute }]}>{row.text.trim().toUpperCase()}</Text>
           )}
           {row.text.trim() !== '' && <View style={[s.dividerRule, { backgroundColor: theme.rule }]} />}
         </Pressable>
@@ -455,9 +453,8 @@ const s = StyleSheet.create({
   going: { flexShrink: 0, maxWidth: 150, marginLeft: 6, marginTop: (LINE - 20) / 2, paddingHorizontal: 6, lineHeight: 18, fontSize: 12, fontWeight: '600', borderWidth: 1, borderStyle: 'dashed', borderRadius: 4, overflow: 'hidden' },
   divider: { flexDirection: 'row', alignItems: 'center' },
   dividerRule: { flexGrow: 1, flexShrink: 1, flexBasis: 16, minWidth: 16, height: StyleSheet.hairlineWidth * 2 },
-  // The system's sans-serif (no fontFamily), in small caps cut by hand (Kevin, 2026-12-01).
-  dividerText: { flexShrink: 1, fontSize: SIZE, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 1 },
-  smallCap: { fontSize: Math.round(SIZE * 0.8) },
+  // As MenuScreen's heading (Kevin, 2026-12-11; the system's sans-serif in small caps cut by hand before).
+  dividerText: { flexShrink: 1, fontFamily: serif, fontSize: 12, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 0.8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 1, borderWidth: 1, borderRadius: 999, transform: [{ translateY: 3 }] },
   pillText: { fontFamily: serif, fontSize: SIZE - 4, lineHeight: SIZE + 1 },
   slot: { fontSize: SIZE - 5, fontWeight: '400', fontStyle: 'normal', textDecorationLine: 'none' },

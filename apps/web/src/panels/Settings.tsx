@@ -4,6 +4,7 @@
 // dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
 // event, app/TopBar.tsx), since the dialogs live there.
 import type { ReactNode } from 'react'
+import { SITE as SITE_URL } from '@hissypad/core'
 import { logEnabled, telegramReady, usePad } from '@hissypad/state'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
@@ -12,7 +13,7 @@ import { isMacApp } from '../platform/os'
 export const MENU_EVENT = 'hissypad:menu'
 // The privacy and terms pages are files of the site (public/): the Mac app serves the page
 // from its own folder, so it points at the live site's.
-const SITE = isMacApp() ? 'https://hissypad.marcelo.ph' : ''
+const SITE = isMacApp() ? SITE_URL : ''
 const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, { detail: what }))
 
 // `onDeleted` and `onFresh` go to those screens (the Archive is a tab of the pads since

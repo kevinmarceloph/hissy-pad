@@ -26,10 +26,11 @@ async function goToday(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole('heading', { name: 'Today' }, { timeout: 8000 })
 }
 const goPad = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Pads' }))
-// Later is the Today screen's other tab (2026-12-10; a tab of the row of pads before).
+// Later's lines, the ones with a reminder, are the Today screen's Remind tab (2026-12-11;
+// its Later tab for a day before).
 async function goLater(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Today' }))
-  await user.click(await screen.findByRole('tab', { name: /^Later/ }, { timeout: 8000 }))
+  await user.click(await screen.findByRole('tab', { name: /^Remind/ }, { timeout: 8000 }))
 }
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
 
@@ -577,7 +578,7 @@ describe('Today', () => {
     expect(await onList(user, listCounts)).toEqual(['3'])
   })
 
-  it('a line given to a later day goes to the bottom section of the Inbox too, and is at the top of Later, not in Today', async () => {
+  it('a line given to a later day goes to the bottom section of the Inbox too, and is in Future, not in Today', async () => {
     const user = userEvent.setup()
     const day = await scene()
     act(() => {
@@ -594,8 +595,8 @@ describe('Today', () => {
     await goToday(user)
     // Today is the day and nothing after it.
     expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
-    // Later, the screen's other tab, has them: the earliest first, at its top with no heading.
-    await user.click(screen.getByRole('tab', { name: /^Later/ }))
+    // Future, another of the screen's tabs, has them: the earliest first, at its top with no heading.
+    await user.click(screen.getByRole('tab', { name: /^Future/ }))
     expect(drawn()).toEqual(['dentist', 'next week'])
     expect(chip('dentist')).not.toHaveClass('is-late')
     // And back.
@@ -603,7 +604,7 @@ describe('Today', () => {
     expect(drawn()).toEqual(['call mum', 'ship it', '[Hourly Items]', 'buy milk', '[Leftovers]', 'old bill'])
   })
 
-  it('a line that waits for a later day goes to the bottom section of the Inbox; Later is a tab of the Today screen that lists the line under its day', async () => {
+  it('a line that waits for a later day goes to the bottom section of the Inbox; Remind is a tab of the Today screen that lists the line under its day', async () => {
     await mount('a\nb\nc')
     const { day } = dayNow()
     act(() => void cmdBoomerang(shiftDay(day, 2), [idOf(all(), 'b')]))

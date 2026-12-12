@@ -5,7 +5,7 @@
 // here when that cannot be done (cmdCapture), a toast says which, and the line's card
 // opens (ui/Create.tsx) so it can be edited: saved first, then the card.
 //
-// iPhone: the share extension (targets/share) sends on its own, without opening the app,
+// iPhone: the share extension (targets/share) sends on its own, before the app is opened,
 // so it needs a way to sign in that is not the app's session: a capture token, which can
 // add lines and nothing else. The app makes one for the signed-in account and leaves it in
 // the shared storage:
@@ -13,7 +13,7 @@
 //                    removes it when the server refuses it)
 //   capture.install  a name for this install, so its token can be found and revoked
 // What the extension could not send it queues like Siri does (widget.actions), and the app
-// adds it when it is next in front. Its card has an Edit button, which opens the app at
+// adds it when it is next in front. Once the line is saved the extension opens the app at
 // hissypad://card?id=<the line's id>: the card of that line, once it is here.
 import { useEffect } from 'react'
 import { AppState, Platform, ToastAndroid } from 'react-native'

@@ -58,7 +58,7 @@ export {
 } from './ops'
 export { hourCard, type CardPlace } from './slot'
 export { ARCHIVE_GAP_MS, archiveBatches, archiveSource, batchSubtree, unarchiveTo, scopeArchive, unscopeArchive, type ArchiveView, type ArchivedRow } from './archive'
-export { slotKey, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotsPlanned, slotCounts, slotsOpen, slotsUndone, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotCurrent, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView } from './slot'
+export { slotKey, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotsPlanned, slotCounts, slotsOpen, slotsUndone, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotCurrent, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView, type When } from './slot'
 export { canHaveLook, hasLook, lookOfRow, lookRow, lookKey, padLooks, setLook, setHidden, moveByEmoji, type PadLook } from './padlook'
 export {
   type PadId,
@@ -100,7 +100,7 @@ export {
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { FOREVER, NOW, isBoomeranged, isAway, isBack, laterGroup, laterOrder, laterRankFor, boomerang, clearLater, hideAway, boomerangGroups, dayStartAt, clearFresh, dueLabel, dueHeads, type BoomerangGroup } from './boomerang'
-export { scopeLater, unscopeLater, type LaterView, type LaterExtra } from './later'
+export { scopeLater, unscopeLater, type LaterView, type LaterExtra, type LaterPart } from './later'
 export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isScheduled, hideScheduled, shelveTimed, shelfSections, laterSections, laterFolded, INBOX_SECTIONS, type InboxSection, unscheduledCount, scheduledCount, daySection, daySections, hoursPlanned, parseFolded, formatFolded, DAY_SECTIONS, SECTION_TITLE, FOLDED_DEFAULT, type TodayPart, type DaySection, type SectionHead } from './schedule'
 export { slotWithout, daySlot, nightKey, nightSlot, dayKey, parseDayKey, dayPlace, lateLabel, slotHolds, type DayKey, type DayAsk, type DayPart, type DayPlace } from './slot'
 export { lastPinned } from './ops'
@@ -123,7 +123,7 @@ export {
 } from './sync/engine'
 export { createFakeRemote, type FakeRemote } from './sync/fakeRemote'
 export { resolveDrop, type LayoutRow, type DropTarget, type DropInput } from './drop'
-export { inlineSpans, linkHost, shortLinks, smallCapsRuns, URL_RE, type InlineSpan } from './inline'
+export { inlineSpans, linkHost, shortLinks, URL_RE, type InlineSpan } from './inline'
 export { TEXT_SIZE, LINE_RATIO_WEB, LINE_WEB, LINE_NATIVE, PAPER_LIGHT, PAPER_DARK, type PaperColors } from './look'
 export {
   parseRepeat, formatRepeat, isTemplate, makeRepeat, setRepeat, setRepeatSlot, stopRepeat, unlinkRepeat, settleRepeats, deliverRepeats, spawnUpcoming, comingRepeats, nextRepeatDay,
@@ -131,3 +131,4 @@ export {
   WEEKDAYS, ordinal, REPEAT_DEFAULT, REPEAT_UNITS, REPEAT_KEEPS, REPEAT_MAX, KEEP_WORDS,
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
+export { SITE, OLD_HOSTS, movedUrl } from './site'

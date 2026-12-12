@@ -7,12 +7,13 @@ import {
 } from '@hissypad/state'
 import { Row } from './Row'
 import { CardFab } from './CardFab'
+import { setAddHandle } from './addHandle'
 import { cmdMoveLineTo, cmdPickBoomerang, moveList } from '@hissypad/state'
 import { cmdPickSlot } from '@hissypad/state/hours'
 import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
-import { forceSync, laterShown } from '@hissypad/state'
+import { forceSync, headKey, laterShown } from '@hissypad/state'
 import { MOD } from '../platform/os'
 
 // The placeholder row of a + drag, in the displayed list.
@@ -66,7 +67,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     return set
   }, [selection, selectedSet, index])
   const rowsRef = useRef<HTMLDivElement>(null)
-  const { drag, onBulletPointerDown, onBulletClickCapture, onAddPointerDown } = useDrag(rowsRef)
+  const { drag, onBulletPointerDown, onBulletClickCapture, onAddPointerDown, wasDrag } = useDrag(rowsRef)
+  // Under the shared Today screen the + is that screen's: this pad's drag is how it is carried.
+  useEffect(() => (embedded ? setAddHandle({ down: onAddPointerDown, dragged: wasDrag }) : undefined), [embedded, onAddPointerDown, wasDrag])
   const draggingSet = useMemo(() => {
     if (!drag) return new Set<string>()
     const set = new Set(drag.ids)
@@ -253,6 +256,17 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const sections = useMemo(() => dayHeads({ ...usePad.getState(), rows }), [dayShown, rows, folded, turned, held])
   // (In Later the same list has its groups' headings, Now and each day ahead, and Recurring.)
   const laterOn = usePad((s) => laterShown(s))
+  // The + carried under a heading (the top of a section of Today or Later): the headings of
+  // its gap up to that one are drawn over the placeholder, the rest under it.
+  const carried = useMemo(() => {
+    const at = drag?.add && drag.target && drag.into ? displayed.findIndex((d) => d.id === NEW_ROW) : -1
+    if (at < 0 || !sections) return null
+    const nextId = displayed[at + 1]?.id ?? null
+    const heads = sections.get(nextId) ?? []
+    const cut = heads.findIndex((h) => headKey(h) === drag!.into) + 1
+    return cut > 0 ? { nextId, over: heads.slice(0, cut), under: heads.slice(cut) } : null
+  }, [drag?.add, drag?.target, drag?.into, displayed, sections])
+  const headsOver = (id: string | null) => (carried && id === NEW_ROW ? carried.over : carried && id === carried.nextId ? carried.under : sections?.get(id))
   const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, displayed, rows])
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
@@ -268,7 +282,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
       <div className="rows" role="tree" aria-multiselectable="true" ref={rowsRef}>
         {displayed.map(({ id, depth, preview }) => (
           <Fragment key={id}>
-          {sections?.get(id)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} />)}
+          {headsOver(id)?.map((h) => <SectionHead key={headKey(h)} head={h} />)}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
           {(card?.get(id) === 'first' || card?.get(id) === 'only') && (
@@ -305,7 +319,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {id === pinEnd && <div className="pin-divider" role="separator" aria-label="Pinned lines end here" />}
           </Fragment>
         ))}
-        {sections?.get(null)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} />)}
+        {headsOver(null)?.map((h) => <SectionHead key={headKey(h)} head={h} />)}
       </div>
       {drag && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y - 10 }} aria-hidden="true">

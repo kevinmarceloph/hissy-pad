@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { boomerang, boomerangGroups, clearFresh, clearLater, dayStartAt, dueHeads, dueLabel, hideAway, isAway, isBack, laterOrder, NOW } from './boomerang'
 import { scopeLater, unscopeLater } from './later'
-import { dayKey, scopeSlot } from './slot'
+import { dayKey, scopeSlot, unscopeSlot } from './slot'
+import { slotByPrefix } from './hourprefix'
 import { insertAt, moveNodes, setSlot, setText } from './ops'
 import { buildIndex, flatten } from './tree'
 import { changedRows } from './sync/store'
@@ -52,13 +53,71 @@ describe('boomerang', () => {
     expect(shape(scopePad(out, work(rows), false, TODAY))).toBe('')
   })
 
-  it('a day ahead takes the line out of its hour; Now leaves the hour alone', () => {
+  it('a reminder takes the line out of its hour, Now too: scheduled or in Later, never both', () => {
+    const { ctx, rows: base } = table('A\nB\nC')
+    const a = idOf(base, 'A')
+    const b = idOf(base, 'B')
+    const c = idOf(base, 'C')
+    const rows: Rows = { ...base, [a]: { ...base[a]!, slot: '2026-12-09T09' }, [b]: { ...base[b]!, slot: '2026-12-09T10', slotRank: 'm' }, [c]: { ...base[c]!, slot: '2026-12-09N' } }
+    const out = boomerang(boomerang(boomerang(rows, ctx, [a], '2026-12-12', TODAY), ctx, [b], TODAY, TODAY), ctx, [c], TODAY, TODAY)
+    expect([out[a]!.slot, out[b]!.slot, out[b]!.slotRank, out[b]!.due, out[c]!.slot]).toEqual([null, null, null, TODAY, null])
+  })
+
+  it('a line given a day, an hour or a night is out of Later; taking a slot off leaves the reminder', () => {
+    const { ctx, rows: base } = table('A\nB\nC\nD')
+    const [a, b, c, d] = ['A', 'B', 'C', 'D'].map((t) => idOf(base, t)) as [string, string, string, string]
+    const rows = boomerang(boomerang(base, ctx, [a, b, c], '2026-12-12', TODAY), ctx, [d], TODAY, TODAY)
+    let out = setSlot(rows, ctx, [a], '2026-12-09T09')
+    out = setSlot(out, ctx, [b], '2026-12-10')
+    out = setSlot(out, ctx, [d], '2026-12-09N')
+    expect([a, b, d].map((id) => [out[id]!.due, out[id]!.laterRank])).toEqual([[null, null], [null, null], [null, null]])
+    expect(texts(out)).toBe('C')
+    expect(setSlot(out, ctx, [c], null)[c]!.due).toBe('2026-12-12')
+  })
+
+  it('a line that had both from before keeps both until one of the two is set again', () => {
+    const { ctx, rows: base } = table('A')
+    const a = idOf(base, 'A')
+    const both: Rows = { ...boomerang(base, ctx, [a], TODAY, TODAY) }
+    const rows: Rows = { ...both, [a]: { ...both[a]!, slot: '2026-12-09T09' } }
+    expect(setText(rows, ctx, a, 'A, again')[a]).toMatchObject({ slot: '2026-12-09T09', due: TODAY })
+    expect(setSlot(rows, ctx, [a], '2026-12-09T09')).toBe(rows)
+    expect(setSlot(rows, ctx, [a], '2026-12-09T11')[a]).toMatchObject({ slot: '2026-12-09T11', due: null })
+    expect(boomerang(rows, ctx, [a], '2026-12-12', TODAY)[a]).toMatchObject({ slot: null, due: '2026-12-12' })
+  })
+
+  it('in Later, an hour typed in front of a line takes it out of Later and leaves it in its pad', () => {
     const { ctx, rows: base } = table('A\nB')
     const a = idOf(base, 'A')
     const b = idOf(base, 'B')
-    const rows: Rows = { ...base, [a]: { ...base[a]!, slot: '2026-12-09T09' }, [b]: { ...base[b]!, slot: '2026-12-09T10' } }
-    const out = boomerang(boomerang(rows, ctx, [a], '2026-12-12', TODAY), ctx, [b], TODAY, TODAY)
-    expect([out[a]!.slot, out[b]!.slot, out[b]!.due]).toEqual([null, '2026-12-09T10', TODAY])
+    const rows = boomerang(base, ctx, [a, b], '2026-12-12', TODAY)
+    const out = edit(rows, ctx, (view) => slotByPrefix(setText(view, ctx, a, '9am A'), ctx, [a], TODAY, 0))
+    expect(out[a]).toMatchObject({ text: 'A', slot: '2026-12-09T09', due: null, laterRank: null, parentId: rows[a]!.parentId, rank: rows[a]!.rank })
+    expect(texts(out)).toBe('B')
+  })
+
+  it('in Later, a line brought up beside a line of Later takes its day in place of its own hour', () => {
+    const { ctx, rows: base } = table('A\n  kid\nB')
+    const a = idOf(base, 'A')
+    const kid = idOf(base, 'kid')
+    const sent = boomerang(base, ctx, [a], '2026-12-12', TODAY)
+    const rows: Rows = { ...sent, [kid]: { ...sent[kid]!, slot: '2026-12-09T09' } }
+    const out = edit(rows, ctx, (view) => moveNodes(view, ctx, [kid], { parentId: null, afterId: a }))
+    expect(out[kid]).toMatchObject({ due: '2026-12-12', slot: null })
+  })
+
+  it('in Today, a line of Later moved into an hour is out of Later', () => {
+    const { ctx, rows: base } = table('A\nB')
+    const a = idOf(base, 'A')
+    const b = idOf(base, 'B')
+    const now = boomerang(base, ctx, [a], TODAY, TODAY)
+    // (A line from before, with a reminder and the day both.)
+    const rows: Rows = { ...now, [a]: { ...now[a]!, slot: TODAY }, [b]: { ...now[b]!, slot: '2026-12-09T15' } }
+    const key = dayKey(TODAY, 0)
+    const view = scopeSlot(rows, key)
+    const next = moveNodes(view.rows, ctx, [a], { parentId: null, afterId: b })
+    const back = unscopeSlot(rows, key, view, changedRows(view.rows, next)).find((r) => r.id === a)!
+    expect(back).toMatchObject({ slot: '2026-12-09T15', due: null, laterRank: null })
   })
 
   it('refuses a day that is not one, a pad row, and leaves a line that has the day alone', () => {
@@ -154,9 +213,12 @@ describe('Later as a view', () => {
     // A line made under one given to a later day is the Inbox's, for that day.
     const made = insertAt(view.rows, ctx, { parentId: null, afterId: b.id }, 'new')
     const put = unscopeLater(rows, view, changedRows(view.rows, made.rows), TODAY, ctx.now)
-    expect(put).toHaveLength(1)
+    // It keeps the place it was made at, after that line: the two take the day's own order.
+    expect(put).toHaveLength(2)
     expect(put[0]).toMatchObject({ id: made.newId, parentId: null, slot: b.slot, due: null })
     expect(put[0]!.rank < rows[idOf(rows, 'A')]!.rank).toBe(true)
+    expect(put[1]).toMatchObject({ id: b.id, parentId: b.parentId, rank: b.rank, slot: b.slot })
+    expect(put[1]!.slotRank! < put[0]!.slotRank!).toBe(true)
   })
 
   it('lists lines of every pad with what is under them, with a heading per group', () => {

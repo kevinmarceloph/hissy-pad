@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryBackend } from '@hissypad/core/hours';
+import { chimeHourKey, createMemoryBackend, dayKey, type FilledHours } from '@hissypad/core/hours';
 
 // The apps import @hissypad/state first and configure Hours after (main.tsx, setup.ts). From
 // 2026-11-29 to 2026-12-01 an import opened Hours at once, on an in-memory backend and with
@@ -74,5 +74,50 @@ describe('Hours with no network', () => {
     broken = false;
     await expect(hours.openHours()).resolves.toBeTruthy();
     hours.resetHours();
+  });
+});
+
+// No chime in an hour that already has contents (Kevin, 2026-12-11).
+describe('chimes and the hours that have contents', () => {
+  it('hands the platform the hours with a line, and schedules a phone again when they change', async () => {
+    vi.useFakeTimers();
+    try {
+      const hours = await fresh();
+      const resumed: FilledHours[] = [];
+      let asked: (() => FilledHours) | null = null;
+      hours.configureChimes({
+        apply: async () => 'on',
+        resume: (_minutes, _sleep, filled) => {
+          asked = filled;
+          resumed.push(filled());
+          return 'on';
+        },
+        schedulesAhead: true,
+        needsPageOpen: false,
+        sound: null,
+      });
+      hours.configureHoursBackend(createMemoryBackend());
+      const stores = await hours.openHours();
+      await stores.chimes.getState().set([30]);
+      const before = resumed.length;
+
+      const soon = new Date(Date.now() + 3_600_000);
+      hours.cmdSlotAdd(dayKey(soon), soon.getHours(), 'call the bank');
+      // Asked at any moment, the hours are the ones as they are now.
+      expect(asked!().has(chimeHourKey(soon))).toBe(true);
+      expect(resumed.length).toBe(before);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(resumed.length).toBe(before + 1);
+      expect(resumed.at(-1)!.has(chimeHourKey(soon))).toBe(true);
+
+      // A line with no hour changes no schedule.
+      const { usePad } = await import('../store');
+      usePad.setState({ all: { ...usePad.getState().all } });
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(resumed.length).toBe(before + 1);
+      hours.resetHours();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

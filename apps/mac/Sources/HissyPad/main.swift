@@ -448,7 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   // (the body of an async function) in the page, writes what it returned to probe.json and
   // the window to shot.png, and quits. HISSYPAD_PROBE_QUICK=<words> first opens the quick
   // capture line, types the words, writes the line to quick.png and presses Return (or
-  // Command-Return with HISSYPAD_PROBE_QUICK_CARD set).
+  // Command-Return, which only adds the line, with HISSYPAD_PROBE_QUICK_ONLY set).
   private func runProbe() {
     guard let folder = probe.map({ URL(fileURLWithPath: $0, isDirectory: true) }) else { return }
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -465,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
           view.cacheDisplay(in: view.bounds, to: shot)
           try? shot.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("quick.png"))
         }
-        self.quick.submit(card: self.env["HISSYPAD_PROBE_QUICK_CARD"] != nil)
+        self.quick.submit(card: self.env["HISSYPAD_PROBE_QUICK_ONLY"] == nil)
       }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
