@@ -7,7 +7,7 @@ A toolbar button, a key and a right click that put the page you are on in your H
 
 A window opens on the line's card (its words, its pad, its hour, the lines under it). The line is saved before the card shows; Done or Cancel closes the window.
 
-It holds no account and no token. It opens `https://hissypad.marcelo.ph/capture.html`, which saves as the account signed in to HissyPad in this browser, so sign in there first. What it sends is in the address's fragment, which is in no request and no server log.
+It holds no account and no token. It opens `https://hissypad.com/capture.html`, which saves as the account signed in to HissyPad in this browser, so sign in there first. What it sends is in the address's fragment, which is in no request and no server log.
 
 ## Load it
 

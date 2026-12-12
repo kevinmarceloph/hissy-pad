@@ -274,9 +274,20 @@ Open (Kevin's call):
 
 - Whether there is a trial (suggested: 14 days of sync, no card).
 
+### The move to hissypad.com (2026-12-12)
+
+Kevin bought `hissypad.com` on 2026-12-12. What the code does, and what is done by hand:
+
+- The address is one constant, `SITE` in `packages/core/src/site.ts`, read by the web (the Mac app's links to the sign-in page, the legal pages and the bookmarklet) and the phone (`Data.ts`). The Chrome extension's `link.js` and `manifest.json` (1.0.1, its script runs on both addresses), the Mac app's `Info.plist` (`HissyPadSite`), `supabase/config.toml` and the Telegram bot's words repeat it.
+- Both domains are on the same Render service and serve the same build. The old one is not a server redirect on purpose: its service worker could never update past one (a worker's script may not be redirected), and the installed Mac app and the phone builds from before ask it for `files.json` and `signin.html`.
+- A page opened at the old address goes on to the same page of the new one, path, query and fragment kept (`movedUrl`). The capture and sign-in pages go at once (`leaveIfMoved`); nothing is sent from the old address. The app goes when nothing would be left behind (`moveAnswer` in `state/moved.ts`, asked by `watchMove`): signed in, once it has synced and nothing waits; signed out, when the browser holds only the welcome sample as written. A signed-out browser with lines of its own stays, and a toast asks for a sign-in there first (`MOVED_NOTE`). Offline, nobody is sent anywhere.
+- A browser's storage is per address: the sign-in, the theme and this device's settings do not follow. Sign in once more at hissypad.com. An installed PWA of the old address keeps opening it and is sent on; install the new one.
+- By hand, before the merge: the domain on Render (apex and www) with its DNS records; `https://hissypad.com/**` added to Supabase Auth's redirect URLs (the old ones stay); `hissypad.com` added to the Turnstile widget's hostnames. After the merge: Supabase Auth's Site URL set to `https://hissypad.com`; `supabase functions deploy telegram`; the Mac app rebuilt (`apps/mac/build.sh --install`); the Chrome extension reloaded from `apps/chrome`; the bookmarklet dragged again from Settings > Capture. Google sign-in goes through Supabase's own callback, so Google's console needs no new redirect; the consent screen's home page and privacy links are item 3's.
+- Not moved: the demo account's address (`telegram-demo@hissypad.marcelo.ph`, an account that exists) and `kevin@marcelo.ph` on the legal pages. Mail from `hissypad.com` is item 2.
+
 ### 1. Safe for strangers
 
-1. (Done last, once the domain is bought.) Move to `hissypad.com`: the domain on Render, `site_url` and the redirect list in Supabase auth, the Google OAuth origins, a redirect from `hissypad.marcelo.ph`. Browser storage is per origin, so a pad kept only in the old origin does not follow: do this before anyone else has data, and sign in first on Kevin's own devices.
+1. (Bought 2026-12-12; the code is under "The move to hissypad.com" below.) Move to `hissypad.com`: the domain on Render, `site_url` and the redirect list in Supabase auth, the Google OAuth origins, a redirect from `hissypad.marcelo.ph`. Browser storage is per origin, so a pad kept only in the old origin does not follow: do this before anyone else has data, and sign in first on Kevin's own devices.
 2. Mail: custom SMTP on the hosted project (Resend or the like) sending from `hissypad.com` with SPF and DKIM, and a magic-link email in the app's voice. `supabase/config.toml` has SMTP commented out; the built-in mailer allows a few mails an hour and is for testing only. Check what the hosted project is set to.
 3. Google sign-in: publish the OAuth consent screen (out of testing), with the privacy page's URL.
 4. Delete my account: an edge function that removes the user and every row of theirs (the one place rows are hard-deleted), reachable from the account menu on web and phone.

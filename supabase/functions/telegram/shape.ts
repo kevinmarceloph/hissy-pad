@@ -86,7 +86,7 @@ export function chunks(text: string, max = MAX_MESSAGE): string[] {
 }
 
 // How a chat is linked: the app makes the link (packages/state/src/telegram.ts).
-const HOW_TO_LINK = 'To ask about your own HissyPad instead, open the app (hissypad.marcelo.ph or the phone app), go to Settings > Telegram and press Link a chat. It opens this chat with a one-time code and links it.'
+const HOW_TO_LINK = 'To ask about your own HissyPad instead, open the app (hissypad.com or the phone app), go to Settings > Telegram and press Link a chat. It opens this chat with a one-time code and links it.'
 
 export const TEXT = {
   welcomeDemo: 'Hi. I answer questions about a HissyPad.\n\nThis chat is not linked to an account, so you are asking about a made-up demo pad. Try:\n- What is on today?\n- What do I still need to pack for Baguio?\n- What did I finish yesterday?\n- Find the line about the dentist\n\n' + HOW_TO_LINK,

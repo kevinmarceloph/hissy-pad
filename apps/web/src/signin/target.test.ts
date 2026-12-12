@@ -3,12 +3,12 @@ import { sentNote, signinTarget } from './target'
 
 describe('signinTarget', () => {
   it("goes back to the app's own link when asked", () => {
-    expect(signinTarget('?to=hissypad%3A%2F%2Fauth', 'https://hissypad.marcelo.ph')).toBe('hissypad://auth')
+    expect(signinTarget('?to=hissypad%3A%2F%2Fauth', 'https://hissypad.com')).toBe('hissypad://auth')
   })
   it('refuses anywhere else, and falls back to the site', () => {
-    expect(signinTarget('?to=https%3A%2F%2Fevil.example', 'https://hissypad.marcelo.ph')).toBe('https://hissypad.marcelo.ph')
-    expect(signinTarget('?to=hissypad%3A%2F%2Fauth%2Fx', 'https://hissypad.marcelo.ph')).toBe('https://hissypad.marcelo.ph')
-    expect(signinTarget('', 'https://hissypad.marcelo.ph')).toBe('https://hissypad.marcelo.ph')
+    expect(signinTarget('?to=https%3A%2F%2Fevil.example', 'https://hissypad.com')).toBe('https://hissypad.com')
+    expect(signinTarget('?to=hissypad%3A%2F%2Fauth%2Fx', 'https://hissypad.com')).toBe('https://hissypad.com')
+    expect(signinTarget('', 'https://hissypad.com')).toBe('https://hissypad.com')
   })
 })
 

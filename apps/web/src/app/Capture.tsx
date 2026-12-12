@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { SITE } from '@hissypad/core'
 import { bookmarklet } from '../capture/share'
 import { copyText } from '../platform/clipboard'
 import { isMacApp } from '../platform/os'
 
-// The Mac app's page is served from the app itself; a browser has to be sent to the site.
-const SITE = 'https://hissypad.marcelo.ph'
 
 // Settings > Capture: the ways to send a link or a thought to the Inbox from outside the app.
 // For now the bookmarklet (src/capture/share.ts) and, on Android, Share.
 export function CaptureDialog({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
   const link = useRef<HTMLAnchorElement>(null)
   const [copied, setCopied] = useState(false)
+  // The Mac app's page is served from the app itself; a browser has to be sent to the site.
   const code = bookmarklet(isMacApp() ? SITE : location.origin)
 
   // React will not draw a javascript: link, and this one is the point: it is set by hand.
