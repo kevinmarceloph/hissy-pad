@@ -4,6 +4,7 @@
 // React and no store: it is a window over another page, so it has to be there at once.
 import { supabase } from '../platform/supabase'
 import { captureBody, cardUrl, CAPTURE_SIZE, CAPTURE_WINDOW, ownWindow, readShare, type Shared } from './share'
+import { leaveIfMoved } from '../platform/moved'
 import '../styles.css'
 
 // The theme picked in the app's menu (TopBar.tsx).
@@ -73,8 +74,12 @@ async function send(shared: Shared) {
   show(answer.duplicate ? 'Already in your pad' : 'Added to your Inbox', answer.text ?? '', openApp)
 }
 
-const shared = readShare(location.search, location.hash)
+// At the address of before (an installed extension, a bookmarklet on a bookmarks bar): on to
+// the site as it is, with what was handed over, and nothing is sent from here.
+const leaving = leaveIfMoved()
+const shared = leaving ? null : readShare(location.search, location.hash)
 // What was handed over does not stay in the address bar or the history.
-history.replaceState(null, '', location.pathname)
-if (shared) void send(shared)
+if (!leaving) history.replaceState(null, '', location.pathname)
+if (leaving) show('HissyPad has moved to hissypad.com…')
+else if (shared) void send(shared)
 else show('Nothing to add', 'This page takes a link or a few words from the HissyPad bookmarklet, the Chrome extension or Share.', openApp)

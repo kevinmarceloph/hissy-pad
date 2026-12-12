@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { SITE } from '@hissypad/core'
 import { usePad } from '@hissypad/state'
 import { supabase } from '../platform/supabase'
 import { requestSync, syncLine } from '@hissypad/state'
@@ -8,7 +9,7 @@ import { mountTurnstile, TURNSTILE_SITE_KEY } from '../platform/turnstile'
 // The Mac app cannot draw Turnstile (its page is not on the site's address), so with a key its
 // email sign-in is the site's sign-in page, in the browser; the link comes back through
 // hissypad://auth as before.
-const SIGNIN_PAGE = 'https://hissypad.marcelo.ph/signin.html?to=' + encodeURIComponent('hissypad://auth')
+const SIGNIN_PAGE = SITE + '/signin.html?to=' + encodeURIComponent('hissypad://auth')
 const viaSite = () => isMacApp() && TURNSTILE_SITE_KEY !== null
 
 // Whether this build has a server to sign in to; without one Settings offers no sign-in.
@@ -106,7 +107,7 @@ export function SignInDialog({ dialog }: { dialog: RefObject<HTMLDialogElement |
         )}
         <div ref={challenge} className="challenge" />
         {note && <p role="status">{note}</p>}
-        <p className="signin-legal">By signing in you agree to the <a href={isMacApp() ? 'https://hissypad.marcelo.ph/terms.html' : '/terms.html'} target="_blank" rel="noopener">terms</a> and the <a href={isMacApp() ? 'https://hissypad.marcelo.ph/privacy.html' : '/privacy.html'} target="_blank" rel="noopener">privacy page</a>.</p>
+        <p className="signin-legal">By signing in you agree to the <a href={isMacApp() ? SITE + '/terms.html' : '/terms.html'} target="_blank" rel="noopener">terms</a> and the <a href={isMacApp() ? SITE + '/privacy.html' : '/privacy.html'} target="_blank" rel="noopener">privacy page</a>.</p>
         <div className="actions">
           <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
           <button type="button" onClick={google}>Continue with Google</button>

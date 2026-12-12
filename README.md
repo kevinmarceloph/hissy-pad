@@ -1,6 +1,6 @@
 # HissyPad
 
-HissyPad is an outline that stays open: one page for what is on your mind, with Sort to decide what is today and Hours to give lines an hour. It works offline on the web, iPhone, Android and the Mac. Sign in and it syncs, with every device keeping a full copy. Live at https://hissypad.marcelo.ph. Your data: [privacy](apps/web/public/privacy.html), and Settings > Export… or Delete account… in the app.
+HissyPad is an outline that stays open: one page for what is on your mind, with Sort to decide what is today and Hours to give lines an hour. It works offline on the web, iPhone, Android and the Mac. Sign in and it syncs, with every device keeping a full copy. Live at https://hissypad.com. Your data: [privacy](apps/web/public/privacy.html), and Settings > Export… or Delete account… in the app.
 
 Licensed under the [GNU AGPL v3](LICENSE): you can use, change and host it, and a hosted copy has to share its code too.
 
@@ -175,7 +175,7 @@ Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top b
 
 ## Deploy
 
-Live at https://hissypad.marcelo.ph (Render static site `hissypad`, auto-deploys from `main`; `render.yaml` is the blueprint, built from the repo root). The two `VITE_SUPABASE_*` env vars on the service point at the hosted Supabase project. A new migration needs `supabase db push` against that project; Auth settings carry the site URL and the Google provider. The app icon is a placeholder (the letter H in the body serif).
+Live at https://hissypad.com (`hissypad.marcelo.ph` until 2026-12-12; it serves the same build, and a page opened there goes on to the new address: `packages/core/src/site.ts`, `apps/web/src/platform/moved.ts`) (Render static site `hissypad`, both domains on it, auto-deploys from `main`; `render.yaml` is the blueprint, built from the repo root). The two `VITE_SUPABASE_*` env vars on the service point at the hosted Supabase project. A new migration needs `supabase db push` against that project; Auth settings carry the site URL and the Google provider. The app icon is a placeholder (the letter H in the body serif).
 
 ## Status
 

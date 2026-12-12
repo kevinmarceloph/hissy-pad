@@ -57,7 +57,7 @@ describe('the bookmarklet', () => {
 describe('the Chrome extension', () => {
   it('opens the site\'s capture page with the same fragment, and says the window is its own', () => {
     const url = new URL(captureUrl(SITE, { url: 'https://example.com/a?x=1&y=2#top', title: 'Tom & Jerry: "Ep. 1"', note: 'a quote' }))
-    expect(url.origin + url.pathname).toBe('https://hissypad.marcelo.ph/capture.html')
+    expect(url.origin + url.pathname).toBe('https://hissypad.com/capture.html')
     expect(url.search).toBe('')
     expect(readShare('', url.hash)).toEqual({ text: 'Tom & Jerry: "Ep. 1"', url: 'https://example.com/a?x=1&y=2#top', note: 'a quote' })
     expect(ownWindow(url.hash)).toBe(true)

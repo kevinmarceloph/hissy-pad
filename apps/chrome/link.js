@@ -3,7 +3,7 @@
 // plus `window=1`, which tells the capture page the window is the extension's own.
 // No chrome API here: apps/web/src/capture/share.test.ts runs it.
 
-export const SITE = 'https://hissypad.marcelo.ph'
+export const SITE = 'https://hissypad.com'
 // As large as the card the capture page goes on to (CAPTURE_SIZE in share.ts).
 export const WINDOW = { width: 560, height: 720 }
 const NOTE_MAX = 5000

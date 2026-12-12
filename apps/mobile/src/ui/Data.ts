@@ -3,6 +3,7 @@
 // the phone's own questions (Menu.tsx).
 import { Linking, Share } from 'react-native'
 import * as Updates from 'expo-updates'
+import { SITE } from '@hissypad/core'
 import { cmdDeleteAccount, cmdExport, DELETE_CONFIRM, deleteConfirmed } from '@hissypad/state'
 import { openHours } from '@hissypad/state/hours'
 import { supabase } from '../supabase'
@@ -10,7 +11,7 @@ import { signOutOthers } from '../widget'
 import { clearShareToken } from '../capture'
 import { askText, menu } from './Menu'
 
-export const SITE = 'https://hissypad.marcelo.ph'
+export { SITE }
 
 async function share(kind: 'text' | 'json') {
   const hours = kind === 'json' ? await openHours().then((h) => h.store.snapshot(), () => null) : null
