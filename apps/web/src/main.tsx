@@ -45,7 +45,8 @@ configureLocalStore(idb)
 configureWipe(idb.wipe)
 configureHoursBackend(idb.hours)
 configureChimes(webChimes)
-bindAuth(supabase)
+// A sign-in's way back carries its tokens in the address: nothing is drawn while they are read.
+bindAuth(supabase, /[#&?](access_token|code)=/.test(location.hash + location.search))
 // The Mac app serves the page from its own folder and keeps it current itself.
 if (isMacApp()) {
   bindMacLinks(supabase, showToast)

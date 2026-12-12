@@ -314,6 +314,12 @@ export function refreshHours(): Promise<void> {
   return engine?.sync() ?? Promise.resolve();
 }
 
+// The sync that is running now, or one more: over once the Hours rows of the account are
+// here (the day start among them). Never rejects.
+export function hoursSynced(): Promise<void> {
+  return openHours().then(() => engine?.sync()).then(() => undefined, () => undefined);
+}
+
 // Tests: forget the opened store so the next openHours starts from the configured backend.
 export function resetHours() {
   stopHoursSync();

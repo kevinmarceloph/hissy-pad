@@ -77,6 +77,14 @@ export function createIdbStore(name = 'hissypad'): LocalStore & { hours: HoursBa
       for (const id of ids) void tx.store.delete(id)
       await tx.done
     },
+    async forget(ids) {
+      const tx = (await db()).transaction(['nodes', 'dirty'], 'readwrite')
+      for (const id of ids) {
+        void tx.objectStore('nodes').delete(id)
+        void tx.objectStore('dirty').delete(id)
+      }
+      await tx.done
+    },
     async getMeta(key) {
       return (await (await db()).get('meta', key))?.value ?? null
     },

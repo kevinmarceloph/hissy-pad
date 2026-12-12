@@ -5,6 +5,7 @@ import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
 import { DeskHead } from './DeskHead'
 import { Account } from './Account'
+import { Joining } from './Joining'
 import { PullToRefresh } from './PullToRefresh'
 import { FreshStart } from '../pads/FreshStart'
 import { PadsPage } from '../pads/PadsPage'
@@ -31,7 +32,14 @@ const viewFromHash = (): View => VIEWS[location.hash] ?? 'hours'
 const PAD_HASH = '#pad'
 const listFromHash = (): boolean => location.hash !== PAD_HASH && location.hash !== '#archive'
 
+// A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12): the
+// shell is not mounted, so no key, address or timer of it runs on rows that are about to change.
 export function App() {
+  const joining = usePad((s) => s.joining)
+  return joining ? <Joining /> : <Shell />
+}
+
+function Shell() {
   const load = usePad((s) => s.load)
   const storageError = usePad((s) => s.storageError)
   const padId = usePad((s) => s.padId)
