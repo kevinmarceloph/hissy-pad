@@ -42,6 +42,11 @@ type Props = {
   // The host's drag for the floating + of Today and Later (host.tsx); without it the + only
   // takes a tap.
   addDrag?: AddDragHost;
+  // The hour the focus screen is on (null: the one the clock is in), for a host that keeps
+  // it itself: the web has it in its address, so a link or a reload opens the same hour.
+  // With `onAt` the host is asked for every change; without, the screen keeps its own.
+  at?: Slot | null;
+  onAt?: (slot: Slot | null) => void;
 };
 
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
@@ -49,11 +54,13 @@ type Props = {
 // any other hour or day (its strip, its chevrons, its calendar), Today's lines with no hour
 // and its schedule. The web app and the phone both mount this; it opens the hours' local
 // rows on first use.
-export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', split = false, now = 0, addDrag }: Props) {
+export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', split = false, now = 0, addDrag, at: hostAt = null, onAt }: Props) {
   const { ready: stores, failed } = useHoursStores();
   // The hour the focus screen is on; null follows the clock.
-  const [at, setAt] = useState<Slot | null>(null);
-  useEffect(() => setAt(null), [now]);
+  const [ownAt, setOwnAt] = useState<Slot | null>(null);
+  useEffect(() => setOwnAt(null), [now]);
+  const at = onAt ? hostAt : ownAt;
+  const setAt = onAt ?? setOwnAt;
 
   return (
     <SchemeContext.Provider value={scheme}>

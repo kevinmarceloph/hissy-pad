@@ -57,12 +57,13 @@ const hourLines = () => (
 // `screen`: the hour (the Hours mode) or the day (the Today mode); the same mount for both,
 // so going from one to the other loads nothing. With the sidebar Future and Remind are screens
 // of their own beside Today (Kevin, 2026-12-11): `split` takes the tabs off.
-export function Hours({ screen = 'focus', split = false }: { screen?: 'focus' | 'today' | 'future' | 'remind'; split?: boolean }) {
+// `at` and `onAt`: the hour the Hours mode is on, which the shell keeps in the address.
+export function Hours({ screen = 'focus', split = false, at, onAt }: { screen?: 'focus' | 'today' | 'future' | 'remind'; split?: boolean; at: { day: string; hour: number } | null; onAt: (slot: { day: string; hour: number } | null) => void }) {
   const scheme = useScheme()
   return (
     <section className="hours" aria-label={screen === 'future' ? 'Future' : screen === 'remind' ? 'Remind' : screen === 'today' ? 'Today' : 'Hours'}>
       <Suspense fallback={<p className="hint" aria-busy="true">Opening your hours…</p>}>
-        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} addDrag={addDragHost} />
+        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} addDrag={addDragHost} at={at} onAt={onAt} />
       </Suspense>
     </section>
   )

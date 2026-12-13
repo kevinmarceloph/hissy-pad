@@ -22,7 +22,7 @@ test('a first visit reads the lander, its button starts the app, and the next vi
   await start.click()
   await expect(page.locator('.pad .row').first()).toBeVisible()
   await expect(page.locator('#lander')).toHaveCount(0)
-  expect(new URL(page.url()).hash).toBe('#pad')
+  expect(new URL(page.url()).hash).toBe('#pad/inbox')
 
   // The next visit to / is the app.
   await page.goto('/')

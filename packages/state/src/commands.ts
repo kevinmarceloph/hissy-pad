@@ -42,6 +42,7 @@ export async function refreshClipboard() {
   if (probe === p) useClipboard.setState({ hasText: has })
 }
 import { create } from 'zustand'
+import { SITE, spotUrl } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { apply, archiveShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
@@ -383,6 +384,16 @@ export function cmdCopySelection(): string {
   void copyText(text, html)
   if (text.trim() !== '') useClipboard.setState({ hasText: true })
   return text
+}
+
+// A link to the line (core/spot.ts), on the clipboard: it opens the line wherever it lives by
+// then, its pad, Today or the Archive, on any device signed in to the account. One line: the
+// first of the targets. Returns false with nothing to link to.
+export function cmdCopyLink(): boolean {
+  const id = targets()[0]
+  if (!id) return false
+  void copyText(spotUrl(SITE, { to: 'line', id }))
+  return true
 }
 
 export function cmdCutSelection() {
