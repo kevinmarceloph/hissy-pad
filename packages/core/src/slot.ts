@@ -771,9 +771,15 @@ export function slotProgress(all: Rows, slot: string): { top: NodeRow | undefine
 // lines that is not done, a divider or archived. `left` is how many such lines it has, the
 // current one among them. The Mac app's sidebar says it without opening the hour.
 export function slotCurrent(all: Rows, slot: string): { line: NodeRow | undefined; left: number } {
-  const { archived } = slotShown(all, slot)
-  const open = slotTops(all, slot).filter((r) => !r.divider && !r.done && r.deletedAt === null && !archived.has(r.id))
+  const open = slotOpenTops(all, slot)
   return { line: open[0], left: open.length }
+}
+
+// An hour's own lines that are left to do, in its order: what its card goes through, and
+// what the hour's notification lists (hours/chime.ts).
+export function slotOpenTops(all: Rows, slot: string): NodeRow[] {
+  const { archived } = slotShown(all, slot)
+  return slotTops(all, slot).filter((r) => !r.divider && !r.done && r.deletedAt === null && !archived.has(r.id))
 }
 
 // What "Fresh start" on an hour does (Kevin, 2026-11-27): every line put in the hour that

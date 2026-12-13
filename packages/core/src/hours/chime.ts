@@ -1,6 +1,7 @@
 // Chimes: the minutes past every hour when Oras-oras asks where the hour is going. The list
 // is a setting of the device (a phone schedules notifications, a browser rings while the page
 // is open), so it lives in the meta table and never syncs. An empty list is "off".
+import { shortLinks } from '../inline';
 import { dayKey, hourLabel, type DayKey } from './day';
 
 // The minutes the screen offers. The setting itself takes any minute from 0 to 59.
@@ -116,24 +117,61 @@ export function chimeHourKey(at: Date): string {
   return `${dayKey(at)}T${String(at.getHours()).padStart(2, '0')}`;
 }
 
+// An hour that has contents gets another notification in place of its chimes (Kevin,
+// 2026-12-13): on the hour, the items scheduled for it that are left to do. On the dot only,
+// whatever minutes the chimes are at, and only while the chimes are on and the hour is not
+// in the sleeping time. An hour whose lines are all done stays quiet.
+// What a platform asks about the hours: `filled` is the hours with a line, to do or done
+// (no chime there), `open` the ones with a line left to do (they get the list), `lines` the
+// words of one hour's own lines left to do, in the hour's order.
+export type HourSource = {
+  filled(): FilledHours;
+  open(): FilledHours;
+  lines(hourKey: string): string[];
+};
+export const NO_HOURS: HourSource = { filled: () => new Set(), open: () => new Set(), lines: () => [] };
+
+// A notification shows a few lines and cuts the rest: the first AGENDA_MAX items, each cut
+// at AGENDA_WIDTH, and how many more there are.
+export const AGENDA_MAX = 5;
+export const AGENDA_WIDTH = 60;
+export function agendaNote(hour: number, lines: readonly string[]): { title: string; body: string } | null {
+  const items = lines.map((l) => shortLinks(l).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (items.length === 0) return null;
+  const shown = items.slice(0, AGENDA_MAX).map((l) => `\u2022 ${l.length > AGENDA_WIDTH ? `${l.slice(0, AGENDA_WIDTH - 1).trimEnd()}\u2026` : l}`);
+  const more = items.length - shown.length;
+  if (more > 0) shown.push(`and ${more} more`);
+  return { title: `${hourLabel(hour)}: ${items.length === 1 ? '1 item' : `${items.length} items`}`, body: shown.join('\n') };
+}
+
+// The moment an hour key starts, or null for anything that is not one.
+export function hourKeyDate(key: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})$/.exec(key);
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), 0, 0, 0);
+}
+
 // What a phone has to schedule when some of the coming hours are filled. The operating
 // system rings with the app closed, so nothing can be asked when a chime is due: the hours
 // are read when the schedule is made. `daily` rings every day at its time. A time whose
 // next ring falls in a filled hour is left out of it and gets `once` in its place: its
 // rings on the days after, each by its date, for as far as ONCE_DAYS, leaving out the ones
 // in an hour filled by then. The app makes the schedule again whenever it runs, so the
-// dates only have to last until then. `limit` is the most the device holds: the daily ones
-// come first, from the hour it is now (or from the end of the sleeping time, as before),
-// then the dated ones, soonest first.
+// dates only have to last until then. `agenda` is the hours ahead that get their list of
+// items: each `open` hour, on the dot, as far ahead as the dated chimes go, the sleeping
+// time left out. `limit` is the most the device holds: the daily ones come first, from the
+// hour it is now (or from the end of the sleeping time, as before), then the dated ones,
+// chimes and lists together, soonest first.
 export const ONCE_DAYS = 3;
 // `skipped` counts the times left out of the daily ones for a filled hour.
-export type ChimePlan = { daily: { hour: number; minute: number }[]; once: Date[]; skipped: number };
+export type ChimePlan = { daily: { hour: number; minute: number }[]; once: Date[]; agenda: Date[]; skipped: number };
 export function chimePlan(
   now: Date,
   minutes: readonly number[],
   sleep: ChimeSleep | null | undefined,
   filled: FilledHours,
   limit?: number | null,
+  open?: FilledHours,
 ): ChimePlan {
   let times = chimeTimes(minutes, sleep);
   if (!sleep?.on) {
@@ -159,9 +197,22 @@ export function chimePlan(
     }
   }
   once.sort((a, b) => a.getTime() - b.getTime());
-  if (limit === null || limit === undefined) return { daily, once, skipped };
+  const agenda: Date[] = [];
+  if (times.length > 0) {
+    const end = new Date(now);
+    end.setDate(now.getDate() + ONCE_DAYS + 1);
+    for (const key of open ?? []) {
+      const at = hourKeyDate(key);
+      if (at && at.getTime() > now.getTime() && at.getTime() <= end.getTime() && !asleep(at.getHours(), sleep)) agenda.push(at);
+    }
+    agenda.sort((a, b) => a.getTime() - b.getTime());
+  }
+  if (limit === null || limit === undefined) return { daily, once, agenda, skipped };
   const kept = daily.slice(0, limit);
-  return { daily: kept, once: once.slice(0, Math.max(0, limit - kept.length)), skipped };
+  const dated = [...agenda.map((at) => ({ at, list: true })), ...once.map((at) => ({ at, list: false }))]
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .slice(0, Math.max(0, limit - kept.length));
+  return { daily: kept, once: dated.filter((d) => !d.list).map((d) => d.at), agenda: dated.filter((d) => d.list).map((d) => d.at), skipped };
 }
 
 // The filled hours a phone's schedule rests on, as one text: the schedule is made again
@@ -172,6 +223,14 @@ export function filledAhead(now: Date, filled: FilledHours): string {
   end.setDate(now.getDate() + ONCE_DAYS + 2);
   const last = chimeHourKey(end);
   return [...filled].filter((key) => key >= first && key <= last).sort().join(',');
+}
+
+// What a phone's schedule rests on, as one text: the filled hours ahead and the words of
+// the lists it has scheduled. The schedule is made again when it changes.
+export function hoursAhead(now: Date, hours: HourSource): string {
+  const open = filledAhead(now, hours.open());
+  const lists = open ? open.split(',').map((key) => `${key}=${hours.lines(key).join('\u001f')}`) : [];
+  return [filledAhead(now, hours.filled()), ...lists].join('\u001e');
 }
 
 // The first chime strictly after `now` that is not in the sleeping time, or null when
@@ -224,8 +283,10 @@ export function staleChimes(shown: readonly { id: string; date: number }[]): str
 
 type ChimerDeps = {
   now(): Date;
-  // The hours that have contents, asked when a chime is due: it does not ring in one.
-  filled?(): FilledHours;
+  // What the hours hold, asked when a chime is due: it does not ring in an hour that has
+  // contents, which gets `agenda` on the dot instead, with its lines left to do.
+  hours?: HourSource;
+  agenda?(at: Date, lines: string[]): void;
   setTimer(run: () => void, ms: number): unknown;
   clearTimer(id: unknown): void;
   fire(at: Date): void;
@@ -250,18 +311,29 @@ export function createChimer(deps: ChimerDeps) {
     const ms = Math.max(0, Math.min(target.getTime() - deps.now().getTime(), CHECK_MS));
     timer = deps.setTimer(check, ms);
   };
+  const ring = (at: Date) => {
+    const key = chimeHourKey(at);
+    if (!deps.hours?.filled().has(key)) {
+      if (minutes.includes(at.getMinutes())) deps.fire(at);
+      return;
+    }
+    if (at.getMinutes() !== 0) return;
+    const lines = deps.hours.lines(key);
+    if (lines.length > 0) deps.agenda?.(at, lines);
+  };
   const check = () => {
     timer = null;
     if (!target) return;
     const now = deps.now();
     if (now.getTime() < target.getTime()) return wait();
-    if (now.getTime() - target.getTime() <= LATE_MS && !deps.filled?.().has(chimeHourKey(target))) deps.fire(target);
+    if (now.getTime() - target.getTime() <= LATE_MS) ring(target);
     arm();
   };
   const arm = () => {
     if (timer !== null) deps.clearTimer(timer);
     timer = null;
-    target = nextChime(deps.now(), minutes, sleep);
+    // The top of every hour is looked at too: a filled hour's list is due then.
+    target = nextChime(deps.now(), minutes.length > 0 ? [0, ...minutes] : [], sleep);
     wait();
   };
 

@@ -1,18 +1,22 @@
 import { expect, test } from '@playwright/test'
 
 // No chime in an hour that already has contents (Kevin, 2026-12-11): the page asks the
-// store when a chime is due. The clock is the test's, and a stand-in takes the
-// notifications, so what rang can be counted.
-test('an hour with a line in it does not chime', async ({ page }) => {
+// store when a chime is due. On the hour it lists the hour's items left to do instead
+// (2026-12-13). The clock is the test's, and a stand-in takes the notifications, so what
+// rang can be read.
+test('an hour with a line in it does not chime, and lists its items on the hour', async ({ page }) => {
   await page.addInitScript(() => {
     const rang: string[] = []
+    const said: string[] = []
     ;(window as unknown as { rang: string[] }).rang = rang
+    ;(window as unknown as { said: string[] }).said = said
     class Note {
       static permission = 'granted'
       static requestPermission = async () => 'granted'
       onclick: (() => void) | null = null
-      constructor(title: string) {
+      constructor(title: string, options?: { body?: string }) {
         rang.push(title)
+        said.push(options?.body ?? '')
       }
       close() {}
     }
@@ -27,21 +31,30 @@ test('an hour with a line in it does not chime', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Hours settings' })
   await dialog.getByRole('group', { name: 'Chime at' }).getByText(':30', { exact: true }).click()
   await expect(dialog.getByRole('heading', { name: 'Chimes at :30' })).toBeVisible()
-  await expect(dialog.getByText('An hour that already has a line in it does not chime.')).toBeVisible()
+  await expect(dialog.getByText('on the hour it lists the ones left to do instead')).toBeVisible()
   await dialog.getByRole('button', { name: 'Close' }).click()
 
   // 2:30pm: the hour is empty, so it chimes.
   await page.clock.runFor('06:00')
   expect(await rang()).toBe(1)
 
-  // A line put in 3pm: 3:30pm stays quiet, and 4:30pm, an empty hour again, chimes.
+  // A line put in 3pm: on the hour it is listed, 3:30pm stays quiet, and 4:30pm, an empty
+  // hour again, chimes.
+  const last = () => page.evaluate(() => {
+    const w = window as unknown as { rang: string[]; said: string[] }
+    return `${w.rang.at(-1)}\n${w.said.at(-1)}`
+  })
   await page.getByRole('button', { name: 'Hours', exact: true }).click()
   await page.getByRole('button', { name: /^Next hour, / }).click()
   await page.getByRole('button', { name: 'Add a line to this hour' }).click()
   await page.keyboard.type('Write the proposal')
   await expect(page.locator('.hour-lines .row')).toHaveCount(1)
-  await page.clock.runFor('01:00:00')
-  expect(await rang()).toBe(1)
-  await page.clock.runFor('01:00:00')
+  await page.clock.runFor('30:00')
   expect(await rang()).toBe(2)
+  expect(await last()).toBe('3pm: 1 item\n\u2022 Write the proposal')
+  await page.clock.runFor('30:00')
+  expect(await rang()).toBe(2)
+  await page.clock.runFor('01:00:00')
+  expect(await rang()).toBe(3)
+  expect(await last()).toContain('Where is this hour going?')
 })

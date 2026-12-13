@@ -8,8 +8,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
-  cleanDayStart, filledAhead, formatChimes, formatSleep, HoursStore, parseChimes, parseSleep,
-  type ChimeOutcome, type ChimeSleep, type DayKey, type FilledHours, type HoursBackend,
+  cleanDayStart, hoursAhead, formatChimes, formatSleep, HoursStore, parseChimes, parseSleep,
+  type ChimeOutcome, type ChimeSleep, type DayKey, type HourSource, type HoursBackend,
 } from '@hissypad/core/hours';
 
 import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chime-store';
@@ -18,7 +18,7 @@ import { createSyncEngine, cursorKey, type Remote, type SyncEngine, type SyncSta
 import { createFlagStore, type FlagsStore } from './flag-store';
 import { createSupabaseRemote } from './remote';
 import { cmdSlotAdd } from './slots';
-import { formatFolded, parseFolded, slotsPlanned } from '@hissypad/core';
+import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from '@hissypad/core';
 import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
 export * from './chime-store';
@@ -51,13 +51,14 @@ export function configureHoursBackend(b: HoursBackend) {
 export interface ChimePlatform {
   // Schedules or starts ringing. Called inside the press that asked; may ask for permission.
   // Nothing rings in the hours of `sleep` while it is on, nor in an hour that already has
-  // contents (Kevin, 2026-12-11): `filled` answers with those hours whenever it is asked.
-  apply(minutes: number[], sleep: ChimeSleep, filled: () => FilledHours): Promise<ChimeOutcome>;
+  // contents (Kevin, 2026-12-11), which gets the list of its items on the hour instead
+  // (2026-12-13): `hours` answers about the hours whenever it is asked.
+  apply(minutes: number[], sleep: ChimeSleep, hours: HourSource): Promise<ChimeOutcome>;
   // The same without asking for anything: what a saved setting gets when the app opens.
-  resume(minutes: number[], sleep: ChimeSleep, filled: () => FilledHours): ChimeOutcome;
+  resume(minutes: number[], sleep: ChimeSleep, hours: HourSource): ChimeOutcome;
   // True where the schedule is made ahead and kept by the operating system (a phone): it
-  // is made again, through `resume`, when the hours that have contents change. A browser
-  // asks `filled` when a chime is due instead.
+  // is made again, through `resume`, when the hours that have contents, or the words of
+  // their lists, change. A browser asks `hours` when a chime is due instead.
   schedulesAhead?: boolean;
   // The most chimes of a day the device will hold once each is scheduled by its hour (an
   // iPhone with a sleeping time), or null where there is no such limit.
@@ -140,8 +141,8 @@ async function open(): Promise<HoursStores> {
     const platform = chimePlatform;
     const chimes = platform
       ? createChimeStore({
-          apply: (minutes, sleep) => platform.apply(minutes, sleep, filledHours),
-          resume: (minutes, sleep) => platform.resume(minutes, sleep, filledHours),
+          apply: (minutes, sleep) => platform.apply(minutes, sleep, hourSource),
+          resume: (minutes, sleep) => platform.resume(minutes, sleep, hourSource),
           save: (minutes) => store.putSetting(CHIMES_KEY, formatChimes(minutes), Date.now()),
           saveSleep: (sleep) => store.putSetting(SLEEP_KEY, formatSleep(sleep), Date.now()),
         })
@@ -178,23 +179,29 @@ async function open(): Promise<HoursStores> {
 
 // ---- chimes and the hours that have contents ------------------------------------------------
 
-// The hours with a line in them, still to do or done, in any pad: nothing chimes in one.
-// Empty until the pad's rows are read, so a chime due before then rings.
-const filledHours = (): FilledHours => slotsPlanned(usePad.getState().all);
+// What the hours hold, from the pad's rows as they are when asked: the hours with a line in
+// them, still to do or done, in any pad (nothing chimes in one), the ones with a line left
+// to do, and one hour's own lines left to do, in its order (its list on the hour). Empty
+// until the pad's rows are read, so a chime due before then rings.
+const hourSource: HourSource = {
+  filled: () => slotsPlanned(usePad.getState().all),
+  open: () => slotsOpen(usePad.getState().all),
+  lines: (key) => slotOpenTops(usePad.getState().all, key).map((r) => r.text),
+};
 
-// A phone's schedule is made ahead, from the filled hours as they were then: when they
-// change (a line given an hour, here or in a pull), it is made again, the way a saved
+// A phone's schedule is made ahead, from the hours as they were then: when they change (a
+// line given an hour, crossed out or reworded, here or in a pull), it is made again, the way a saved
 // setting is taken up, once the rows have been still for a moment.
 const FILLED_WAIT_MS = 2000;
 let stopFilled: (() => void) | null = null;
 function followFilled(chimes: ChimeStore) {
   stopFilled?.();
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let had = filledAhead(new Date(), filledHours());
+  let had = hoursAhead(new Date(), hourSource);
   const look = () => {
     timer = null;
     const { minutes, sleep, adopt } = chimes.getState();
-    const now = filledAhead(new Date(), filledHours());
+    const now = hoursAhead(new Date(), hourSource);
     if (now === had) return;
     had = now;
     if (minutes.length > 0) adopt(minutes, sleep);
