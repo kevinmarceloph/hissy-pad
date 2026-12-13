@@ -4,7 +4,7 @@ import { loadPad, usePad } from './store'
 import { undo } from './history'
 import { edit, select, stopEditing } from './selection'
 import {
-  cmdAddAbove, cmdAddAt, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
+  cmdAddAbove, cmdAddAt, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopyLink, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
   cmdEnter, cmdSetText, cmdIndent, cmdMove, cmdPasteAfterSelection, cmdPasteInto, cmdSetKind, cmdTextChanged, cmdToggleCollapsed, cmdToggleNumbered,
   cmdUngroup, copyPayload, setClipboard,
 } from './commands'
@@ -259,5 +259,19 @@ describe('commands', () => {
     expect(usePad.getState().selection).toEqual([])
     undo()
     expect(shown()).toBe('A\nB\n  B1\n  B2\nC')
+  })
+})
+
+describe('cmdCopyLink', () => {
+  it('puts a link to the line on the clipboard: the site, then the line', async () => {
+    resetStore('a\nb')
+    await loadPad()
+    const copied: string[] = []
+    setClipboard(async (text) => { copied.push(text); return true })
+    expect(cmdCopyLink()).toBe(false)
+    select([id('b')], id('b'))
+    expect(cmdCopyLink()).toBe(true)
+    expect(copied).toEqual([`https://hissypad.com/#line/${id('b')}`])
+    setClipboard(async () => false)
   })
 })

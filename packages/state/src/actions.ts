@@ -11,7 +11,7 @@
 // schedule or the reminder off (Kevin, 2026-12-11).
 import { buildIndex, childrenOf, FOREVER, isBoomeranged, isTemplate, topmost, type NodeKind, type Rows } from '@hissypad/core'
 import {
-  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
+  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCopyLink, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
 import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
@@ -201,6 +201,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'duplicate', group: 'clip', label: 'Duplicate', name: 'Duplicate', hint: 'Duplicate: a copy of each line, with its sub items, right below it', icon: 'duplicate', run: () => void cmdDuplicate() },
   { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection() },
   { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: cmdCutSelection },
+  { id: 'copyLink', group: 'clip', label: 'Copy link', name: 'Copy link', hint: 'Copy a link to this line: it opens the line wherever it is by then', more: true, enabled: (c) => c.single, run: () => (cmdCopyLink() ? 'Link copied.' : undefined) },
   { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below') },
   {
     id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot,

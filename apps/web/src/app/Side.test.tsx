@@ -145,12 +145,12 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     openPad(null)
     // Sort is beside the pad's name in the column's title; the sidebar still marks the pad.
     await user.click(screen.getByRole('button', { name: 'Sort' }))
-    expect(location.hash).toBe('#sort')
+    expect(location.hash).toBe('#sort/inbox')
     expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeTruthy()
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
     await user.click(pads().getByRole('button', { name: /Work/ }))
     await screen.findByRole('tree')
-    expect(location.hash).toBe('#pads')
+    expect(location.hash).toBe(`#pad/${usePad.getState().padId}`)
     expect(pads().getByRole('button', { name: /^Work/ }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('heading', { name: 'Work' })).toBeTruthy()
     expect(texts()).toBe('')
@@ -228,7 +228,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.getByRole('button', { name: 'Pads' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Sort' }))
-    expect(location.hash).toBe('#sort')
+    expect(location.hash).toBe('#sort/inbox')
     expect(JSON.parse(localStorage.getItem('hissypad.side')!)).toMatchObject({ closed: true })
     fireEvent.keyDown(window, { key: '\\', metaKey: true })
     expect(screen.getByRole('button', { name: 'Hide the sidebar' })).toBeTruthy()
@@ -311,7 +311,8 @@ describe('in a browser', () => {
     await waitFor(() => expect(tab.getAttribute('aria-selected')).toBe('true'))
     expect(screen.getByRole('group', { name: 'Mode' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true')
-    expect(location.hash).toBe('#today')
+    // The address still says the tab: a reload comes back to it.
+    expect(location.hash).toBe('#future')
     location.hash = ''
   })
 })

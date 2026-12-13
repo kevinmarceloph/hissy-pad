@@ -57,7 +57,7 @@ describe('top bar', () => {
     const tools = [...document.querySelectorAll('.pad-head > button')].map((b) => b.getAttribute('aria-label'))
     expect(tools).toEqual(['All pads', 'Search', 'Sort'])
     await user.click(button('Sort'))
-    expect(location.hash).toBe('#sort')
+    expect(location.hash).toBe('#sort/inbox')
     // Still the Pad mode: Sort deals the pad it was opened from.
     expect(button('Pads')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('textbox', { name: 'Line text' })).toHaveTextContent('a')
@@ -68,7 +68,7 @@ describe('top bar', () => {
     // Close, and the Pad mode's own button, go back to the pad.
     await user.click(button('Close'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    expect(location.hash).toBe('#pad')
+    expect(location.hash).toBe('#pad/inbox')
     await user.click(button('Sort'))
     await user.click(button('Pads'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
@@ -97,7 +97,7 @@ describe('top bar', () => {
     expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Archive \d+ completed$/ })).toBeNull()
     await user.click(within(list()!).getByRole('button', { name: /^Inbox/ }))
-    expect(location.hash).toBe('#pad')
+    expect(location.hash).toBe('#pad/inbox')
     expect(screen.getByRole('tree')).toBeInTheDocument()
     await user.click(button('Pads'))
     expect(list()).not.toBeNull()

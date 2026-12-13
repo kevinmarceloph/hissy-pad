@@ -214,6 +214,17 @@ Since 2026-12-11 a first visit to `/` reads a landing page (details in `PLAN.md`
 - `index.html`, `public/robots.txt` and `public/sitemap.xml` repeat the site's address and the old host from `core/site.ts`: change them with it.
 - The e2e tests are a device that has started (`storageState` in `playwright.config.ts`); `e2e/lander.spec.ts` is the one that has not.
 
+## The address
+
+Since 2026-12-13 the web's address says where the app is, not only the mode (details and the table of addresses in `PLAN.md` under "The address says where the app is"). The rules that bite:
+
+- The addresses are `packages/core/src/spot.ts` (`parseSpot`, `spotHash`): `#hours/2026-12-13T14`, `#pad/inbox`, `#pad/<id>`, `#line/<id>`, `#archive`, `#sort/<id>` and the plain ones. Never read or write `location.hash` by hand, and never take an address away: one that was ever written (in a bookmark, a link someone copied, the Mac shell's menus) has to keep opening something, so an old word is added to `parseSpot`, not removed.
+- The shell keeps the two in step (`apps/web/src/app/App.tsx`): `here()` says where the app is and an effect writes it after every render; `follow(spot)` takes the app to an address that changed from outside. A new screen, or a new thing a screen can be on (a tab, a day), is a `Spot`, a line in `here()` and a case in `follow`. Nothing else calls `pushState` or `replaceState` for a place.
+- A place is a step of the browser's history; a refinement is not (the hours gone through in Hours, and what settles within `SETTLE_MS` of following an address). A test that counts steps waits that long first.
+- An address that is no place (a sign-in's `#access_token=…`) is left alone until the app goes somewhere.
+- A line's link is `spotUrl(SITE, { to: 'line', id })` (More > Copy link): always the site's address, never the Mac app's `app://`. The phone opens only its own `hissypad://` links (`widgetLink`), not these.
+- The unit tests read `location.hash` right after an action, so the address is written in an effect, never on a timer.
+
 ## Commands
 
 ```bash

@@ -111,6 +111,6 @@ describe('search', () => {
     const line = screen.getAllByRole('treeitem').find((el) => el.textContent?.includes('Buy milk'))!
     expect(line).toHaveAttribute('aria-selected', 'true')
     expect(document.querySelector('.pad-head h2')).toHaveTextContent('Archive')
-    expect(location.hash).toBe('#pad')
+    expect(location.hash).toBe('#archive')
   })
 })
