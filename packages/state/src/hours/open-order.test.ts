@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chimeHourKey, createMemoryBackend, dayKey, type FilledHours } from '@hissypad/core/hours';
+import { chimeHourKey, createMemoryBackend, dayKey, type FilledHours, type HourSource } from '@hissypad/core/hours';
 
 // The apps import @hissypad/state first and configure Hours after (main.tsx, setup.ts). From
 // 2026-11-29 to 2026-12-01 an import opened Hours at once, on an in-memory backend and with
@@ -84,12 +84,12 @@ describe('chimes and the hours that have contents', () => {
     try {
       const hours = await fresh();
       const resumed: FilledHours[] = [];
-      let asked: (() => FilledHours) | null = null;
+      let asked: HourSource | null = null;
       hours.configureChimes({
         apply: async () => 'on',
-        resume: (_minutes, _sleep, filled) => {
-          asked = filled;
-          resumed.push(filled());
+        resume: (_minutes, _sleep, source) => {
+          asked = source;
+          resumed.push(source.filled());
           return 'on';
         },
         schedulesAhead: true,
@@ -104,17 +104,26 @@ describe('chimes and the hours that have contents', () => {
       const soon = new Date(Date.now() + 3_600_000);
       hours.cmdSlotAdd(dayKey(soon), soon.getHours(), 'call the bank');
       // Asked at any moment, the hours are the ones as they are now.
-      expect(asked!().has(chimeHourKey(soon))).toBe(true);
+      expect(asked!.filled().has(chimeHourKey(soon))).toBe(true);
+      expect(asked!.open().has(chimeHourKey(soon))).toBe(true);
+      expect(asked!.lines(chimeHourKey(soon))).toEqual(['call the bank']);
       expect(resumed.length).toBe(before);
       await vi.advanceTimersByTimeAsync(2500);
       expect(resumed.length).toBe(before + 1);
       expect(resumed.at(-1)!.has(chimeHourKey(soon))).toBe(true);
 
+      // Another line in the same hour: no new hour is filled, but its list has new words
+      // (Kevin, 2026-12-13: the hour's items are listed on the hour).
+      hours.cmdSlotAdd(dayKey(soon), soon.getHours(), 'send the invoice');
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(resumed.length).toBe(before + 2);
+      expect(asked!.lines(chimeHourKey(soon)).sort()).toEqual(['call the bank', 'send the invoice']);
+
       // A line with no hour changes no schedule.
       const { usePad } = await import('../store');
       usePad.setState({ all: { ...usePad.getState().all } });
       await vi.advanceTimersByTimeAsync(2500);
-      expect(resumed.length).toBe(before + 1);
+      expect(resumed.length).toBe(before + 2);
       hours.resetHours();
     } finally {
       vi.useRealTimers();

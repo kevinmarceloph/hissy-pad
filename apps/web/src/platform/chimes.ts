@@ -3,7 +3,7 @@
 // itself: a timer, a short sound, and a notification where the browser shows them. All of
 // it stops when the page goes away, and a phone's browser also stops it when the page is
 // in the background. The phone app has local notifications instead (apps/mobile/src/chimes.ts).
-import { chimeTitle, cleanChimes, createChimer, type ChimeOutcome, type ChimeSleep, type FilledHours } from '@hissypad/core/hours'
+import { agendaNote, chimeTitle, cleanChimes, createChimer, NO_HOURS, type ChimeOutcome, type ChimeSleep, type HourSource } from '@hissypad/core/hours'
 import type { ChimePlatform } from '@hissypad/state/hours'
 import { macAsk, macShell } from './os'
 
@@ -79,15 +79,15 @@ if (viaMac()) void readMacState('notifyState');
 const canNotify = () => viaMac() || (inBrowser && 'Notification' in window);
 const permission = (): NotificationPermission => (viaMac() ? macState : Notification.permission);
 
-function notify(at: Date): void {
+function notify(title: string, body: string): void {
   if (viaMac()) {
-    if (macState === 'granted') void macAsk({ type: 'notify', title: chimeTitle(at.getMinutes()), body: 'Click to open your hours.', tag: 'hissypad-chime' });
+    if (macState === 'granted') void macAsk({ type: 'notify', title, body, tag: 'hissypad-chime' });
     return;
   }
   if (!canNotify() || Notification.permission !== 'granted') return;
   try {
-    const note = new Notification(chimeTitle(at.getMinutes()), {
-      body: 'Click to open your hours.',
+    const note = new Notification(title, {
+      body,
       // One chime replaces the last instead of stacking up.
       tag: 'hissypad-chime',
     });
@@ -100,17 +100,24 @@ function notify(at: Date): void {
   }
 }
 
-// The hours that have contents, as the store last handed them: asked when a chime is due.
-let filledNow: (() => FilledHours) | null = null;
+// What the hours hold, as the store last handed it: asked when a chime is due.
+let source: HourSource = NO_HOURS;
 
 const chimer = createChimer({
   now: () => new Date(),
-  filled: () => filledNow?.() ?? new Set<string>(),
+  hours: { filled: () => source.filled(), open: () => source.open(), lines: (key) => source.lines(key) },
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
   fire: (at) => {
     play();
-    notify(at);
+    notify(chimeTitle(at.getMinutes()), 'Click to open your hours.');
+  },
+  // An hour that has items: the same sound, and the items in place of the question.
+  agenda: (at, lines) => {
+    const note = agendaNote(at.getHours(), lines);
+    if (!note) return;
+    play();
+    notify(note.title, note.body);
   },
 });
 
@@ -118,9 +125,9 @@ const outcome = (minutes: number[]): ChimeOutcome =>
   minutes.length === 0 ? 'off' : canNotify() && permission() === 'granted' ? 'on' : 'sound';
 
 // From a press: starts the timer and asks, once, whether notifications may show.
-async function applyChimes(minutes: number[], sleep: ChimeSleep, filled: () => FilledHours): Promise<ChimeOutcome> {
+async function applyChimes(minutes: number[], sleep: ChimeSleep, hours: HourSource): Promise<ChimeOutcome> {
   const chosen = cleanChimes(minutes);
-  filledNow = filled;
+  source = hours;
   chimer.set(chosen, sleep);
   if (chosen.length > 0) {
     unlockSound();
@@ -137,9 +144,9 @@ async function applyChimes(minutes: number[], sleep: ChimeSleep, filled: () => F
 }
 
 // When the page opens: starts the timer from the saved minutes without asking for anything.
-function resumeChimes(minutes: number[], sleep: ChimeSleep, filled: () => FilledHours): ChimeOutcome {
+function resumeChimes(minutes: number[], sleep: ChimeSleep, hours: HourSource): ChimeOutcome {
   const chosen = cleanChimes(minutes);
-  filledNow = filled;
+  source = hours;
   chimer.set(chosen, sleep);
   return outcome(chosen);
 }
