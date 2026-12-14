@@ -18,6 +18,10 @@ export {
   allocateRanks,
   isLive,
   isBlank,
+  outlineOf,
+  byOutline,
+  sameOutline,
+  wordsOnly,
   countLines,
   compareSiblings,
   type TreeIndex,
@@ -58,7 +62,7 @@ export {
 } from './ops'
 export { hourCard, type CardPlace } from './slot'
 export { ARCHIVE_GAP_MS, archiveBatches, archiveSource, batchSubtree, unarchiveTo, scopeArchive, unscopeArchive, type ArchiveView, type ArchivedRow } from './archive'
-export { slotKey, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotsPlanned, slotCounts, slotsOpen, slotsUndone, slotDoneExtra, slotDoneElsewhere, slotLines, slotTops, slotProgress, slotCurrent, slotOpenTops, slotLeftovers, slotShown, lineOrder, scopeSlot, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView, type When } from './slot'
+export { slotKey, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotsPlanned, slotCounts, slotsOpen, slotsUndone, slotDoneExtra, slotDoneElsewhere, slotDoneIn, slotLines, slotTops, slotProgress, slotCurrent, slotOpenTops, slotArchived, slotLeftovers, slotShown, lineOrder, scopeSlot, keepSlotView, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView, type When } from './slot'
 export { canHaveLook, hasLook, lookOfRow, lookRow, lookKey, padLooks, setLook, setHidden, moveByEmoji, type PadLook } from './padlook'
 export {
   type PadId,

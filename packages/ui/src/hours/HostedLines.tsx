@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
+import { byOutline, scopeSlot, slotArchived, slotDoneIn, slotKey, type TodayPart } from '@hissypad/core';
 import { closeLater, closeSlot, closeToday, cmdAppendAtEnd, laterShown, openLater, openToday, todayShown, setArchivedShown, hitBulletSaid, hitChips, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
 import { cmdFindForSlot, useLineCategory } from '@hissypad/state/hours';
 
@@ -14,10 +14,11 @@ import { LINE, serif, SIZE, SMALL, useTheme } from './theme';
 // (core's hourCard draws it as the card). Without one the hour offers an empty card.
 export function useHourCurrent(slot: string): boolean {
   const all = usePad((s) => s.all);
-  return useMemo(() => {
+  // (Kept by the table's outline, core's byOutline: words typed in a line change none of it.)
+  return useMemo(() => byOutline(all, `hourCurrent ${slot}`, () => {
     const { rows, archived } = scopeSlot(all, slot);
     return Object.values(rows).some((r) => r.parentId === null && !r.done && !r.divider && !archived.has(r.id));
-  }, [all, slot]);
+  }), [all, slot]);
 }
 
 // The app's own pad editor, handed to Hours by its host: these screens cannot import it
@@ -75,10 +76,10 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   );
 
   // What the row counts as ✕N, in the order it was crossed out (Kevin, 2026-11-25).
-  const finished = useMemo(() => slotDoneElsewhere(all)[slot] ?? [], [all, slot]);
+  const finished = useMemo(() => slotDoneIn(all, slot), [all, slot]);
   const [listed, setListed] = useState(false);
   // The hour's archived lines, shown or not (the hours' own toggle; Today has another).
-  const archived = useMemo(() => scopeSlot(all, slot).archived.size, [all, slot]);
+  const archived = useMemo(() => slotArchived(all, slot).size, [all, slot]);
   const archivedShown = usePad((s) => s.archivedShown);
 
   return (

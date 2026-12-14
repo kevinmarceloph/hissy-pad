@@ -10,7 +10,7 @@
 import type { NodeRow, OpCtx, Rows } from './types'
 import { isPadNode, isSubPad, moveToPlace, placeOf } from './pads'
 import { boomerang } from './boomerang'
-import { isLive } from './tree'
+import { byOutline, isLive } from './tree'
 
 export interface PadLook {
   id: string            // the pad's or the sub-pad's row
@@ -57,18 +57,17 @@ export function lookKey(all: Rows, id: string): string | null {
 }
 
 // Every pad and sub-pad that has a look, as the app's lists draw a category.
-const looks = new WeakMap<Rows, PadLook[]>()
+// (Kept by the table's outline: it reads the pads' and the sub-pads' rows only, and a key
+// typed in a line changes none of them.)
 export function padLooks(all: Rows): PadLook[] {
-  let out = looks.get(all)
-  if (!out) {
-    out = []
+  return byOutline(all, 'padLooks', () => {
+    const out: PadLook[] = []
     for (const id in all) {
       const r = all[id]!
       if (r.deletedAt === null && hasLook(r) && (r.pad || (r.header && r.parentId !== null))) out.push(lookOfRow(r))
     }
-    looks.set(all, out)
-  }
-  return out
+    return out
+  })
 }
 
 // Give a pad or a sub-pad its icon and color; null or '' takes one away. Anything else is

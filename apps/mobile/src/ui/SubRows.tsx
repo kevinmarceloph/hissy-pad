@@ -9,7 +9,7 @@
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, slotArchived, slotShown } from '@hissypad/core'
 import { cmdMoveLineTo, cmdPickBoomerang, dayHeads, laterShown, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot } from '@hissypad/state/hours'
 import { menu } from './Menu'
@@ -52,7 +52,7 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
   // In Later: a heading before each group of reminders, Now and then each day ahead.
   // In an open hour: the current item (the first line not done) and what is under it, as a card.
   const table = usePad((st) => st.all)
-  const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, scopeSlot(table, slot).archived) : null), [slot, subs, visible, table])
+  const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, slotArchived(table, slot)) : null), [slot, subs, visible, table])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   const selectedChildSet = useMemo(() => {
     const out = new Set<string>()
