@@ -22,7 +22,7 @@ packages/ui      screens written once in React Native and drawn by both apps (th
 apps/web         Vite SPA on :5180: src/app (shell), src/pad (editor, drag), src/pads (tabs, fresh start), src/panels (trash, done, sort), src/platform (IndexedDB, clipboard); Playwright e2e
 apps/mobile      Expo SDK 58 shell: expo-sqlite store, screens in src/ui, the same toolbar registry, EAS build/update profiles
 apps/mac         the Mac app: a Swift shell (AppKit + WKWebView) around apps/web, built by apps/mac/build.sh
-supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines), local stack on ports 54421-54429
+supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines; paddle: who has paid for sync), local stack on ports 54421-54429
 ```
 
 Platform logic goes in `packages/state` or `packages/core`, never in an app. If web and mobile would both need it, it belongs in a package. A toolbar button is an entry in `LINE_ACTIONS` (`packages/state/src/actions.ts`), not markup in either app. Both toolbars draw `lineActions(can)`; an action that belongs only in an open hour in Hours (or only outside one) says so with `offered` and `can.hour`. A floating action can have a second half (`clear`, since 2026-12-11): Hour… and Later… are drawn as a pill of two, the icon and a × that takes the schedule or the reminder off, while a target has one (`can.slotted`, `can.reminded`).
@@ -202,6 +202,20 @@ Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): expor
 - The row cap is `enforce_row_cap` with the cap as the trigger's argument. A new table a client can insert into without limit gets one too.
 - Turnstile: turn on the dashboard's captcha only after a build with `VITE_TURNSTILE_SITE_KEY` is live. The phone's email sign-in is the site's `signin.html` in its browser sheet; it allows only `hissypad://auth` or the site as where the link goes back (`signin/target.ts`).
 - The privacy page has to stay true: a new place data goes (a new service, a new log, analytics) is a change to `apps/web/public/privacy.html` in the same commit.
+
+## Paid sync
+
+Since 2026-12-14 the server knows who has paid, through Paddle (details, the sandbox's ids and what is not built in `PLAN.md` under "Paid sync, the plumbing"). Nothing is enforced yet. The rules that bite:
+
+- `subscriptions` is written by Paddle's webhook alone, through `apply_paddle_subscription` (`supabase/functions/paddle`). No client, no other function and no hand writes a row there, except Kevin's own account.
+- Billing is off until `billing.opened_at` is set: `sync_status()` answers `free` and nobody is on a trial's clock. Setting it is Kevin's go, never part of a change.
+- The trial is ours: 30 days from the account's first day or from the day billing opened, whichever is later, with no card. Paddle's price has no trial; do not add one.
+- The function checks `Paddle-Signature` over the body as it was sent, so read the body as text before parsing it. It answers 200 to an event it has no use for, since an error has Paddle send it again.
+- `shape.ts` beside the function has no Deno API and no import, so `apps/web/src/paddle.test.ts` can run it; `index.ts` has no test of its own.
+- The web shows Sync only with both `VITE_PADDLE_CLIENT_TOKEN` and `VITE_PADDLE_PRICE_ID` (Render); a `test_` token is the sandbox, so never set the sandbox's on the live site. Paddle.js is loaded when Subscribe is pressed, not before: the privacy page says so.
+- Nothing is bought in the phone's app or the Mac app: both send the user to the site. A price or a buy button in a store build is a decision for Kevin (Apple's rules).
+- The secrets (`PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`) are set with `supabase secrets set`, never written in the repo or a chat. The price's words are `SYNC_PRICE` in `state/billing.ts`, repeated by the lander: change them together.
+- It ships with `supabase db push` and `supabase functions deploy paddle`.
 
 ## Crash reports
 

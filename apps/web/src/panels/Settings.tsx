@@ -5,10 +5,11 @@
 // event, app/TopBar.tsx), since the dialogs live there.
 import type { ReactNode } from 'react'
 import { SITE as SITE_URL } from '@hissypad/core'
-import { logEnabled, telegramReady, usePad } from '@hissypad/state'
+import { logEnabled, SYNC_PRICE, telegramReady, usePad } from '@hissypad/state'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
 import { isMacApp } from '../platform/os'
+import { PADDLE_KEYS } from '../platform/paddle'
 
 export const MENU_EVENT = 'hissypad:menu'
 // The privacy and terms pages are files of the site (public/): the Mac app serves the page
@@ -79,6 +80,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {row('Export…', `Every pad as plain text, or everything ${here === 'this Mac' ? 'here' : 'this browser holds'} as JSON`, () => ask('export'))}
       </>)}
       {(syncEnabled || logEnabled()) && group('Account', <>
+        {syncEnabled && signedIn && PADDLE_KEYS && row('Sync…', `Your subscription: ${SYNC_PRICE} after 30 free days`, () => ask('sync'))}
         {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}
         {syncEnabled && (signedIn
           ? row('Sign out', who ? `Signed in as ${who}. Stops syncing on ${here}` : `Stops syncing on ${here}`, () => ask('signout'))
