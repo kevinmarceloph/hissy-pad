@@ -178,6 +178,11 @@ kbd {
 .row {
   display: grid;
   grid-template-columns: var(--gutter) 1fr;
+  /* min-content, not the default auto: when a list is laid out wide and then narrows (Today
+     and an open hour as they open, packages/ui's useColumn), WebKit (the Mac app, Safari)
+     kept an auto row at the height its text had at the wider width, a line short, and drew
+     the next row over the last wrapped line (2026-12-14). Checked with the Mac app's probe. */
+  grid-template-rows: min-content;
   align-items: start;
   padding-left: calc(var(--depth) * var(--indent));
   border-radius: 4px;
@@ -382,10 +387,6 @@ body.is-dragging-rows .row .bullet { cursor: grabbing; }
   color: inherit;
   cursor: text;
   outline: none; /* the row's bullet turns accent while editing, and the caret is visible */
-  /* Not the row's align-items: start. When a pad is laid out wide and then narrows (Today as
-     it opens), WebKit (the Mac app, Safari) kept the row at the height its text had at the
-     wider width, a line short, and drew the next row over the last wrapped line (2026-12-14). */
-  align-self: stretch;
 }
 .row.is-done .text {
   color: var(--ink-mute);
