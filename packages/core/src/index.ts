@@ -132,4 +132,5 @@ export {
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
 export { SITE, OLD_HOSTS, movedUrl } from './site'
+export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
 export { parseSpot, spotHash, spotUrl, INBOX_WORD, type Spot } from './spot'

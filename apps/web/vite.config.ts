@@ -33,6 +33,9 @@ function fileList(): Plugin {
   }
 }
 
+// The build's name in a crash report: the commit Render built (RENDER_GIT_COMMIT), or CI's.
+process.env.VITE_RELEASE ??= process.env.RENDER_GIT_COMMIT ?? process.env.GITHUB_SHA ?? ''
+
 export default defineConfig({
   plugins: [
     react(),
@@ -67,6 +70,8 @@ export default defineConfig({
   resolve: { alias: { 'react-native': 'react-native-web' }, dedupe: ['react', 'react-dom', 'react-native-web', 'zustand'] },
   // Three pages: the app, the capture page a bookmarklet or a share opens, and the sign-in
   // page the phone and the Mac app open (signin.html, with Turnstile).
-  build: { rollupOptions: { input: { main: 'index.html', capture: 'capture.html', signin: 'signin.html' } } },
+  // Source maps are published beside the scripts (the code is public anyway): a crash report's
+  // stack is read back to the source through them. The service worker and files.json leave them out.
+  build: { sourcemap: true, rollupOptions: { input: { main: 'index.html', capture: 'capture.html', signin: 'signin.html' } } },
   server: { port: 5180 },
 })

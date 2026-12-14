@@ -17,3 +17,7 @@ minimumReleaseAgeExclude:
   - expo-dev-menu@58.0.12
   - expo-web-browser@58.0.7
   - expo-updates@58.0.19
+# Sentry's CLI downloads a binary when it is installed. Nothing here runs it (it uploads source
+# maps and symbols, which is not set up), so its install script is left out.
+allowBuilds:
+  '@sentry/cli': false

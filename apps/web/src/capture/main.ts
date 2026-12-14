@@ -5,7 +5,10 @@
 import { supabase } from '../platform/supabase'
 import { captureBody, cardUrl, CAPTURE_SIZE, CAPTURE_WINDOW, ownWindow, readShare, type Shared } from './share'
 import { leaveIfMoved } from '../platform/moved'
+import { setReportsOn, startReports } from '../platform/report'
 import '../styles.css'
+
+startReports('capture')
 
 // The theme picked in the app's menu (TopBar.tsx).
 try {
@@ -55,6 +58,7 @@ async function send(shared: Shared) {
   show('Adding to your Inbox…')
   const { data } = await supabase.auth.getSession()
   const session = data.session
+  setReportsOn(session !== null)
   if (!session) return show('Sign in first', 'Sign in to HissyPad in this browser, then send this again.', openApp)
   const retry = { label: 'Try again', run: () => void send(shared) }
   let res: Response
