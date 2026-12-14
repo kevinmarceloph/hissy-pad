@@ -24,6 +24,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { between } from '../../../packages/core/src/rank.ts'
 import { endRank, fetchable, lineText, linkId, readInput, titleFrom, tokenHash, topRank, type RootRow } from './shape.ts'
+import { watched } from '../_shared/report.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -96,7 +97,7 @@ const line = (id: string, user: string, parent: string | null, rank: string, tex
   count_hidden: false, due: null, fresh: parent === null, repeat: null, origin: null, cancelled: false, trashed: false, icon: null, color: null, hidden: false, later_until: null, later_rank: null, slot_rank: null, repeat_plan: null, updated_at: now, deleted_at: null,
 })
 
-Deno.serve(async (req) => {
+Deno.serve(watched('capture', async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
@@ -158,4 +159,4 @@ Deno.serve(async (req) => {
     console.error('capture failed', e)
     return json({ error: 'Could not save the line' }, 500)
   }
-})
+}))

@@ -203,6 +203,18 @@ Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): expor
 - Turnstile: turn on the dashboard's captcha only after a build with `VITE_TURNSTILE_SITE_KEY` is live. The phone's email sign-in is the site's `signin.html` in its browser sheet; it allows only `hissypad://auth` or the site as where the link goes back (`signin/target.ts`).
 - The privacy page has to stay true: a new place data goes (a new service, a new log, analytics) is a change to `apps/web/public/privacy.html` in the same commit.
 
+## Crash reports
+
+Since 2026-12-14 a signed-in device sends a crash report to Sentry when the code breaks, and the functions do too (details, the table of surfaces and what is not built in `PLAN.md` under "Crash reports and monitoring"). The rules that bite:
+
+- A report never holds a line's words, a pad's name, an email or an account id. The rule is `scrubEvent` in `packages/core/src/report.ts`, an allowlist every reporter calls in `beforeSend`: a new reporter calls it too, and a new field a report should carry is added there, with a test. No breadcrumbs, sessions, tracing, replay, screenshots or view tree, anywhere: each of them names what is on screen.
+- Only a signed-in device sends (Kevin, 2026-12-14): the privacy page says a device with no account sends nothing. The gate is `setReportsOn` in `packages/state/src/report.ts`, which each platform calls when the session changes. On the web the SDK is not even loaded before that; on the phone Sentry is started on sign-in and closed on sign-out, since its native half sends by itself.
+- Hand an error over with `reportError(error, where)`, where `where` is a word of the code's, never text from a row. Never call Sentry's SDK from anywhere but the reporters, and never put a row, a session or a request in a tag or an extra.
+- It is off without its key: `VITE_SENTRY_DSN` (Render), `EXPO_PUBLIC_SENTRY_DSN` (EAS's environment), the `SENTRY_DSN` secret (functions). The tests run with none.
+- `core/report.ts` has no import, like `rank.ts`: `supabase/functions/_shared/report.ts` reads it by path. A function's handler goes in `watched(name, handler)`.
+- The web build publishes its source maps on purpose (Sentry fetches them); the service worker and `files.json` leave them out.
+- The privacy page's line on Sentry has to stay true: what a report holds, where Sentry keeps it, that the IP address is not kept (a setting of the Sentry project, part of its setup).
+
 ## The lander
 
 Since 2026-12-11 a first visit to `/` reads a landing page (details in `PLAN.md` under "The lander"). The rules that bite:
