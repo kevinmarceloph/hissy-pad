@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
@@ -8,7 +8,7 @@ import {
 import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissypad/state'
 import { apply, cmdAddChildOf } from '@hissypad/state'
 import { LineIcon } from '../app/icons'
-import { dueLabel, FOREVER, NOW, daySlot, scopeSlot, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, URL_RE } from '@hissypad/core'
+import { dueLabel, FOREVER, NOW, daySlot, slotArchived, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
@@ -27,6 +27,7 @@ interface Props {
   dragging: boolean     // part of the set being dragged, shown where it was (no target yet)
   preview: boolean      // part of the set being dragged, shown where it would land
   card?: CardPlace | null // in an open hour: where the line sits in the first item's card
+  clock?: string        // the hour and the day it is: the row is memoized, and its chips (Now, late, a reminder that came) are drawn again when these change
   onBulletPointerDown: (id: string, e: PointerEvent) => void
   onBulletClickCapture: (e: MouseEvent) => void
 }
@@ -106,7 +107,12 @@ export function caretFromPoint(el: HTMLElement, x: number, y: number): number | 
   return range.toString().length + more
 }
 
-export function Row({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, card = null, onBulletPointerDown, onBulletClickCapture }: Props) {
+// Memoized: a key typed in one line draws that line again, not every line of the pad
+// (2026-12-14). Every prop is a value or stays the same object while nothing changed; what a
+// row reads off the clock is behind `clock`.
+export const Row = memo(RowLine)
+
+function RowLine({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, card = null, onBulletPointerDown, onBulletClickCapture }: Props) {
   const isEditing = editing?.id === row.id
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -198,7 +204,7 @@ export function Row({ row, depth, childCount, foldCount, editing, selected, sele
 
   const category = useLook(row.id)
   // In an open hour, an archived line of the hour is drawn among the others (core's slotShown).
-  const archived = usePad((s) => { const slot = shownSlot(s); return slot !== null && scopeSlot(s.all, slot).archived.has(row.id) })
+  const archived = usePad((s) => { const slot = shownSlot(s); return slot !== null && slotArchived(s.all, slot).has(row.id) })
   // A recurring item: its template says its rule after its text, an instance carries the mark.
   const repeat = usePad((s) => (row.repeat || row.origin ? repeatMark(s.all, row.id) : ''))
   // In its category's own pad a line shows no icon, only the bullet in the category's color.

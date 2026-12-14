@@ -20,7 +20,7 @@
 // come from the template's ids and the day (derivedId), and its rows are stamped with the
 // moment that day started, as a boomerang's delivery is.
 import type { NodeRow, OpCtx, Rows } from './types'
-import { buildIndex, descendantIds, isLive } from './tree'
+import { buildIndex, byOutline, descendantIds, isLive } from './tree'
 import { insertAt, lastPinned, remove } from './ops'
 import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
@@ -609,7 +609,12 @@ function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number, 
 // each hour key of `day` (Hours' day, starting at `start`) with the template's line that
 // will be copied into it. Only schedules: a rule that waits for the last one to be done has
 // no day yet. A day whose instance is made already (before the rule's next) gives nothing.
+// (Which lines is kept by the table's outline, tree.ts; the rows are the table's own.)
 export function comingRepeats(all: Rows, day: string, start: number): Map<string, NodeRow> {
+  const ids = byOutline(all, `comingRepeats ${day} ${start}`, () => [...comingIn(all, day, start)].map(([hour, line]) => [hour, line.id] as const))
+  return new Map(ids.map(([hour, id]) => [hour, all[id]!]))
+}
+function comingIn(all: Rows, day: string, start: number): Map<string, NodeRow> {
   const out = new Map<string, NodeRow>()
   let index: ReturnType<typeof buildIndex> | null = null
   const templates = Object.values(all).filter((t) => t.repeat && isTemplate(t)).sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1))
