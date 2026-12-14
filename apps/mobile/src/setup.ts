@@ -13,6 +13,7 @@ import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createSqliteStore } from './local/sqlite'
 import { mobileChimes } from './chimes'
 import { supabase } from './supabase'
+import { startReports } from './report'
 
 let done = false
 export async function setupApp() {
@@ -66,4 +67,5 @@ export async function setupApp() {
   configureHoursBackend(store.hours)
   configureChimes(mobileChimes())
   bindAuth(supabase)
+  startReports()
 }

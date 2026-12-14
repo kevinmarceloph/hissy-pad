@@ -11,11 +11,12 @@
 // own account's email or password. The token lasts as long as an emailed sign-in link and
 // works once.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { watched } from '../_shared/report.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-Deno.serve(async (req) => {
+Deno.serve(watched('watch-token', async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
   if (!jwt) return json({ error: 'Not signed in' }, 401)
@@ -34,4 +35,4 @@ Deno.serve(async (req) => {
   const token = data?.properties?.hashed_token
   if (error || !token) return json({ error: error?.message ?? 'Could not make a sign-in token' }, 500)
   return json({ token_hash: token, user: user.id })
-})
+}))

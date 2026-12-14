@@ -28,6 +28,7 @@ import { tokenHash } from '../capture/shape.ts'
 import { DEMO_MARKER, demoId, demoRows } from './demo.ts'
 import { runTool, table, type Line, type Table } from './lines.ts'
 import { chunks, command, nowLine, readStart, readUpdate, TEXT, todayIn } from './shape.ts'
+import { report, watched } from '../_shared/report.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const TZ = env('TELEGRAM_TZ') || 'Asia/Manila'
@@ -158,6 +159,7 @@ async function answer(admin: SupabaseClient, chat: number, user: string, demo: b
     await say(chat, said || TEXT.nothing)
   } catch (e) {
     console.error('answer failed', e)
+    await report(e, 'telegram', 'answer')
     await say(chat, TEXT.failed)
   } finally {
     clearInterval(tick)
@@ -165,7 +167,7 @@ async function answer(admin: SupabaseClient, chat: number, user: string, demo: b
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(watched('telegram', async (req) => {
   if (req.method !== 'POST') return new Response('POST only', { status: 405 })
   const secret = env('TELEGRAM_WEBHOOK_SECRET')
   if (!secret || !env('TELEGRAM_BOT_TOKEN')) return new Response('Not set up', { status: 503 })
@@ -228,7 +230,8 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     console.error('telegram failed', e)
+    await report(e, 'telegram')
   }
   // Always 200: anything else and Telegram sends the update again.
   return ok()
-})
+}))
