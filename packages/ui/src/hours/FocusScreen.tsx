@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Dimensions, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 
-import { dayKey as dayViewKey, isBack, laterOrder, overdueHours, slotKey, slotProgress, slotsUndone, unscheduledCount } from '@hissypad/core';
+import { overdueHours, slotKey, slotProgress, slotsUndone } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, fromDayKey, hourLabel, hourShown, shiftDay, slotState, summarize, type Slot, type SummaryHour } from '@hissypad/core/hours';
-import { archivedInView, cmdAddAtTop, cmdDeleteDone, cmdSortBegin, dayNow, doneInView, laterShown, setArchivedShown, todayShown, usePad } from '@hissypad/state';
+import { archivedInView, cmdAddAtTop, cmdDeleteDone, cmdSortBegin, dayNow, doneInView, laterNowCount, laterShown, setArchivedShown, todayShown, usePad, waitingCount } from '@hissypad/state';
 import { cmdFindForSlot, useAllCategories } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
@@ -351,8 +351,8 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
   const all = usePad((s) => s.all);
   // Today's number is its lines still waiting for an hour (Kevin, 2026-12-10; on Hours' Today
   // button before).
-  const waiting = useMemo(() => unscheduledCount(all, dayViewKey(today.day, today.start)), [all, today.day, today.start]);
-  const came = useMemo(() => laterOrder(all, today.day).filter((r) => isBack(r, today.day) && !r.done).length, [all, today.day]);
+  const waiting = useMemo(() => waitingCount(all, today.day, today.start), [all, today.day, today.start]);
+  const came = useMemo(() => laterNowCount(all, today.day), [all, today.day]);
   // The three share the row's whole width (Kevin, 2026-12-11).
   const TABS: { tab: TodayTab; label: string; n: number; said: string }[] = [
     { tab: 'today', label: 'Today', n: waiting, said: `${waiting} to schedule` },

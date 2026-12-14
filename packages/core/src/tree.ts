@@ -22,7 +22,58 @@ export function isLive(row: NodeRow | undefined): row is NodeRow {
   return row !== undefined && row.deletedAt === null
 }
 
+// One index per table: a table is never changed in place (an op answers with a new one), so
+// the index made for one holds for as long as that table is around. Every list of pads, count
+// and view asks for the whole table's index, and a keystroke made each of them build it again
+// (2026-12-14: with 10,000 rows, 60ms of every key typed).
+const indexes = new WeakMap<Rows, TreeIndex>()
 export function buildIndex(rows: Rows): TreeIndex {
+  let index = indexes.get(rows)
+  if (!index) indexes.set(rows, (index = makeIndex(rows)))
+  return index
+}
+
+// Two tables have the same outline when they differ only in the words of ordinary lines: what
+// typing in a line does, key after key. Whatever is made from a table without reading a line's
+// words (the lists of pads, the counts beside them) holds for every table of the same outline,
+// so it is kept by `outlineOf(table)` and not made again for each key typed.
+// `sameOutline` is said by the one that made `next` from `prev` and knows every row that
+// differs is `wordsOnly`; a table nobody spoke for is an outline of its own.
+const outlines = new WeakMap<Rows, object>()
+export function outlineOf(rows: Rows): object {
+  return outlines.get(rows) ?? rows
+}
+export function sameOutline(next: Rows, prev: Rows): void {
+  outlines.set(next, outlineOf(prev))
+}
+// What `make` answers with, kept for every table of this table's outline. `make` must read no
+// line's words (whether a line is blank it may read), and what it answers with is shared:
+// never changed in place.
+const kept = new WeakMap<object, Map<string, unknown>>()
+export function byOutline<T>(rows: Rows, key: string, make: () => T): T {
+  const outline = outlineOf(rows)
+  let made = kept.get(outline)
+  if (!made) kept.set(outline, (made = new Map()))
+  if (!made.has(key)) made.set(key, make())
+  return made.get(key) as T
+}
+// The same for a list of rows: their ids are kept, and the rows are this table's own.
+export function rowsByOutline(rows: Rows, key: string, make: () => readonly NodeRow[]): NodeRow[] {
+  return byOutline(rows, key, () => make().map((r) => r.id)).map((id) => rows[id]!)
+}
+// Whether an edit to a row changed its words and nothing a list or a count reads: every
+// other column is as it was (but the stamp), the row is no pad and no header (their words are
+// a pad's or a sub-pad's name), and it is as blank or as written as before (a blank line is
+// not counted).
+export function wordsOnly(before: NodeRow | undefined, after: NodeRow): boolean {
+  if (!before || after.pad || after.header || isBlank(before) !== isBlank(after)) return false
+  for (const k of Object.keys(after) as (keyof NodeRow)[]) {
+    if (k !== 'text' && k !== 'updatedAt' && before[k] !== after[k]) return false
+  }
+  return true
+}
+
+function makeIndex(rows: Rows): TreeIndex {
   const live = Object.values(rows).filter(isLive)
   const byId = new Map(live.map((r) => [r.id, r]))
 
@@ -162,8 +213,9 @@ export function listNumbers(index: TreeIndex): Map<string, number> {
 // A line's number where it lives, whatever view it is drawn in (Kevin, 2026-11-27): an hour
 // shows lines lifted out of their lists, and the third of a list is still "3." there. Worked
 // out from the whole table each time, never stored, so a reorder rewrites no sibling.
+// (Kept by the table's outline: words typed in a line renumber nothing.)
 export function homeNumbers(all: Rows): Map<string, number> {
-  return listNumbers(buildIndex(all))
+  return byOutline(all, 'homeNumbers', () => listNumbers(buildIndex(all)))
 }
 
 // Given a set of ids, keep only those with no selected ancestor. Bulk ops (move, indent,

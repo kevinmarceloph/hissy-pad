@@ -3,7 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useCol
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
-import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, scopeSlot, slotPast, toggleCollapsed } from '@hissypad/core'
+import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, slotArchived, slotPast, toggleCollapsed } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -49,7 +49,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const big = card === 'first' || card === 'only'
   const isEditing = editing?.id === row.id
   // In an open hour, an archived line of the hour is drawn among the others (core's slotShown).
-  const archived = usePad((st) => { const slot = shownSlot(st); return slot !== null && scopeSlot(st.all, slot).archived.has(row.id) })
+  const archived = usePad((st) => { const slot = shownSlot(st); return slot !== null && slotArchived(st.all, slot).has(row.id) })
   // A recurring item: its template says its rule after its text, an instance carries the mark.
   const repeat = usePad((st) => (row.repeat || row.origin ? repeatMark(st.all, row.id) : ''))
   // In the Archive, a line on top says the pad it was in.

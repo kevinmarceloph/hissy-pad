@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { archivedInView, archiveOnScreen, archiveShown, setArchiveOlder, setArchivedShown, usePad } from '@hissypad/state'
-import { cmdDeleteDone, dayNow, laterShown, navCounts, todayScreenShown } from '@hissypad/state'
-import { isBack, laterOrder } from '@hissypad/core'
+import { cmdDeleteDone, laterNowCount, laterShown, navCounts, todayScreenShown } from '@hissypad/state'
 import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
@@ -65,6 +64,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const setToast = showToast
   const logDialog = useRef<HTMLDialogElement>(null)
   const doneDialog = useRef<HTMLDialogElement>(null)
+  // (Its list is made only while it is open: it reads every crossed-out line of the table.)
+  const [doneOpen, setDoneOpen] = useState(false)
   const signInDialog = useRef<HTMLDialogElement>(null)
   const searchDialog = useRef<HTMLDialogElement>(null)
   const captureDialog = useRef<HTMLDialogElement>(null)
@@ -112,7 +113,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       if (what === 'new') create.current()
       else if (what === 'search') search.current()
       // Settings' rows (panels/Settings.tsx): the dialogs are here.
-      else if (what === 'done') doneDialog.current?.showModal()
+      else if (what === 'done') { setDoneOpen(true); doneDialog.current?.showModal() }
       else if (what === 'hours') setHoursSettings(true)
       else if (what === 'capture') captureDialog.current?.showModal()
       else if (what === 'import') importDialog.current?.showModal()
@@ -166,8 +167,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   // Beside Remind: its Now, the reminders that came and are still to do (its tab's number).
   const came = useMemo(() => {
     if (!side) return 0
-    const { day } = dayNow()
-    return laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length
+    return laterNowCount(all)
   }, [all, now, side !== undefined])
   const said = (m: Mode['view']): { n: string; title: string } | null =>
     m === 'remind' ? (came > 0 ? { n: String(came), title: `${came} now` } : null)
@@ -207,7 +207,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
         )}
       </span>
       {toast && <output className="toast" aria-live="polite">{toast}</output>}
-      <DonePanel dialog={doneDialog} />
+      <DonePanel dialog={doneDialog} open={doneOpen} onClose={() => setDoneOpen(false)} />
       <CaptureDialog dialog={captureDialog} />
       <ImportDialog dialog={importDialog} onDone={(said) => { onView('pad'); setToast(said) }} />
       <ExportDialog dialog={exportDialog} />

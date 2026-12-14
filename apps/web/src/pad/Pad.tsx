@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { hourCard, scopeSlot, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
+import { hourCard, slotArchived, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
 import { archiveOnScreen, dayLabel, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   dayHeads, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
@@ -13,7 +13,7 @@ import { cmdPickSlot } from '@hissypad/state/hours'
 import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
-import { forceSync, headKey, laterShown } from '@hissypad/state'
+import { dayNow, forceSync, headKey, laterShown } from '@hissypad/state'
 import { MOD } from '../platform/os'
 
 // The placeholder row of a + drag, in the displayed list.
@@ -272,9 +272,12 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
   const table = usePad((s) => s.all)
   const card = useMemo(
-    () => (embedded && hourOpen !== null ? hourCard(displayed.filter((d) => d.id !== NEW_ROW), rows, scopeSlot(table, hourOpen).archived) : null),
+    () => (embedded && hourOpen !== null ? hourCard(displayed.filter((d) => d.id !== NEW_ROW), rows, slotArchived(table, hourOpen)) : null),
     [embedded, hourOpen, displayed, rows, table],
   )
+  // The rows are memoized: the hour and the day it is are handed to them, so their chips are
+  // drawn again whenever the pad is and the clock has moved on.
+  const clockKey = `${Math.floor(Date.now() / 3_600_000)} ${dayNow().day} ${dayNow().start}`
   const lone = visible.length === 1 && rows[visible[0]!.id]!.text === ''
 
   return (
@@ -312,6 +315,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
             dragging={preview ? false : draggingSet.has(id)}
             preview={preview}
             card={card?.get(id) ?? null}
+            clock={clockKey}
             onBulletPointerDown={onBulletPointerDown}
             onBulletClickCapture={onBulletClickCapture}
           />

@@ -5,10 +5,11 @@ import { idOf, pad } from './testing'
 import type { NodeRow, Rows } from './types'
 
 function sample(): Rows {
-  const rows: Record<string, NodeRow> = { ...pad('- Buy milk\n  - oat\n- Call mum\n- Work\n  - Ship it\n- Out\n- Weekly\n- Gone') }
+  // (A table is never changed in place: buildIndex keeps one index per table.)
+  let rows: Rows = pad('- Buy milk\n  - oat\n- Call mum\n- Work\n  - Ship it\n- Out\n- Weekly\n- Gone')
   const set = (text: string, patch: Partial<NodeRow>) => {
     const id = idOf(rows, text)
-    rows[id] = { ...rows[id]!, ...patch }
+    rows = { ...rows, [id]: { ...rows[id]!, ...patch } }
   }
   set('Work', { pad: true })
   set('Call mum', { done: true })
@@ -45,10 +46,9 @@ describe('exportText', () => {
   })
 
   it('says a pad with nothing in it is empty', () => {
-    const rows: Record<string, NodeRow> = { ...pad('- Empty') }
+    const rows = pad('- Empty')
     const id = idOf(rows, 'Empty')
-    rows[id] = { ...rows[id]!, pad: true }
-    expect(exportText(rows, '2026-12-08')).toContain('# Inbox\n\n(empty)\n\n# Empty\n\n(empty)')
+    expect(exportText({ ...rows, [id]: { ...rows[id]!, pad: true } }, '2026-12-08')).toContain('# Inbox\n\n(empty)\n\n# Empty\n\n(empty)')
   })
 })
 

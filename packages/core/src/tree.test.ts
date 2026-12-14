@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildIndex, childrenOf, depthOf, descendantIds, flatten, isAncestor, topmost } from './tree'
+import { buildIndex, byOutline, childrenOf, depthOf, descendantIds, flatten, homeNumbers, isAncestor, outlineOf, sameOutline, topmost, wordsOnly } from './tree'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { NodeRow, Rows } from './types'
 
@@ -96,5 +96,54 @@ describe('helpers', () => {
   it('topmost drops ids covered by a selected ancestor and keeps document order', () => {
     const eggnog = idOf(rows, 'Make eggnog')
     expect(topmost(index, [sub, eggnog, site, idOf(rows, 'Fix current copy')])).toEqual([site, eggnog])
+  })
+})
+
+// Typing in a line is a new table for each key. What is made from the whole table is kept
+// so a key does not make it again (2026-12-14: typing was slow with thousands of rows).
+describe('one index per table, and what holds for an outline', () => {
+  it('answers with the same index for the same table, and a new one for another', () => {
+    const rows = pad('- A\n  - A1\n- B')
+    expect(buildIndex(rows)).toBe(buildIndex(rows))
+    const next = { ...rows, [idOf(rows, 'B')]: { ...rows[idOf(rows, 'B')]!, text: 'B!' } }
+    expect(buildIndex(next)).not.toBe(buildIndex(rows))
+    expect(childrenOf(buildIndex(next), null).map((r) => r.text)).toEqual(['A', 'B!'])
+  })
+
+  it('takes an edit as words only when nothing a list or a count reads changed', () => {
+    const rows = pad('- A\n- B')
+    const a = rows[idOf(rows, 'A')]!
+    expect(wordsOnly(a, { ...a, text: 'Ab', updatedAt: 'later' })).toBe(true)
+    // A line made, crossed out, moved, given an hour: not words only.
+    expect(wordsOnly(undefined, a)).toBe(false)
+    expect(wordsOnly(a, { ...a, text: 'Ab', done: true })).toBe(false)
+    expect(wordsOnly(a, { ...a, rank: 'zz' })).toBe(false)
+    expect(wordsOnly(a, { ...a, slot: '2026-12-14T09' })).toBe(false)
+    // A blank line is not counted: one that becomes blank, or stops being so, changes a count.
+    expect(wordsOnly(a, { ...a, text: ' ' })).toBe(false)
+    expect(wordsOnly({ ...a, text: '' }, a)).toBe(false)
+    // A pad's or a header's words are a name in the lists of pads.
+    expect(wordsOnly({ ...a, pad: true }, { ...a, pad: true, text: 'Ab' })).toBe(false)
+    expect(wordsOnly({ ...a, header: true }, { ...a, header: true, text: 'Ab' })).toBe(false)
+  })
+
+  it('keeps what was made for a table for the tables said to have its outline, and no other', () => {
+    const rows = pad('- A\n- B')
+    const a = rows[idOf(rows, 'A')]!
+    let made = 0
+    const count = (t: Rows) => byOutline(t, 'lines', () => (made++, Object.keys(t).length))
+    expect(count(rows)).toBe(2)
+    const typed = { ...rows, [a.id]: { ...a, text: 'Ab' } }
+    sameOutline(typed, rows)
+    const again = { ...typed, [a.id]: { ...a, text: 'Abc' } }
+    sameOutline(again, typed)
+    expect(outlineOf(again)).toBe(rows)
+    expect([count(typed), count(again), made]).toEqual([2, 2, 1])
+    // A table nobody spoke for is an outline of its own.
+    const other = { ...rows }
+    expect(outlineOf(other)).toBe(other)
+    expect([count(other), made]).toEqual([2, 2])
+    // The numbers of a list are kept that way; the rows a list is made of are the table's own.
+    expect(homeNumbers(again)).toBe(homeNumbers(rows))
   })
 })

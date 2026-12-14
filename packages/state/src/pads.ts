@@ -2,7 +2,7 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, byOutline, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
@@ -44,10 +44,27 @@ export function subName(text: string): string {
 export function navCounts(all: Rows, now: Date = new Date()): { waiting: number; planned: number; left: number } {
   const { day, start } = dayNow()
   const hours = daySlots(day, start).map((s) => slotKey(s.day, s.hour))
-  return { waiting: unscheduledCount(all, dayKey(day, start)), ...hoursPlanned(hours, slotsPlanned(all), slotKey(calendarDay(now), now.getHours())) }
+  return { waiting: waitingCount(all, day, start), ...hoursPlanned(hours, slotsPlanned(all), slotKey(calendarDay(now), now.getHours())) }
+}
+
+// (What is made from the whole table without reading a line's words is kept for every table
+// of the same outline, core's byOutline: a key typed in a line makes none of it again.
+// 2026-12-14: the lists of pads and their counts were made four times over for each key.)
+// Today's number: how many of the day's lines wait for an hour.
+export function waitingCount(all: Rows, day: string, start: number): number {
+  return byOutline(all, `waiting ${day} ${start}`, () => unscheduledCount(all, dayKey(day, start)))
+}
+
+// Later's Now: how many open lines have a reminder whose day has come.
+export function laterNowCount(all: Rows, day: string = dayNow().day): number {
+  return byOutline(all, `came ${day}`, () => laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length)
 }
 
 export function padList(all: Rows): PadItem[] {
+  const { day, start } = dayNow()
+  return byOutline(all, `pads ${day} ${start}`, () => makePadList(all))
+}
+function makePadList(all: Rows): PadItem[] {
   const { day, start } = dayNow()
   const counts = padCounts(all, day)
   const index = buildIndex(all)
@@ -62,7 +79,7 @@ export function padList(all: Rows): PadItem[] {
   const fixed: PadItem[] = FIXED_PADS.map((name) => (name === 'Inbox' ? inbox() : { ...item(null, name, name), count: unscheduledCount(all, key), subs: [] }))
   // Later is a view too (core/later.ts; a tab of the Today screen, so `tabList` leaves it out): its count is its Now, the open
   // lines whose day has come.
-  const now = laterOrder(all, day).filter((r) => isBack(r, day) && !r.done).length
+  const now = laterNowCount(all, day)
   fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null, hidden: false })
   return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
 }
@@ -84,7 +101,7 @@ export function setHiddenPadsShown(shown: boolean) {
 }
 // How many pads are hidden: what the "Hidden pads" entry says. 0 means no entry.
 export function hiddenPadCount(all: Rows): number {
-  return listPads(all).filter((r) => r.hidden === true).length
+  return byOutline(all, 'hidden', () => listPads(all).filter((r) => r.hidden === true).length)
 }
 // The places of the jump list: every pad and sub-pad but the hidden ones, unless those are
 // shown or one is open. Move to… draws `placeList` itself, hidden pads included.

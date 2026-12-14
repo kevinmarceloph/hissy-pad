@@ -7,7 +7,7 @@
 // of one, and still open), Future Dates and Recurring. Within the day's own lines, an hour's and the night's, the order is the view's
 // own, kept on each line as `slotRank` (slot.ts).
 import type { NodeRow, Rows } from './types'
-import { isBlank, compareSiblings, type FlatRow } from './tree'
+import { byOutline, isBlank, compareSiblings, type FlatRow } from './tree'
 import { ranksBetween } from './rank'
 import { NOW, isAway } from './boomerang'
 import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot, slotHours, slotKey, type DayKey, type DayPart } from './slot'
@@ -127,7 +127,11 @@ export function scheduledCount(all: Rows, key: string): number {
 // can go there and the hours after it can be swept one by one. A line counts for itself; pad
 // rows, dividers, blank, archived and done lines never do. `day` and `start` are the day as
 // Hours draws it.
+// (Kept by the table's outline, tree.ts: words typed in a line change none of it.)
 export function overdueHours(all: Rows, day: string, start: number, now: string): { count: number; first: string | null } {
+  return byOutline(all, `overdueHours ${day} ${start} ${now}`, () => overdueIn(all, day, start, now))
+}
+function overdueIn(all: Rows, day: string, start: number, now: string): { count: number; first: string | null } {
   const from = slotKey(day, start)
   const to = slotKey(addDays(day, 1), start)
   let count = 0
