@@ -428,3 +428,8 @@ verify_jwt = false
 # in a header, which the function checks.
 [functions.telegram]
 verify_jwt = false
+
+# Paid sync (functions/paddle) is called by Paddle, signed with the destination's secret,
+# and by the app with a session's token. The function checks either itself.
+[functions.paddle]
+verify_jwt = false
