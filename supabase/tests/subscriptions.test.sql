@@ -1,7 +1,7 @@
 -- pgTAP: paid sync's tables (subscriptions, billing), what an account's sync stands on and
 -- taking Paddle's events. Run with `supabase test db`.
 begin;
-select plan(25);
+select plan(28);
 
 -- A is a week old, B is two months old.
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -30,6 +30,13 @@ reset role;
 select pg_temp.become('');
 select throws_ok('select public.sync_status()', null, null, 'nobody signed in has no status');
 reset role;
+
+-- A subscription counts before billing opens, and a first event that finds the row
+-- already made (Paddle sends created and activated together) is not an error.
+select is(pg_temp.take('11111111-1111-1111-1111-111111111111', 'sub_early', 'active', now() - interval '1 hour'), 'applied', 'a subscription is taken before billing opens');
+select is(public.sync_state('11111111-1111-1111-1111-111111111111') ->> 'state', 'active', 'and its account is active, not free');
+select is(public.apply_paddle_subscription('22222222-2222-2222-2222-222222222222', 'sub_early', 'ctm_2', 'pri_1', 'active', now(), null, now()), 'other', 'a subscription on one account is not another account''s to take');
+delete from public.subscriptions;
 
 -- It opened ten days ago.
 update public.billing set opened_at = now() - interval '10 days';

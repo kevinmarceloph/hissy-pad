@@ -1436,3 +1436,13 @@ Not built, in the order it is wanted:
 3. The terms' "Payments and refunds" (the price, Paddle as the seller, how to cancel, the refund rule, which is Kevin's to choose) and the lander's "Billing is not open yet".
 4. The phone: a Sync row that says the state and sends the user to the site. No purchase in the app.
 5. Kevin's own account marked subscribed by hand, the Live catalog, keys and destination, and Paddle's verification of the account and of hissypad.com.
+
+### The first sandbox purchase, 2026-12-15
+
+Kevin bought the subscription in the sandbox from a local run against the hosted project. Paddle took the payment and the webhook wrote the row, and two faults showed, fixed in `20261215000000_subscriptions_fixes.sql`:
+
+- `sync_state()` answered `free` for a subscribed account while billing had not opened, so Settings kept offering the checkout and no Manage, and a second subscription was bought. A subscription is read first now.
+- `apply_paddle_subscription` answered an error to one of a new subscription's first two events (Paddle sends `created` and `activated` together, and both calls inserted). Paddle sent it again and nothing was lost; the insert that loses now goes on to read the other's row.
+
+The second sandbox subscription was cancelled by hand. Still not seen: Manage opening the portal.
+
