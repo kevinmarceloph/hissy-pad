@@ -145,7 +145,7 @@ describe('top bar', () => {
     expect(await screen.findByRole('button', { name: 'Hours', pressed: true })).toBeInTheDocument()
   })
 
-  it('the gear opens Settings and a second press goes back to where it was opened from', async () => {
+  it('the gear opens Settings, a second press stays there and Back goes to where it was opened from', async () => {
     const user = userEvent.setup()
     await mount('a')
     await user.click(button('Sort'))
@@ -157,9 +157,8 @@ describe('top bar', () => {
     expect(screen.getByRole('dialog', { name: 'Import' })).toBeInTheDocument()
     await user.click(within(screen.getByRole('dialog', { name: 'Import' })).getByRole('button', { name: 'Cancel' }))
     await user.click(button('Settings'))
-    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
-    await user.click(button('Settings'))
+    expect(location.hash).toBe('#settings')
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     await user.click(settings().getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
   })
