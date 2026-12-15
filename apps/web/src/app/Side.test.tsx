@@ -312,7 +312,7 @@ describe('in a browser', () => {
     expect(screen.getByRole('group', { name: 'Mode' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true')
     // The address still says the tab: a reload comes back to it.
-    expect(location.hash).toBe('#future')
+    expect(location.pathname).toBe('/future')
     location.hash = ''
   })
 })

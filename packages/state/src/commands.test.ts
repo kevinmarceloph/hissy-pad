@@ -317,7 +317,7 @@ describe('cmdCopyLink', () => {
     expect(cmdCopyLink()).toBe(false)
     select([id('b')], id('b'))
     expect(cmdCopyLink()).toBe(true)
-    expect(copied).toEqual([`https://hissypad.com/#line/${id('b')}`])
+    expect(copied).toEqual([`https://hissypad.com/line/${id('b')}`])
     setClipboard(async () => false)
   })
 })

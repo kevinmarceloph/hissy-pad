@@ -13,12 +13,12 @@ if (!root.classList.contains('is-lander')) {
 } else {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#lander [data-start]')) {
     a.addEventListener('click', (e) => {
-      // A new tab or window (a modified click) is the link's own business: /#pad is the app.
+      // A new tab or window (a modified click) is the link's own business: /pad is the app.
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
       e.preventDefault()
       // From here on this device gets the app at /.
-      try { localStorage.setItem('hissypad.started', '1') } catch { /* private mode: the address has the # */ }
-      history.replaceState(null, '', '/#pad')
+      try { localStorage.setItem('hissypad.started', '1') } catch { /* private mode: the address has the path */ }
+      history.replaceState(null, '', '/pad')
       root.classList.remove('is-lander')
       document.getElementById('lander')?.remove()
       window.scrollTo(0, 0)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSpot, spotHash, spotUrl, type Spot } from './spot'
+import { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, type Spot } from './spot'
 
 describe('a place as an address', () => {
   const places: [string, Spot][] = [
@@ -56,6 +56,18 @@ describe('a place as an address', () => {
   })
 
   it('a link for outside the app is on the site', () => {
-    expect(spotUrl('https://hissypad.com', { to: 'line', id: 'abc' })).toBe('https://hissypad.com/#line/abc')
+    expect(spotUrl('https://hissypad.com', { to: 'line', id: 'abc' })).toBe('https://hissypad.com/line/abc')
+  })
+
+  it('every place is a path too, written and read back the same', () => {
+    for (const [hash, place] of places) {
+      const path = '/' + hash.slice(1)
+      expect(spotPath(place), path).toBe(path)
+      expect(parseSpotPath(path), path).toEqual(place)
+    }
+    expect(parseSpotPath('/')).toBeNull()
+    expect(parseSpotPath('/welcome')).toBeNull()
+    expect(parseSpotPath('/capture.html')).toBeNull()
+    expect(parseSpotPath('/pads/')).toEqual({ to: 'pads' })
   })
 })

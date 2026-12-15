@@ -166,7 +166,7 @@ test('the new item\'s card leaves the sidebar in view, and a press on the sideba
   const today = (await page.locator('.top.side').getByRole('button', { name: /^Today/ }).boundingBox())!
   await page.mouse.click(today.x + today.width / 2, today.y + today.height / 2)
   await expect(card).toHaveCount(0)
-  await expect(page).toHaveURL(/#today$/)
+  await expect(page).toHaveURL(/\/today$/)
   await page.goto('/#pad')
   await expect(page.locator('.row .text', { hasText: /^Beside the sidebar$/ })).toBeVisible()
 })

@@ -14,6 +14,9 @@
 //   #search                   Search, over whatever was open
 //   #deleted  #settings
 //
+// In a browser the same words are the address's path since 2026-12-15 (/pad/inbox: `spotPath`,
+// `parseSpotPath`); after the # they are the Mac app's, and every link of before.
+//
 // An address that was ever written stays readable: #later is Remind, #categories the pads.
 // Anything else (a sign-in's #access_token=…, a typo) is no place, and the shell leaves it.
 
@@ -91,8 +94,19 @@ export function spotHash(place: Spot): string {
   return `#${place.to}`
 }
 
+// The same as a path, / included: what a browser's address has since 2026-12-15 (Kevin: "No
+// more fragments"). `parseSpot` reads one too, with its first / taken off.
+export function spotPath(place: Spot): string {
+  return '/' + spotHash(place).slice(1)
+}
+
+// The place a path names ('/pad/inbox'), or null for none ('/' is none).
+export function parseSpotPath(pathname: string): Spot | null {
+  return pathname.startsWith('/') ? parseSpot(pathname.slice(1)) : null
+}
+
 // A link to a place for outside the app (the clipboard, a message): the site's address, so
 // it opens in a browser anywhere. The Mac app's own address (app://) is nobody else's.
 export function spotUrl(site: string, place: Spot): string {
-  return `${site}/${spotHash(place)}`
+  return site + spotPath(place)
 }
