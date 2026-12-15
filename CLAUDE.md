@@ -218,6 +218,15 @@ Since 2026-12-14 the server knows who has paid, through Paddle (details, the san
 - The secrets (`PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`) are set with `supabase secrets set`, never written in the repo or a chat. The price's words are `SYNC_PRICE` in `state/billing.ts`, repeated by the lander: change them together.
 - It ships with `supabase db push` and `supabase functions deploy paddle`.
 
+## The admin page
+
+Since 2026-12-15 `/admin.html` lists the accounts for whoever runs the service (details in `PLAN.md` under "The admin page"). The rules that bite:
+
+- It holds what the privacy page says it holds: accounts, never what is in one (no line's words, no pad's name, no hour's note, nothing of Google's but that it is the way in). A new field in `admin_accounts()` is a change to `apps/web/public/privacy.html` in the same commit, and to `supabase/tests/admin.test.sql`.
+- The gate is the server's: `admin_accounts()` answers only an account in `public.admins`, a table written by hand and by nothing else. Never gate it in the page alone, and never hand a client the service role for it.
+- It only reads. Anything that acts on an account from there is a decision for Kevin.
+- It is a page of its own (`apps/web/src/admin`, no React, no store) that nothing in the app links to; `accounts.ts` has no DOM so its test can run it.
+
 ## Crash reports
 
 Since 2026-12-14 a signed-in device sends a crash report to Sentry when the code breaks, and the functions do too (details, the table of surfaces and what is not built in `PLAN.md` under "Crash reports and monitoring"). The rules that bite:
