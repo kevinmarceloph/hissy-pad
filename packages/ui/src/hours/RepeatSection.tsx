@@ -94,7 +94,7 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
         </Text>
       </Tap>
       {open && (
-        <ScrollView style={Platform.OS === 'web' || tall <= 0 ? null : { maxHeight: Math.max(240, tall - 330) }} contentContainerStyle={styles.inside} keyboardShouldPersistTaps="handled">
+        <ScrollView style={Platform.OS === 'web' || tall <= 0 ? null : { maxHeight: Math.max(240, tall - 330) }} contentContainerStyle={styles.inside} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
           {link && (
             <Text style={[styles.small, { color: theme.inkSoft }]}>
               {link.role === 'template'
