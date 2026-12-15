@@ -66,6 +66,8 @@ export interface PadState {
   // A sign-in on a device that has not yet read the account whole: the first sync is running
   // (or failed and waits), and the apps draw nothing but a note until it is over (sync.ts).
   joining: boolean
+  // While joining: how many of the account's rows the first sync has read so far.
+  pulled: number
 }
 
 export const SEED_KEY = 'seed.rows'
@@ -148,6 +150,7 @@ export const usePad = create<PadState>(() => ({
   session: null,
   sync: null,
   joining: false,
+  pulled: 0,
 }))
 
 const get = usePad.getState
