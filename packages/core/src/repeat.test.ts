@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addUnits, comingRepeats, deliverRepeats, derivedId, makeRepeat, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
+  addUnits, comingRepeats, formatRepeat, deliverRepeats, derivedId, makeRepeat, nextAfter, nextRepeatDay, onOrAfter, parseRepeat, repeatLabel, repeatLink, repeatNote, repeatSlot,
   setRepeat, setRepeatSlot, settleRepeats, shiftSlot, spawnUpcoming, stopRepeat, unlinkRepeat, type RepeatChoice,
 } from './repeat'
 import { boomerang, clearLater, FOREVER } from './boomerang'
@@ -516,6 +516,54 @@ describe('the days a schedule falls on', () => {
     expect(rule(setRepeat(rows, ctx, t, { mode: 'after', n: 1, unit: 'w', keep: 'reuse', on: [1] }, TODAY), t).on).toEqual([])
     // A rule written before there were days reads as none.
     expect(parseRepeat('{"mode":"every","n":1,"unit":"w","keep":"reuse","from":"2026-12-01","next":"2026-12-08","slot":null,"at":"2026-12-01"}')!.on).toEqual([])
+  })
+
+  it('the last day of the month, whatever the month, beside dates that take a short month\'s last', () => {
+    const r = { from: '2027-01-15', n: 1, unit: 'm' as const, on: [-1] }
+    expect(onOrAfter(r, '2027-01-15')).toBe('2027-01-31')
+    expect(nextAfter(r, '2027-01-31')).toBe('2027-02-28')
+    expect(nextAfter(r, '2027-02-28')).toBe('2027-03-31')
+    expect(nextAfter(r, '2027-03-31')).toBe('2027-04-30')
+    // The 30th and the last day are one day in April, two in March.
+    const both = { from: '2027-03-01', n: 1, unit: 'm' as const, on: [30, -1] }
+    expect(nextAfter(both, '2027-03-30')).toBe('2027-03-31')
+    expect(nextAfter(both, '2027-03-31')).toBe('2027-04-30')
+    expect(nextAfter(both, '2027-04-30')).toBe('2027-05-30')
+  })
+
+  it('weekdays of a month\'s weeks: the third Tuesday, the last Friday', () => {
+    // December 2026 starts on a Tuesday: its Tuesdays are the 1st, 8th, 15th, 22nd, 29th.
+    const third = { from: TODAY, n: 1, unit: 'm' as const, weeks: [3], days: [2] }
+    expect(onOrAfter(third, TODAY)).toBe('2026-12-15')
+    expect(nextAfter(third, '2026-12-15')).toBe('2027-01-19')
+    expect(nextAfter(third, '2027-01-19')).toBe('2027-02-16')
+    const last = { from: TODAY, n: 1, unit: 'm' as const, weeks: [-1], days: [5] }
+    expect(onOrAfter(last, TODAY)).toBe('2026-12-25')
+    expect(nextAfter(last, '2026-12-25')).toBe('2027-01-29')
+    expect(nextAfter(last, '2027-01-29')).toBe('2027-02-26')
+    // The first and the last Tuesday, every other month; a month with five has two of them.
+    const two = { from: TODAY, n: 2, unit: 'm' as const, weeks: [1, -1], days: [2] }
+    expect(onOrAfter(two, TODAY)).toBe('2026-12-01')
+    expect(nextAfter(two, '2026-12-01')).toBe('2026-12-29')
+    expect(nextAfter(two, '2026-12-29')).toBe('2027-02-02')
+    expect(nextAfter(two, '2027-02-02')).toBe('2027-02-23')
+  })
+
+  it('a month\'s weeks are kept, said and written only with their weekdays', () => {
+    const monthly = { mode: 'every' as const, n: 1, unit: 'm' as const, keep: 'reuse' as const }
+    const { rows, ctx, t } = made('A', { ...monthly, weeks: [-1, 3, 3, 7], days: [5, 2] })
+    expect(rule(rows, t)).toMatchObject({ on: [], weeks: [3, -1], days: [2, 5], next: '2026-12-15' })
+    expect(repeatNote(rows, t, TODAY, 0)).toBe('Every month on the third, last Tue, Fri, next Tue, Dec 15')
+    expect(rows[t]!.repeat).toContain('"weeks":[3,-1],"days":[2,5]')
+    expect(repeatLabel({ ...monthly, on: [1, -1] })).toBe('Every month on the 1st, last day')
+    expect(repeatLabel({ ...monthly, on: [15], weeks: [1], days: [1] })).toBe('Every month on the 15th and the first Mon')
+    // One list without the other is nothing, and so is either outside a schedule in months.
+    expect(rule(setRepeat(rows, ctx, t, { ...monthly, weeks: [3] }, TODAY), t)).toMatchObject({ weeks: [], days: [] })
+    expect(rule(setRepeat(rows, ctx, t, { ...weekly, weeks: [3], days: [2] }, TODAY), t)).toMatchObject({ weeks: [], days: [] })
+    // A rule from before has neither, and is written as it was.
+    const old = '{"mode":"every","n":1,"unit":"m","keep":"reuse","on":[1],"from":"2026-12-01","next":"2027-01-01","slot":null,"at":"2026-12-01"}'
+    expect(parseRepeat(old)).toMatchObject({ weeks: [], days: [] })
+    expect(formatRepeat(parseRepeat(old)!)).toBe(old)
   })
 
   it('changing the days moves the next one', () => {

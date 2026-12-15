@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { ordinal, WEEKDAYS, KEEP_WORDS, REPEAT_DEFAULT, REPEAT_KEEPS, REPEAT_MAX, REPEAT_UNITS, repeatLabel, repeatLink, unitWord, type RepeatChoice } from '@hissypad/core';
+import { LAST_DAY, LAST_WEEK, MONTH_WEEKS, ordinal, WEEK_WORDS, WEEKDAYS, KEEP_WORDS, REPEAT_DEFAULT, REPEAT_KEEPS, REPEAT_MAX, REPEAT_UNITS, repeatLabel, repeatLink, unitWord, type RepeatChoice, type Rows } from '@hissypad/core';
 import { cmdMakeRepeat, cmdOpenTemplate, cmdRepeatMany, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatWords, usePad } from '@hissypad/state';
 
 import { Tap } from './Tap';
@@ -13,16 +13,28 @@ type Props = {
   // was hidden for a selection): one rule for all of them, a draft until its button is
   // pressed, which makes each line a recurring item of its own.
   ids?: readonly string[];
-  // Open or shut: shut it is one line that says how the line repeats. The hour picker
-  // gives the room of its hours to it while it is open.
-  open: boolean;
-  onToggle(): void;
   // The template was gone to: the host closes the picker and shows the pad.
   onOpenTemplate?(): void;
   clock?: () => Date;
 };
 
-// The hour picker's Repeat section (Kevin, 2026-11-27): makes a line a recurring item, as
+// How the lines stand with recurring, in a few words: the hour picker says it on its Repeat
+// tab, whichever tab is open. One line: its rule and when the next one comes. Several: the
+// rule they all have, or how many of them repeat.
+export function repeatSays(all: Rows, ids: readonly string[], now: Date): string {
+  const lines = ids.filter((one) => all[one] && !all[one]!.pad);
+  if (lines.length <= 1) {
+    const link = lines[0] ? repeatLink(all, lines[0]) : null;
+    return link ? repeatWords(link.templateId, now) : 'Does not repeat';
+  }
+  const linked = lines.map((one) => repeatLink(all, one)).filter((l) => l);
+  const labels = new Set(linked.map((l) => repeatLabel(l!.rule)));
+  if (linked.length === 0) return 'Does not repeat';
+  return linked.length === lines.length && labels.size === 1 ? [...labels][0]! : `${linked.length} of ${lines.length} repeat`;
+}
+
+// The hour picker's Repeat tab (a tab of its own since 2026-12-15, Kevin; a section under
+// the hours that opened in their place before): makes a line a recurring item, as
 // in Things. Two kinds: a new one every so often whatever happened to the last (and then
 // what becomes of one still open: use it again, replace it, or add another beside it), or
 // a new one so long after the last was crossed out. The rule is the template's: on an
@@ -30,7 +42,7 @@ type Props = {
 // does not repeat yet it is a draft until the button under it is pressed.
 // An instance also has the way to its template (kept in Later, where its lines can be
 // edited for the ones to come) and Unlink, which makes it an ordinary line again.
-export function RepeatSection({ id, ids, open, onToggle, onOpenTemplate, clock = () => new Date() }: Props) {
+export function RepeatSection({ id, ids, onOpenTemplate, clock = () => new Date() }: Props) {
   const theme = useTheme();
   const all = usePad((s) => s.all);
   const many = ids && ids.length > 1 ? ids.filter((one) => all[one] && !all[one]!.pad) : null;
@@ -49,35 +61,40 @@ export function RepeatSection({ id, ids, open, onToggle, onOpenTemplate, clock =
   const row = all[id];
   if (many ? many.length === 0 : !row || row.pad) return null;
   const on = choice.on ?? [];
-  // One day of the week or of the month: in or out of the days it falls on.
-  const day = (value: number, label: string, name: string, small = false) => {
-    const picked = on.includes(value);
+  const weeks = choice.weeks ?? [];
+  const days = choice.days ?? [];
+  // A month's days are dates, or weekdays of its weeks ("the third Tuesday"), as a calendar
+  // has it. The second starts from the day it is: its weekday, in its week of the month.
+  // Each change is written as it is made and a week with no weekday is no rule, so neither
+  // list can be emptied here: the way out is back to dates.
+  const byWeekday = weeks.length > 0 && days.length > 0;
+  const toWeekdays = () => {
+    const now = clock();
+    const week = Math.ceil(now.getDate() / 7);
+    change({ on: [], weeks: [week > 4 ? LAST_WEEK : week], days: [now.getDay()] });
+  };
+  // One of a list's choices, in or out of it: a weekday or a date in `on`, a week of the
+  // month, a weekday of those weeks.
+  const pick = (key: 'on' | 'weeks' | 'days', list: readonly number[], value: number, label: string, name: string, shape: 'date' | 'pill' = 'date') => {
+    const picked = list.includes(value);
+    const order = (v: number) => (v < 0 ? 99 : v);
+    const next = picked ? list.filter((d) => d !== value) : [...list, value].sort((a, b) => order(a) - order(b));
+    const kept = key !== 'on' && next.length === 0;
     return (
       <Tap
         key={value}
         role="checkbox"
         aria-checked={picked}
         aria-label={name}
-        onPress={() => change({ on: picked ? on.filter((d) => d !== value) : [...on, value].sort((a, b) => a - b) })}
-        style={[small ? styles.date : styles.choice, { borderColor: picked ? theme.ink : theme.line, backgroundColor: picked ? theme.ink : 'transparent' }]}
+        onPress={() => { if (!kept) change({ [key]: next }); }}
+        style={[shape === 'date' ? styles.date : styles.choice, { borderColor: picked ? theme.ink : theme.line, backgroundColor: picked ? theme.ink : 'transparent' }]}
         activeStyle={{ borderColor: theme.ink }}>
-        <Text style={[small ? styles.small : styles.body, { color: picked ? theme.paper : theme.ink }, picked && { fontWeight: '700' }]}>{label}</Text>
+        <Text style={[shape === 'date' ? styles.small : styles.body, { color: picked ? theme.paper : theme.ink }, picked && { fontWeight: '700' }]}>{label}</Text>
       </Tap>
     );
   };
 
-  // Several lines: the rule they all have, or how many of them repeat.
   const linked = links.filter((l) => l);
-  const labels = new Set(linked.map((l) => repeatLabel(l!.rule)));
-  const says = many
-    ? linked.length === 0
-      ? 'Does not repeat'
-      : linked.length === many.length && labels.size === 1
-        ? [...labels][0]!
-        : `${linked.length} of ${many.length} repeat`
-    : link
-      ? repeatWords(link.templateId, clock())
-      : 'Does not repeat';
   const radio = (on: boolean, label: string, onPress: () => void) => (
     <Tap
       key={label}
@@ -101,17 +118,8 @@ export function RepeatSection({ id, ids, open, onToggle, onOpenTemplate, clock =
   );
 
   return (
-    <View style={[styles.section, { borderTopColor: theme.line }]}>
-      <Tap aria-label={`Repeat: ${says}`} aria-expanded={open} onPress={onToggle} style={styles.head} activeStyle={{ backgroundColor: theme.paperRaised }}>
-        <Text style={[styles.body, { color: theme.ink, fontWeight: '700' }]}>Repeat</Text>
-        <Text numberOfLines={1} style={[styles.small, styles.says, { color: theme.inkSoft }]}>
-          {says}
-        </Text>
-        <Text aria-hidden style={[styles.body, { color: theme.inkSoft }]}>
-          {open ? '−' : '+'}
-        </Text>
-      </Tap>
-      {open && (
+    <View>
+      {(
         <ScrollView style={Platform.OS === 'web' || tall <= 0 ? null : { maxHeight: Math.max(240, tall - 330) }} contentContainerStyle={styles.inside} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
           {many && (
             <Text style={[styles.small, { color: theme.inkSoft }]}>
@@ -157,7 +165,7 @@ export function RepeatSection({ id, ids, open, onToggle, onOpenTemplate, clock =
                   </Tap>
                 </View>
                 {/* The days picked are a week's or a month's: another unit starts with none. */}
-                {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change(unit === choice.unit ? {} : { unit, on: [] })))}
+                {REPEAT_UNITS.map((unit) => radio(choice.unit === unit, unitWord(unit, choice.n), () => change(unit === choice.unit ? {} : { unit, on: [], weeks: [], days: [] })))}
                 {choice.mode === 'after' && <Text style={[styles.small, styles.tail, { color: theme.inkSoft }]}>after the last is done</Text>}
               </View>
             </View>
@@ -167,18 +175,45 @@ export function RepeatSection({ id, ids, open, onToggle, onOpenTemplate, clock =
               <View style={[styles.setting, { borderTopColor: theme.line }]}>
                 <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>On</Text>
                 <View role="group" aria-label="Days of the week" style={styles.group}>
-                  {WEEKDAYS.map((w) => day(w.day, w.name.slice(0, 2), w.name, true))}
+                  {WEEKDAYS.map((w) => pick('on', on, w.day, w.name.slice(0, 2), w.name))}
                 </View>
               </View>
             )}
             {choice.mode === 'every' && choice.unit === 'm' && (
               <View style={[styles.setting, { borderTopColor: theme.line }]}>
-                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>On the</Text>
+                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>On</Text>
+                <View role="radiogroup" aria-label="Dates or weekdays of the month" style={styles.group}>
+                  {radio(!byWeekday, 'Dates', () => { if (byWeekday) change({ weeks: [], days: [] }); })}
+                  {radio(byWeekday, 'Weekdays', () => { if (!byWeekday) toWeekdays(); })}
+                </View>
+              </View>
+            )}
+            {choice.mode === 'every' && choice.unit === 'm' && !byWeekday && (
+              <View style={[styles.setting, { borderTopColor: theme.line }]}>
+                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>The</Text>
                 <View style={styles.stack}>
                   <View role="group" aria-label="Days of the month" style={styles.month}>
-                    {Array.from({ length: 31 }, (_, i) => day(i + 1, String(i + 1), ordinal(i + 1), true))}
+                    {Array.from({ length: 31 }, (_, i) => pick('on', on, i + 1, String(i + 1), ordinal(i + 1)))}
                   </View>
-                  {on.some((d) => d > 28) && <Text style={[styles.small, { color: theme.inkSoft }]}>In a shorter month it is the last day.</Text>}
+                  <View role="group" aria-label="The end of the month" style={styles.row}>
+                    {pick('on', on, LAST_DAY, 'Last day', 'Last day of the month', 'pill')}
+                  </View>
+                  <Text style={[styles.small, { color: theme.inkSoft }]}>
+                    {on.length === 0 ? 'None picked: the date it starts on.' : on.some((d) => d > 28) ? 'In a shorter month the 29th, 30th and 31st are its last day.' : ' '}
+                  </Text>
+                </View>
+              </View>
+            )}
+            {choice.mode === 'every' && choice.unit === 'm' && byWeekday && (
+              <View style={[styles.setting, { borderTopColor: theme.line }]}>
+                <Text style={[styles.small, styles.name, { color: theme.inkSoft }]}>The</Text>
+                <View style={styles.stack}>
+                  <View role="group" aria-label="Weeks of the month" style={styles.row}>
+                    {MONTH_WEEKS.map((w) => pick('weeks', weeks, w, WEEK_WORDS[w]!, `The ${WEEK_WORDS[w]} week`, 'pill'))}
+                  </View>
+                  <View role="group" aria-label="Weekdays of those weeks" style={styles.row}>
+                    {WEEKDAYS.map((w) => pick('days', days, w.day, w.name.slice(0, 2), w.name))}
+                  </View>
                 </View>
               </View>
             )}
@@ -215,8 +250,6 @@ export function RepeatSection({ id, ids, open, onToggle, onOpenTemplate, clock =
 }
 
 const styles = StyleSheet.create({
-  section: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 4, paddingTop: 4 },
-  head: { minHeight: ROW, flexDirection: 'row', alignItems: 'center', columnGap: 10, borderRadius: 4, marginHorizontal: -6, paddingHorizontal: 6 },
   says: { flex: 1 },
   inside: { gap: 10, paddingTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
