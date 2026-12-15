@@ -58,7 +58,7 @@ function Shell() {
   const hour = useRef(at)
   hour.current = at
   const setAt = (slot: Hour | null) => { hour.current = slot; setAtState(slot) }
-  // Where Settings was opened from: its Back, and a second press of the gear, go there.
+  // Where Settings was opened from: its Back goes there.
   const before = useRef<View>('pad')
   // Whether the Pads mode is on its list of pads, not on a pad. Only read where there is no
   // sidebar. It starts on the list: the pad is the second screen.
@@ -78,12 +78,12 @@ function Shell() {
   // `keep` says to leave the mode on whichever of its two screens it was (the nav's button).
   const setView = (asked: View, keep = false) => {
     const now = shown.current
-    const back = asked === 'settings' && now === 'settings'
-    const next = back ? before.current : asked
+    // Settings pressed while it is up stays (Kevin, 2026-12-15; it went back before).
+    const next = asked
     if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' ? 'pad' : now
-    if (next === 'pad' && !keep && !back) { listed.current = false; setListingState(false) }
+    if (next === 'pad' && !keep) { listed.current = false; setListingState(false) }
     // The nav's Hours is the hour it is now, as the Mac app's menu has it.
-    if (next === 'hours' && !back) setAt(null)
+    if (next === 'hours') setAt(null)
     shown.current = next
     setViewState(next)
   }

@@ -248,7 +248,7 @@ describe('pads', () => {
     expect(await onList(user, listCounts)).toEqual(['1', '1', '1'])
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     expect(screen.queryByRole('checkbox')).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(within(screen.getByRole('region', { name: 'Settings' })).getByRole('button', { name: 'Back' }))
     await openPad(user, 'trip')
     await editPad(user)
     const box = () => screen.getByRole('checkbox', { name: 'Show the count of open lines beside this pad' })
