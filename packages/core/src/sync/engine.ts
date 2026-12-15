@@ -42,6 +42,9 @@ export interface SyncEngineOptions {
   // Called once per pull, with all of them; the engine waits for it before it pushes.
   applyRemote: (rows: readonly NodeRow[]) => void | Promise<void>
   onStatus?: (status: SyncStatus) => void
+  // How many rows the pull that is running has read so far, said after each page (a first
+  // pull of a large account takes a while, and the apps say how far it is). Only for show.
+  onPulled?: (rows: number) => void
   pageSize?: number
   debounceMs?: number
   intervalMs?: number
@@ -160,6 +163,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
         latest.set(row.id, row)
         if (newest === null || syncedAt > newest) newest = syncedAt
       }
+      if (page.length) o.onPulled?.(latest.size)
       if (page.length < pageSize) break
       since = page.at(-1)!.syncedAt
     }

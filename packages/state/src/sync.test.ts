@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, remove, setDone, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
 import { apply, configureLocalStore, dayNow, getLocalStore, loadPad, openToday, SEED_KEY, todayShown, usePad } from './store'
-import { hasJoined, JOINED_KEY, refresh, startSync, stopSync, syncLine } from './sync'
+import { hasJoined, JOINED_KEY, joiningCount, refresh, startSync, stopSync, syncLine } from './sync'
 import { undo } from './history'
 import { cmdSetText } from './commands'
 
@@ -229,6 +229,7 @@ describe('sync wiring', () => {
     await refresh()
     await new Promise((r) => setTimeout(r, 50))
     expect(usePad.getState().joining).toBe(false)
+    expect(usePad.getState().pulled).toBe(1) // what the screen counted on the way
     expect(shape(usePad.getState().rows)).toBe('My real pad')
     expect(await hasJoined('u1')).toBe(true)
     expect(await hasJoined('u2')).toBe(false)
@@ -284,5 +285,13 @@ describe('the sync status line', () => {
     expect(syncLine({ ...ok, pending: 2 }, false)).toBe('Offline. 2 changes waiting.')
     expect(syncLine({ ...ok, state: 'error', error: 'x' }, false)).toBe('Offline. Changes will sync when you are back.')
     expect(syncLine(null, false)).toBe('Offline. Changes will sync when you are back.')
+  })
+})
+
+describe('the first sync`s count', () => {
+  it('says how many items are in, and nothing before the first page', () => {
+    expect(joiningCount(0)).toBe('')
+    expect(joiningCount(1)).toBe('1 item so far')
+    expect(joiningCount(12500)).toBe('12,500 items so far')
   })
 })
