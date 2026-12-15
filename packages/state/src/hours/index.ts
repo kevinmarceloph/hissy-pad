@@ -12,6 +12,7 @@ import {
   type ChimeOutcome, type ChimeSleep, type DayKey, type HourSource, type HoursBackend,
 } from '@hissypad/core/hours';
 
+import { openChimeLog, resetChimeLog } from './chime-log';
 import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chime-store';
 import { createDayStore, type DayStore } from './day-store';
 import { createSyncEngine, cursorKey, type Remote, type SyncEngine, type SyncStatus } from './engine';
@@ -21,6 +22,7 @@ import { cmdSlotAdd } from './slots';
 import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from '@hissypad/core';
 import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
+export * from './chime-log';
 export * from './chime-store';
 export * from './day-store';
 export * from './flag-store';
@@ -150,6 +152,9 @@ async function open(): Promise<HoursStores> {
     await flags.getState().load();
     // The day on the screen depends on the day start, so it is read before anything draws.
     day.getState().adoptStart(cleanDayStart(store.getSetting(DAY_START_KEY)));
+    // The list of the chimes that rang is read first: taking the chimes up schedules a phone
+    // again, which reads back what the schedule before it has rung since.
+    await openChimeLog(store.sync, () => chimes.getState().sleep);
     chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)), parseSleep(store.getSetting(SLEEP_KEY)));
     // (A section folded before these rows were open is on its way to them: it stands.)
     adoptFolded(parseFolded(foldedAsked ?? store.getSetting(FOLDED_KEY)));
@@ -332,6 +337,7 @@ export function resetHours() {
   stopHoursSync();
   stopFilled?.();
   stopFilled = null;
+  resetChimeLog();
   opened = null;
   ready = null;
   taken = false;

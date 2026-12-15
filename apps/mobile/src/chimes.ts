@@ -8,7 +8,7 @@
 import { AppState, Platform } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
 import { agendaNote, chimeHourKey, chimePlan, chimeSlot, chimeTitle, cleanChimes, staleChimes, type ChimeOutcome, type ChimeSleep, type DayKey, type HourSource } from '@hissypad/core/hours'
-import type { ChimePlatform } from '@hissypad/state/hours'
+import { chimeScheduled, settleChimeLog, type ChimePlatform } from '@hissypad/state/hours'
 
 type Notifications = typeof import('expo-notifications')
 
@@ -39,6 +39,8 @@ function notifications(): Notifications | null {
     AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
       void keepLatest(N)
+      // The chimes that came due while the app was away go in the list (state/hours/chime-log.ts).
+      settleChimeLog()
       again(N)
     })
     void keepLatest(N)
@@ -74,6 +76,7 @@ async function applyChimes(minutes: number[], sleep: ChimeSleep, hours: HourSour
   const chosen = cleanChimes(minutes);
   if (chosen.length === 0) {
     await cancelAll(N);
+    chimeScheduled(null);
     return 'off';
   }
 
@@ -137,10 +140,13 @@ async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep
   // An hour that has items gets their list on the hour, in place of its chimes (Kevin,
   // 2026-12-13): each by its date, with the words as they are now. The store has this run
   // again when the words change.
+  // What is scheduled is kept, so the list of the chimes that rang can be read back from it.
+  const listed: { at: number; title: string; body: string }[] = [];
   const lists = async (dates: Date[]) => {
     for (const date of dates) {
       const note = agendaNote(date.getHours(), hours.lines(chimeHourKey(date)));
       if (!note) continue;
+      listed.push({ at: date.getTime(), title: note.title, body: note.body });
       await N.scheduleNotificationAsync({
         content: { title: note.title, body: note.body, categoryIdentifier: AGENDA, threadIdentifier: THREAD },
         trigger: { type: N.SchedulableTriggerInputTypes.DATE, date },
@@ -159,6 +165,7 @@ async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep
     const ahead = chimePlan(now, chosen, sleep, hours.filled(), null, hours.open()).agenda.slice(0, IOS_LIMIT - chosen.length);
     if (last) last.dated = ahead.length > 0;
     await lists(ahead);
+    chimeScheduled({ hourly: chosen, daily: [], once: [], lists: listed });
     return;
   }
   if (last) last.dated = plan.skipped > 0 || plan.agenda.length > 0;
@@ -183,6 +190,7 @@ async function scheduleNow(N: Notifications, chosen: number[], sleep: ChimeSleep
     });
   }
   await lists(plan.agenda);
+  chimeScheduled({ hourly: [], daily: plan.daily, once: plan.once.map((d) => d.getTime()), lists: listed });
 }
 
 

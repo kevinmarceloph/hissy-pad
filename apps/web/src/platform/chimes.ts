@@ -3,8 +3,8 @@
 // itself: a timer, a short sound, and a notification where the browser shows them. All of
 // it stops when the page goes away, and a phone's browser also stops it when the page is
 // in the background. The phone app has local notifications instead (apps/mobile/src/chimes.ts).
-import { agendaNote, chimeTitle, cleanChimes, createChimer, NO_HOURS, type ChimeOutcome, type ChimeSleep, type HourSource } from '@hissypad/core/hours'
-import type { ChimePlatform } from '@hissypad/state/hours'
+import { agendaNote, chimeRan, chimeTitle, cleanChimes, createChimer, listRan, NO_HOURS, type ChimeOutcome, type ChimeSleep, type HourSource } from '@hissypad/core/hours'
+import { chimeLogged, type ChimePlatform } from '@hissypad/state/hours'
 import { macAsk, macShell } from './os'
 
 type AudioWindow = Window & { webkitAudioContext?: typeof AudioContext };
@@ -109,6 +109,7 @@ const chimer = createChimer({
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
   fire: (at) => {
+    chimeLogged(chimeRan(at));
     play();
     notify(chimeTitle(at.getMinutes()), 'Click to open your hours.');
   },
@@ -116,6 +117,7 @@ const chimer = createChimer({
   agenda: (at, lines) => {
     const note = agendaNote(at.getHours(), lines);
     if (!note) return;
+    chimeLogged(listRan(at, lines));
     play();
     notify(note.title, note.body);
   },

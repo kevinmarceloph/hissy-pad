@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useStore } from 'zustand';
 
-import { CHIME_CHOICES, chimesSpoken, chimeTimes, hourLabel, HOURS, minuteLabel, sleepSpoken, stepSleepHour, toggleChime } from '@hissypad/core/hours';
-import { getChimePlatform } from '@hissypad/state/hours';
+import { CHIME_CHOICES, chimesSpoken, chimeTimes, clockLabel, hourLabel, ranDayLabel, HOURS, minuteLabel, sleepSpoken, stepSleepHour, toggleChime } from '@hissypad/core/hours';
+import { chimeLog, getChimePlatform, readChimeLog } from '@hissypad/state/hours';
 
 import { useChimes } from './provider';
 import { Tap } from './Tap';
@@ -160,10 +162,61 @@ export function Settings({ start, onStart }: { start: number; onStart(hour: numb
               )}
             </View>
           )}
+          {chimesSupported && <ChimesRung ahead={!chimesNeedThePageOpen} />}
         </>
   );
 }
+// The chimes that rang on this device, the newest first (Kevin, 2026-12-15). One is new
+// until this list is looked at, or until a later hour has chimed: the ones that were new
+// when the list was opened stay marked while it is open, in words, not by color alone.
+// `ahead`: a phone, whose list is what it had scheduled.
+const RUNG_SHOWN = 40;
+function ChimesRung({ ahead }: { ahead: boolean }) {
+  const theme = useTheme();
+  const entries = useStore(chimeLog, (s) => s.entries);
+  // Every one seen unread while the list is open, one that rings meanwhile included.
+  const [fresh] = useState(() => new Set<string>());
+  for (const e of entries) if (!e.read) fresh.add(`${e.at}:${e.kind}`);
+  useEffect(() => readChimeLog(), [entries]);
+  const now = new Date();
+  const shown = entries.slice(-RUNG_SHOWN).reverse();
+  return (
+    <View style={styles.setting}>
+      <Text role="heading" aria-level={2} style={[styles.settingTitle, { color: theme.ink }]}>
+        Chimes that rang
+      </Text>
+      <Text style={[styles.count, { color: theme.inkSoft }]}>
+        {shown.length === 0
+          ? 'None on this device yet.'
+          : ahead
+            ? 'On this device, the newest first: what was scheduled to ring.'
+            : 'On this device, the newest first.'}
+      </Text>
+      {shown.length > 0 && (
+        <View role="list" aria-label="Chimes that rang" style={styles.rung}>
+          {shown.map((e) => {
+            const at = new Date(e.at);
+            const isNew = fresh.has(`${e.at}:${e.kind}`);
+            return (
+              <View key={`${e.at}:${e.kind}`} role="listitem" style={[styles.rang, { borderColor: theme.line }]}>
+                <Text style={[styles.count, { color: theme.inkSoft }]}>
+                  {ranDayLabel(at, now)} {clockLabel(at)}
+                  {isNew ? <Text style={{ color: theme.ink, fontWeight: '700' }}>{'  \u25CF New'}</Text> : null}
+                </Text>
+                <Text style={[styles.count, { color: theme.ink }, isNew && { fontWeight: '700' }]}>{e.title}</Text>
+                {e.body ? <Text style={[styles.count, { color: theme.ink }]}>{e.body}</Text> : null}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  rung: { gap: 0 },
+  rang: { paddingVertical: 8, borderTopWidth: 1 },
   retry: { minHeight: ROW, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1, borderRadius: 4 },
   count: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
   setting: { gap: 8 },
