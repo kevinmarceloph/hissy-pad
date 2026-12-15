@@ -149,10 +149,11 @@ The Chrome extension: a thin client of the web's capture page. Plain JavaScript,
 
 | file | what is in it |
 |---|---|
-| `manifest.json` | Manifest V3: the button, its key, the permissions (`activeTab`, `scripting`, `contextMenus`), the content script on the site |
-| `background.js` | the worker: the button and the right click's "Add to HissyPad" open the site's capture page in a window; closes that window when `done.js` says the card was closed |
+| `manifest.json` | Manifest V3: the button and its popup, its key, the permissions (`activeTab`, `scripting`, `contextMenus`, the site), the content script on the site |
+| `popup.html`, `popup.js` | the button's popup: the site's capture page in a frame, handed the tab the button was pressed on or what a right click chose; closes itself when `done.js` says the card was closed |
+| `background.js` | the worker: the right click's "Add to HissyPad" opens the popup with what was chosen (a window of its own where the browser cannot); closes that window when `done.js` says the card was closed |
 | `link.js` | `captureUrl`: the fragment the capture page is handed (the bookmarklet's, plus `window=1`), `SITE`, the window's size. No chrome API; `apps/web/src/capture/share.test.ts` runs it (`link.d.ts` is its types) |
-| `done.js` | on the site's pages: passes the app's `CAPTURE_DONE` event to the worker |
+| `done.js` | on the site's pages, in the popup's frame too: passes the app's `CAPTURE_DONE` event to the popup and the worker |
 | `pack.sh` | zips what the browser loads into `build/hissypad-chrome-<version>.zip`, the file the Chrome Web Store takes |
 | `STORE.md` | the store listing: its words, the answers to the dashboard's forms (purpose, permissions, data), the steps to publish and to update |
 | `store/` | the listing's pictures: the 1280 by 800 screenshot and the 440 by 280 promo tile |

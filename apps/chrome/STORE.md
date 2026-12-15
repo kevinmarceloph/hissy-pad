@@ -6,13 +6,13 @@ Everything the store's developer dashboard asks for, ready to paste, and the ste
 
 | what | where |
 |---|---|
-| The upload | `./pack.sh` writes `build/hissypad-chrome-<version>.zip` (8 files: the manifest, the three scripts, the four icons) |
+| The upload | `./pack.sh` writes `build/hissypad-chrome-<version>.zip` (10 files: the manifest, the popup's page, the four scripts, the four icons) |
 | Screenshot, 1280 by 800 | `store/screenshot-1280x800.png` |
 | Small promo tile, 440 by 280 | `store/promo-440x280.png` |
 | Store icon, 128 by 128 | `icons/icon-128.png` (it is in the zip; the dashboard reads it from there) |
 | Privacy policy | https://hissypad.com/privacy.html |
 
-The screenshot is put together, not taken from a screen: the card is the live site's, photographed in a browser with no account, and the page behind it and the browser's frame are drawn. A real one can replace it at any time (1280 by 800 or 640 by 400, PNG with no transparency or JPEG, up to five).
+The screenshot is put together, not taken from a screen: the card is the live site's, photographed in a browser with no account at the popup's size, and the page behind it and the browser's frame are drawn. A real one can replace it at any time (1280 by 800 or 640 by 400, PNG with no transparency or JPEG, up to five).
 
 ## Before the first upload
 
@@ -49,7 +49,7 @@ The screenshot is put together, not taken from a screen: the card is the live si
 > - The toolbar button, or Alt+Shift+H: the page's title and link. If you have selected something on the page, it goes under the line.
 > - Right click, then "Add to HissyPad": on a link, that link. Anywhere else, the page and what is selected.
 >
-> The line is saved first. Then a small window opens on it, where you can change its words, move it to a pad, give it a day or an hour, or add lines under it. Done closes the window.
+> The line is saved first. Then it opens right under the button, where you can change its words, move it to a pad, give it a day or an hour, or add lines under it. Done closes it, and so does a click anywhere else.
 >
 > What it does not do:
 > - It reads no page until you press the button, the key or the menu item.
@@ -88,11 +88,11 @@ The screenshot is put together, not taken from a screen: the card is the live si
 
   > Adds one item, "Add to HissyPad", to the right-click menu on pages, selections and links. Choosing it saves that page, selection or link.
 
-- Host permission (the content script's matches, `https://hissypad.com/*` and `https://hissypad.marcelo.ph/*`):
+- Host permission (`https://hissypad.com/*`, and the content script's matches, that and `https://hissypad.marcelo.ph/*`, the site's address before):
 
-  > A content script on HissyPad's own two addresses only. It listens for one event from the HissyPad app, "the card was closed", and tells the extension so it can close the window it opened. It reads nothing from the page and runs on no other site.
+  > HissyPad's own site only. The extension's popup shows HissyPad's capture page in a frame, and needs the site as a host so the frame is signed in as the user is in this browser. A content script on the site's pages listens for one event from the HissyPad app, "the card was closed", and tells the extension so it can close its popup. It reads nothing from the page and runs on no other site.
 
-**Remote code:** No. Every script is in the package. The extension opens a page of hissypad.com in a window; it loads and runs no code from it.
+**Remote code:** No. Every script the extension runs is in the package. Its popup shows a page of hissypad.com in a frame; that page runs as the site, with none of the extension's rights, and the extension loads and runs no code from it.
 
 **Data usage.** Tick:
 
@@ -116,7 +116,7 @@ Then the three statements, all true, so tick all three:
 
 ## If the review asks
 
-- **"Why does it open a window on your site?"** The extension holds no sign-in on purpose. The site's capture page saves the line as the account signed in there, and what is handed to it goes in the address's fragment, which is in no request and no server log.
+- **"Why is your site in a frame in the popup?"** The extension holds no sign-in on purpose. The site's capture page saves the line as the account signed in there, and what is handed to it goes in the address's fragment, which is in no request and no server log.
 - **A test account.** The review may ask for one, since nothing can be saved signed out. The dashboard has a field for test instructions: give an account made for the review, never a real one.
 - **Broad host permissions.** There are none: no `<all_urls>`, no `tabs`. If a warning says otherwise, the zip is not the one from `pack.sh`.
 

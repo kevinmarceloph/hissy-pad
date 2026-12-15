@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add to HissyPad</title>
+<style>
+  /* The button's popup: the site's capture page, then the saved line's card, in a frame.
+     Chrome draws a popup no larger than 800 by 600; the card scrolls in what is left.
+     The paper's two colors are core's (packages/core/src/look.ts). */
+  html, body { margin: 0; padding: 0; background: #f7f4ec; }
+  body { width: 560px; height: 600px; overflow: hidden; }
+  iframe { display: block; width: 560px; height: 600px; border: 0; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1b1a17; } }
+</style>
+</head>
+<body>
+<iframe id="card" title="Add to HissyPad"></iframe>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

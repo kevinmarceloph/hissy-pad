@@ -1,13 +1,13 @@
 # HissyPad for Chrome
 
-A toolbar button, a key and a right click that put the page you are on in your HissyPad Inbox, then open the saved line's card so it can be edited right there. The design is in `PLAN.md` under "Capture" (section 8).
+A toolbar button, a key and a right click that put the page you are on in your HissyPad Inbox, then open the saved line's card under the button so it can be edited right there. The design is in `PLAN.md` under "Capture" (section 8).
 
 - **The button**, or **Alt+Shift+H**: the page's title and link, with what is selected as a line under it.
 - **Right click > Add to HissyPad**: on a link, that link; anywhere else, the page and the selection.
 
-A window opens on the line's card (its words, its pad, its hour, the lines under it). The line is saved before the card shows; Done or Cancel closes the window.
+The line's card (its words, its pad, its hour, the lines under it) opens in the popup under the button, since 2026-12-15 (a window of its own before). The line is saved before the card shows; Done or Cancel closes the popup, and so does a click anywhere else, with the line in the Inbox either way. A right click goes to the same popup; in a Chrome before 127, which cannot open it from a menu, it is a window as before.
 
-It holds no account and no token. It opens `https://hissypad.com/capture.html`, which saves as the account signed in to HissyPad in this browser, so sign in there first. What it sends is in the address's fragment, which is in no request and no server log.
+It holds no account and no token. It shows `https://hissypad.com/capture.html` in a frame (`popup.html`), which saves as the account signed in to HissyPad in this browser, so sign in there first. What it sends is in the address's fragment, which is in no request and no server log.
 
 ## Load it
 
