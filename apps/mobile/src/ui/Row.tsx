@@ -100,6 +100,16 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
     setWasEditing(isEditing)
     if (isEditing) setDraft(row.text)
   }
+  // Asked to place the caret again while it is being edited (editing.rev): if the store's
+  // words are not the draft's, they were written from outside the input, so take them.
+  // Keys typed right after Enter can reach the line before's input, and the store hands
+  // them on to this one (cmdTextChanged).
+  const rev = isEditing ? editing!.rev : null
+  const [seenRev, setSeenRev] = useState(rev)
+  if (seenRev !== rev) {
+    setSeenRev(rev)
+    if (rev !== null && wasEditing && draft !== row.text) setDraft(row.text)
+  }
   useEffect(() => {
     if (!isEditing) return
     // Do not reset the draft here: it is seeded on mount and keystrokes may already have

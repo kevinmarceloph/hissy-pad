@@ -419,8 +419,11 @@ export function cmdPasteInto(id: string, text: string): boolean {
 // the first newline) is written before the rest becomes lines, because cmdPasteInto drops
 // the row when the store still says it is empty.
 export function cmdTextChanged(id: string, text: string): string {
+  const late = lateText(id, text)
+  if (late !== null) return late
   const first = text.indexOf('\n')
   if (first < 0) {
+    entered.delete(id)
     cmdSetText(id, text)
     // The stored text, which an emoji turned into a category may have shortened.
     return usePad.getState().all[id]?.text ?? text
@@ -432,8 +435,46 @@ export function cmdTextChanged(id: string, text: string): string {
   }
   const flat = head + text.slice(first + 1)
   cmdSetText(id, flat)
+  const before = first === 0 && flat.length > 0
   cmdEnter(id, first)
+  const to = usePad.getState().editing?.id
+  if (to && to !== id) {
+    entered.delete(id)
+    entered.set(id, { at: first, to, rest: flat.slice(first), before })
+    if (entered.size > ENTERED_MAX) entered.delete(entered.keys().next().value!)
+  }
   return flat
+}
+
+// The lines Enter was last pressed in, by id: where the newline was, the line the caret went
+// to, and what was after the newline. A phone's input can outlive its Enter: until the new
+// line's input is up, the keys typed go to the old one, which still holds the newline, and
+// each of them arrived here as one more Enter (2026-12-15, the Oppo: "Mercury" typed right
+// after Enter left "M", "Me", "Mer"... as lines of their own).
+type Entered = { at: number; to: string; rest: string; before: boolean }
+const entered = new Map<string, Entered>()
+const ENTERED_MAX = 16
+
+// Text from an input whose Enter was already taken: what was typed after its newline is
+// the new line's. Answers with the old line's text as stored, or null when the text is not that.
+function lateText(id: string, text: string): string | null {
+  const was = entered.get(id)
+  const st = usePad.getState()
+  if (!was || st.editing?.id === id) return null
+  const row = st.rows[id]
+  const next = st.rows[was.to]
+  if (!row || !next || next.deletedAt !== null || text[was.at] !== '\n') return null
+  const tail = text.slice(was.at + 1)
+  const kept = tail.endsWith(was.rest)
+  // Enter at the start of a line left its words where they were and put a blank line above.
+  if (was.before ? !kept || row.text !== was.rest : text.slice(0, was.at) !== row.text) return null
+  const typed = was.before ? tail.slice(0, tail.length - was.rest.length) : tail
+  if (typed === next.text) return row.text
+  cmdTextChanged(was.to, typed)
+  const now = usePad.getState()
+  // The caret goes after what was typed, in front of what Enter carried down.
+  if (now.editing?.id === was.to && !typed.includes('\n')) edit(was.to, was.before || !kept ? 'end' : typed.length - was.rest.length)
+  return row.text
 }
 
 export function cmdPasteAfterSelection(text: string) {
