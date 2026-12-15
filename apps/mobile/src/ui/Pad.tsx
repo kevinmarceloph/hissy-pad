@@ -2,7 +2,7 @@
 // via a long press on a bullet. Drop resolution is core's resolveDrop over the rows'
 // measured layouts; this file only measures and draws.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { Animated, Keyboard, LayoutAnimation, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { Animated, Keyboard, LayoutAnimation, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
@@ -67,6 +67,7 @@ export function Pad() {
   const theme = useTheme()
   const kb = useKeyboardHeight()
   const insets = useSafeAreaInsets()
+  const screenTall = useWindowDimensions().height
   const liveRows = usePad((s) => s.rows)
   const liveEditing = usePad((s) => s.editing)
   const liveSelection = usePad((s) => s.selection)
@@ -608,8 +609,12 @@ export function Pad() {
           dimmed pad above it cancels. */}
       <Modal visible={picking !== null} animationType="fade" transparent onRequestClose={() => setPicking(null)} onDismiss={resumeEditing}>
         <Pressable accessibilityLabel="Cancel" onPress={() => setPicking(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' }} />
-        <View style={{ backgroundColor: theme.paper, paddingTop: 4, paddingBottom: insets.bottom }}>
+        {/* On a small phone the picker is taller than the screen, and its last part, Repeat,
+            was under the bottom edge with no way to it (Kevin, 2026-12-15): the sheet is no
+            taller than the screen under the status bar, and scrolls when it has more. */}
+        <View style={{ backgroundColor: theme.paper, paddingTop: 4, paddingBottom: insets.bottom, flexShrink: 1, maxHeight: Math.max(240, screenTall - insets.top - 24) }}>
           {picking && (
+            <ScrollView bounces={false} nestedScrollEnabled keyboardShouldPersistTaps="handled">
             <SlotPicker
               value={picking.value}
               count={picking.count}
@@ -628,6 +633,7 @@ export function Pad() {
                 setTimeout(() => setToast(null), 2500)
               }}
             />
+            </ScrollView>
           )}
         </View>
       </Modal>
