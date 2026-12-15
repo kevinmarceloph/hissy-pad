@@ -23,4 +23,4 @@ It works the same in Edge, Brave and Arc. The key is changed at `chrome://extens
 
 There is no build: the folder is the extension. After a change, press the reload arrow on its card at `chrome://extensions`. `link.js` has no chrome API and is tested from `apps/web/src/capture/share.test.ts`. To try it against a dev server, change `SITE` in `link.js` and the match in `manifest.json` to that server (do not commit that).
 
-For the store: zip the folder's files (not the folder itself, and without `link.d.ts` and this README) and upload the zip in the Chrome Web Store developer dashboard. Raise `version` in `manifest.json` for every upload.
+For the store: `./pack.sh` zips the files the browser loads (not the folder itself, and without `link.d.ts`, this README and `store/`) into `build/`, and `STORE.md` has the listing's words, the answers to the dashboard's forms and the steps. Raise `version` in `manifest.json` for every upload.

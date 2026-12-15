@@ -24,5 +24,8 @@ apps/mobile/android/
 apps/mac/.build/
 apps/mac/build/
 
+# The Chrome extension's zip for the store
+apps/chrome/build/
+
 # The category migration's dumps and mapping files: they hold pad content
 scripts/.merge/
