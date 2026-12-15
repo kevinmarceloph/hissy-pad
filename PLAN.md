@@ -610,6 +610,17 @@ Kevin's ask: recurring tasks like Things has them, set from the hour picker.
 - Not done: an end date, a count of times, a pause, "the last Friday of the month". The watch does not know `repeat` or `origin`; it shows a template as a line of Later, as it does a boomerang.
 - Columns: `repeat` and `origin` on `nodes` (migration `20261127020000_nodes_repeat.sql`), `PULL_EPOCH` 9.
 
+
+### Repeat as a tab, with a calendar's options, 2026-12-15
+
+Kevin: "move the repeat sheet into its own tab, and bring it closer to gcal's repeat options (day-of-week, nth day of week vs nth of month, 30/31/last day, etc.)". Built:
+
+- The hour picker has two tabs, When and Repeat. The Repeat tab carries the recurring mark when the line repeats, and its label says the rule.
+- A schedule in months falls on dates or on weekdays of the month's weeks. Dates: any of the 1st to the 31st (the 29th, 30th and 31st are a shorter month's last day, as before) and a Last day of its own. Weekdays: the first, second, third, fourth or last, of any weekdays, starting from the day it is.
+- The rule has two new lists, `weeks` and `days`, written only when it has them.
+
+Not built: an end for a rule (on a date, after so many), a year's own date, and a month's dates that skip a month that lacks them as Google Calendar does. A build from before reads a weekdays-of-the-month rule as the day the count started on, so every device should be on this build before one is made.
+
 ## Hours as a focus screen, round 4, 2026-11-27
 
 Kevin: turn the Hours tab into something to inhabit while getting things done (which the Today pad is for him now), and merge Today into it in time. Mobile first, and the web should look as focused.

@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Platform, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { daySlot, inTemplate, nightKey, nightSlot, repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, hourLabel, shiftDay, type Entry } from '@hissypad/core/hours';
-import { usePad } from '@hissypad/state';
+import { REPEAT_MARK, usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, slotPickerLines, type HoursStores } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
 import { drawHours } from './drawn';
 import { hourBox, Mark } from './Mark';
-import { RepeatSection } from './RepeatSection';
+import { RepeatSection, repeatSays } from './RepeatSection';
 import { Tap } from './Tap';
 import { LINE, ROW, SchemeContext, serif, SIZE, SMALL, useTheme } from './theme';
 
@@ -84,6 +84,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   // open: open, it has the room of the hours.
   const [lines] = useState(() => ids ?? slotPickerLines());
   const [repeating, setRepeating] = useState(false);
+  const says = usePad((s) => repeatSays(s.all, lines, clock()));
   const now = clock();
   const stores = useHours();
   // The hour a day starts at: a day runs from it to the same hour of the next.
@@ -275,12 +276,25 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
 
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
+      {/* When and how often are two tabs (Kevin, 2026-12-15; Repeat was a section under the
+          hours before, off the screen of a small phone). The Repeat tab says how the lines
+          repeat now, with the recurring mark, whichever tab is open. */}
+      {lines.length >= 1 && (
+        <View role="tablist" aria-label="When, or how often" style={[styles.tabs, { borderBottomColor: theme.line }]}>
+          <Tap role="tab" aria-selected={!repeating} aria-label="When" onPress={() => setRepeating(false)} style={[styles.tab, !repeating && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text numberOfLines={1} style={[styles.small, { color: !repeating ? theme.ink : theme.inkSoft }, !repeating && styles.tabOn]}>When</Text>
+          </Tap>
+          <Tap role="tab" aria-selected={repeating} aria-label={`Repeat: ${says}`} onPress={() => setRepeating(true)} style={[styles.tab, repeating && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text numberOfLines={1} style={[styles.small, { color: repeating ? theme.ink : theme.inkSoft }, repeating && styles.tabOn]}>{says === 'Does not repeat' ? 'Repeat' : `${REPEAT_MARK} Repeat`}</Text>
+          </Tap>
+        </View>
+      )}
       <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
         {title ?? (repeating ? (lines.length > 1 ? `Repeat these ${lines.length} lines` : 'Repeat this line') : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`)}
       </Text>
       <Text aria-live="polite" style={[styles.small, { color: theme.inkSoft }]}>
         {repeating
-          ? lines.length > 1 ? 'How often a new one of each is made.' : 'How often a new one of it is made.'
+          ? `${says}.`
           : run
           ? `${slotLabel(slotOf(run.from, run.to), today, start)}: let go to pick.`
           : warned
@@ -467,8 +481,8 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
         </Tap>
       </View>
       </>)}
-      {lines.length >= 1 && (
-        <RepeatSection id={lines[0]!} ids={lines} open={repeating} onToggle={() => setRepeating((was) => !was)} {...(onOpenTemplate ? { onOpenTemplate } : {})} clock={clock} />
+      {lines.length >= 1 && repeating && (
+        <RepeatSection id={lines[0]!} ids={lines} {...(onOpenTemplate ? { onOpenTemplate } : {})} clock={clock} />
       )}
       {repeating && (
         <View style={styles.actions}>
@@ -483,6 +497,9 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
 
 const styles = StyleSheet.create({
   sheet: { padding: 20, gap: 12, width: '100%' },
+  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -StyleSheet.hairlineWidth },
+  tabOn: { fontWeight: '700' },
   title: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE, fontWeight: '700' },
   body: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
