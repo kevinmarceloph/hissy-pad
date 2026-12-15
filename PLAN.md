@@ -750,6 +750,19 @@ Checked in Chromium (Playwright, the extension loaded with the site swapped for 
 
 Not checked: against the live site, where the card opens once the line has synced (the dev server had no server behind it, so the window showed the app waiting for the line); the button and the right click pressed by hand; the key. Not done: the Chrome Web Store listing (it needs Kevin's developer account; until then it is loaded unpacked from `apps/chrome`); "send all tabs"; the extension in Settings > Capture, which waits for a store link.
 
+### 9. The extension's card under its button, and the store listing (2026-12-15)
+
+Kevin, before publishing it: "can you make the capture window show up under the extension's button instead of on a new window?"
+
+- **The popup** (`popup.html`, `popup.js`, version 1.1.0): the button and its key open the browser's own popup under the button, 560 by 600 (a popup is 800 by 600 at most; the card scrolls in it). It is a frame on the site's capture page, handed the tab the button was pressed on, and the page goes on to the card in the same frame. The worker's `action.onClicked` is gone: with a popup it never fires.
+- **Why a frame works**: the frame is the site inside an extension's page, and Chrome gives it the site's own storage, not a partitioned copy, when the extension has the site as a host (the manifest says `host_permissions` for hissypad.com; in Chromium 156 the content script's matches were enough, with third-party cookies blocked too). So the frame is signed in as the browser is. The site sends no header against framing; one would break this.
+- **Closing**: Done or Cancel on the card says `CAPTURE_DONE`, `done.js` (now in frames too, `all_frames`) passes it on, and the popup closes itself. A click anywhere else closes a popup, as the browser does for all of them: the line is saved before the card shows, and the card writes each change as it is made.
+- **The right click** goes to the same popup: the worker keeps what was chosen, opens the popup (`chrome.action.openPopup`, Chrome 127 and later) and the popup asks for it (`capture-chosen`). Where the popup cannot be opened from there it is a window of its own, as before, closed by the worker.
+- **The store**: `apps/chrome/STORE.md` has the listing's words, the answers to the dashboard's forms and the steps; `pack.sh` makes the zip; `store/` has a screenshot and a promo tile. Nothing was submitted: it needs Kevin's developer account.
+
+Checked in Chromium 156 (Playwright, the extension loaded from the folder, against the live site with no account): the popup's page shown in a tab had the capture page in its frame, the frame read a value a tab of the site had put in `localStorage`, went on to a line's card when sent to `/?card=`, and Done closed it; the right click's handler opened the real popup, which asked the worker for the link. Not checked: the button, the key and the menu pressed by hand; signed in (the whole way from a press to a saved line's card); Chrome before 127; Edge, Brave and Arc.
+
+
 ### 7. A YouTube playlist from an export (answered 2026-12-01, not built)
 
 Kevin asked whether a playlist can be exported and the export processed. Yes, three ways, looked up on 2026-12-01:
@@ -1423,6 +1436,15 @@ Not built, in the order it is wanted:
 3. The terms' "Payments and refunds" (the price, Paddle as the seller, how to cancel, the refund rule, which is Kevin's to choose) and the lander's "Billing is not open yet".
 4. The phone: a Sync row that says the state and sends the user to the site. No purchase in the app.
 5. Kevin's own account marked subscribed by hand, the Live catalog, keys and destination, and Paddle's verification of the account and of hissypad.com.
+
+### The first sandbox purchase, 2026-12-15
+
+Kevin bought the subscription in the sandbox from a local run against the hosted project. Paddle took the payment and the webhook wrote the row, and two faults showed, fixed in `20261215000000_subscriptions_fixes.sql`:
+
+- `sync_state()` answered `free` for a subscribed account while billing had not opened, so Settings kept offering the checkout and no Manage, and a second subscription was bought. A subscription is read first now.
+- `apply_paddle_subscription` answered an error to one of a new subscription's first two events (Paddle sends `created` and `activated` together, and both calls inserted). Paddle sent it again and nothing was lost; the insert that loses now goes on to read the other's row.
+
+The second sandbox subscription was cancelled by hand. Still not seen: Manage opening the portal.
 
 ## The chimes that rang, 2026-12-15
 

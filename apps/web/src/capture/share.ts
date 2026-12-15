@@ -2,7 +2,8 @@
 //
 // The page is opened four ways: by the bookmarklet (a window of its own, the link and title
 // in the fragment so they are in no request and no server log), by the Chrome extension
-// (apps/chrome: the same fragment, in a window the extension opens), by the installed app's
+// (apps/chrome: the same fragment, in a frame in the popup under its button, or in a window
+// the extension opens), by the installed app's
 // share target on Android (the manifest's share_target, which can only send a query
 // string), and by hand. Both the fragment and the query are read; the fragment wins.
 
@@ -20,14 +21,15 @@ export const CAPTURE_WINDOW = 'hissypad'
 // The window is as large as the card it goes on to (Kevin, 2026-12-11: no stop on the way).
 export const CAPTURE_SIZE = { width: 560, height: 720 }
 
-// A window the Chrome extension opened has neither that name nor an opener, so the
-// extension says so in the fragment (`window=1`) and the page takes the name itself.
+// The Chrome extension's popup frame, or a window it opened, has neither that name nor an
+// opener, so the extension says so in the fragment (`window=1`) and the page takes the name itself.
 export function ownWindow(hash: string): boolean {
   return new URLSearchParams(hash.replace(/^#/, '')).get('window') === '1'
 }
 
-// The app says with this event that the card in a capture window was closed: a window the
-// extension opened may not close itself, so the extension listens for it (apps/chrome/done.js).
+// The app says with this event that the card in a capture window was closed: the extension's
+// popup frame and a window it opened may not close themselves, so the extension listens for
+// it (apps/chrome/done.js).
 export const CAPTURE_DONE = 'hissypad:capture-done'
 
 export function readShare(search: string, hash: string): Shared | null {
