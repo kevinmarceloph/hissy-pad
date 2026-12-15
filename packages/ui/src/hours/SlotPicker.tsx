@@ -276,11 +276,11 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
       <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
-        {title ?? (repeating ? 'Repeat this line' : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`)}
+        {title ?? (repeating ? (lines.length > 1 ? `Repeat these ${lines.length} lines` : 'Repeat this line') : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`)}
       </Text>
       <Text aria-live="polite" style={[styles.small, { color: theme.inkSoft }]}>
         {repeating
-          ? 'How often a new one of it is made.'
+          ? lines.length > 1 ? 'How often a new one of each is made.' : 'How often a new one of it is made.'
           : run
           ? `${slotLabel(slotOf(run.from, run.to), today, start)}: let go to pick.`
           : warned
@@ -467,8 +467,8 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
         </Tap>
       </View>
       </>)}
-      {lines.length === 1 && (
-        <RepeatSection id={lines[0]!} open={repeating} onToggle={() => setRepeating((was) => !was)} {...(onOpenTemplate ? { onOpenTemplate } : {})} clock={clock} />
+      {lines.length >= 1 && (
+        <RepeatSection id={lines[0]!} ids={lines} open={repeating} onToggle={() => setRepeating((was) => !was)} {...(onOpenTemplate ? { onOpenTemplate } : {})} clock={clock} />
       )}
       {repeating && (
         <View style={styles.actions}>

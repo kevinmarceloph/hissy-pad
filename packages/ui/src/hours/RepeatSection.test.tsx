@@ -17,14 +17,39 @@ beforeEach(async () => {
 });
 
 describe('the hour picker\'s Repeat section', () => {
-  it('is one line until opened, and is not there for several lines', async () => {
+  it('is one line until opened', async () => {
     const one = await render(<SlotPicker value={null} ids={[id('buy milk')]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
     expect(screen.getByRole('button', { name: 'Repeat: Does not repeat' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('radiogroup', { name: 'How it repeats' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Hours' })).toBeTruthy();
     one.unmount();
-    await render(<SlotPicker value={null} count={2} ids={[id('buy milk'), id('water the plants')]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
-    expect(screen.queryByRole('button', { name: /^Repeat:/ })).toBeNull();
+  });
+
+  it('gives several lines one rule, each a recurring item of its own', async () => {
+    const milk = id('buy milk');
+    const plants = id('water the plants');
+    const ferns = id('the ferns');
+    // The ferns are under the plants: part of that item, not one of their own.
+    await render(<SlotPicker value={null} count={3} ids={[plants, ferns, milk]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Repeat: Does not repeat' }));
+    expect(screen.getByRole('heading', { name: 'Repeat these 3 lines' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'day' }));
+    expect(repeatOf(milk)).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Repeat 3 lines: every day' }));
+    expect(repeatOf(milk)?.role).toBe('instance');
+    expect(repeatOf(plants)?.role).toBe('instance');
+    expect(repeatOf(ferns)).toBeNull();
+    expect(repeatOf(milk)!.templateId).not.toBe(repeatOf(plants)!.templateId);
+    expect(Object.values(all()).filter((r) => r.repeat)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Repeat: 2 of 3 repeat' })).toBeTruthy();
+    // Pressed again with another rule, the two that repeat take it; nothing new is made.
+    await fireEvent.press(screen.getByRole('radio', { name: 'week' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Repeat 3 lines: every week' }));
+    expect(Object.values(all()).filter((r) => r.repeat)).toHaveLength(2);
+    expect(parseRepeat(all()[repeatOf(milk)!.templateId]!.repeat)!.unit).toBe('w');
+    await fireEvent.press(screen.getByRole('button', { name: 'Unlink these' }));
+    expect(repeatOf(milk)).toBeNull();
+    expect(repeatOf(plants)).toBeNull();
   });
 
   it('makes the line recurring from a draft, then writes each change to the rule', async () => {

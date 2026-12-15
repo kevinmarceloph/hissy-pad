@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ordinal, WEEKDAYS, KEEP_WORDS, REPEAT_DEFAULT, REPEAT_KEEPS, REPEAT_MAX, REPEAT_UNITS, repeatLabel, repeatLink, unitWord, type RepeatChoice } from '@hissypad/core';
-import { cmdMakeRepeat, cmdOpenTemplate, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatWords, usePad } from '@hissypad/state';
+import { cmdMakeRepeat, cmdOpenTemplate, cmdRepeatMany, cmdSetRepeat, cmdStopRepeat, cmdUnlinkRepeat, repeatWords, usePad } from '@hissypad/state';
 
 import { Tap } from './Tap';
 import { LINE, ROW, serif, SIZE, SMALL, useTheme } from './theme';
@@ -9,6 +9,10 @@ import { LINE, ROW, serif, SIZE, SMALL, useTheme } from './theme';
 type Props = {
   // The line the hour picker was opened on.
   id: string;
+  // Every line it was opened on, when there are several (Kevin, 2026-12-15: the section
+  // was hidden for a selection): one rule for all of them, a draft until its button is
+  // pressed, which makes each line a recurring item of its own.
+  ids?: readonly string[];
   // Open or shut: shut it is one line that says how the line repeats. The hour picker
   // gives the room of its hours to it while it is open.
   open: boolean;
@@ -26,11 +30,14 @@ type Props = {
 // does not repeat yet it is a draft until the button under it is pressed.
 // An instance also has the way to its template (kept in Later, where its lines can be
 // edited for the ones to come) and Unlink, which makes it an ordinary line again.
-export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () => new Date() }: Props) {
+export function RepeatSection({ id, ids, open, onToggle, onOpenTemplate, clock = () => new Date() }: Props) {
   const theme = useTheme();
   const all = usePad((s) => s.all);
-  const link = repeatLink(all, id);
-  const [draft, setDraft] = useState<RepeatChoice>(REPEAT_DEFAULT);
+  const many = ids && ids.length > 1 ? ids.filter((one) => all[one] && !all[one]!.pad) : null;
+  const links = many ? many.map((one) => repeatLink(all, one)) : [];
+  // With several lines nothing here is one line's: the rule is a draft for all of them.
+  const link = many ? null : repeatLink(all, id);
+  const [draft, setDraft] = useState<RepeatChoice>(() => links.find((l) => l)?.rule ?? REPEAT_DEFAULT);
   const choice: RepeatChoice = link ? link.rule : draft;
   const change = (patch: Partial<RepeatChoice>) => {
     const next = { ...choice, ...patch };
@@ -40,7 +47,7 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
   // On a phone the section can be taller than the screen (a month's days): it scrolls.
   const tall = useWindowDimensions().height;
   const row = all[id];
-  if (!row || row.pad) return null;
+  if (many ? many.length === 0 : !row || row.pad) return null;
   const on = choice.on ?? [];
   // One day of the week or of the month: in or out of the days it falls on.
   const day = (value: number, label: string, name: string, small = false) => {
@@ -59,7 +66,18 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
     );
   };
 
-  const says = link ? repeatWords(link.templateId, clock()) : 'Does not repeat';
+  // Several lines: the rule they all have, or how many of them repeat.
+  const linked = links.filter((l) => l);
+  const labels = new Set(linked.map((l) => repeatLabel(l!.rule)));
+  const says = many
+    ? linked.length === 0
+      ? 'Does not repeat'
+      : linked.length === many.length && labels.size === 1
+        ? [...labels][0]!
+        : `${linked.length} of ${many.length} repeat`
+    : link
+      ? repeatWords(link.templateId, clock())
+      : 'Does not repeat';
   const radio = (on: boolean, label: string, onPress: () => void) => (
     <Tap
       key={label}
@@ -95,6 +113,11 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
       </Tap>
       {open && (
         <ScrollView style={Platform.OS === 'web' || tall <= 0 ? null : { maxHeight: Math.max(240, tall - 330) }} contentContainerStyle={styles.inside} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+          {many && (
+            <Text style={[styles.small, { color: theme.inkSoft }]}>
+              One rule for the {many.length} lines: each is a recurring item of its own.{linked.length > 0 ? ' The ones that repeat already take this rule too.' : ''}
+            </Text>
+          )}
           {link && (
             <Text style={[styles.small, { color: theme.inkSoft }]}>
               {link.role === 'template'
@@ -175,7 +198,9 @@ export function RepeatSection({ id, open, onToggle, onOpenTemplate, clock = () =
             )}
           </View>
           <View style={styles.row}>
-            {!link && plain(`Repeat: ${repeatLabel(choice).replace(/^./, (c) => c.toLowerCase())}`, () => cmdMakeRepeat(id, choice, clock()), true)}
+            {many && plain(`Repeat ${many.length} lines: ${repeatLabel(choice).replace(/^./, (c) => c.toLowerCase())}`, () => cmdRepeatMany(many, choice, clock()), true)}
+            {many && links.some((l) => l?.role === 'instance') && plain('Unlink these', () => cmdUnlinkRepeat(many, clock()))}
+            {!many && !link && plain(`Repeat: ${repeatLabel(choice).replace(/^./, (c) => c.toLowerCase())}`, () => cmdMakeRepeat(id, choice, clock()), true)}
             {link?.role === 'instance' &&
               plain('Go to the template', () => {
                 if (cmdOpenTemplate(id)) onOpenTemplate?.();
