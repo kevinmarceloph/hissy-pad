@@ -20,7 +20,7 @@
 // come from the template's ids and the day (derivedId), and its rows are stamped with the
 // moment that day started, as a boomerang's delivery is.
 import type { NodeRow, OpCtx, Rows } from './types'
-import { buildIndex, byOutline, descendantIds, isLive } from './tree'
+import { buildIndex, byOutline, descendantIds, isLive, topmost } from './tree'
 import { insertAt, lastPinned, remove } from './ops'
 import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
@@ -306,6 +306,24 @@ export function makeRepeat(all: Rows, ctx: OpCtx, id: string, choice: RepeatChoi
   // As it is now: placing the template may have re-ranked it, when the line is at the root itself.
   next[id] = { ...next[id]!, origin: top.id, updatedAt: ctx.now() }
   return { rows: next, templateId: top.id }
+}
+
+// One rule for several lines (Kevin, 2026-12-15): each line that does not repeat yet becomes
+// a recurring item of its own, and one that already does (a template, or an instance of
+// one) has its template's rule changed. A line picked with a line it is under is left to
+// that one: it is part of its item.
+export function repeatMany(all: Rows, ctx: OpCtx, ids: readonly string[], choice: RepeatChoice, today: string, start: number): Rows {
+  let out = all
+  const set = new Set<string>()
+  for (const id of topmost(buildIndex(all), ids)) {
+    const link = repeatLink(out, id)
+    if (!link) out = makeRepeat(out, ctx, id, choice, today, start).rows
+    else if (!set.has(link.templateId)) {
+      set.add(link.templateId)
+      out = setRepeat(out, ctx, link.templateId, choice, today)
+    }
+  }
+  return out
 }
 
 function clean(c: RepeatChoice): Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep' | 'on'> {

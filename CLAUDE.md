@@ -78,6 +78,7 @@ Since 2026-11-27 a line can be made a recurring item from the hour picker's Repe
 - The next instance is made as soon as none is open (Kevin, 2026-12-04): crossing out or archiving the last one makes the one for its next day right then, given to that day, so Today lists it under Future Dates (`spawnUpcoming` in core, from `commit` in the same undo step and at the end of `deliverRepeats`). Its id is the delivery's `derivedId(template, day)`, so on its day the delivery takes it as that day's instance (it is left out of "still open" for `keep`). From `commit` it brings back a row of that id an undo deleted (`revive`). Only for a day still ahead; no dot.
 - The template keeps its own hours (Kevin, 2026-12-03): hours set on an instance or its lines are that one's alone and never reach the template (from 2026-11-29 until then they did, through `mirrorHours` and `learnHours`, both gone). A template's hours change only when set on the template.
 - A schedule's chosen days are `on` in the rule (weekdays for weeks, days of the month for months); the day math is `onOrAfter` and `nextAfter`, never done by hand.
+- With several lines picked the Repeat section is one rule for all of them (Kevin, 2026-12-15; hidden for a selection before): a draft until its button is pressed, then `cmdRepeatMany` (`repeatMany` in core) makes each line a recurring item of its own in one undo step, changes the rule of the ones that repeat already, and leaves a line picked with the line it is under to that one.
 - The watch does not know `repeat` or `origin`.
 
 ## Today is a view
