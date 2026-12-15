@@ -36,7 +36,11 @@ function fileList(): Plugin {
 // The build's name in a crash report: the commit Render built (RENDER_GIT_COMMIT), or CI's.
 process.env.VITE_RELEASE ??= process.env.RENDER_GIT_COMMIT ?? process.env.GITHUB_SHA ?? ''
 
+// What Settings says at its foot (src/platform/build.ts): the commit and when this was built.
+const BUILD = { commit: process.env.VITE_RELEASE || null, built: Date.now() }
+
 export default defineConfig({
+  define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [
     react(),
     VitePWA({
