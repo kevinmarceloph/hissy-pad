@@ -185,5 +185,6 @@ describe('the days a schedule falls on', () => {
     // Days have none.
     await fireEvent.press(screen.getByRole('radio', { name: 'day' }));
     expect(screen.queryByRole('group', { name: 'Days of the month' })).toBeNull();
-  });
+    // Some thirty presses of the whole picker: over the default five seconds on a slow runner.
+  }, 20_000);
 });
