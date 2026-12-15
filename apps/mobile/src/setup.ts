@@ -8,12 +8,13 @@ if (!g.crypto?.randomUUID) g.crypto = { ...(g.crypto ?? {}), randomUUID }
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Clipboard from 'expo-clipboard'
-import { bindAuth, configureLocalStore, configureWipe, initLog, initPrefs, refreshClipboard, setClipboard, setClipboardProbe, setClipboardReader, setImageSharer, setLogEnabled, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, configureBuild, setUpdater, configureLocalStore, configureWipe, initLog, initPrefs, refreshClipboard, setClipboard, setClipboardProbe, setClipboardReader, setImageSharer, setLogEnabled, setSyncTriggers } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createSqliteStore } from './local/sqlite'
 import { mobileChimes } from './chimes'
 import { supabase } from './supabase'
 import { startReports } from './report'
+import { phoneBuild, phoneUpdater } from './update'
 import { shareOnPhone } from './ui/ShareShot'
 
 let done = false
@@ -68,6 +69,9 @@ export async function setupApp() {
   configureWipe(store.wipe)
   configureHoursBackend(store.hours)
   configureChimes(mobileChimes())
+  // Which build this is and how it gets a newer one, for what the server requires (floor.ts).
+  configureBuild(phoneBuild())
+  setUpdater(phoneUpdater)
   bindAuth(supabase)
   startReports()
 }

@@ -10,6 +10,7 @@ import { SAMPLE_TEXTS } from './sample'
 import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hours'
 import { deliverBoomerangs } from './boomerang'
 import { setSyncPlan, syncPaused, syncStatus, type SyncStatus as Plan } from './billing'
+import { blocked, bootUpdate, bringUpdate, checkFloor, clearBlock } from './floor'
 
 let engine: SyncEngine | null = null
 let detachWindow: (() => void) | null = null
@@ -158,6 +159,30 @@ export function planRead(status: Plan) {
 }
 const PLAN_EVERY = 60_000
 
+// What the server requires of a build (floor.ts), read before a session's first sync, when
+// the app wakes, and when the server has refused a push (the floor was raised while the app
+// was open). A build under it stops both engines and asks for an update; one that is no
+// longer under it starts them again.
+const UPDATE_GRACE = 15_000
+let floorClient: SupabaseClient | null = null
+let floorReadAt = 0
+let restart: (() => void) | null = null
+export async function refreshFloor(): Promise<void> {
+  const client = floorClient
+  if (!client) return
+  floorReadAt = Date.now()
+  const was = blocked()
+  const block = await checkFloor(client)
+  if (client !== floorClient) return
+  if (block) {
+    if (!was) {
+      stopSync()
+      stopHoursSync()
+    }
+    void bringUpdate()
+  } else if (was) restart?.()
+}
+
 export function startSync(remote: Remote, opts: { pageSize?: number; join?: string } = {}) {
   stopSync()
   let join = opts.join ?? null
@@ -177,6 +202,7 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
       if (!prev || prev.state !== status.state || prev.pending !== status.pending || prev.error !== status.error) log('sync:status', status)
       usePad.setState({ sync: status })
       if (status.state === 'error' && !syncPaused() && Date.now() - planReadAt > PLAN_EVERY) void refreshPlan()
+      if (status.state === 'error' && Date.now() - floorReadAt > PLAN_EVERY) void refreshFloor()
       if (join !== null && status.state === 'idle' && status.lastSyncAt !== null) {
         const who = join
         join = null
@@ -189,6 +215,7 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
     void engine?.sync()
     void deliverBoomerangs().catch(() => {})
     void refreshPlan()
+    void refreshFloor()
   })
   engine.start()
 }
@@ -235,8 +262,30 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
     if (n !== turn) return
     usePad.setState({ session, joining, pulled: 0 })
     planClient = session ? client : null
-    if (!session) setSyncPlan(null)
+    floorClient = session ? client : null
+    restart = session ? () => void apply(session) : null
+    if (!session) {
+      setSyncPlan(null)
+      clearBlock()
+    }
     if (session) {
+      // Nothing is synced by a build that should not: a newer bundle is looked for first,
+      // then the server is asked what it requires (floor.ts). While this build is under
+      // that, the engines stay stopped and the apps draw the update's screen.
+      const coming = await bootUpdate()
+      const block = await checkFloor(client)
+      if (n !== turn) return
+      if (block) {
+        stopSync()
+        stopHoursSync()
+        void bringUpdate()
+        return
+      }
+      // A bundle on its way in starts the app again; should that not happen, sync goes on.
+      if (coming) {
+        await new Promise((r) => setTimeout(r, UPDATE_GRACE))
+        if (n !== turn) return
+      }
       void refreshPlan()
       startSync(createSupabaseRemote(client, session.user.id), joining ? { join: session.user.id } : {})
       startHoursSync(client, session.user.id)

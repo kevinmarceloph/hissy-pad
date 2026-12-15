@@ -231,6 +231,17 @@ Since 2026-12-15 `/admin.html` lists the accounts for whoever runs the service (
 - It only reads. Anything that acts on an account from there is a decision for Kevin.
 - It is a page of its own (`apps/web/src/admin`, no React, no store) that nothing in the app links to; `accounts.ts` has no DOM so its test can run it.
 
+## Old builds and new data
+
+Since 2026-12-15 a build leaves alone what it cannot read (details in `PLAN.md` under "Old builds leave new data alone"). The rules that bite:
+
+- A change that gives stored data a shape a build from before would read wrongly raises `DATA_VERSION` (`packages/core/src/version.ts`, repeated in the watch's `Remote.swift`), and the data says the version it needs where it can: a repeat rule's `v`, written by `formatRepeat` only for a rule that uses the new thing (`ruleNeeds`). A new column a build merely does not know is still `PULL_EPOCH`'s.
+- A rule past this build's version is no rule: ask `unread(row)`, never parse it another way. Nothing may write such a row (`keepUnread` in `commit` takes it back; a new way to write rows that does not go through `commit` has to ask too), and the server's write trigger keeps the rule whoever writes.
+- The floor (`client_floor`, read through `sync_floor()`) is written by hand and by nothing else. Raising it is Kevin's go, never part of a change, and only after the builds that pass it are out.
+- While `blocked()` (state's `floor.ts`) the engines are stopped, nothing is delivered and each app draws `UpdateNeeded` and nothing else: a new root-level screen stays behind it, as behind `Joining`, and anything new that writes rows on its own asks `blocked()` first.
+- Nothing may sync before `bindAuth` has asked for an update and read the floor. A platform's updater (`setUpdater`) answers true only when the app is about to start again.
+- A new table a client syncs gets the two "current clients" policies beside its own.
+
 ## Crash reports
 
 Since 2026-12-14 a signed-in device sends a crash report to Sentry when the code breaks, and the functions do too (details, the table of surfaces and what is not built in `PLAN.md` under "Crash reports and monitoring"). The rules that bite:

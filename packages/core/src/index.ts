@@ -131,12 +131,13 @@ export { inlineSpans, linkHost, shortLinks, URL_RE, type InlineSpan } from './in
 export { shareLines, sharePieces, type ShareLine, type SharePiece } from './sharecard'
 export { TEXT_SIZE, LINE_RATIO_WEB, LINE_WEB, LINE_NATIVE, PAPER_LIGHT, PAPER_DARK, type PaperColors } from './look'
 export {
-  parseRepeat, formatRepeat, isTemplate, makeRepeat, setRepeat, setRepeatSlot, stopRepeat, unlinkRepeat, settleRepeats, deliverRepeats, spawnUpcoming, comingRepeats, nextRepeatDay,
+  parseRepeat, formatRepeat, repeatNewer, unread, keepUnread, isTemplate, makeRepeat, setRepeat, setRepeatSlot, stopRepeat, unlinkRepeat, settleRepeats, deliverRepeats, spawnUpcoming, comingRepeats, nextRepeatDay,
   repeatLink, repeatMany, LAST_DAY, LAST_WEEK, MONTH_WEEKS, WEEK_WORDS, inTemplate, slotOnDay, repeatLabel, repeatNote, repeatSlot, unitWord, addUnits, nextAfter, onOrAfter, daysBetween, shiftSlot, slotStartDay, derivedId,
   WEEKDAYS, ordinal, REPEAT_DEFAULT, REPEAT_UNITS, REPEAT_KEEPS, REPEAT_MAX, KEEP_WORDS,
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
 export { SITE, OLD_HOSTS, movedUrl } from './site'
 export { buildLines, type BuildInfo } from './build'
+export { DATA_VERSION, DATA_HEADER, dataSaid, dataHeaders, versionBefore, readFloor, blockFor, blockSaid, type Floor, type FloorPlatform, type ClientBuild, type Block } from './version'
 export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
 export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'

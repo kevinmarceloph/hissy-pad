@@ -1,7 +1,7 @@
 // Recurring items (core/repeat.ts): the commands the hour picker's Repeat section runs. A
 // line made recurring gets a template under Later and is its first instance; the rule is
 // the template's, so changing it from an instance changes it for every one to come.
-import { makeRepeat, repeatMany, parseRepeat, repeatLink, repeatNote, setRepeat, stopRepeat, unlinkRepeat, type RepeatChoice, type RepeatLink, type Rows } from '@hissypad/core'
+import { unread, makeRepeat, repeatMany, parseRepeat, repeatLink, repeatNote, setRepeat, stopRepeat, unlinkRepeat, type RepeatChoice, type RepeatLink, type Rows } from '@hissypad/core'
 import { dayOf } from '@hissypad/core/hours'
 
 import { applyAll, usePad } from './store'
@@ -76,10 +76,14 @@ export function cmdOpenTemplate(id: string): boolean {
 // comes ("↻ Every week, next Tue, Dec 8"), an instance the mark alone, any other line nothing.
 // A string, so a row can select it from the store.
 export const REPEAT_MARK = '↻'
+export const UNREAD_SAID = 'Update to edit'
+export const UNREAD_TITLE = 'Made by a newer version of HissyPad. Update this one to change it.'
 export function repeatMark(all: Rows, id: string, now: Date = new Date()): string {
   const r = all[id]
   if (!r || (!r.repeat && !r.origin)) return ''
   if (r.repeat) {
+    // A rule from a later build: the line is shown and not changed (core's keepUnread).
+    if (unread(r)) return `${REPEAT_MARK} ${UNREAD_SAID}`
     if (!parseRepeat(r.repeat)) return ''
     const { today, start } = clock(now)
     return `${REPEAT_MARK} ${repeatNote(all, id, today, start)}`

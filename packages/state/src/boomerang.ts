@@ -11,6 +11,7 @@ import { dayOf, shiftDay } from '@hissypad/core/hours'
 import { applyAll, applyQuiet, archiveShown, dayNow, getLocalStore, refreshDay, setAfterSettle, setDayClock, usePad } from './store'
 import { clearSelection, holdEditing, stopEditing, targets } from './selection'
 import { hoursIfOpen, openHours } from './hours'
+import { blocked } from './floor'
 
 // The hour a day starts at: Hours' setting, which follows the account.
 async function dayStart(): Promise<number> {
@@ -196,6 +197,8 @@ export const lastBoomerangDays = () => distance
 // something due. Left out of undo: it is not an edit. Returns 0: no line "comes back" any
 // more (until 2026-12-09 this moved the lines that were out back to the Inbox).
 export async function deliverBoomerangs(now: Date = new Date()): Promise<number> {
+  // A build the server has said is too old makes nothing of rows it may read wrongly.
+  if (blocked()) return 0
   refreshDay()
   if (boomerangGroups(usePad.getState().all).length === 0) return 0
   const start = await dayStart()
