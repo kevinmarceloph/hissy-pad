@@ -20,6 +20,7 @@ import { createFlagStore, type FlagsStore } from './flag-store';
 import { createSupabaseRemote } from './remote';
 import { cmdSlotAdd } from './slots';
 import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from '@hissypad/core';
+import { syncPaused } from '../billing';
 import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
 export * from './chime-log';
@@ -298,6 +299,7 @@ async function startEngine(stores: HoursStores, remote: Remote, userId: string) 
       void stores.day.getState().refresh();
     },
     onStatus: (status) => syncStore.setState({ status }),
+    mayPush: () => !syncPaused(),
   });
   syncStore.setState({ status: engine.status() });
   engine.start();

@@ -206,9 +206,11 @@ Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): expor
 
 ## Paid sync
 
-Since 2026-12-14 the server knows who has paid, through Paddle (details, the sandbox's ids and what is not built in `PLAN.md` under "Paid sync, the plumbing"). Nothing is enforced yet. The rules that bite:
+Since 2026-12-14 the server knows who has paid, through Paddle (details, the sandbox's ids and what is not built in `PLAN.md` under "Paid sync, the plumbing" and "A lapsed account reads and does not write"). The rules that bite:
 
 - `subscriptions` is written by Paddle's webhook alone, through `apply_paddle_subscription` (`supabase/functions/paddle`). No client, no other function and no hand writes a row there, except Kevin's own account.
+- A lapsed account reads and does not write (2026-12-15): the insert and update policies of `nodes` and the three hours tables ask `can_sync()`, and the `capture` function asks `sync_state` and answers 402. A new table a client syncs gets the same two policies, and a new function that writes for an account asks too. Nothing is lapsed while billing is off.
+- A device of a lapsed account sends nothing and keeps its changes (`syncPaused()` in `state/billing.ts`, asked by both engines through `mayPush`; the plan is read by `refreshPlan` in `state/sync.ts`). Never mark a row clean or drop it because the server refused it: what waits is sent when the account is paid for. The sync line says it through `syncLine`'s third argument. The watch and Siri's add do not know the plan: the server refuses them and they keep what they have queued.
 - Billing is off until `billing.opened_at` is set: `sync_status()` answers `free` and nobody is on a trial's clock. Setting it is Kevin's go, never part of a change.
 - The trial is ours: 30 days from the account's first day or from the day billing opened, whichever is later, with no card. Paddle's price has no trial; do not add one.
 - The function checks `Paddle-Signature` over the body as it was sent, so read the body as text before parsing it. It answers 200 to an event it has no use for, since an error has Paddle send it again.

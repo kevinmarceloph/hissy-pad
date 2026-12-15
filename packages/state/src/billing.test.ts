@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canManage, canSubscribe, checkoutOrder, paddleKeys, paddleSandbox, portalLink, readSyncStatus, syncSaid, syncStatus } from './billing'
+import { canManage, canSubscribe, checkoutOrder, paddleKeys, paddleSandbox, portalLink, readSyncStatus, setSyncPlan, syncPaused, syncSaid, syncStatus } from './billing'
 
 const NOW = Date.parse('2026-12-14T00:00:00Z')
 const rpc = (answer: { data: unknown; error: unknown }) => ({ rpc: async () => answer }) as never
@@ -62,5 +62,19 @@ describe('Settings > Sync', () => {
     expect(await portalLink(fn({ data: { url: 'https://paddle.com.example.test/x' }, error: null }))).toBeNull()
     expect(await portalLink(fn({ data: null, error: { message: '404' } }))).toBeNull()
     expect(await portalLink({ functions: { invoke: async () => { throw new Error('offline') } } } as never)).toBeNull()
+  })
+
+  it('sync is paused for a lapsed account only, and says when it no longer is', () => {
+    const at = (state: 'free' | 'trial' | 'active' | 'lapsed') => ({ state, until: null, ends: null, late: false })
+    expect(setSyncPlan(null)).toBe(false)
+    expect(syncPaused()).toBe(false)
+    expect(setSyncPlan(at('trial'))).toBe(false)
+    expect(syncPaused()).toBe(false)
+    expect(setSyncPlan(at('lapsed'))).toBe(false)
+    expect(syncPaused()).toBe(true)
+    expect(setSyncPlan(at('lapsed'))).toBe(false)
+    expect(setSyncPlan(at('active'))).toBe(true)
+    expect(syncPaused()).toBe(false)
+    setSyncPlan(null)
   })
 })

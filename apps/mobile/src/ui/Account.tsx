@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
-import { usePad, requestSync, syncLine } from '@hissypad/state'
+import { usePad, requestSync, syncLine, useSyncPaused } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { signOutOthers } from '../widget'
 import { clearShareToken } from '../capture'
@@ -65,6 +65,7 @@ async function completeAuthFromUrlOnce(url: string): Promise<string | null> {
 export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnly?: boolean }) {
   const session = usePad((s) => s.session)
   const sync = usePad((s) => s.sync)
+  const paused = useSyncPaused()
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState<string | null>(null)
 
@@ -91,7 +92,7 @@ export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnl
   if (statusOnly) {
     return (
       <View style={s.footRow}>
-        <Text style={[s.foot, { color: theme.inkMute }]}>{session ? `${syncLine(sync)} ` : 'Saved on this phone. Sign in from the menu to sync.'}</Text>
+        <Text style={[s.foot, { color: theme.inkMute }]}>{session ? `${syncLine(sync, true, paused)} ` : 'Saved on this phone. Sign in from the menu to sync.'}</Text>
         {session && sync?.state === 'error' && <Pressable onPress={requestSync}><Text style={[s.foot, { color: theme.link }]}>Retry</Text></Pressable>}
       </View>
     )
@@ -124,7 +125,7 @@ export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnl
     )
   }
 
-  const line = syncLine(sync)
+  const line = syncLine(sync, true, paused)
   return (
     <View style={s.footRow}>
       <Text style={[s.foot, { color: theme.inkMute }]}>{line} </Text>

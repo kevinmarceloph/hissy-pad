@@ -41,6 +41,9 @@ export type SyncEngineOptions = {
   // Rows from the server replaced or added local ones: reload what is on screen.
   onPulled?: () => void;
   onStatus?: (status: SyncStatus) => void;
+  // Asked before every push. False: nothing is sent, and the rows wait as they are (an
+  // account whose sync is not paid for still reads; the server would refuse its writes).
+  mayPush?: () => boolean;
   now?: () => number;
   pageSize?: number;
   debounceMs?: number;
@@ -137,9 +140,11 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
       // runs. The first failure is reported once what could be done is done.
       const failures: unknown[] = [];
       const attempt = (work: Promise<void>) => work.catch((cause: unknown) => void failures.push(cause));
-      await attempt(push(settings));
-      await attempt(push(flags));
-      await attempt(push(entries));
+      if (o.mayPush?.() !== false) {
+        await attempt(push(settings));
+        await attempt(push(flags));
+        await attempt(push(entries));
+      }
       const repull = (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH;
       if (repull) for (const name of TABLES) await o.local.setMeta(cursorKey(name), null);
       const landed = (await pull(settings)) + (await pull(flags)) + (await pull(entries));
@@ -226,8 +231,12 @@ function reason(cause: unknown): string {
 
 // The one-line sync status the app prints. `online` is the platform's own reading of the
 // network; without one, pass true.
-export function syncLine(sync: SyncStatus | null, online = true): string {
+// `paused`: the account's sync is not paid for, so nothing is sent.
+export function syncLine(sync: SyncStatus | null, online = true, paused = false): string {
   const waiting = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} waiting.`;
+  if (paused) {
+    return sync && sync.pending > 0 ? `Sync is paused: your free days are over. ${waiting(sync.pending)}` : 'Sync is paused: your free days are over.';
+  }
   if (!online) {
     return sync && sync.pending > 0 ? `Offline. ${waiting(sync.pending)}` : 'Offline. Changes will sync when you are back.';
   }

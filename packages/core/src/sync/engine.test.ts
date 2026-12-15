@@ -332,3 +332,38 @@ describe('normalizeRow / toWire', () => {
     expect(b.rows[id]!.text).toBe('mine')
   })
 })
+
+describe('an engine that may not push', () => {
+  it('reads the account and sends nothing, and sends what waited once it may', async () => {
+    const remote = createFakeRemote()
+    const wall = { ms: 1_000_000 }
+    const a = device('a', remote, wall)
+    await a.edit((r, c) => insertAt(r, c, { parentId: null, afterId: null }, 'from a').rows)
+    await a.engine.sync()
+
+    let may = false
+    const clock = createClock(() => wall.ms)
+    const local = createMemoryStore()
+    let rows: Rows = {}
+    const engine = createSyncEngine({
+      local, remote, clock, getRows: () => rows, cursorSlackMs: 0, mayPush: () => may,
+      applyRemote: (incoming) => { rows = { ...rows, ...Object.fromEntries(incoming.map((r) => [r.id, r])) } },
+    })
+    const ctx: OpCtx = { now: () => clock.tick(), newId: () => 'b-1' }
+    const next = insertAt(rows, ctx, { parentId: null, afterId: null }, 'from b').rows
+    await local.upsertMany(changedRows(rows, next), { dirty: true })
+    rows = next
+
+    await engine.sync()
+    expect(Object.values(rows).map((r) => r.text).sort()).toEqual(['from a', 'from b'])
+    expect(engine.status()).toMatchObject({ state: 'idle', pending: 1, error: null })
+    await a.engine.sync()
+    expect(a.texts()).toBe('from a')
+
+    may = true
+    await engine.sync()
+    expect(engine.status()).toMatchObject({ state: 'idle', pending: 0 })
+    await a.engine.sync()
+    expect(a.texts().split('\n').sort()).toEqual(['from a', 'from b'])
+  })
+})
