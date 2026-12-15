@@ -9,6 +9,7 @@ import { logEnabled, SYNC_PRICE, telegramReady, usePad } from '@hissypad/state'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
 import { isMacApp } from '../platform/os'
+import { buildWords } from '../platform/build'
 import { PADDLE_KEYS } from '../platform/paddle'
 
 export const MENU_EVENT = 'hissypad:menu'
@@ -91,6 +92,8 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       <p className="settings-foot">
         <a href={`${SITE}/privacy.html`} target="_blank" rel="noopener">Privacy</a> · <a href={`${SITE}/terms.html`} target="_blank" rel="noopener">Terms</a> · <a href="https://github.com/kevinmarceloph/hissy-pad" target="_blank" rel="noopener">Source (AGPL-3.0)</a>
       </p>
+      {/* Which build this is: text to select and copy into a report. */}
+      <p className="settings-foot settings-build" aria-label="Version">{buildWords().map((line) => <span key={line}>{line}</span>)}</p>
     </section>
   )
 }

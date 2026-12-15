@@ -324,7 +324,7 @@ describe('Done panel', () => {
     let dlg = screen.getByRole('dialog', { name: 'Recently done' })
     expect(dlg).toHaveTextContent('Nothing is crossed out.')
     await user.click(within(dlg).getByRole('button', { name: 'Close' }))
-    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Back' }))
     await startEditing('a')
     await user.keyboard('{Meta>}{Enter}{/Meta}')
     expect(texts()).toBe('~a\nb')

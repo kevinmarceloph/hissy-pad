@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { boomerang, createPad, dedent, idOf, indent, insertAfter, insertAt, moveSibling, remove, setSlot, setText, shape, slotKey } from '@hissypad/core'
 
 import { resetStore, tableShape } from './testing'
-import { apply, applyAll, closeSlot, dayHeads, dayNow, inboxShelf, loadPad, openPad, openSlot, openToday, usePad, zoomTo } from './store'
+import { apply, applyAll, closeSlot, dayHeads, dayNow, inboxShelf, loadPad, openPad, openSlot, openToday, setWallClock, usePad, zoomTo } from './store'
 import { redo, undo } from './history'
 import { LINE_ACTIONS, lineAbilities, lineActions } from './actions'
 import { cmdAddAbove, cmdAddBelow, cmdAppendAtEnd, cmdDeleteSelection, cmdPasteAfterSelection, cmdSetState, cmdSetText } from './commands'
@@ -17,6 +17,10 @@ let work = ''
 
 // The Inbox holds T and U. The pad Work holds A (with A1 and A2 under it), B and C, and is
 // the pad that is open. U and A are in 9am.
+// 9:20: the hour is the one the clock is in.
+beforeEach(() => setWallClock(() => new Date(2026, 10, 25, 9, 20)))
+afterEach(() => setWallClock(null))
+
 beforeEach(async () => {
   resetStore('T\nU')
   await loadPad()
@@ -330,5 +334,61 @@ describe('doing gives a line no hour', () => {
     cmdSetState('doing')
     expect(all()[id('A')]).toMatchObject({ doing: true, slot: H })
     expect(view()).toBe('U\nA\n  A1\n  A2')
+  })
+})
+
+describe('a line typed into an hour that is over', () => {
+  // 11:20: 9am has passed.
+  beforeEach(() => setWallClock(() => new Date(2026, 10, 25, 11, 20)))
+
+  it('is done as it is made, and stays to do once it is reopened', () => {
+    openSlot(H)
+    cmdAppendAtEnd()
+    const made = usePad.getState().editing!.id
+    expect(all()[made]).toMatchObject({ done: true, slot: H })
+    expect(all()[made]!.doneAt).not.toBeNull()
+    expect(usePad.getState().rows[made]!.done).toBe(true)
+    cmdSetText(made, 'called the bank')
+    expect(all()[made]!.done).toBe(true)
+    select([made], made)
+    cmdSetState('open')
+    cmdSetText(made, 'call the bank')
+    expect(all()[made]!.done).toBe(false)
+  })
+
+  it('is taken back whole by one undo', () => {
+    openSlot(H)
+    const before = tableShape()
+    cmdAppendAtEnd()
+    undo()
+    expect(tableShape()).toBe(before)
+  })
+
+  it('leaves a line made under one that is still to do as it is, and crosses out one made under a done line', () => {
+    openSlot(H)
+    apply((rows, ctx) => insertAt(rows, ctx, { parentId: id('A'), afterId: null }, 'under A').rows)
+    expect(all()[id('under A')]!.done).toBe(false)
+    select([id('U')], id('U'))
+    cmdSetState('done')
+    apply((rows, ctx) => insertAt(rows, ctx, { parentId: id('U'), afterId: null }, 'under U').rows)
+    expect(all()[id('under U')]!.done).toBe(true)
+  })
+
+  it('leaves the lines already in the hour as they are', () => {
+    openSlot(H)
+    cmdAppendAtEnd()
+    expect(all()[id('U')]!.done).toBe(false)
+    expect(all()[id('A')]!.done).toBe(false)
+  })
+
+  it('does nothing in the hour the clock is in, or in one to come', () => {
+    setWallClock(() => new Date(2026, 10, 25, 9, 59))
+    openSlot(H)
+    cmdAppendAtEnd()
+    expect(all()[usePad.getState().editing!.id]!.done).toBe(false)
+    closeSlot()
+    openSlot(slotKey('2026-11-25', 15))
+    cmdAppendAtEnd()
+    expect(all()[usePad.getState().editing!.id]!.done).toBe(false)
   })
 })

@@ -45,6 +45,9 @@ export interface SyncEngineOptions {
   // Asked before every push. False: nothing is sent, and the rows wait as they are (an
   // account whose sync is not paid for still reads; the server would refuse its writes).
   mayPush?: () => boolean
+  // How many rows the pull that is running has read so far, said after each page (a first
+  // pull of a large account takes a while, and the apps say how far it is). Only for show.
+  onPulled?: (rows: number) => void
   pageSize?: number
   debounceMs?: number
   intervalMs?: number
@@ -163,6 +166,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
         latest.set(row.id, row)
         if (newest === null || syncedAt > newest) newest = syncedAt
       }
+      if (page.length) o.onPulled?.(latest.size)
       if (page.length < pageSize) break
       since = page.at(-1)!.syncedAt
     }

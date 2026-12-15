@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { fireEvent as dom } from '@testing-library/react';
 import { idOf, insertAt, setDone, slotDoneExtra, slotKey } from '@hissypad/core';
 import { dayDate, daySlots, hourLabel, MemoryStore, slotState, type Slot } from '@hissypad/core/hours';
-import { applyAll, cmdDeleteSelection, cmdSetText, loadPad, resetStore, select, usePad, zoomTo } from '@hissypad/state';
+import { applyAll, cmdDeleteSelection, cmdSetText, loadPad, resetStore, select, setWallClock, usePad, zoomTo } from '@hissypad/state';
 import { cmdSetSlot, cmdSlotUnarchive, createDayStore, createFlagStore, openHours, setSlotFinder } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen, within } from '../testing/rntl';
@@ -15,6 +15,9 @@ import { SlotPicker } from './SlotPicker';
 
 // Thursday 2026-11-19, 14:25 local: 2pm is in progress.
 const clock = () => new Date(2026, 10, 19, 14, 25);
+// The store's "has this hour passed" goes by the same clock.
+beforeEach(() => setWallClock(clock));
+afterEach(() => setWallClock(null));
 const all = () => usePad.getState().all;
 const id = (text: string) => idOf(all(), text);
 // The Inbox's lines, top down.
@@ -249,6 +252,8 @@ describe('SlotPicker', () => {
   it('picks hours that are apart with a tap on each, on more than one day', async () => {
     const onPick = vi.fn();
     await render(<SlotPicker value="2026-11-19T08" onPick={onPick} onCancel={() => {}} clock={clock} />);
+    // 9am has passed: the first tap on it only asks.
+    await fireEvent.press(screen.getByRole('checkbox', { name: '9am, passed' }));
     // The first tap starts from nothing: the hour the line is in is not kept.
     await fireEvent.press(screen.getByRole('checkbox', { name: '9am' }));
     expect(screen.getByRole('checkbox', { name: '8am' })).toHaveAttribute('aria-checked', 'false');
@@ -265,8 +270,8 @@ describe('SlotPicker', () => {
 
   it('has nothing to confirm once every hour picked is taken out again', async () => {
     await render(<SlotPicker value={null} onPick={() => {}} onCancel={() => {}} clock={clock} />);
-    await fireEvent.press(screen.getByRole('checkbox', { name: '9am' }));
-    await fireEvent.press(screen.getByRole('checkbox', { name: '9am' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: '5pm' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: '5pm' }));
     expect(screen.getByRole('button', { name: 'Pick an hour' })).toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -305,6 +310,53 @@ describe('SlotPicker', () => {
     expect(screen.getByRole('button', { name: 'Right now, 2pm' })).toHaveAttribute('aria-disabled', 'true');
     await view.rerender(<SlotPicker key="setting" value={null} title="The right side" onPick={onPick} onCancel={() => {}} clock={clock} />);
     expect(screen.queryByRole('button', { name: 'Right now, 2pm' })).toBeNull();
+  });
+
+  it('has Right Now over the days, and a way back to today beside the calendar', async () => {
+    await render(<SlotPicker value={null} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    const now = screen.getByRole('button', { name: 'Right now, 2pm' });
+    const days = screen.getByRole('navigation', { name: 'Days' });
+    expect(now.compareDocumentPosition(days) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No button on today itself.
+    expect(screen.queryByRole('button', { name: 'Go to today' })).toBeNull();
+    await fireEvent.press(screen.getByLabelText('The day before'));
+    await fireEvent.press(screen.getByLabelText('The day before'));
+    expect(days).toHaveTextContent(dayDate('2026-11-17'));
+    await fireEvent.press(within(days).getByRole('button', { name: 'Go to today' }));
+    expect(days).toHaveTextContent(dayDate('2026-11-19'));
+    expect(screen.queryByRole('button', { name: 'Go to today' })).toBeNull();
+  });
+
+  it('asks before a day or an hour that has passed, and takes it at the second tap', async () => {
+    const onPick = vi.fn();
+    await render(<SlotPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);
+    // Today: the hours before this one. The hour it is now and the ones to come are as ever.
+    expect(screen.getByRole('checkbox', { name: '1pm, passed' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: '3pm' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Today, no hour' })).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('The day before'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Yesterday, no hour, passed' }));
+    expect(onPick).not.toHaveBeenCalled();
+    expect(screen.getByText('That has passed, and this line is not done. Tap it again to put it there anyway.')).toBeTruthy();
+    // Asked once, the past is open: its hours too.
+    await fireEvent.press(screen.getByRole('checkbox', { name: '9am' }));
+    expect(screen.getByRole('button', { name: 'Put in Yesterday 9am' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yesterday, no hour' }));
+    expect(onPick).toHaveBeenCalledWith('2026-11-18');
+  });
+
+  it('asks nothing for lines that are done: those are put in the past at once', async () => {
+    await setup();
+    await act(async () => void cross(id('call the bank')));
+    const onPick = vi.fn();
+    const view = await render(<SlotPicker value={null} ids={[id('call the bank')]} onPick={onPick} onCancel={() => {}} clock={clock} />);
+    await fireEvent.press(screen.getByRole('checkbox', { name: '9am' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Put in Today 9am' }));
+    expect(onPick).toHaveBeenCalledWith('2026-11-19T09');
+    // One of the lines still to do, and it asks.
+    await view.rerender(<SlotPicker key="mixed" value={null} ids={[id('call the bank'), id('send invoice')]} count={2} onPick={onPick} onCancel={() => {}} clock={clock} />);
+    await fireEvent.press(screen.getByRole('checkbox', { name: '9am, passed' }));
+    expect(screen.getByText('That has passed, and these lines are not done. Tap it again to put them there anyway.')).toBeTruthy();
   });
 
   it('gives the line to the day on screen with no hour, from the footer', async () => {
@@ -366,6 +418,10 @@ describe('SlotPicker', () => {
     expect(screen.getByRole('button', { name: 'Put in Today 2pm-5pm' })).toBeTruthy();
     // Backwards: the run starts at the earlier hour. It is added to the first, and a run
     // that is apart from it stays apart.
+    // (Those hours have passed: the first swipe over them only asks.)
+    await swipe(12, 11);
+    expect(screen.getByRole('button', { name: 'Put in Today 2pm-5pm' })).toBeTruthy();
+    expect(screen.getByText(/^That has passed, and this line is not done\./)).toBeTruthy();
     await swipe(12, 11);
     expect(screen.getByRole('button', { name: 'Put in Today 11am-1pm, 2pm-5pm' })).toBeTruthy();
     await swipe(17, 13);
@@ -415,15 +471,15 @@ describe('SlotPicker', () => {
       Object.defineProperty(grid, 'offsetWidth', { configurable: true, value: 300 });
       const at = (place: number) => ({ x: (place % 6) * 50 + 25, y: Math.floor(place / 6) * 70 + 30 });
       const point = (p: number, buttons: number) => ({ clientX: at(p).x, clientY: at(p).y, pageX: at(p).x, pageY: at(p).y, button: 0, buttons });
-      const cell = screen.getAllByRole('checkbox')[10]!;
+      const cell = screen.getAllByRole('checkbox')[16]!;
       await act(async () => {
-        dom.mouseDown(cell, point(10, 1));
+        dom.mouseDown(cell, point(16, 1));
         await new Promise((done) => setTimeout(done, 10));
-        dom.mouseMove(cell, point(13, 1));
-        dom.mouseUp(cell, point(13, 0));
+        dom.mouseMove(cell, point(19, 1));
+        dom.mouseUp(cell, point(19, 0));
       });
-      await fireEvent.press(screen.getByRole('button', { name: 'Put in Today 10am-2pm' }));
-      expect(onPick).toHaveBeenCalledWith('2026-11-19T10+4');
+      await fireEvent.press(screen.getByRole('button', { name: 'Put in Today 4pm-8pm' }));
+      expect(onPick).toHaveBeenCalledWith('2026-11-19T16+4');
     } finally {
       width(0);
       await act(async () => {
@@ -448,7 +504,7 @@ describe('SlotPicker', () => {
       const onPick = vi.fn();
       await render(<SlotPicker value={null} onPick={onPick} onCancel={() => {}} clock={clock} />);
       const hours = screen.getAllByRole('checkbox').map((el) => el.getAttribute('aria-label'));
-      expect(hours.slice(0, 3)).toEqual(['6am', '7am', '8am']);
+      expect(hours.slice(0, 3)).toEqual(['6am, passed', '7am, passed', '8am, passed']);
       expect(hours.at(-1)).toBe('5am');
       expect(screen.getByRole('navigation', { name: 'Days' })).toHaveTextContent('TodayThu, Nov 19');
       // An hour after midnight is still Thursday's, and is stored under Friday.

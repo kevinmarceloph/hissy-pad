@@ -1352,6 +1352,48 @@ body.capture-page { display: grid; place-items: center; min-height: 100vh; min-h
 .signin-page button.primary:disabled { opacity: 0.45; cursor: default; }
 .signin-page .signin-foot { margin-top: 1.5rem; text-align: center; font-size: 0.85rem; }
 .signin-page .signin-foot a { color: var(--ink-mute); }
+
+/* The admin page (admin.html): the list of accounts, for whoever runs HissyPad. */
+.admin-page main { width: min(72rem, calc(100vw - 32px)); margin: 0 auto; padding: 2rem 0 4rem; }
+.admin-page h1 { margin: 0 0 0.5rem; font-weight: 400; font-size: 1.5rem; }
+.admin-note { width: min(24rem, 100%); margin: 20vh auto 0; text-align: center; }
+.admin-note p { color: var(--ink-soft); }
+.admin-note a { color: var(--accent); }
+.admin-totals { display: flex; flex-wrap: wrap; gap: 0.15rem 1.25rem; margin: 0; }
+.admin-totals span:first-child { font-weight: 600; }
+.admin-billing { margin: 0.35rem 0 0; color: var(--ink-soft); font-size: 0.92rem; }
+.admin-tools { display: flex; align-items: center; gap: 0.75rem; margin: 1.5rem 0 0.75rem; }
+.admin-tools input { flex: 0 1 20rem; min-width: 0; min-height: 36px; padding: 0 0.6rem; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-raised); color: inherit; font: inherit; }
+.admin-tools button { min-height: 36px; margin-left: auto; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); background: none; color: inherit; font: inherit; cursor: pointer; }
+.admin-shown { color: var(--ink-mute); font-size: 0.9rem; }
+.admin-list { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.admin-list th { padding: 0.4rem 0.75rem 0.4rem 0; border-bottom: 1px solid var(--ink-mute); color: var(--ink-soft); font-weight: 400; font-size: 0.85rem; text-align: left; white-space: nowrap; }
+.admin-list td { padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.admin-list .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-list th:last-child, .admin-list td:last-child { padding-right: 0; }
+.admin-row td:first-child { max-width: 22rem; overflow-wrap: anywhere; }
+.admin-row button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.admin-row button:hover, .admin-row button[aria-expanded='true'] { text-decoration: underline; }
+.admin-row td.is-active { font-weight: 600; }
+.admin-row td.is-lapsed { color: var(--ink-mute); }
+.admin-more td { padding: 0.5rem 0 1rem 1rem; background: var(--accent-faint); }
+.admin-more dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0; font-size: 0.9rem; }
+.admin-more dt { color: var(--ink-soft); }
+.admin-more dd { margin: 0; overflow-wrap: anywhere; user-select: all; }
+.admin-foot { margin-top: 2rem; color: var(--ink-mute); font-size: 0.85rem; }
+.admin-foot a { color: inherit; }
+/* Narrow: each account is a block, each cell a line that says its column. */
+@media (max-width: 760px) {
+  .admin-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-list, .admin-list tbody, .admin-list tr, .admin-list td { display: block; }
+  .admin-list tr[hidden] { display: none; }
+  .admin-row { padding: 0.6rem 0; border-bottom: 1px solid var(--rule); }
+  .admin-row td { display: flex; gap: 0.75rem; padding: 0.1rem 0; border: 0; text-align: left; }
+  .admin-row td:first-child { max-width: none; font-weight: 600; }
+  .admin-row td:not(:first-child)::before { content: attr(data-label); flex: 0 0 7rem; color: var(--ink-soft); font-weight: 400; }
+  .admin-row td.is-number { text-align: left; }
+  .admin-more td { padding: 0.5rem 0.75rem 0.75rem; border-bottom: 1px solid var(--rule); }
+}
 .signin-dialog .challenge:not(:empty) { margin: 0.25rem 0 0.75rem; min-height: 65px; }
 .signin-dialog .signin-legal { font-size: 0.85rem; color: var(--ink-mute); }
 .signin-dialog .signin-legal a { color: inherit; }
@@ -1370,6 +1412,8 @@ dialog.import a.bookmarklet {
 .settings-group h3 { margin: 0 0 0.4rem 0.25rem; font-size: 0.75rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-mute); }
 .settings-foot { margin: 1.5rem 0 0.5rem; text-align: center; font-size: 0.8rem; color: var(--ink-mute); }
 .settings-foot a { color: inherit; }
+.settings-build { margin-top: -0.25rem; user-select: text; }
+.settings-build span { display: block; }
 .settings-card { border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-raised); overflow: hidden; }
 .settings-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 56px; padding: 0.5rem 0.9rem; text-align: left; cursor: pointer; }
 .settings-row + .settings-row { border-top: 1px solid var(--rule); }
@@ -1387,3 +1431,8 @@ button.settings-row:disabled { cursor: default; opacity: 0.5; }
 .joining { min-height: 100dvh; display: grid; place-items: center; text-align: center; padding: 1.5rem; color: var(--ink-mute); }
 .joining .hint { margin: 0; }
 .joining .link + .link { margin-left: 1.25rem; }
+/* The first sync's indicator: a ring that turns, and under the words how many items are in. */
+.joining-ring { display: block; width: 1.5rem; height: 1.5rem; margin: 0 auto 0.75rem; border: 2px solid var(--rule); border-top-color: var(--ink-mute); border-radius: 50%; animation: joining-turn 0.9s linear infinite; }
+.joining-count { margin: 0.25rem 0 0; min-height: 1.5em; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+@keyframes joining-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .joining-ring { animation-duration: 4s; } }

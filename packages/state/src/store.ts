@@ -10,6 +10,7 @@ import {
   sameOutline, wordsOnly, slotArchived, keepSlotView,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
+  slotPast,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -65,6 +66,8 @@ export interface PadState {
   // A sign-in on a device that has not yet read the account whole: the first sync is running
   // (or failed and waits), and the apps draw nothing but a note until it is over (sync.ts).
   joining: boolean
+  // While joining: how many of the account's rows the first sync has read so far.
+  pulled: number
 }
 
 export const SEED_KEY = 'seed.rows'
@@ -147,6 +150,7 @@ export const usePad = create<PadState>(() => ({
   session: null,
   sync: null,
   joining: false,
+  pulled: 0,
 }))
 
 const get = usePad.getState
@@ -437,6 +441,11 @@ export function persist(prev: Rows, next: Rows, known?: readonly NodeRow[]) {
 // `coalesce` lets a run of keystrokes on one node share a single undo entry. The op sees
 // the scoped pad; its changed rows are put back in table terms before they are saved.
 let lastCoalesce: { key: string; at: number } | null = null
+// The time of day the store goes by for "has this hour passed": the device's, unless a test says.
+let wallClock: () => Date = () => new Date()
+export function setWallClock(fn: (() => Date) | null) {
+  wallClock = fn ?? (() => new Date())
+}
 // The next edit starts a new undo entry even if it would have merged (after an undo or redo).
 export function breakCoalesce() {
   lastCoalesce = null
@@ -471,6 +480,28 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
           !zoomed && holds.has(r.id) && all[r.id] ? { ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank }
           : !zoomed && r.parentId === null && all[r.id] && rows[r.id]?.parentId === null && inboxShelf()?.has(r.id) ? { ...unscopeRow(r, root), rank: all[r.id]!.rank }
           : unscopeRow(r, root))
+  // A line typed into an hour that is over is done as it is made (Kevin, 2026-12-15: an hour
+  // that has passed is a record of what was done in it). Only as it is made: reopened, it
+  // stays open, and a line found for the hour or moved into it is left as it is.
+  if (slotId !== null && slotPast(slotId, wallClock())) {
+    // (A line made under one that is still to do is left to do with it. Top down, so a
+    // pasted outline's lines are read after the line over them.)
+    const made = new Map<string, NodeRow>()
+    const order = changed.map((_, i) => i).filter((i) => !all[changed[i]!.id])
+    const depth = (r: NodeRow): number => (r.parentId !== null && made.has(r.parentId) ? 1 + depth(made.get(r.parentId)!) : 0)
+    for (const i of order) made.set(changed[i]!.id, changed[i]!)
+    order.sort((a, b) => depth(changed[a]!) - depth(changed[b]!))
+    for (const i of order) {
+      const r = changed[i]!
+      const over = r.parentId === null ? null : made.get(r.parentId) ?? all[r.parentId]
+      // (A line at the top of the hour is under nothing there, whatever it is under in its pad.)
+      const top = viewed.some((v) => v.id === r.id && v.parentId === null)
+      if (r.done || r.divider || r.deletedAt !== null || (!top && over && !over.done)) continue
+      const done = { ...r, done: true, doneAt: r.updatedAt, doing: false }
+      changed[i] = done
+      made.set(r.id, done)
+    }
+  }
   for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
   // (Or the Archive's: a move there is not kept.)
   // An hour's view can leave nothing to write (a move among its lines: it keeps no order).

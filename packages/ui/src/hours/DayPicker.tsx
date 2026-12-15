@@ -49,7 +49,9 @@ const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 // `from`: the first day that can be picked (the boomerang's picker: tomorrow at the earliest);
 // earlier days are drawn quiet and do nothing, and there is no way back to today.
-export function DayPicker({ day, today, onPick, from }: { day: DayKey; today: DayKey; onPick(day: DayKey): void; from?: DayKey }) {
+// `quietBefore`: the days before it are drawn quiet and can still be picked (the hour picker,
+// for a line that is not done: a day that has passed).
+export function DayPicker({ day, today, onPick, from, quietBefore }: { day: DayKey; today: DayKey; onPick(day: DayKey): void; from?: DayKey; quietBefore?: DayKey }) {
   const theme = useTheme();
   const shownDay = fromDayKey(day);
   const [month, setMonth] = useState({ year: shownDay.getFullYear(), month: shownDay.getMonth() });
@@ -92,6 +94,7 @@ export function DayPicker({ day, today, onPick, from }: { day: DayKey; today: Da
             const on = cell === day;
             const isToday = cell === today;
             const off = from !== undefined && cell < from;
+            const quiet = off || (quietBefore !== undefined && cell < quietBefore);
             return (
               <Tap
                 key={cell}
@@ -101,7 +104,7 @@ export function DayPicker({ day, today, onPick, from }: { day: DayKey; today: Da
                 onPress={() => onPick(cell)}
                 style={[styles.dayCell, styles.dayButton, isToday && { borderColor: theme.ink }, on && { backgroundColor: theme.ink, borderColor: theme.ink }]}
                 activeStyle={{ borderColor: theme.ink }}>
-                <Text style={[styles.dayNumber, { color: on ? theme.paper : off ? theme.inkQuiet : theme.ink }, (on || isToday) && { fontWeight: '700' }]}>
+                <Text style={[styles.dayNumber, { color: on ? theme.paper : quiet ? theme.inkQuiet : theme.ink }, (on || isToday) && { fontWeight: '700' }]}>
                   {fromDayKey(cell).getDate()}
                 </Text>
               </Tap>

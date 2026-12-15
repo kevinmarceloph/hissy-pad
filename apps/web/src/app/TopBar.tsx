@@ -288,7 +288,6 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
               {railItem(REMIND)}
               <button type="button" className="icon" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
               {railItem(MODES[2]!)}
-              {/* A second press goes back. */}
               <button type="button" className="icon" aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
             </nav>
           </div>
@@ -347,7 +346,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
         {MODES.slice(0, 2).map(modeButton)}
         <button type="button" className="create" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
         {modeButton(MODES[2]!)}
-        {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press goes back. */}
+        {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press stays there. */}
         <button type="button" aria-label="Settings" aria-pressed={view === 'settings'} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
       </div>
       {/* A pad's first row: the way back to the list of pads, its name, Search and Sort. The

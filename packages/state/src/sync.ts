@@ -100,6 +100,13 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
 // keeps it up (the note says why, and the engine tries again when the app wakes).
 export const JOINED_KEY = 'sync.joined'
 
+// The line under "Getting your pad…": how many rows have been read so far (`pulled` in the
+// store), nothing before the first page is in. Lines, pads and archived ones alike, so "items".
+export function joiningCount(pulled: number): string {
+  if (pulled <= 0) return ''
+  return `${pulled.toLocaleString('en-US')} ${pulled === 1 ? 'item' : 'items'} so far`
+}
+
 export async function hasJoined(userId: string): Promise<boolean> {
   try {
     const local = getLocalStore()
@@ -162,6 +169,9 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
     ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
     applyRemote: mergeRemote,
     mayPush: () => !syncPaused(),
+    onPulled: (n) => {
+      if (join !== null) usePad.setState({ pulled: n })
+    },
     onStatus: (status: SyncStatus) => {
       const prev = usePad.getState().sync
       if (!prev || prev.state !== status.state || prev.pending !== status.pending || prev.error !== status.error) log('sync:status', status)
@@ -223,7 +233,7 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
     const n = ++turn
     const joining = session !== null && !(await hasJoined(session.user.id))
     if (n !== turn) return
-    usePad.setState({ session, joining })
+    usePad.setState({ session, joining, pulled: 0 })
     planClient = session ? client : null
     if (!session) setSyncPlan(null)
     if (session) {

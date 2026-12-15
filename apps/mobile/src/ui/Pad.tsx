@@ -581,13 +581,14 @@ export function Pad() {
     setMode('pad')
   }
 
-  // The bottom nav's menu: a screen of its own (MenuScreen). A second tap goes back to the mode.
+  // The bottom nav's menu: a screen of its own (MenuScreen). A second tap stays on it
+  // (Kevin, 2026-12-15; it went back to the mode before).
   function openMenu() {
     stopEditing()
     clearSelection()
     Keyboard.dismiss()
     setDeleted(false)
-    setMenuOpen((was) => !was)
+    setMenuOpen(true)
   }
 
   const doneCount = Object.values(rows).filter((r) => r.deletedAt === null && r.done).length

@@ -36,7 +36,11 @@ function fileList(): Plugin {
 // The build's name in a crash report: the commit Render built (RENDER_GIT_COMMIT), or CI's.
 process.env.VITE_RELEASE ??= process.env.RENDER_GIT_COMMIT ?? process.env.GITHUB_SHA ?? ''
 
+// What Settings says at its foot (src/platform/build.ts): the commit and when this was built.
+const BUILD = { commit: process.env.VITE_RELEASE || null, built: Date.now() }
+
 export default defineConfig({
+  define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [
     react(),
     VitePWA({
@@ -62,16 +66,17 @@ export default defineConfig({
       // The capture page is its own file, never the app: with a query string on it the
       // service worker would not find it among its files and would answer with index.html.
       // The lander's pictures are not kept for offline: whoever has the app has left the lander.
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], globIgnores: ['lander/**'], navigateFallbackDenylist: [/^\/capture\.html/, /^\/(privacy|terms|signin)\.html/] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], globIgnores: ['lander/**'], navigateFallbackDenylist: [/^\/capture\.html/, /^\/(privacy|terms|signin|admin)\.html/] },
     }),
     fileList(),
   ],
   // The Hours screens (packages/ui) are React Native: on the web that is react-native-web.
   resolve: { alias: { 'react-native': 'react-native-web' }, dedupe: ['react', 'react-dom', 'react-native-web', 'zustand'] },
-  // Three pages: the app, the capture page a bookmarklet or a share opens, and the sign-in
-  // page the phone and the Mac app open (signin.html, with Turnstile).
+  // Four pages: the app, the capture page a bookmarklet or a share opens, the sign-in
+  // page the phone and the Mac app open (signin.html, with Turnstile) and the admin's list
+  // of accounts (admin.html), which nothing links to.
   // Source maps are published beside the scripts (the code is public anyway): a crash report's
   // stack is read back to the source through them. The service worker and files.json leave them out.
-  build: { sourcemap: true, rollupOptions: { input: { main: 'index.html', capture: 'capture.html', signin: 'signin.html' } } },
+  build: { sourcemap: true, rollupOptions: { input: { main: 'index.html', capture: 'capture.html', signin: 'signin.html', admin: 'admin.html' } } },
   server: { port: 5180 },
 })
