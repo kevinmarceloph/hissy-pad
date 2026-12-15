@@ -19,7 +19,7 @@ export const useDesk = (): boolean => {
   return isMacApp() || isWide
 }
 
-export const SIDE = { min: 224, max: 448, base: 240, rail: 48, step: 16 }
+export const SIDE = { min: 224, max: 448, base: 360, rail: 48, step: 16 }
 const KEY = 'hissypad.side'
 
 // The sidebar's lists that fold away under their heading.

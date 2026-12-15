@@ -1216,7 +1216,7 @@ dialog.create::backdrop { background: var(--paper); }
    which stays the window's handle and takes the presses in its 28px: nothing to press sits
    that high, and the toast is shown there, where a window's title would be. */
 .app.is-desk {
-  --side: 15rem;
+  --side: 22.5rem;
   --col: 46rem;
   --edge: max(1.5rem, (100vw - var(--side) - var(--col)) / 2 + 1.5rem);
   max-width: none; margin: 0; padding: 0;
