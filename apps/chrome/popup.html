@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Add to HissyPad</title>
+    <style>
+      /* The app's paper (packages/core/src/look.ts), while its page loads. A popup is at most 800 by 600. */
+      html, body { margin: 0; width: 460px; height: 520px; background: #f7f4ec; overflow: hidden; }
+      @media (prefers-color-scheme: dark) { html, body { background: #24221e; } }
+      iframe { display: block; width: 100%; height: 100%; border: 0; }
+    </style>
+  </head>
+  <body>
+    <iframe id="frame" name="hissypad" title="Add to HissyPad"></iframe>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -149,10 +149,11 @@ The Chrome extension: a thin client of the web's capture page. Plain JavaScript,
 
 | file | what is in it |
 |---|---|
-| `manifest.json` | Manifest V3: the button, its key, the permissions (`activeTab`, `scripting`, `contextMenus`), the content script on the site |
-| `background.js` | the worker: the button and the right click's "Add to HissyPad" open the site's capture page in a window; closes that window when `done.js` says the card was closed |
-| `link.js` | `captureUrl`: the fragment the capture page is handed (the bookmarklet's, plus `window=1`), `SITE`, the window's size. No chrome API; `apps/web/src/capture/share.test.ts` runs it (`link.d.ts` is its types) |
-| `done.js` | on the site's pages: passes the app's `CAPTURE_DONE` event to the worker |
+| `manifest.json` | Manifest V3: the button and its popup, its key, the permissions (`activeTab`, `scripting`, `contextMenus`, the site as a host permission so the popup's frame is signed in), the content script on the site |
+| `popup.html`, `popup.js` | the popup under the button: one frame on the site's capture page, for the tab the button was pressed on or for what a right click chose; closes when `done.js` says the card was closed |
+| `background.js` | the worker: the right click's "Add to HissyPad" keeps what was chosen and opens the popup (a window of its own where it cannot); closes such a window when `done.js` says the card was closed |
+| `link.js` | `captureUrl`: the fragment the capture page is handed (the bookmarklet's, plus `window=1`), `SITE`, the fallback window's size. No chrome API; `apps/web/src/capture/share.test.ts` runs it (`link.d.ts` is its types) |
+| `done.js` | on the site's pages, in every frame: passes the app's `CAPTURE_DONE` event to the popup and the worker |
 
 ## apps/web
 

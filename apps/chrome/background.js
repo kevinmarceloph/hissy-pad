@@ -1,31 +1,29 @@
 // HissyPad's Chrome extension: the toolbar button, its key and a right click send the page
 // (its link, its title, what is selected) or a link to the Inbox. It holds no account and
-// no token: it opens the site's capture page in a window, which saves the line as the
-// account signed in to HissyPad in this browser and goes on to the line's card.
+// no token: the button's popup (popup.html) holds the site's capture page, which saves the
+// line as the account signed in to HissyPad in this browser and goes on to the line's card.
+// The button and its key (Alt+Shift+H, changed at chrome://extensions/shortcuts) open the
+// popup by themselves; this worker is the right click.
 import { captureUrl, SITE, WINDOW } from './link.js'
 
 const MENU = 'hissypad-add'
+// What the right click chose, for the popup it opens to ask for ('capture-what'). Kept a
+// few seconds: a popup opened later by the button is about its own tab.
+const ASKED_MS = 5000
+let asked = null
 
-function open(shared) {
-  return chrome.windows.create({ url: captureUrl(SITE, shared), type: 'popup', ...WINDOW })
-}
-
-// What is selected on the page. A page the extension may not read (the store, chrome://)
-// has no selection to give.
-async function selectionOf(tabId) {
+// The popup, under the button. A browser that will not open it from here (before Chrome
+// 127, or with no window in front) gets the capture page in a window of its own, as
+// before.
+async function open(shared) {
+  asked = { shared, at: Date.now() }
   try {
-    const [got] = await chrome.scripting.executeScript({ target: { tabId }, func: () => String(window.getSelection() ?? '') })
-    return typeof got?.result === 'string' ? got.result : ''
+    await chrome.action.openPopup()
   } catch {
-    return ''
+    asked = null
+    await chrome.windows.create({ url: captureUrl(SITE, shared), type: 'popup', ...WINDOW })
   }
 }
-
-// The button, and its key (Alt+Shift+H, changed at chrome://extensions/shortcuts).
-chrome.action.onClicked.addListener(async (tab) => {
-  const note = tab.id === undefined ? '' : await selectionOf(tab.id)
-  await open({ url: tab.url, title: tab.title, note })
-})
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({ id: MENU, title: 'Add to HissyPad', contexts: ['page', 'selection', 'link'] })
@@ -39,9 +37,17 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   void open({ url: info.pageUrl ?? tab?.url, title: tab?.title, note: info.selectionText })
 })
 
-// The card in a window of ours was closed (done.js): the window goes. Only a window of the
-// kind this extension opens, never a tab of the browser's own windows.
-chrome.runtime.onMessage.addListener((message, sender) => {
+// Two things are said to this worker. The popup asks what the right click chose. And the
+// card in a window of ours was closed (done.js): the window goes, only a window of the
+// kind this extension opens, never a tab of the browser's own windows. (The popup hears
+// the same message from its own frame and closes itself.)
+chrome.runtime.onMessage.addListener((message, sender, answer) => {
+  if (message?.type === 'capture-what') {
+    const fresh = asked && Date.now() - asked.at < ASKED_MS ? asked.shared : null
+    asked = null
+    answer(fresh)
+    return
+  }
   const windowId = sender.tab?.windowId
   if (message?.type !== 'capture-done' || windowId === undefined) return
   chrome.windows.get(windowId).then((w) => { if (w.type === 'popup') return chrome.windows.remove(windowId) }).catch(() => {})
