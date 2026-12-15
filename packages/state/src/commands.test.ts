@@ -176,6 +176,52 @@ describe('commands', () => {
     expect(shown()).toBe('A\nx\nB\n  B1\n  B2\nC\none\ntwo')
   })
 
+  it('keys typed right after Enter that reach the old input go to the new line', () => {
+    // A phone's input can still be up, newline and all, when the next keys are typed.
+    const c = id('C')
+    edit(c)
+    cmdTextChanged(c, 'C\n')
+    const made = editing()!.id
+    expect(made).not.toBe(c)
+    expect(cmdTextChanged(c, 'C\nM')).toBe('C')
+    cmdTextChanged(c, 'C\nMe')
+    cmdTextChanged(c, 'C\nMer')
+    expect(shown()).toBe('A\nB\n  B1\n  B2\nC\nMer')
+    expect(editing()).toMatchObject({ id: made, caret: 3 })
+    // The same text again changes nothing.
+    const rev = editing()!.rev
+    cmdTextChanged(c, 'C\nMer')
+    expect(editing()!.rev).toBe(rev)
+    // Another Enter there is the new line's, and what follows is the line's after it.
+    cmdTextChanged(c, 'C\nMer\n')
+    cmdTextChanged(c, 'C\nMer\ncu')
+    expect(shown()).toBe('A\nB\n  B1\n  B2\nC\nMer\ncu')
+    expect(editing()).toMatchObject({ id: id('cu'), caret: 2 })
+    // Once the new line's own input types, it is an ordinary line.
+    cmdTextChanged(id('cu'), 'cury')
+    expect(shown()).toBe('A\nB\n  B1\n  B2\nC\nMer\ncury')
+  })
+
+  it('keys typed after an Enter inside a line, or at its start, land where the caret went', () => {
+    const b1 = id('B1')
+    edit(b1)
+    cmdTextChanged(b1, 'B\n1')
+    cmdTextChanged(b1, 'B\nx1')
+    expect(shown()).toBe('A\nB\n  B\n  x1\n  B2\nC')
+    expect(editing()).toMatchObject({ id: id('x1'), caret: 1 })
+    // At the start: the blank line above took the caret, and the words stayed.
+    const a = id('A')
+    edit(a)
+    cmdTextChanged(a, '\nA')
+    cmdTextChanged(a, '\nupA')
+    expect(shown()).toBe('up\nA\nB\n  B\n  x1\n  B2\nC')
+    expect(editing()).toMatchObject({ id: id('up'), caret: 'end' })
+    // Back in the old line, its text is its own again.
+    edit(a)
+    cmdTextChanged(a, 'A!')
+    expect(shown()).toBe('up\nA!\nB\n  B\n  x1\n  B2\nC')
+  })
+
   it('paste with lines selected goes after the selection; with none, to the bottom', () => {
     sel('A')
     cmdPasteAfterSelection('p\n\tq')
