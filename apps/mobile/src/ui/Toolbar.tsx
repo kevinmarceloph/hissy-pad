@@ -8,7 +8,7 @@ import { Alert, Dimensions, Pressable, StyleSheet, Text, View } from 'react-nati
 import { menu } from './Menu'
 import { kindOf } from '@hissypad/core'
 import {
-  actionFace, cmdSetKind, cmdTrashSelection, cmdToggleCancelled, cmdTogglePin, countOf, lineAbilities, lineActions, lineCount, refreshClipboard, useClipboard, usePad,
+  actionFace, barGroup, barItems, cmdSetKind, cmdTrashSelection, cmdToggleCancelled, cmdTogglePin, countOf, lineAbilities, lineActions, lineCount, refreshClipboard, useClipboard, usePad,
   LINE_ACTIONS, LINE_KINDS, type LineActionGroup, type LineIcon as LineIconId,
 } from '@hissypad/state'
 import { cmdPickSlot } from '@hissypad/state/hours'
@@ -40,13 +40,22 @@ export function Toolbar({ theme }: { theme: Theme }) {
   if (!showing) return null
   // Done, Hour… and Move to… float above the bar (FloatingButtons.tsx).
   const offered = lineActions(can)
-  const shown = offered.filter((a) => !a.floats && !a.more)
+  const shown = barItems(can)
   const tucked = offered.filter((a) => a.more && (a.enabled ? a.enabled(can) : true))
 
   // What an action says back (Paste could not read the clipboard) is shown as an alert.
-  function run(a: (typeof LINE_ACTIONS)[number]) {
-    const said = a.run()
+  function run(a: (typeof LINE_ACTIONS)[number], held?: readonly string[]) {
+    const said = held && a.runOn ? a.runOn(held) : a.run()
     if (said instanceof Promise) void said.then((line) => { if (line) Alert.alert(line) })
+  }
+  // A group that is one dropdown (Duplicate, Copy, Cut, Paste): its actions as a menu, for
+  // the lines the bar had when it was opened.
+  function open(item: Extract<(typeof shown)[number], { actions: unknown }>) {
+    const held = ids
+    menu(item.menu.hint, undefined, [
+      ...item.actions.filter((a) => (a.enabled ? a.enabled(can) : true)).map((a) => ({ text: actionFace(a, can).label, onPress: () => run(a, held) })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
   }
   // The less used actions.
   function more() {
@@ -78,19 +87,22 @@ export function Toolbar({ theme }: { theme: Theme }) {
   // is a new line beside it, then everything else in registry order, so a new action lands
   // there (and wraps if it ever runs out of room).
   const top = new Set<LineActionGroup>(['move'])
-  const rest = shown.filter((a) => !top.has(a.group) && a.group !== 'remove')
-  const last = shown.filter((a) => a.group === 'remove')
+  const item = (it: (typeof shown)[number]) => it.menu
+    ? <Btn key={it.menu.group} theme={theme} label={it.menu.label} icon={it.menu.icon} a11y={it.menu.name} onPress={() => open(it)} style={s.cell} />
+    : button(it.action, s.cell)
+  const rest = shown.filter((it) => !top.has(barGroup(it)) && barGroup(it) !== 'remove')
+  const last = shown.filter((it) => barGroup(it) === 'remove')
   return (
     <View style={[s.bar, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]} accessibilityRole="toolbar">
       <View style={s.row}>
-        {shown.filter((a) => a.group === 'move').map((a) => button(a, s.cell))}
+        {shown.filter((it) => barGroup(it) === 'move').map(item)}
         {kinds}
       </View>
       <View style={[s.row, s.second]}>
         {n > 1 && countOf(selection, rows) > 0 && <Text style={[s.count, { color: theme.inkMute }]}>{lineCount(countOf(selection, rows))}</Text>}
-        {rest.map((a) => button(a, s.cell))}
+        {rest.map(item)}
         {tucked.length > 0 && <Btn theme={theme} label="More…" icon="more" a11y="More actions" onPress={more} style={s.cell} />}
-        {last.map((a) => button(a, s.cell))}
+        {last.map(item)}
       </View>
     </View>
   )
@@ -106,7 +118,7 @@ const s = StyleSheet.create({
   second: { flexWrap: 'wrap', rowGap: 0 },
   btn: { minWidth: NARROW ? 32 : 36, minHeight: 40, paddingHorizontal: NARROW ? 4 : 6, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   // Each button an equal share of its row: ten on the first (six arrows and four types),
-  // nine on the second.
+  // eight on the second.
   cell: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingHorizontal: 0 },
   // The types in one bordered group as wide as that many buttons and the gaps between.
   kind: { flexGrow: LINE_KINDS.length, flexShrink: 1, flexBasis: GAP * (LINE_KINDS.length - 1), flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, overflow: 'hidden' },

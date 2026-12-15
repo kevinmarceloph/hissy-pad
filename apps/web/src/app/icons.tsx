@@ -37,6 +37,8 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   cut: <Icon d="M7.6 12.6L14.5 3.5M12.4 12.6L5.5 3.5"><circle cx="6" cy="14.5" r="2.5" /><circle cx="14" cy="14.5" r="2.5" /></Icon>,
   // A clipboard with two lines on it.
   paste: <Icon d="M7.5 4H5.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-2M7.5 10h5M7.5 13.5h5"><rect x="7.5" y="2.5" width="5" height="3" rx="0.5" /></Icon>,
+  // An arrow up out of a box: send it out (Share).
+  share: <Icon d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M6.5 9.5h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-2" />,
   // An arrow into a tray: put it somewhere. Also the Sort mode.
   move: <Icon d="M3 11v4.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V11M10 3v9M6.5 8.5L10 12l3.5-3.5" />,
   // A box with a lid: put it away (the Archive).

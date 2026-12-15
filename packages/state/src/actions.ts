@@ -3,7 +3,8 @@
 // shows up on both. Two widgets are not plain buttons and stay with each app: the line
 // type switcher (drawn after the 'mark' group) and the "Move to…" pad menu (a round button
 // with the 'move' icon, floating beside Hour… and Category…). Actions marked `more` sit in
-// a dropdown (⋯) on both. An action with an `icon` is drawn as that icon, by each app's own
+// a dropdown (⋯) on both, and a group named in ACTION_MENUS (Duplicate, Copy, Cut, Paste) is
+// one dropdown on the bar: both draw `barItems(can)`. An action with an `icon` is drawn as that icon, by each app's own
 // icon set. Actions marked `floats` (Done, Hour…, Category…, Boomerang…) are not on the bar: both apps
 // draw them as round buttons floating above it, Done as the open / doing / done switch.
 // Hour… and Later… have a second half while a target has what they give (`clear`): the button
@@ -18,6 +19,7 @@ import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
 import { clearSelection, stopEditing, targets } from './selection'
 import { archiveShown, usePad } from './store'
 import { cmdClearLater, cmdPickBoomerang } from './boomerang'
+import { cmdShareImage } from './shareImage'
 
 // What the current targets allow, so an impossible action reads as disabled instead of
 // silently doing nothing.
@@ -88,11 +90,11 @@ export function lineAbilities(
   return can
 }
 
-export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'pad' | 'remove'
+export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'share' | 'pad' | 'remove'
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'move' | 'archive' | 'hour' | 'boomerang' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'more'
 
 export interface LineAction {
   id: string
@@ -119,6 +121,9 @@ export interface LineAction {
   // Returns a line to show the user (a toast on the web), or nothing. A promise when the
   // action has to wait on the platform (Paste reads the clipboard).
   run: () => string | void | Promise<string | void>
+  // The same for lines named by the caller, where the targets may be gone by the time a
+  // choice is made: the phone's menus are the system's alerts, which can end an edit.
+  runOn?: (ids: readonly string[]) => string | void | Promise<string | void>
 }
 
 // The action as it should read for these targets: itself, or its flipped face.
@@ -128,8 +133,8 @@ export function actionFace(a: LineAction, can: LineAbilities): Pick<LineAction, 
   return { label: f.label, name: f.name, hint: f.hint, ...(icon ? { icon } : {}) }
 }
 
-async function paste(where: 'above' | 'below'): Promise<string | void> {
-  const n = await cmdPaste(where)
+async function paste(where: 'above' | 'below', ids?: readonly string[]): Promise<string | void> {
+  const n = await cmdPaste(where, ids)
   if (n === null) return 'Nothing to paste: the clipboard is empty, or could not be read.'
 }
 
@@ -198,11 +203,13 @@ export const LINE_ACTIONS: readonly LineAction[] = [
       return n ? undefined : 'Nothing to split: it needs both done and open sub items.'
     },
   },
-  { id: 'duplicate', group: 'clip', label: 'Duplicate', name: 'Duplicate', hint: 'Duplicate: a copy of each line, with its sub items, right below it', icon: 'duplicate', run: () => void cmdDuplicate() },
-  { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection() },
-  { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: cmdCutSelection },
+  { id: 'duplicate', group: 'clip', label: 'Duplicate', name: 'Duplicate', hint: 'Duplicate: a copy of each line, with its sub items, right below it', icon: 'duplicate', run: () => void cmdDuplicate(), runOn: (ids) => void cmdDuplicate(ids) },
+  { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection(), runOn: (ids) => void cmdCopySelection(ids) },
+  { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: () => cmdCutSelection(), runOn: (ids) => cmdCutSelection(ids) },
   { id: 'copyLink', group: 'clip', label: 'Copy link', name: 'Copy link', hint: 'Copy a link to this line: it opens the line wherever it is by then', more: true, enabled: (c) => c.single, run: () => (cmdCopyLink() ? 'Link copied.' : undefined) },
-  { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below') },
+  { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below'), runOn: (ids) => paste('below', ids) },
+  // The lines as a picture, with HissyPad's name under them, to the share sheet (shareImage.ts).
+  { id: 'shareImage', group: 'share', label: 'Share', name: 'Share as an image', hint: 'Share as an image: a picture of the lines, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
   {
     id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot,
     clear: { when: (c) => c.slotted, name: 'Clear the schedule', hint: 'Not scheduled: take its day and hour off', run: () => cmdClearSchedule() },
@@ -245,6 +252,42 @@ export const LINE_ACTIONS: readonly LineAction[] = [
 export function lineActions(can: LineAbilities): readonly LineAction[] {
   return LINE_ACTIONS.filter((a) => !a.offered || a.offered(can))
 }
+
+// The groups whose buttons are one dropdown on the bar (Kevin, 2026-12-15: Duplicate, Copy,
+// Cut and Paste, each a button of its own before). Their keys work as ever.
+export interface ActionMenu {
+  group: LineActionGroup
+  label: string
+  name: string
+  hint: string
+  icon: LineIcon
+}
+export const ACTION_MENUS: readonly ActionMenu[] = [
+  { group: 'clip', label: 'Copy…', name: 'Copy, cut and paste', hint: 'Duplicate, Copy, Cut, Paste', icon: 'copy' },
+]
+
+// What is on the bar itself for these targets, in order: a button for each action that
+// neither floats nor is tucked under More, and one dropdown, where its first action would
+// be, for each group that has a menu. Both toolbars draw this.
+export type BarItem = { action: LineAction; menu?: undefined } | { menu: ActionMenu; actions: LineAction[]; action?: undefined }
+export function barItems(can: LineAbilities): BarItem[] {
+  const out: BarItem[] = []
+  const menus = new Map<LineActionGroup, LineAction[]>()
+  for (const a of lineActions(can)) {
+    if (a.floats || a.more) continue
+    const menu = ACTION_MENUS.find((m) => m.group === a.group)
+    if (!menu) { out.push({ action: a }); continue }
+    let actions = menus.get(a.group)
+    if (!actions) {
+      actions = []
+      menus.set(a.group, actions)
+      out.push({ menu, actions })
+    }
+    actions.push(a)
+  }
+  return out
+}
+export const barGroup = (item: BarItem): LineActionGroup => item.menu ? item.menu.group : item.action.group
 
 // The four line types, for the switcher both toolbars draw.
 export const LINE_KINDS: readonly { kind: NodeKind; glyph: string; name: string; hint: string; keys?: string }[] = [

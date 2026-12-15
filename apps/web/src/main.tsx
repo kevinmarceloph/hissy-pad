@@ -2,12 +2,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSyncTriggers } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
 import { supabase } from './platform/supabase'
 import { copyText, readClipboard } from './platform/clipboard'
+import { shareImage } from './platform/shareImage'
 import { isMacApp } from './platform/os'
 import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
@@ -30,6 +31,7 @@ initPrefs({
 })
 setClipboard(copyText)
 setClipboardReader(readClipboard)
+setImageSharer(shareImage)
 setSyncTriggers((kick) => {
   window.addEventListener('online', kick)
   window.addEventListener('focus', kick)

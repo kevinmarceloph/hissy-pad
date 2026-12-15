@@ -254,8 +254,7 @@ export function cmdSplitOpen(): number {
 
 // The toolbar's Duplicate: a copy of each target, with all it holds, right after it. The
 // copies are left selected.
-export function cmdDuplicate(): number {
-  const ids = targets()
+export function cmdDuplicate(ids: readonly string[] = targets()): number {
   let made: string[] = []
   if (ids.length) apply((rows, ctx) => {
     const res = duplicate(rows, ctx, ids)
@@ -378,9 +377,9 @@ export function copyPayload(rows: Rows, ids: readonly string[], numbers?: Readon
   return { text, html: toOutlineHtml(rows, ids, copyPrefix, numbers) }
 }
 
-export function cmdCopySelection(): string {
+export function cmdCopySelection(ids: readonly string[] = targets()): string {
   const { rows, all, slotId } = usePad.getState()
-  const { text, html } = copyPayload(rows, targets(), slotId !== null ? homeNumbers(all) : undefined)
+  const { text, html } = copyPayload(rows, ids, slotId !== null ? homeNumbers(all) : undefined)
   void copyText(text, html)
   if (text.trim() !== '') useClipboard.setState({ hasText: true })
   return text
@@ -396,9 +395,9 @@ export function cmdCopyLink(): boolean {
   return true
 }
 
-export function cmdCutSelection() {
-  cmdCopySelection()
-  cmdDeleteSelection()
+export function cmdCutSelection(ids?: readonly string[]) {
+  cmdCopySelection(ids)
+  cmdDeleteSelection(false, ids)
 }
 
 // Paste into a textarea: single-line text goes through the browser; multi-line becomes
@@ -487,8 +486,7 @@ export function cmdPasteAfterSelection(text: string) {
 // The toolbar's Paste (below; 'above' is left for callers): the clipboard's text becomes lines before the
 // first target or after the last one, at its level, and they are left selected. Resolves
 // to how many lines came in, or null when the clipboard could not be read or was empty.
-export async function cmdPaste(where: 'above' | 'below'): Promise<number | null> {
-  const ids = targets()
+export async function cmdPaste(where: 'above' | 'below', ids: readonly string[] = targets()): Promise<number | null> {
   const first = ids[0]
   const last = ids.at(-1)
   if (!first || !last) return null

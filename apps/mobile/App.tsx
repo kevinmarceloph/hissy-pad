@@ -9,6 +9,7 @@ import { setupApp } from './src/setup'
 import { Pad } from './src/ui/Pad'
 import { Joining } from './src/ui/Joining'
 import { MenuHost } from './src/ui/Menu'
+import { ShareShotHost } from './src/ui/ShareShot'
 import { completeAuthFromUrl } from './src/ui/Account'
 import { useTheme } from './src/theme'
 import { useShakeToUndo } from './src/shake'
@@ -47,6 +48,7 @@ export default function App() {
           <StatusBar style="auto" />
           {ready && (joining ? <Joining /> : <Pad />)}
           <MenuHost />
+          <ShareShotHost />
         </SafeAreaView>
       </SafeAreaProvider>
     </GestureHandlerRootView>
