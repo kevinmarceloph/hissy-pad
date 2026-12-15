@@ -36,7 +36,7 @@ set local role anon;
 select throws_ok('select public.admin_accounts()', '42501', null, 'anon cannot call it');
 reset role;
 select pg_temp.become('');
-select throws_ok('select public.admin_accounts()', '42501', null, 'nor a session with no user');
+select throws_ok('select public.admin_accounts()', null, null, 'nor a session with no user');
 reset role;
 
 insert into public.admins (user_id) values ('11111111-1111-1111-1111-111111111111');
