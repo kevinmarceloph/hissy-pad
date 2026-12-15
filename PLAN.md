@@ -1445,7 +1445,7 @@ To try it in the sandbox: `supabase db push`, `supabase functions deploy paddle`
 Not built, in the order it is wanted:
 
 1. (Built 2026-12-15, under "A lapsed account reads and does not write".) Enforcement (item 2 of "Paid sync"): the policies on `nodes` and the hours tables letting a lapsed account read and not write, and the clients saying why sync stopped. A change to sync, with pgTAP for each case; `sync_state(uid)` is what the policies would ask.
-2. Deleting an account does not cancel its subscription at Paddle: `delete_my_account()` has to be preceded by a call that does, or the dialog has to send the user to Manage first.
+2. (Built 2026-12-15, under "Deleting an account cancels its subscription".) Deleting an account does not cancel its subscription at Paddle: `delete_my_account()` has to be preceded by a call that does, or the dialog has to send the user to Manage first.
 3. The terms' "Payments and refunds" (the price, Paddle as the seller, how to cancel, the refund rule, which is Kevin's to choose) and the lander's "Billing is not open yet".
 4. The phone: a Sync row that says the state and sends the user to the site. No purchase in the app.
 5. Kevin's own account marked subscribed by hand, the Live catalog, keys and destination, and Paddle's verification of the account and of hissypad.com.
@@ -1562,4 +1562,15 @@ Kevin: "Zoom into one line (or multiple selected lines) and their children (or a
 - The screen: on the web a dialog over the whole page, the sidebar too (`panels/Focus.tsx`); on the phone a screen with no bottom nav (`ui/Focus.tsx`), Hours and Sort kept mounted under it, out of sight. First a line that says what the lines are under, outermost first, the pad (or Inbox) then each line on the way down; a line of it widens the focus to that line. The way out is at its right, and Escape on the web. With one line focused, the space under its lines takes a press for a new sub item.
 - The address: `/focus/<id>,<id>` (`#focus/…` in the Mac app). Going into a focus is a step of the browser's history, so Back leaves it; the lines added to it while it is on are not steps.
 - Not built: a key for it; the phone's Back button on Android; anything to tell the focused line from its sub items by size (they are the pad's rows as they are); the Mac probe was not run (WebKit).
+## Deleting an account cancels its subscription, 2026-12-15
+
+Item 2 of what "Paid sync, the plumbing" left. `delete_my_account()` takes the `subscriptions` row with the account, and that row is the only thing that knows which subscription at Paddle is the account's: deleted first, the card would be charged every month for an account that is gone, with nothing left to cancel it by.
+
+- `cmdDeleteAccount` (`state/account.ts`) asks first (`cancelSubscription` in `state/billing.ts`): it reads the account's own row, and with one that is not cancelled it calls the `paddle` function with `{ cancel: true }`. The web's and the phone's delete both go through it.
+- The function cancels at Paddle at once (`POST /subscriptions/{id}/cancel`, `effective_from: immediately`), not at the period's end: nothing would be left to sync. A refusal is followed by a read of the subscription, since Paddle refuses to cancel what is cancelled already and our row can be an event behind. It answers `none`, `already` or `now`, and 502 when Paddle did not do it.
+- When the cancel fails or the row cannot be read, nothing is deleted and the dialog says so, with the way to cancel by hand (Settings > Sync > Manage). An account with no subscription, or a cancelled one, is deleted as before, and Paddle is not asked.
+- No refund is made: the rest of the month paid for is not given back. That is the refund rule's to say, which is Kevin's to choose (item 3).
+- The API key needs Subscriptions: write.
+- Paddle's `subscription.canceled` event comes after the account is gone, and `apply_paddle_subscription` answers `nobody` to it.
+- Checked: `state/account.test.ts` (the order, no subscription, a cancelled one, a failed cancel), `apps/web/src/paddle.test.ts` (the function's rules). The function was not run in Deno and no cancel was made against Paddle's sandbox: this session has no sandbox key.
 

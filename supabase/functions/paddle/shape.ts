@@ -104,3 +104,11 @@ export function portalUrl(answer: unknown): string | null {
     return null
   }
 }
+
+// The app asks for the account's subscription to be cancelled (before the account is
+// deleted): { cancel: true }. Anything else is the portal's link.
+export const asksCancel = (body: unknown): boolean => obj(body)?.cancel === true
+
+// Whether Paddle's answer (a subscription, from a cancel or a read) says it is cancelled.
+export const saysCanceled = (answer: unknown): boolean => str(obj(obj(answer)?.data)?.status) === 'canceled'
+

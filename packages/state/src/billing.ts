@@ -111,3 +111,22 @@ export async function portalLink(client: Pick<SupabaseClient, 'functions'>): Pro
     return null
   }
 }
+
+// Before an account is deleted: its subscription, if it has one that is not cancelled, is
+// cancelled at Paddle at once (the function, with { cancel: true }). The account's row is
+// what knows the subscription, and it goes with the account, so this comes first.
+// 'none': nothing to cancel. 'failed': it could not be read or Paddle did not cancel it,
+// and the account must not be deleted, or the card would be charged for nothing.
+export type CancelOutcome = 'none' | 'cancelled' | 'failed'
+export async function cancelSubscription(client: Pick<SupabaseClient, 'from' | 'functions'>): Promise<CancelOutcome> {
+  try {
+    const { data: row, error: unread } = await client.from('subscriptions').select('status').maybeSingle()
+    if (unread) return 'failed'
+    if (!row || (row as { status?: unknown }).status === 'canceled') return 'none'
+    const { data, error } = await client.functions.invoke('paddle', { method: 'POST', body: { cancel: true } })
+    const said = error ? null : (data as { cancelled?: unknown } | null)?.cancelled
+    return said === 'now' || said === 'already' ? 'cancelled' : said === 'none' ? 'none' : 'failed'
+  } catch {
+    return 'failed'
+  }
+}
