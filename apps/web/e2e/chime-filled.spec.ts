@@ -57,4 +57,22 @@ test('an hour with a line in it does not chime, and lists its items on the hour'
   await page.clock.runFor('01:00:00')
   expect(await rang()).toBe(3)
   expect(await last()).toContain('Where is this hour going?')
+
+  // Settings lists the chimes that rang, the newest first (Kevin, 2026-12-15). The latest
+  // hour's is new; the ones before it were read by themselves when a later hour chimed.
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('region', { name: 'Settings' }).getByRole('button', { name: 'Day start and chimes' }).click()
+  const rung = page.getByRole('dialog', { name: 'Hours settings' }).getByRole('list', { name: 'Chimes that rang' }).getByRole('listitem')
+  await expect(rung).toHaveCount(3)
+  await expect(rung.nth(0)).toContainText('Today 4:30pm')
+  await expect(rung.nth(0)).toContainText('New')
+  await expect(rung.nth(0)).toContainText('Where is this hour going?')
+  await expect(rung.nth(1)).toContainText('Today 3:00pm')
+  await expect(rung.nth(1)).toContainText('Write the proposal')
+  await expect(rung.nth(1)).not.toContainText('New')
+  await expect(rung.nth(2)).toContainText('Today 2:30pm')
+  if (process.env.SHOT) {
+    await rung.nth(0).scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `${process.env.SHOT}/web-${test.info().project.name === 'phone' ? 'phone-width' : 'desktop'}.png` })
+  }
 })
