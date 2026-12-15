@@ -8,12 +8,13 @@ if (!g.crypto?.randomUUID) g.crypto = { ...(g.crypto ?? {}), randomUUID }
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Clipboard from 'expo-clipboard'
-import { bindAuth, configureLocalStore, configureWipe, initLog, initPrefs, refreshClipboard, setClipboard, setClipboardProbe, setClipboardReader, setLogEnabled, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, configureLocalStore, configureWipe, initLog, initPrefs, refreshClipboard, setClipboard, setClipboardProbe, setClipboardReader, setImageSharer, setLogEnabled, setSyncTriggers } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createSqliteStore } from './local/sqlite'
 import { mobileChimes } from './chimes'
 import { supabase } from './supabase'
 import { startReports } from './report'
+import { shareOnPhone } from './ui/ShareShot'
 
 let done = false
 export async function setupApp() {
@@ -40,6 +41,7 @@ export async function setupApp() {
     await Clipboard.setStringAsync(text)
     return true
   })
+  setImageSharer(shareOnPhone)
   setClipboardReader(async () => {
     try {
       return await Clipboard.getStringAsync()

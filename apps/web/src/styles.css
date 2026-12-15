@@ -802,6 +802,17 @@ dialog.import .actions { display: flex; justify-content: flex-end; gap: 0.5rem; 
 dialog.import .actions button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
 dialog.import .actions .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 dialog.import .actions button:disabled { opacity: 0.5; cursor: default; }
+/* Share as an image, where there is no share sheet (platform/shareImage.ts): the picture,
+   scrolled in a box when it is long, and what can be done with it. */
+dialog.share-image { width: min(32rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+dialog.share-image[open] { display: flex; flex-direction: column; }
+dialog.share-image form { display: flex; flex-direction: column; min-height: 0; }
+dialog.share-image .shot { min-height: 6rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper-raised); }
+dialog.share-image .shot img { display: block; width: 100%; height: auto; }
+dialog.share-image .said { margin: 0.6rem 0 0; min-height: 1.4em; }
+dialog.share-image .actions { margin-top: 0.4rem; }
+dialog.share-image .actions .save { display: inline-flex; align-items: center; min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); color: inherit; text-decoration: none; box-sizing: border-box; }
+dialog.share-image .actions [hidden] { display: none; }
 
 /* Trash and Recently done: day headings, one line per entry, the action on the right. */
 dialog.list { max-height: min(80vh, 40rem); }

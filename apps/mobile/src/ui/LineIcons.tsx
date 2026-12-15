@@ -115,6 +115,18 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
     case 'paste':
       body = <Clipboard color={color} />
       break
+    // An arrow up out of a box: send it out (Share).
+    case 'share':
+      body = (
+        <>
+          <View style={{ position: 'absolute', left: 3.5, top: 9.5, width: 13, height: 8, borderBottomLeftRadius: 1.5, borderBottomRightRadius: 1.5, borderWidth: W, borderTopWidth: 0, borderColor: color }} />
+          <H x={3.5} y={9.5} len={3} color={color} />
+          <H x={13.5} y={9.5} len={3} color={color} />
+          <V x={10} y={3.5} len={9} color={color} />
+          <Chevron x={10} y={3} dir="up" size={5} color={color} />
+        </>
+      )
+      break
     // An arrow into a tray: put it somewhere. Also the Sort mode.
     case 'move':
       body = (
