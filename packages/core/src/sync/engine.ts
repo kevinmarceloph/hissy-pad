@@ -42,6 +42,9 @@ export interface SyncEngineOptions {
   // Called once per pull, with all of them; the engine waits for it before it pushes.
   applyRemote: (rows: readonly NodeRow[]) => void | Promise<void>
   onStatus?: (status: SyncStatus) => void
+  // Asked before every push. False: nothing is sent, and the rows wait as they are (an
+  // account whose sync is not paid for still reads; the server would refuse its writes).
+  mayPush?: () => boolean
   pageSize?: number
   debounceMs?: number
   intervalMs?: number
@@ -128,7 +131,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   async function pushDirty(): Promise<void> {
     const dirtyIds = await o.local.dirtyIds()
     emit({ pending: dirtyIds.length })
-    if (dirtyIds.length === 0) return
+    if (dirtyIds.length === 0 || o.mayPush?.() === false) return
     const all = new Map((await o.local.getAll()).map((r) => [r.id, r]))
     const rows = dirtyIds.map((id) => all.get(id)).filter((r): r is NodeRow => r !== undefined)
     const stamped = new Map(rows.map((r) => [r.id, r.updatedAt]))

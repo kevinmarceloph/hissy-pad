@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'rea
 import { SITE } from '@hissypad/core'
 import { usePad } from '@hissypad/state'
 import { supabase } from '../platform/supabase'
-import { requestSync, syncLine } from '@hissypad/state'
+import { requestSync, syncLine, useSyncPaused } from '@hissypad/state'
+import { PADDLE_KEYS } from '../platform/paddle'
 import { authRedirect, isMacApp } from '../platform/os'
 import { mountTurnstile, TURNSTILE_SITE_KEY } from '../platform/turnstile'
 
@@ -24,6 +25,7 @@ export async function signOut() {
 export function Account() {
   const session = usePad((s) => s.session)
   const sync = usePad((s) => s.sync)
+  const paused = useSyncPaused()
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
 
   useEffect(() => {
@@ -40,12 +42,13 @@ export function Account() {
   if (!syncEnabled) return <span>{isMacApp() ? 'Saved on this Mac only.' : 'Saved in this browser only.'}</span>
   if (!session) return <span>{isMacApp() ? 'Saved on this Mac.' : 'Saved in this browser.'} Sign in from Settings to sync across devices.</span>
 
-  const line = syncLine(sync, online)
+  const line = syncLine(sync, online, paused)
 
   return (
     <span className="account">
       <span aria-live="polite">{line}</span>
       {sync?.state === 'error' && <button type="button" className="link" onClick={requestSync}>Retry</button>}
+      {paused && PADDLE_KEYS && <button type="button" className="link" onClick={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'sync' }))}>Subscribe…</button>}
       <span className="who">{session.user.email}</span>
     </span>
   )

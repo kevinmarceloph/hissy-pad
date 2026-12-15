@@ -108,6 +108,10 @@ Deno.serve(watched('capture', async (req) => {
   })
   const user = await whoIs(admin, bearer)
   if (!user) return json({ error: 'Not signed in' }, 401)
+  // A line from outside is a write to the account, as a device's is: an account whose sync
+  // is not paid for is refused here as the tables' policies refuse it (can_sync()).
+  const { data: plan } = await admin.rpc('sync_state', { uid: user })
+  if ((plan as { state?: string } | null)?.state === 'lapsed') return json({ error: 'Sync is paused: the free days are over. Subscribe in Settings > Sync.' }, 402)
 
   const input = readInput(await req.json().catch(() => null))
   if ('error' in input) return json(input, 400)

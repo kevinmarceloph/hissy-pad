@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, remove, setDone, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
 import { apply, configureLocalStore, dayNow, getLocalStore, loadPad, openToday, SEED_KEY, todayShown, usePad } from './store'
-import { hasJoined, JOINED_KEY, refresh, startSync, stopSync, syncLine } from './sync'
+import { hasJoined, JOINED_KEY, planRead, refresh, startSync, stopSync, syncLine } from './sync'
+import { setSyncPlan } from './billing'
 import { undo } from './history'
 import { cmdSetText } from './commands'
 
@@ -37,6 +38,32 @@ describe('sync wiring', () => {
     await new Promise((r) => setTimeout(r, 900))
     expect(shape(usePad.getState().rows)).toContain('theirs')
     stopSync()
+  })
+
+  it('a lapsed account sends nothing until it is paid for, and still reads', async () => {
+    const lapsed = { state: 'lapsed' as const, until: null, ends: null, late: false }
+    const remote = createFakeRemote()
+    configureLocalStore(createMemoryStore(Object.values(pad('mine'))))
+    await loadPad()
+    setSyncPlan(lapsed)
+    startSync(remote)
+    await flush()
+    const mine = idOf(usePad.getState().rows, 'mine')
+    cmdSetText(mine, 'mine, edited')
+    const other = insertAt({}, { now: () => new Date(Date.now() + 5000).toISOString(), newId: () => 'other-1' }, { parentId: null, afterId: null }, 'theirs')
+    await remote.push(Object.values(other.rows))
+    await new Promise((r) => setTimeout(r, 900))
+    expect(remote.rows.has(mine)).toBe(false)
+    expect(shape(usePad.getState().rows)).toContain('theirs')
+    expect(usePad.getState().sync).toMatchObject({ state: 'idle', pending: 1 })
+    expect(syncLine(usePad.getState().sync, true, true)).toBe('Sync is paused: your free days are over. 1 change waiting.')
+
+    planRead({ ...lapsed, state: 'active' })
+    await new Promise((r) => setTimeout(r, 900))
+    expect(remote.rows.get(mine)!.row.text).toBe('mine, edited')
+    expect(usePad.getState().sync).toMatchObject({ state: 'idle', pending: 0 })
+    stopSync()
+    setSyncPlan(null)
   })
 
   it('drops a selection or editing line that a remote tombstone removed', async () => {
@@ -284,5 +311,9 @@ describe('the sync status line', () => {
     expect(syncLine({ ...ok, pending: 2 }, false)).toBe('Offline. 2 changes waiting.')
     expect(syncLine({ ...ok, state: 'error', error: 'x' }, false)).toBe('Offline. Changes will sync when you are back.')
     expect(syncLine(null, false)).toBe('Offline. Changes will sync when you are back.')
+  })
+  it('an account whose free days are over is told so, with what waits', () => {
+    expect(syncLine({ ...ok, pending: 2 }, true, true)).toBe('Sync is paused: your free days are over. 2 changes waiting.')
+    expect(syncLine(ok, false, true)).toBe('Sync is paused: your free days are over.')
   })
 })

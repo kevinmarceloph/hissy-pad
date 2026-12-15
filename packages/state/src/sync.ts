@@ -9,6 +9,7 @@ import { log, rowBrief } from './log'
 import { SAMPLE_TEXTS } from './sample'
 import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hours'
 import { deliverBoomerangs } from './boomerang'
+import { setSyncPlan, syncPaused, syncStatus, type SyncStatus as Plan } from './billing'
 
 let engine: SyncEngine | null = null
 let detachWindow: (() => void) | null = null
@@ -127,6 +128,29 @@ async function joined(userId: string, mine: SyncEngine) {
   void deliverBoomerangs().catch(() => {})
 }
 
+// The account's plan, read when a session starts, when the app wakes, and when the server
+// has refused a push (a trial that ran out while the app was open). One that could not be
+// read leaves the last answer standing. When sync is no longer paused, what waited is sent.
+let planClient: Pick<SupabaseClient, 'rpc'> | null = null
+let planReadAt = 0
+export async function refreshPlan(): Promise<void> {
+  const client = planClient
+  if (!client) return
+  planReadAt = Date.now()
+  const status = await syncStatus(client)
+  // Signed out, or in as someone else, while it was read.
+  if (client !== planClient) return
+  if (status) planRead(status)
+}
+// The plan as something else read it (Settings > Sync).
+export function planRead(status: Plan) {
+  if (!setSyncPlan(status)) return
+  log('sync:resumed')
+  engine?.requestSync()
+  void refreshHours()
+}
+const PLAN_EVERY = 60_000
+
 export function startSync(remote: Remote, opts: { pageSize?: number; join?: string } = {}) {
   stopSync()
   let join = opts.join ?? null
@@ -137,10 +161,12 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
     getRows: () => usePad.getState().all,
     ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
     applyRemote: mergeRemote,
+    mayPush: () => !syncPaused(),
     onStatus: (status: SyncStatus) => {
       const prev = usePad.getState().sync
       if (!prev || prev.state !== status.state || prev.pending !== status.pending || prev.error !== status.error) log('sync:status', status)
       usePad.setState({ sync: status })
+      if (status.state === 'error' && !syncPaused() && Date.now() - planReadAt > PLAN_EVERY) void refreshPlan()
       if (join !== null && status.state === 'idle' && status.lastSyncAt !== null) {
         const who = join
         join = null
@@ -152,6 +178,7 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
   detachWindow = triggers(() => {
     void engine?.sync()
     void deliverBoomerangs().catch(() => {})
+    void refreshPlan()
   })
   engine.start()
 }
@@ -197,7 +224,10 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
     const joining = session !== null && !(await hasJoined(session.user.id))
     if (n !== turn) return
     usePad.setState({ session, joining })
+    planClient = session ? client : null
+    if (!session) setSyncPlan(null)
     if (session) {
+      void refreshPlan()
       startSync(createSupabaseRemote(client, session.user.id), joining ? { join: session.user.id } : {})
       startHoursSync(client, session.user.id)
     } else {
@@ -215,8 +245,10 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
 
 // The one-line sync status both apps print under the pad. `online` is the platform's own
 // reading of the network; without one, pass true.
-export function syncLine(sync: SyncStatus | null, online = true): string {
+// `paused`: the account's sync is not paid for (syncPaused()), so nothing is sent.
+export function syncLine(sync: SyncStatus | null, online = true, paused = false): string {
   const waiting = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} waiting.`
+  if (paused) return sync && sync.pending > 0 ? `Sync is paused: your free days are over. ${waiting(sync.pending)}` : 'Sync is paused: your free days are over.'
   if (!online) return sync && sync.pending > 0 ? `Offline. ${waiting(sync.pending)}` : 'Offline. Changes will sync when you are back.'
   if (!sync || sync.state === 'syncing') return 'Syncing…'
   if (sync.state === 'error') return `Sync failed: ${sync.error ?? 'unknown error'}.`

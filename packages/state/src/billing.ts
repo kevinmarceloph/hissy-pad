@@ -4,6 +4,7 @@
 // keeps nothing of this: the server has it all, and Paddle's webhook is what writes it.
 // Nothing is bought in the phone's app: an account paid for on the web is signed in to.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { create } from 'zustand'
 
 // The price, as the lander and the terms say it. Paddle charges what its own price says
 // (the price id); this is only the word for it.
@@ -34,6 +35,21 @@ type Client = Pick<SupabaseClient, 'rpc'>
 export async function syncStatus(client: Client): Promise<SyncStatus | null> {
   const { data, error } = await client.rpc('sync_status')
   return error ? null : readSyncStatus(data)
+}
+
+// What this device last heard of the account's plan. Null until it is read, and after a
+// sign-out. A lapsed account's devices still read the account and send nothing (the server
+// refuses its writes: can_sync(), the sync_needs_a_plan migration): the engines ask
+// syncPaused() before every push, and the changes wait on the device.
+export const useSyncPlan = create<{ status: SyncStatus | null }>(() => ({ status: null }))
+export const syncPaused = () => useSyncPlan.getState().status?.state === 'lapsed'
+export const useSyncPaused = () => useSyncPlan((s) => s.status?.state === 'lapsed')
+// The plan as it was just read (the dialog reads it itself). Answers whether sync was
+// paused and no longer is, which is when the waiting changes are to be sent.
+export function setSyncPlan(status: SyncStatus | null): boolean {
+  const was = syncPaused()
+  useSyncPlan.setState({ status })
+  return was && !syncPaused()
 }
 
 const onDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })

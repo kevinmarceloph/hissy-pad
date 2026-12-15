@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SITE } from '@hissypad/core'
-import { canManage, canSubscribe, portalLink, SYNC_PRICE, syncSaid, syncStatus, type PaddleKeys, type SyncStatus } from '@hissypad/state'
+import { canManage, canSubscribe, planRead, portalLink, refreshPlan, SYNC_PRICE, syncSaid, syncStatus, type PaddleKeys, type SyncStatus } from '@hissypad/state'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isMacApp } from '../platform/os'
 import { openCheckout, PADDLE_KEYS } from '../platform/paddle'
@@ -28,13 +28,17 @@ export function BillingDialog({ onClose, user, keys = PADDLE_KEYS, client = supa
 
   useEffect(() => {
     dialog.current?.showModal?.()
-    if (client) void syncStatus(client).then((s) => { setStatus(s); setRead(true) })
+    if (client) void syncStatus(client).then((s) => { setStatus(s); setRead(true); if (s) planRead(s) })
   }, [client])
 
   const subscribe = async () => {
     if (!keys) return
     setBusy(true)
-    const opened = await checkout(keys, user, () => showToast('Thank you. Sync is paid for; it can take a minute to show here.'))
+    const opened = await checkout(keys, user, () => {
+      showToast('Thank you. Sync is paid for; it can take a minute to show here.')
+      // Paddle's webhook writes the subscription a moment after the checkout says so.
+      for (const ms of [4000, 15_000, 45_000]) setTimeout(() => void refreshPlan(), ms)
+    })
     setBusy(false)
     if (opened) dialog.current?.close()
     else setSaid('Could not open the checkout. Are you online?')
@@ -54,7 +58,7 @@ export function BillingDialog({ onClose, user, keys = PADDLE_KEYS, client = supa
         <h2 id="billing-title">Sync</h2>
         <p>Signed in, every device shows the same pads and hours. HissyPad on one device is free for as long as you like; sync is {SYNC_PRICE} after 30 free days, and you can cancel any time.</p>
         <p role="status">{read ? syncSaid(status) : 'Reading your subscription…'}</p>
-        <p>Payments are handled by Paddle, which sells the subscription and sends the receipts. If you stop paying, sync stops and nothing else does: your lines stay on each device, and export still works.</p>
+        <p>Payments are handled by Paddle, which sells the subscription and sends the receipts. If you stop paying, your devices stop sending changes to each other and nothing else stops: your lines stay on each device, and export still works.</p>
         {said && <p role="alert">{said}</p>}
         <div className="actions">
           {canManage(status) && <button type="button" onClick={() => void manage()} disabled={busy}>Manage…</button>}
