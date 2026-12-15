@@ -138,4 +138,4 @@ export {
 export { SITE, OLD_HOSTS, movedUrl } from './site'
 export { buildLines, type BuildInfo } from './build'
 export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
-export { parseSpot, spotHash, spotUrl, INBOX_WORD, type Spot } from './spot'
+export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'

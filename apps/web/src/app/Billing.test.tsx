@@ -41,6 +41,6 @@ it('a subscribed account gets Manage, which opens Paddle\'s portal, and no check
 it('the Mac app links to the site for the checkout', async () => {
   await act(async () => { render(<BillingDialog onClose={() => {}} user={USER} keys={KEYS} client={client({ state: 'free' }) as never} mac />) })
   const a = screen.getByText('Subscribe on hissypad.com') as HTMLAnchorElement
-  expect(a.getAttribute('href')).toBe('https://hissypad.com/#settings')
+  expect(a.getAttribute('href')).toBe('https://hissypad.com/settings')
   expect(screen.queryByText('Subscribe…')).toBeNull()
 })

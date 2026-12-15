@@ -133,12 +133,12 @@ function draw(list: Accounts) {
 async function load() {
   if (!supabase) return say('No server', 'This copy of HissyPad keeps its lines in the browser only.')
   const { data: auth } = await supabase.auth.getSession()
-  if (!auth.session) return say('Sign in first', 'This page reads as the account signed in to HissyPad in this browser.', { label: 'Open HissyPad', href: '/#settings' })
+  if (!auth.session) return say('Sign in first', 'This page reads as the account signed in to HissyPad in this browser.', { label: 'Open HissyPad', href: '/settings' })
   if (!root.hasChildNodes()) say('Accounts', 'Reading…')
   const { data, error } = await supabase.rpc('admin_accounts')
   if (error) {
     // 42501: the server's word for "not yours to read".
-    if (error.code === '42501') return say('Not for this account', 'This page is for whoever runs HissyPad.', { label: 'Open HissyPad', href: '/#pad' })
+    if (error.code === '42501') return say('Not for this account', 'This page is for whoever runs HissyPad.', { label: 'Open HissyPad', href: '/pad' })
     return say('Could not read the accounts', error.message || 'Are you online?')
   }
   const list = readAccounts(data)

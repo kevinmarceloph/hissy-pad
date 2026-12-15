@@ -63,7 +63,7 @@ export function BillingDialog({ onClose, user, keys = PADDLE_KEYS, client = supa
         <div className="actions">
           {canManage(status) && <button type="button" onClick={() => void manage()} disabled={busy}>Manage…</button>}
           {canSubscribe(status) && keys && (mac
-            ? <a className="bookmarklet" href={`${SITE}/#settings`} target="_blank" rel="noopener">Subscribe on hissypad.com</a>
+            ? <a className="bookmarklet" href={`${SITE}/settings`} target="_blank" rel="noopener">Subscribe on hissypad.com</a>
             : <button type="button" onClick={() => void subscribe()} disabled={busy}>Subscribe…</button>)}
           <button type="submit" className="primary">Close</button>
         </div>

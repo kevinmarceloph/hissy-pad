@@ -55,7 +55,7 @@ Pure TypeScript. Every op takes the rows and returns new rows, with only the cha
 | `clock.ts` | the monotonic clock every edit stamps `updated_at` with, and `newUuid` |
 | `site.ts` | the site's address (`SITE`), the hosts it was at before and `movedUrl`, the same page on the new address |
 | `report.ts` | what a crash report may hold: `scrubEvent` (an allowlist over a Sentry event), `scrubMessage`, `scrubUrl`, and `isNoise` for what is no report. No import: the functions read it by path |
-| `spot.ts` | a place in the app as an address (`Spot`, `parseSpot`, `spotHash`, `spotUrl`): what the web keeps after the `#`, and a line's link |
+| `spot.ts` | a place in the app as an address (`Spot`, `parseSpot`, `parseSpotPath`, `spotPath`, `spotHash`, `spotUrl`): the path of the web's address (after the `#` in the Mac app, and in links of before), and a line's link |
 | `look.ts` | the sizes a line of text is drawn in, for the web's pad, the phone's pad and the shared screens: type 17, a line of 25.5px on the web and 26pt on a phone; and the paper, inks and accent, light and dark (`PAPER_LIGHT`, `PAPER_DARK`) |
 | `sync/store.ts` | the `LocalStore` interface, an in-memory one, `changedRows` |
 | `sync/engine.ts` | the sync loop: push dirty rows, pull by cursor, merge, status |

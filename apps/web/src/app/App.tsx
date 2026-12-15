@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
-import { parseSpot, spotHash, type PadId, type Spot } from '@hissypad/core'
+import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
@@ -20,14 +20,23 @@ import {
 } from '@hissypad/state/hours'
 import { showToast } from './toast'
 import { SIDE, useDesk, useDeskSide } from './deskSide'
-import { MOD } from '../platform/os'
+import { MOD, isMacApp } from '../platform/os'
 import { CAPTURE_DONE, CAPTURE_WINDOW } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // The address says where the app is (core/spot.ts): the mode, the pad, the hour. A link, a
 // bookmark and a reload open the same screen, and the browser's Back goes through them.
 const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', search: 'pad', sort: 'sort', deleted: 'deleted', settings: 'settings' }
-const spotAtStart = (): Spot | null => parseSpot(location.hash)
+// In a browser a place is the address's path (/pad/inbox) since 2026-12-15 (Kevin: "No more
+// fragments"); after the # it was for two days, and such a link still opens: the # is read
+// first, then written away. The Mac app keeps the #: its page is a file the shell serves
+// (app://hissypad/), an installed shell knows no path but /, and its menus say `location.hash`.
+const inPath = (): boolean => !isMacApp()
+const spotInAddress = (): Spot | null => parseSpot(location.hash) ?? (inPath() ? parseSpotPath(location.pathname) : null)
+const addressOf = (spot: Spot): string => (inPath() ? spotPath(spot) + location.search : spotHash(spot))
+// Whether the address says this place already, in the form this window writes.
+const addressIs = (spot: Spot): boolean => (inPath() ? location.pathname === spotPath(spot) && parseSpot(location.hash) === null : location.hash === spotHash(spot))
+const spotAtStart = spotInAddress
 // With no sidebar the Pads mode is two screens (Kevin, 2026-12-10): the list of pads (#pads),
 // then a pad (#pad/…). With the sidebar the list is the sidebar, and both addresses are the pad.
 const listFor = (place: Spot | null): boolean => !(place && (place.to === 'pad' || place.to === 'archive' || place.to === 'line'))
@@ -128,12 +137,15 @@ function Shell() {
     const hash = spotHash(place)
     const moved = wrote.current !== null && wrote.current !== hash
     wrote.current = hash
-    if (location.hash === hash) return
-    const known = location.hash === '' || location.hash === '#' || parseSpot(location.hash) !== null
+    if (addressIs(place)) return
+    const old = parseSpot(location.hash)
+    const known = location.hash === '' || location.hash === '#' || old !== null
     if (!known && !moved) return
-    const quiet = !known || !moved || Date.now() < settling.current || (hash.startsWith('#hours') && location.hash.startsWith('#hours'))
-    if (quiet) history.replaceState(history.state, '', hash)
-    else history.pushState(null, '', hash)
+    const was = spotInAddress()
+    // (A place still said after a # in a browser is rewritten as a path in the same step.)
+    const quiet = !known || !moved || Date.now() < settling.current || (inPath() && old !== null) || (place.to === 'hours' && was?.to === 'hours')
+    if (quiet) history.replaceState(history.state, '', addressOf(place))
+    else history.pushState(null, '', addressOf(place))
   })
 
   // The other way: the app follows the address (a link opened, Back, a hand's edit, the Mac
@@ -195,7 +207,7 @@ function Shell() {
         return mode('sort')
       case 'search':
         // Search is a dialog over whatever is open: the address goes back to that.
-        history.replaceState(history.state, '', spotHash(here()))
+        history.replaceState(history.state, '', addressOf(here()))
         window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'search' }))
         return
       default:
@@ -206,7 +218,7 @@ function Shell() {
   following.current = follow
   useEffect(() => {
     const onHash = () => {
-      const place = parseSpot(location.hash)
+      const place = spotInAddress()
       if (!place) return
       if (usePad.getState().load !== 'ready') {
         asked.current = place
@@ -217,9 +229,15 @@ function Shell() {
       }
       // (The app's own writes do not come here: pushState and replaceState announce nothing.)
       if (spotHash(here()) !== spotHash(place)) following.current(place)
+      else if (!addressIs(place)) history.replaceState(history.state, '', addressOf(place))
     }
+    // Back and Forward say popstate; a # typed by hand, or set by the Mac app's menus, hashchange.
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('popstate', onHash)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('popstate', onHash)
+    }
   }, [])
   // The place the page was opened at, once the rows are there.
   useEffect(() => {
@@ -256,7 +274,7 @@ function Shell() {
     })
     const id = cardIdFrom(location.search)
     if (id) {
-      history.replaceState(null, '', location.pathname + location.hash)
+      history.replaceState(history.state, '', location.pathname + location.hash)
       openCard(id, window.name === CAPTURE_WINDOW)
     }
     const onCard = (e: Event) => {
