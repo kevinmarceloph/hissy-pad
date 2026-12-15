@@ -591,14 +591,19 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
         if (out[own] && out[own]!.deletedAt === null) continue
         const latest = open.reduce((a, r) => ((r.slot ?? '') > (a.slot ?? '') || ((r.slot ?? '') === (a.slot ?? '') && r.id > a.id) ? r : a))
         for (const r of [latest]) {
-          const stamp = at > r.updatedAt ? at : ctx.now()
+          // Stamped just after the row's own last write, not with the day's start (2026-12-15):
+          // a device that had not yet heard the instance was crossed out elsewhere, where the
+          // next one was made ahead, brought it back with a stamp that beat the crossing out,
+          // and the day had two. This way any edit made since, on any device, wins over the
+          // reuse, and every device that reuses the same row still writes the same one.
+          const stamp = justAfter(r.updatedAt)
           // It stays where it is, in its pad (2026-12-09; moved to the top of the Inbox before).
           out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, laterRank: null, slot: repeatSlot(rule, day) ?? day, slotRank: null, updatedAt: stamp } }
           // The lines under it that are in an hour move to the same hours of the new day.
           for (const id of descendantIds(buildIndex(out), r.id)) {
             const d = out[id]!
             const slot = slotOnDay(d.slot, day, start)
-            if (d.slot && slot !== d.slot) out = { ...out, [id]: { ...d, slot, updatedAt: at > d.updatedAt ? at : ctx.now() } }
+            if (d.slot && slot !== d.slot) out = { ...out, [id]: { ...d, slot, updatedAt: justAfter(d.updatedAt) } }
           }
         }
         continue
@@ -638,6 +643,11 @@ export function spawnUpcoming(all: Rows, ctx: OpCtx, today: string, start: numbe
   return out
 }
 
+// A stamp one millisecond after another: for a write that follows from a row as this device
+// has it and must lose to anything written since.
+function justAfter(stamp: string): string {
+  return new Date(new Date(stamp).getTime() + 1).toISOString()
+}
 function stampFor(day: string, start: number): string {
   return dayStartAt(day, start).toISOString()
 }

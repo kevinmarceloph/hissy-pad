@@ -143,7 +143,8 @@ describe('deliverRepeats: every', () => {
     expect(out[id]!.slot).toBe('2026-12-08')
     expect(dayTops(out, '2026-12-08').map((r) => r.id)).toEqual([id])
     expect(rule(out, t).next).toBe('2026-12-15')
-    expect(out[id]!.updatedAt).toBe(new Date(2026, 11, 8, 0).toISOString())
+    // Stamped just after its own last write, so an edit a device has not heard of wins over it.
+    expect(out[id]!.updatedAt).toBe(new Date(new Date(rows[id]!.updatedAt).getTime() + 1).toISOString())
   })
 
   it('reuse: with the last one crossed out, a new copy is made from the template as it is now', () => {
@@ -230,6 +231,24 @@ describe('deliverRepeats: every', () => {
     // The copy is the 8th's on both, whatever day the device woke up on.
     expect(fresh(one).filter((r) => r.parentId === null).map((r) => r.slot)).toEqual(['2026-12-08'])
     expect(deliverRepeats(one, ctx, '2026-12-08', 0)).toBe(one)
+  })
+
+  it('loses to a crossing out it had not heard of, so the day has one instance and not two', () => {
+    const { rows: shared, ctx, id, t } = made('A', { mode: 'every', n: 1, unit: 'd', keep: 'reuse' }, { slot: '2026-12-01T20' })
+    // One device: crossed out on the evening of the 1st, and the 2nd's is made ahead.
+    const evening = { ...ctx, now: () => '2026-12-01T21:00:00.000Z' }
+    const here = spawnUpcoming(setDone(shared, evening, [id], true), evening, '2026-12-01', 0, [t], true)
+    // Another, which has not synced since: the 2nd starts, and it uses the open one again.
+    const there = deliverRepeats(shared, { ...ctx, now: () => '2026-12-02T07:00:00.000Z' }, '2026-12-02', 0)
+    expect(there[id]).toMatchObject({ slot: '2026-12-02T20', done: false })
+    // Last write wins, row by row, as the server has it.
+    const merged: Record<string, NodeRow> = { ...there }
+    for (const r of Object.values(here)) if (!merged[r.id] || r.updatedAt > merged[r.id]!.updatedAt) merged[r.id] = r
+    const open = Object.values(merged).filter((r) => r.origin === t && !r.repeat && !r.done && r.deletedAt === null)
+    expect(open.map((r) => r.id)).toEqual([derivedId(t, '2026-12-02')])
+    expect(merged[id]).toMatchObject({ slot: '2026-12-01T20', done: true })
+    // And two devices that use the same open one again write the same row.
+    expect(deliverRepeats(shared, { ...ctx, now: () => '2026-12-02T09:00:00.000Z' }, '2026-12-02', 0)[id]).toEqual(there[id])
   })
 
   it('puts an instance with hours in them on its day, at the top of the Inbox: one of the day\'s scheduled lines', () => {
