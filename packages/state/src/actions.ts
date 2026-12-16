@@ -17,7 +17,8 @@ import {
 import { cmdLineToPad } from './pads'
 import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
 import { clearSelection, stopEditing, targets } from './selection'
-import { archiveShown, usePad } from './store'
+import { archiveShown, focusShown, usePad } from './store'
+import { cmdToggleFocus } from './focus'
 import { cmdClearLater, cmdPickBoomerang } from './boomerang'
 import { cmdShareImage } from './shareImage'
 
@@ -42,6 +43,7 @@ export interface LineAbilities {
   archive: boolean  // the rows are the Archive's: a line there is edited where it is, and cannot be moved among the others
   slotted: boolean  // some target is scheduled: it has a day, an hour or a night (a recurring item's template has none of its own)
   reminded: boolean // some target has a reminder, so it is in Later (a template is out for good, which is no reminder)
+  focused: boolean  // the rows are the focused lines' (so Focus reads Leave focus)
 }
 
 // `hour`: the rows are an open hour's lines. The hour keeps its own order (core's
@@ -49,7 +51,7 @@ export interface LineAbilities {
 // Pinned lines move only among the pins, and the others only under them (core's pins.ts).
 export function lineAbilities(
   rows: Rows, ids: readonly string[], hour: boolean = usePad.getState().slotId !== null, zoomed: boolean = usePad.getState().zoomId !== null,
-  paste: boolean = useClipboard.getState().hasText, archive: boolean = archiveShown(),
+  paste: boolean = useClipboard.getState().hasText, archive: boolean = archiveShown(), focused: boolean = focusShown(),
 ): LineAbilities {
   const index = buildIndex(rows)
   // A target can be gone from the rows for a moment: an hour's last line, just archived, is
@@ -57,7 +59,7 @@ export function lineAbilities(
   const tops = topmost(index, ids).filter((id) => rows[id] !== undefined)
   const set = new Set(tops)
   const pads = !hour && !zoomed && !archive
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false }
+  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused }
   let open = false
   let unpinned = false
   for (const id of tops) {
@@ -94,7 +96,7 @@ export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'share
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
 
 export interface LineAction {
   id: string
@@ -193,6 +195,12 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   {
     id: 'fold', group: 'tree', label: 'Fold', name: 'Fold', hint: 'Fold: hide its sub items', icon: 'fold', keys: '⌘.', enabled: (c) => c.children, run: cmdToggleCollapsed,
     flip: { when: (c) => c.folded, label: 'Unfold', name: 'Unfold', hint: 'Unfold: show its sub items', icon: 'unfold' },
+  },
+  {
+    // The lines alone on the screen, each with what is under it; the same button leaves (focus.ts).
+    id: 'focus', group: 'tree', label: 'Focus', name: 'Focus', hint: 'Focus: these lines and what is under them, alone on the screen', icon: 'focus',
+    offered: (c) => !c.archive, run: () => cmdToggleFocus(), runOn: (ids) => cmdToggleFocus(ids),
+    flip: { when: (c) => c.focused, label: 'Leave focus', name: 'Leave focus', hint: 'Leave focus: back to where the lines are', icon: 'unfocus' },
   },
   { id: 'ungroup', group: 'tree', label: 'Ungroup', name: 'Ungroup', hint: 'Ungroup: its sub items come out to its own level', more: true, enabled: (c) => c.children && !c.archive, run: cmdUngroup },
   {

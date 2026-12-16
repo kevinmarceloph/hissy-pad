@@ -30,7 +30,7 @@ import { SubRows } from './SubRows'
 import { CardButtons } from './CardButtons'
 import { Toolbar } from './Toolbar'
 import { PadIcon } from './TopIcons'
-import { cmdPickBoomerang, dueWords } from '@hissypad/state'
+import { cmdFocus, cmdPickBoomerang, dueWords } from '@hissypad/state'
 
 // `pad` is a widget pad key ('main', 'inbox' or a pad's row id), or null for the pad shown.
 // `depth` is the undo stack's length as the sheet opens (cmdCreateBegin), for Cancel.
@@ -160,6 +160,18 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
     set(null)
   }
 
+  // The card's full-screen button: the item is kept, the sheet closes, and the line is focused.
+  function focus() {
+    if (ended.current) return
+    const have = liveId() ?? (draft.trim() !== '' ? ensure() : null)
+    if (!have) return
+    ended.current = true
+    Keyboard.dismiss()
+    const kept = cmdCreateEnd(depth, have, true)
+    set(null)
+    if (kept) cmdFocus([kept])
+  }
+
   function seeInPad() {
     if (ended.current || !row) return
     ended.current = true
@@ -211,7 +223,7 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
           <Pressable onPress={() => finish(false)} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cancel" accessibilityHint={ask.edit ? 'Takes back what was changed here: the line stays' : 'Takes it back: nothing is added'}>
             <Text style={[s.btnText, { color: theme.inkSoft, textDecorationLine: 'underline' }]}>Cancel</Text>
           </Pressable>
-          <CardButtons theme={theme} slot={slot} due={due} onHour={() => cmdPickSlot([ensure()])} onBoomerang={() => cmdPickBoomerang([ensure()])} onMove={pickPlace} style={s.tools} />
+          <CardButtons theme={theme} slot={slot} due={due} onHour={() => cmdPickSlot([ensure()])} onBoomerang={() => cmdPickBoomerang([ensure()])} onMove={pickPlace} {...(ask.edit ? {} : { onFocus: focus })} style={s.tools} />
         </View>
         <View style={s.scroll}>
         <ScrollView style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">

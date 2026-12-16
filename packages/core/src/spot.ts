@@ -12,6 +12,7 @@
 //   #archive                  the Archive
 //   #sort/inbox  #sort/<id>   Sort over a pad (#sort alone: the open pad; #sort/today: today's lines)
 //   #search                   Search, over whatever was open
+//   #focus/<id>,<id>          those lines alone on the screen, each with what is under it
 //   #deleted  #settings
 //
 // In a browser the same words are the address's path since 2026-12-15 (/pad/inbox: `spotPath`,
@@ -27,11 +28,14 @@ export type Spot =
   | { to: 'pad'; pad?: string | null }
   | { to: 'line'; id: string }
   | { to: 'sort'; pad?: string | null; day?: boolean }
+  | { to: 'focus'; ids: string[] }
 
 export const INBOX_WORD = 'inbox'
 const TODAY_WORD = 'today'
 // A row's id: a UUID, or whatever a test or an old build made. Nothing an address would break on.
 const ID = /^[\w-]{1,64}$/
+// The most lines an address focuses on: past that it says none, and the app stays where it is.
+const FOCUS_MAX = 50
 const HOUR = /^(\d{4}-\d{2}-\d{2})T(\d{2})$/
 const PLAIN: Record<string, Spot> = {
   today: { to: 'today' },
@@ -80,6 +84,10 @@ export function parseSpot(hash: string): Spot | null {
     const pad = padOf(rest)
     return pad === undefined ? { to: 'sort' } : { to: 'sort', pad }
   }
+  if (head === 'focus') {
+    const ids = rest === undefined ? [] : rest.split(',')
+    return ids.length > 0 && ids.length <= FOCUS_MAX && ids.every((id) => ID.test(id)) ? { to: 'focus', ids } : null
+  }
   if (head === 'line') return rest !== undefined && ID.test(rest) ? { to: 'line', id: rest } : null
   if (rest !== undefined) return null
   return PLAIN[head] ?? null
@@ -90,6 +98,7 @@ export function spotHash(place: Spot): string {
   if (place.to === 'hours') return place.at ? `#hours/${place.at.day}T${String(place.at.hour).padStart(2, '0')}` : '#hours'
   if (place.to === 'pad') return place.pad === undefined ? '#pad' : `#pad/${place.pad ?? INBOX_WORD}`
   if (place.to === 'line') return `#line/${place.id}`
+  if (place.to === 'focus') return `#focus/${place.ids.join(',')}`
   if (place.to === 'sort') return place.day ? `#sort/${TODAY_WORD}` : place.pad === undefined ? '#sort' : `#sort/${place.pad ?? INBOX_WORD}`
   return `#${place.to}`
 }

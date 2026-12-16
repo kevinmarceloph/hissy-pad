@@ -9,7 +9,7 @@ import { isLive, type Place } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
 import { useLinkFields } from './useLinkFields'
 import {
-  cmdAppendAtEnd, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeKey, placeList, usePad,
+  cmdAppendAtEnd, cmdFocus, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeKey, placeList, usePad,
 } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot, useLook } from '@hissypad/state/hours'
 import { PadIcon } from '../app/icons'
@@ -70,6 +70,17 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
     ended.current = true
     if (cmdCreateOpen(depth, row.id)) onOpen()
     else onClose()
+  }
+
+  // The card's full-screen button: the item is kept, the card closes, and the line is focused.
+  function focus() {
+    if (ended.current) return
+    const have = liveId() ?? (draft.trim() !== '' ? ensure() : null)
+    if (!have) return
+    ended.current = true
+    const kept = cmdCreateEnd(depth, have, true)
+    onClose()
+    if (kept) cmdFocus([kept])
   }
 
   function onText(value: string) {
@@ -134,6 +145,7 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
           onBoomerang={() => cmdPickBoomerang([ensure()])}
           places={places}
           onMove={(p) => pickPlace(p.key)}
+          {...(edit ? {} : { onFocus: focus })}
         />
       </div>
       <article className="sort-card create-card">
