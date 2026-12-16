@@ -4,7 +4,8 @@
 // section's name. The same as the web's (apps/web/src/pad/Boomerangs.tsx).
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
-import { cmdFoldLater, cmdFoldSection, cmdSortBegin } from '@hissypad/state'
+import { cmdFoldLater, cmdFoldSection, cmdSortBegin, sectionSortScope } from '@hissypad/state'
+import { SortMark } from '@hissypad/ui'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
@@ -13,24 +14,31 @@ import { GUTTER, LINE, serif, type Theme } from '../theme'
 // A section of the day's view (core/schedule.ts: Hourly Items, Tonight, Leftovers, Future Dates,
 // Recurring), drawn before the first of its lines. A tap folds it away or opens it; folded,
 // the heading stays, with how many lines it holds. The fold follows the account. The same
-// as the web's.
+// as the web's. Sort at its right deals the section's lines one card at a time (Kevin,
+// 2026-12-16; Recurring has none).
 export function SectionHead({ head, theme }: { head: Head; theme: Theme }) {
   if (head.group !== undefined) return <GroupHead head={head} group={head.group} theme={theme} />
   const title = SECTION_TITLE[head.section]
+  const scope = sectionSortScope(head)
   return (
-    <View style={[s.wrap, s.first, { borderTopColor: theme.rule }]}>
+    <View style={[s.wrap, s.first, s.group, { borderTopColor: theme.rule }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`}
         accessibilityState={{ expanded: !head.folded }}
         onPress={() => cmdFoldSection(head.section)}
         hitSlop={{ top: 8, bottom: 8 }}
-        style={s.head}>
+        style={[s.head, s.grow]}>
         <Text style={[s.fold, { color: theme.inkSoft }]}>{head.folded ? '▸' : '▾'}</Text>
         {head.section === 'recurring' || head.section === 'tonight' ? <Text style={[s.title, { color: theme.inkSoft }]}>{head.section === 'tonight' ? '☾' : '↻'}</Text> : <LineIcon icon={head.section === 'away' ? 'boomerang' : 'hour'} color={theme.inkSoft} ground={theme.paper} />}
         <Text style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
         <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
       </Pressable>
+      {scope && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Sort ${title}`} onPress={() => cmdSortBegin(scope)} hitSlop={10} style={({ pressed }) => [s.sort, { opacity: pressed ? 0.5 : 1 }]}>
+          <SortMark color={theme.inkMute} />
+        </Pressable>
+      )}
     </View>
   )
 }
@@ -57,7 +65,7 @@ function GroupHead({ head, group, theme }: { head: Head; group: string; theme: T
         <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Sort ${title}`} onPress={() => cmdSortBegin({ kind: 'later', group })} hitSlop={10} style={({ pressed }) => [s.sort, { opacity: pressed ? 0.5 : 1 }]}>
-        <LineIcon icon="move" color={theme.inkMute} ground={theme.paper} />
+        <SortMark color={theme.inkMute} />
       </Pressable>
     </View>
   )

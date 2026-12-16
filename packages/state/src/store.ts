@@ -105,7 +105,15 @@ export const inSortMode = () => sortMode
 // What Sort deals (Kevin, 2026-12-10: "a sort button per later date too", and on Today's
 // tab): the open pad, or today's lines, or one of Later's groups (NOW, or a day). Said
 // before Sort comes on screen (cmdSortBegin in sort.ts), and the pad's again once it is off.
-export type SortScope = { kind: 'pad' } | { kind: 'day' } | { kind: 'later'; group: string }
+// Since 2026-12-16 (Kevin: "make Sort work through all Today's tabs and the sections under
+// them"): each of the three tabs whole (the day; Future, the lines given to a later day;
+// Remind, a 'later' with no group), and one section alone: of the day (Hourly Items, Tonight,
+// Leftovers) or of the open pad (its Scheduled or its Later section at the bottom).
+export type SortScope =
+  | { kind: 'pad'; section?: 'timed' | 'away' }
+  | { kind: 'day'; section?: 'scheduled' | 'tonight' | 'stale' }
+  | { kind: 'future' }
+  | { kind: 'later'; group?: string }
 const SORT_PAD: SortScope = { kind: 'pad' }
 let scopeOfSort: SortScope = SORT_PAD
 export const sortScope = () => scopeOfSort

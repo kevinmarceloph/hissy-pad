@@ -14,6 +14,7 @@ import { useAddDrag, useBrand } from './host';
 import type { HourCell } from './Mark';
 import { useDay, useSync } from './provider';
 import { PullIndicator, useRefreshControl } from './PullRefresh';
+import { SortMark } from './SortMark';
 import { Tap } from './Tap';
 import { GUTTER, MAX_WIDTH, ROW, serif, SIZE, SMALL, useTheme } from './theme';
 
@@ -368,16 +369,10 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
       ))}
     </View>
   );
-  const sortable = usePad((s) => todayShown(s) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.divider && r.text.trim() !== ''));
+  // (A template is no card: Future's Recurring lines do not count.)
+  const sortable = usePad((s) => (todayShown(s) || laterShown(s)) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.divider && !r.repeat && r.text.trim() !== ''));
   const notes = (
     <>
-          {/* Sort, on Today's tab (Kevin, 2026-12-10): the day's lines still open, one card at a
-              time, as a pad's are. Each of Later's groups has its own at its heading. */}
-          {!later && sortable && (
-            <Tap aria-label="Sort today's lines, one at a time" onPress={() => cmdSortBegin({ kind: 'day' })} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
-              <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>Sort</Text>
-            </Tap>
-          )}
           {archived > 0 && (
             <Tap aria-pressed={archivedShown} aria-label={archivedShown ? 'Hide archived items' : `Show ${archived} archived ${archived === 1 ? 'item' : 'items'}`} onPress={() => setArchivedShown(!archivedShown, 'day')} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
               <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>{archivedShown ? 'Hide archived items' : `Show ${archived} archived`}</Text>
@@ -386,6 +381,20 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
           {done > 0 && (
             <Tap aria-label={`Archive ${done} completed`} onPress={() => { cmdDeleteDone(); }} hitSlop={6} style={styles.note} activeStyle={{ backgroundColor: theme.paperRaised }}>
               <Text style={[styles.archivedText, { color: theme.inkQuiet }]}>Archive {done} completed</Text>
+            </Tap>
+          )}
+          {/* Sort, on each of the three tabs (Kevin, 2026-12-10: on Today's, the word "Sort";
+              2026-12-16: the pads' icon, and Future and Remind too): the tab's lines still
+              open, one card at a time, as a pad's are. Each section under a tab has its own
+              at its heading. */}
+          {sortable && (
+            <Tap
+              aria-label={on === 'future' ? "Sort Future's lines, one at a time" : on === 'remind' ? "Sort Remind's lines, one at a time" : "Sort today's lines, one at a time"}
+              onPress={() => cmdSortBegin(on === 'future' ? { kind: 'future' } : on === 'remind' ? { kind: 'later' } : { kind: 'day' })}
+              hitSlop={6}
+              style={styles.note}
+              activeStyle={{ backgroundColor: theme.paperRaised }}>
+              <SortMark color={theme.inkSoft} />
             </Tap>
           )}
     </>

@@ -465,7 +465,7 @@ describe('Sort on Today\'s tab and on one of Later\'s days', () => {
     openLater()
     cmdSortBegin({ kind: 'later', group: next(3) })
     setSortMode(true)
-    expect(sortScopeName()).toMatch(/^Later, /)
+    expect(sortScopeName()).toMatch(/^Remind, /)
     let session = sortSessionStart()
     expect(session.queue.map((i) => all()[i]!.text)).toEqual(['D'])
     session = sortSessionSend(session, 'right')
@@ -479,5 +479,102 @@ describe('Sort on Today\'s tab and on one of Later\'s days', () => {
     setSortMode(true)
     expect(sortQueue().map((i) => all()[i]!.text)).toEqual(['F'])
     setSortMode(false)
+  })
+})
+
+// Kevin, 2026-12-16: "make Sort work through all Today's tabs and the sections under them.
+// (Same as pad sections)"
+describe('Sort on each of Today\'s tabs and on one section', () => {
+  const day = () => dayNow().day
+  const next = (n: number) => shiftDay(day(), n)
+  const names = (ids: readonly string[]) => ids.map((i) => all()[i]!.text)
+  beforeEach(async () => {
+    resetStore('A\nB\nC\nD\nE\nF\nG\nH')
+    await loadPad()
+    const { applyAll } = await import('./store')
+    const { boomerang, nightKey, setSlot } = await import('@hissypad/core')
+    applyAll((rows, ctx) => {
+      // A is today's own, B has an hour, C the night, D is late, E is tomorrow's, F and G
+      // wait for a reminder (G's has come), H has nothing.
+      let out = setSlot(rows, ctx, [idOf(rows, 'A')], day())
+      out = setSlot(out, ctx, [idOf(out, 'B')], `${day()}T23`)
+      out = setSlot(out, ctx, [idOf(out, 'C')], nightKey(day()))
+      out = setSlot(out, ctx, [idOf(out, 'D')], next(-1))
+      out = setSlot(out, ctx, [idOf(out, 'E')], next(1))
+      out = boomerang(out, ctx, [idOf(out, 'F')], next(3), day())
+      return boomerang(out, ctx, [idOf(out, 'G')], day(), day())
+    })
+    usePad.setState({ past: [], future: [] })
+  })
+  afterEach(() => setSortMode(false))
+
+  it('deals one section of the day alone', async () => {
+    const { cmdSortBegin, cmdSortClose, sortScopeName } = await import('./sort')
+    openToday()
+    cmdSortBegin({ kind: 'day' })
+    setSortMode(true)
+    expect(names(sortQueue()).sort()).toEqual(['A', 'B', 'C', 'D'])
+    setSortMode(false)
+    for (const [section, line, title] of [['scheduled', 'B', 'Hourly Items'], ['tonight', 'C', 'Tonight'], ['stale', 'D', 'Leftovers']] as const) {
+      cmdSortBegin({ kind: 'day', section })
+      setSortMode(true)
+      expect(sortScopeName()).toBe(`Today, ${title}`)
+      expect(names(sortQueue())).toEqual([line])
+      cmdSortClose()
+      expect(todayShown()).toBe(true)
+    }
+  })
+
+  it('deals Future\'s lines, and Close goes back to Future', async () => {
+    const { cmdSortBegin, cmdSortClose, sortScopeName, sectionSortScope } = await import('./sort')
+    const { laterShown } = await import('./store')
+    expect(sectionSortScope({ section: 'upcoming' })).toEqual({ kind: 'future' })
+    expect(sectionSortScope({ section: 'recurring' })).toBeNull()
+    cmdSortBegin({ kind: 'future' })
+    setSortMode(true)
+    expect(sortScopeName()).toBe('Future')
+    let session = sortSessionStart()
+    expect(names(session.queue)).toEqual(['E'])
+    // Left sends it to Remind in place of its day.
+    session = sortSessionSend(session, 'left')
+    expect(all()[id('E')]!.slot).toBeNull()
+    expect(all()[id('E')]!.due).not.toBeNull()
+    cmdSortClose()
+    expect(laterShown()).toBe(true)
+    expect(usePad.getState().laterPart).toBe('future')
+  })
+
+  it('deals all of Remind, every group', async () => {
+    const { cmdSortBegin, cmdSortClose, sortScopeName } = await import('./sort')
+    const { laterShown } = await import('./store')
+    cmdSortBegin({ kind: 'later' })
+    setSortMode(true)
+    expect(sortScopeName()).toBe('Remind')
+    expect(names(sortQueue()).sort()).toEqual(['F', 'G'])
+    cmdSortClose()
+    expect(laterShown()).toBe(true)
+    expect(usePad.getState().laterPart).toBe('remind')
+  })
+
+  it('deals a pad\'s Scheduled section or its Later section', async () => {
+    const { cmdSortBegin, cmdSortClose, sortScopeName, sectionSortScope } = await import('./sort')
+    expect(sectionSortScope({ section: 'timed' })).toEqual({ kind: 'pad', section: 'timed' })
+    cmdSortBegin({ kind: 'pad', section: 'timed' })
+    setSortMode(true)
+    expect(sortScopeName()).toBe('Inbox, Scheduled')
+    expect(names(sortQueue())).toEqual(['A', 'B', 'C', 'D', 'E'])
+    cmdSortClose()
+    cmdSortBegin({ kind: 'pad', section: 'away' })
+    setSortMode(true)
+    expect(sortScopeName()).toBe('Inbox, Later')
+    let session = sortSessionStart()
+    expect(names(session.queue)).toEqual(['F'])
+    // Right gives the line to today in place of its reminder, where it is in its pad.
+    session = sortSessionSend(session, 'right')
+    expect(all()[id('F')]).toMatchObject({ due: null, slot: day() })
+    cmdSortClose()
+    // And Sort is the pad's again: what has no time.
+    setSortMode(true)
+    expect(names(sortQueue())).toEqual(['G', 'H'])
   })
 })
