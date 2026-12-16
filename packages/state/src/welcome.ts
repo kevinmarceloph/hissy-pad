@@ -9,6 +9,22 @@ import { applyAll, forgetSeed, getLocalStore, seedRows, usePad } from './store'
 import { sampleAsMade, untouchedSeed } from './sample'
 import { log } from './log'
 
+// The intro card a first run starts with (Kevin, 2026-12-16: "Intro card, then the pad"): the
+// pitch in three lines and one button, over the welcome. Each app draws it its own way (the
+// web a dialog, the phone a sheet) while `isFirstRun()` holds and until Start is pressed; the
+// web leaves it out on a device that came through the lander, which says the same.
+export const INTRO = {
+  title: 'Welcome to HissyPad',
+  says: 'One place for everything on your mind, and a way to get through it.',
+  points: [
+    ['Pads hold it', 'Put anything in the Inbox. Move a line to a pad when it has a home.'],
+    ['Today and Sort decide', 'Give a line a day or an hour, or let Sort deal your lines to you one at a time.'],
+    ['Hours do it', 'Each hour of the day shows the lines you gave it, one at a time.'],
+  ],
+  foot: 'No account needed. Your lines stay on this device until you sign in.',
+  start: 'Start',
+} as const
+
 // How many sample lines nobody has touched are still here. Read it with the rows, so it
 // follows them: usePad((s) => welcomeLeft(s.all)).
 export function welcomeLeft(all: Rows = usePad.getState().all): number {

@@ -103,7 +103,7 @@ The app without a screen. Zustand for the store, plain functions for everything 
 | `boomerang.ts` | Later's commands (`cmdBoomerang`, `cmdRemindNow`, `cmdClearLater`, `cmdClearFresh`), the day picker's opener and answer (a day, `NOW`, or null for no reminder), the picker's one-tap days (`boomerangChoices`), and the day's turn (`deliverBoomerangs`: the views follow the day and the recurring items' instances are made; after load and each merge, on refresh, and by a timer) |
 | `repeat.ts` | recurring items' commands (`cmdMakeRepeat`, `cmdSetRepeat`, `cmdStopRepeat`, `cmdUnlinkRepeat`, `cmdOpenTemplate`), how a line stands (`repeatOf`), and what a row says after its text (`repeatMark`, `repeatWords`). The delivery is `deliverBoomerangs` in `boomerang.ts`, which makes the instances too and arms one timer for both |
 | `sample.ts` | the welcome pad a new device starts with, and what its lines say (`SAMPLE_TEXTS`: how sync knows a row is still the sample's): its lines, which of them get a day, an hour and a reminder, its pad, the wording for keys or a finger |
-| `welcome.ts` | the first run's other half: what is left of the welcome, Clear the welcome, and the one nudge to sign in |
+| `welcome.ts` | the first run's other half: the intro card's words, what is left of the welcome, Clear the welcome, and the one nudge to sign in |
 | `testing.ts` | `resetStore(outline)` for tests here and in the apps (the outline lands in the Inbox, the root), and `tableShape()`: the whole table as one outline, Inbox first, then each pad as `@Name`, an empty Today or Later left out |
 
 ## packages/ui
@@ -171,6 +171,7 @@ Vite, React 19, a PWA. `src/main.tsx` wires the platform (IndexedDB, clipboard, 
 |---|---|
 | `src/app/` | the shell: `App.tsx` (which view is open: pad, Fresh start, Sort, Hours, Today, Future and Remind (Later's two halves) or Deleted; it keeps the address and the app in step both ways, `here()` and `follow`, with core's `spot.ts`: the pad, the hour, the tab and the Archive are in the address, and each place is a step of the browser's history), `icons.tsx` (every icon as SVG: the top bar's and the line toolbar's `LineIcon`), `TopBar.tsx` (the mode switcher: Hours, Today, Pad; the + for a new item, Search, which starts with the archived lines in when the Archive is on screen, the menu with Done, Deleted, Log, Fresh start, Sign in or out and the theme, the pad tabs, "Archive N completed", and in the Archive "Show older lines"), `Account.tsx` (the footer's sync line, the sign-in dialog and sign out for the menu), `PullToRefresh.tsx`, `toast.ts` |
 | `src/app/Shortcuts.tsx` | the keyboard shortcuts sheet (Settings > Keyboard shortcuts, or ?); `Account.tsx` in the same folder draws the nudge to sign in where the footer's line is |
+| `src/app/Intro.tsx` | the intro card a first run starts with (`INTRO` in `state/welcome.ts`), left out on a device that came through the lander |
 | `src/capture/`, `capture.html` | the capture page, a second page of the build: `main.ts` sends what it was handed to the capture function with the browser's session and goes straight on to the line's card; `share.ts` reads the fragment or query it was handed and builds the bookmarklet. `app/Capture.tsx` is Settings > Capture…, where the bookmarklet is picked up. `cardUrl` is the app asked for the card (`/?card=<id>`, read in `app/App.tsx`), `CAPTURE_WINDOW` names the bookmarklet's window (and the Chrome extension's, which says `window=1`: `ownWindow`), which the card's Done closes, and `CAPTURE_DONE` is the event that tells the extension to close its own |
 | `src/app/Import.tsx` | Settings > Import…: picks a browser's exported bookmarks file, says what is in it and imports it into a pad of its own (`cmdImportBookmarks`) |
 | `src/app/Data.tsx` | Settings > Export… (`cmdExport`, saved through `platform/download.ts`: a download in a browser, a save panel in the Mac app) and Settings > Delete account… (`cmdDeleteAccount`, behind a typed "delete") |
@@ -223,6 +224,7 @@ Expo. `App.tsx` mounts the pad; `src/setup.ts` wires the platform (SQLite, clipb
 | `src/ui/Account.tsx` | sign in and out with the sync line (the menu screen), or the sync line alone (`statusOnly`: the pad's foot) |
 | `src/report.ts` | crash reports on the phone: Sentry started on sign-in, closed on sign-out |
 | `src/ui/SyncNudge.tsx` | the one nudge to sign in, a bar over the bottom nav (`state/welcome.ts`) |
+| `src/ui/Intro.tsx` | the intro card a first run starts with, a sheet over the whole screen |
 | `src/chimes.ts` | Hours' chimes on the phone: local notifications with a text reply (needs a build with `expo-notifications`) |
 | `src/shake.ts` | shake to undo (needs a build with `expo-sensors`) |
 | `src/local/sqlite.ts` | LocalStore on expo-sqlite, one transaction at a time; adds new columns on open; also the Hours rows (`hours_rows`, JSON) |

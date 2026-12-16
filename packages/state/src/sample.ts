@@ -15,7 +15,7 @@ const TOUCH = ['Tap a line to type in it. The toolbar over the keyboard nests it
 
 export const SAMPLE_TODAY_LINE = 'This line is given to today. Today lists it.'
 export const SAMPLE_HOUR_LINE = 'This line is in the hour it is now. Hours opens on it.'
-export const SAMPLE_LATER_LINE = 'This one waits until next week. Later lists it until then.'
+export const SAMPLE_LATER_LINE = 'This one waits until next week. Remind lists it until then.'
 export const SAMPLE_PAD = 'Someday'
 const SAMPLE_PAD_LOOK = { icon: '🌱', color: 'moss' }
 const SAMPLE_PAD_OUTLINE = `A tiny project for a rainy Sunday

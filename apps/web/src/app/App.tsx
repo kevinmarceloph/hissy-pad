@@ -6,6 +6,7 @@ import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
 import { DeskHead } from './DeskHead'
 import { Account } from './Account'
+import { IntroDialog } from './Intro'
 import { Joining } from './Joining'
 import { PullToRefresh } from './PullToRefresh'
 import { FreshStart } from '../pads/FreshStart'
@@ -260,8 +261,8 @@ function Shell() {
   }, [load])
   // A first visit (the store has just made the welcome) opens on the Inbox, where the welcome
   // is, in place of Hours: once, and only when the address asked for nothing (a mode's hash
-  // is the person's choice, and a sign-in's #access_token is left for Supabase to read).
-  const bare = useRef(location.hash === '')
+  // or path is the person's choice, and a sign-in's #access_token is left for Supabase to read).
+  const bare = useRef(location.hash === '' && (location.pathname === '/' || location.pathname.endsWith('/index.html')))
   useEffect(() => {
     if (load !== 'ready' || !bare.current) return
     bare.current = false
@@ -452,6 +453,7 @@ function Shell() {
       />
       {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} onSearch={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'search' }))} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && view !== 'future' && view !== 'remind' && <footer className="foot"><Account /></footer>}
+      <IntroDialog />
     </main>
   )
 }

@@ -27,6 +27,7 @@ import { SearchSheet } from './Search'
 import { PadHead, PadList, PadListTools } from './PadList'
 import { BottomNav, Brand, type Mode } from './TopIcons'
 import { SyncNudge } from './SyncNudge'
+import { Intro } from './Intro'
 import { MenuScreen } from './MenuScreen'
 import { openTelegram } from './Telegram'
 import { CreateSheet, openCreate, useCreating } from './Create'
@@ -848,6 +849,7 @@ export function Pad() {
       {!creating && <Toolbar theme={theme} />}
       {/* The bottom nav: the modes and the menu. Away while the keyboard is up, so the
           toolbar sits on the keyboard as before. */}
+      <Intro theme={theme} />
       {kb === 0 && !creating && !focusing && <SyncNudge theme={theme} onSignIn={openMenu} />}
       {kb === 0 && !focusing && <BottomNav mode={deleted || menuOpen ? null : mode} onMode={switchMode} onNew={() => openCreate()} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
     </View>

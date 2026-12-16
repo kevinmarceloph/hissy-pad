@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen, within, act } from '@testing-library/react'
+import { cleanup, render, screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { moveToPlace, setKind, setLook, shape } from '@hissypad/core'
 import { App } from '../app/App'
@@ -29,6 +29,20 @@ describe('Pad', () => {
   beforeEach(() => {
     // jsdom lacks scrollIntoView
     Element.prototype.scrollIntoView = () => {}
+  })
+
+  it('a first run starts with the intro card over the welcome, and Start closes it; a device with lines gets none', async () => {
+    const user = userEvent.setup()
+    localStorage.removeItem('hissypad.started')
+    await mount()
+    const card = screen.getByRole('dialog', { name: 'Welcome to HissyPad' })
+    expect(within(card).getByText('Pads hold it.')).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Start' }))
+    expect(screen.queryByRole('dialog', { name: 'Welcome to HissyPad' })).toBeNull()
+    expect(rowByText('Welcome to HissyPad')).toBeTruthy()
+    cleanup()
+    await mount('mine')
+    expect(screen.queryByRole('dialog', { name: 'Welcome to HissyPad' })).toBeNull()
   })
 
   it('Settings has Clear the welcome while the sample is here, and the row goes with it', async () => {

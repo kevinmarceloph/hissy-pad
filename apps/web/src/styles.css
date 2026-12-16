@@ -823,6 +823,14 @@ dialog.shortcuts { width: min(46rem, calc(100vw - 2rem)); }
 .shortcuts-groups dt kbd + kbd { margin-left: 0.2rem; }
 .shortcuts-groups dd { margin: 0; font-size: 0.92rem; }
 .shortcuts-or { color: var(--ink-mute); }
+/* The intro card of a first run: the pitch's three lines, numbered, and one button. */
+dialog.intro { width: min(30rem, calc(100vw - 2rem)); }
+dialog.intro h2 { font-size: 1.5rem; }
+dialog.intro ol { margin: 0 0 1rem; padding: 0; list-style: none; counter-reset: intro; }
+dialog.intro li { counter-increment: intro; position: relative; padding: 0.6rem 0 0.6rem 2rem; border-top: 1px solid var(--rule); }
+dialog.intro li::before { content: counter(intro); position: absolute; left: 0.25rem; color: var(--accent); font-weight: 700; }
+dialog.intro .intro-foot { font-size: 0.85rem; color: var(--ink-mute); }
+dialog.intro .actions .primary { min-width: 6rem; }
 /* The one nudge to sign in, where the footer's line is: the ink's own color, so it is read. */
 .account.nudge { color: var(--ink); }
 
