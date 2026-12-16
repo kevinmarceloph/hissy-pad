@@ -10,6 +10,7 @@ import { isLive, URL_RE } from '@hissypad/core'
 import { usePad } from './store'
 import { requestSync } from './sync'
 import { cmdAddToPad, WIDGET_INBOX } from './widget'
+import { loadCaptureDefaults as loadDefaults } from './captureDefaults'
 
 export interface Shared {
   text: string   // words: a thought, a page's title, or text with a link in it
@@ -86,13 +87,15 @@ export async function cmdCapture(shared: Shared, server: CaptureServer): Promise
 export function whenLineHere(id: string, ms = 12_000): Promise<boolean> {
   const here = () => isLive(usePad.getState().all[id])
   if (!id) return Promise.resolve(false)
-  if (here()) return Promise.resolve(true)
+  // What the last card was set to is read before this one can open (captureDefaults.ts).
+  const ready = loadDefaults()
+  if (here()) return ready.then(() => true)
   return new Promise((done) => {
     const end = (ok: boolean) => {
       clearTimeout(timer)
       clearInterval(ask)
       off()
-      done(ok)
+      void ready.then(() => done(ok))
     }
     const off = usePad.subscribe(() => { if (here()) end(true) })
     const timer = setTimeout(() => end(false), ms)

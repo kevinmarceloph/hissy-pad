@@ -13,7 +13,8 @@ import {
 } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot, useLook } from '@hissypad/state/hours'
 import { PadIcon } from '../app/icons'
-import { cmdPickBoomerang, dueWords } from '@hissypad/state'
+import { cmdPickBoomerang, dueWords, captureDefaultsLabel, captureDefaultsSet, cmdCaptureDefaultsReset, rememberCapture, setCaptureDefaults, useCaptureDefaults } from '@hissypad/state'
+import { MAIN_PLACE } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { AutoText, CardLine, oneLine } from './Sort'
@@ -40,6 +41,8 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
   const places = useMemo(() => placeList(all), [all])
   const row = id !== null && isLive(all[id]) ? all[id] : null
   const ended = useRef(false)
+  // What the last captured card left, as this one opened: its link's box starts from it.
+  const remembered = useRef(useCaptureDefaults.getState())
 
   // An undo can take the line away again: the card goes back to a blank one.
   useEffect(() => {
@@ -61,6 +64,8 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
   function finish(keep: boolean) {
     if (ended.current) return
     ended.current = true
+    // Cancel on a captured line's card takes back what it remembered here, too.
+    if (edit && !keep) setCaptureDefaults(remembered.current)
     cmdCreateEnd(depth, liveId(), keep)
     onClose()
   }
@@ -103,7 +108,23 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
   const text = row ? row.text : draft
   // A captured line that ends in a link: its name and its link are two fields, and the box
   // beside the link leaves it out. The line is still the two together.
-  const link = useLinkFields(row ? row.text : null, edit !== undefined, (line) => { const have = liveId(); if (have) cmdCreateSetText(have, line) })
+  const link = useLinkFields(row ? row.text : null, edit !== undefined, (line) => { const have = liveId(); if (have) cmdCreateSetText(have, line) }, remembered.current.link)
+  // A captured line's card remembers what it is set to (state/captureDefaults.ts): its pad,
+  // its time and whether its link is kept, each as it changes, since the extension's popup
+  // can go without the card being closed. The next card opens with them.
+  const defaults = useCaptureDefaults()
+  const choice = edit && row ? `${placeKey(createPlaceOf(all, row.id))}|${row.slot ?? ''}|${row.due ?? ''}|${link ? link.include : ''}` : null
+  const chosen = useRef(choice)
+  useEffect(() => {
+    if (choice === null || choice === chosen.current || !row) return
+    chosen.current = choice
+    rememberCapture(row.id, link ? link.include : null)
+  }, [choice])
+  function resetDefaults() {
+    cmdCaptureDefaultsReset(row?.id ?? null)
+    setPlace(MAIN_PLACE)
+    if (link && !link.include) link.setInclude(true)
+  }
   const slot = row?.slot ?? null
   const due = row?.due ?? null
   const category = useLook(row?.id)
@@ -193,6 +214,9 @@ export function CreateDialog({ depth, edit, onClose, onOpen }: { depth: number; 
         )}
       </article>
       <div className="create-actions">
+        {edit && captureDefaultsSet(defaults) && (
+          <button type="button" className="link create-reset" onClick={resetDefaults} title={`The next captured line opens as this one is set (${captureDefaultsLabel(defaults)}). Reset puts this one and the next back in the Inbox, with no time and with the link.`}>Reset to defaults</button>
+        )}
         <button type="button" className="primary" onClick={() => finish(true)} disabled={!can}>{edit ? 'Done' : 'Add'}</button>
       </div>
       <SelectionBar />

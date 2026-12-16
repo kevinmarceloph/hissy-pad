@@ -18,7 +18,7 @@ import { isLive, MAIN_PLACE, type Place } from '@hissypad/core'
 import { slotWords } from '@hissypad/state'
 import { useLinkFields } from './useLinkFields'
 import {
-  cmdAppendAtEnd, cmdCreateBegin, cmdCreateEditBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeList, placeName, usePad,
+  cmdAppendAtEnd, cmdCreateBegin, cmdCreateEnd, cmdCreateItem, cmdCreateMove, cmdCreateOpen, cmdCreateSetText, createDefaultPlace, createPlaceOf, placeFromKey, placeList, placeName, usePad,
   WIDGET_HOUR, WIDGET_INBOX, WIDGET_MAIN, WIDGET_TODAY, widgetHourKey,
 } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot, useLook } from '@hissypad/state/hours'
@@ -30,7 +30,7 @@ import { SubRows } from './SubRows'
 import { CardButtons } from './CardButtons'
 import { Toolbar } from './Toolbar'
 import { PadIcon } from './TopIcons'
-import { cmdFocus, cmdPickBoomerang, dueWords } from '@hissypad/state'
+import { cmdFocus, cmdPickBoomerang, dueWords, captureDefaultsSet, cmdCapturedCardBegin, cmdCaptureDefaultsReset, placeKey, rememberCapture, setCaptureDefaults, useCaptureDefaults } from '@hissypad/state'
 
 // `pad` is a widget pad key ('main', 'inbox' or a pad's row id), or null for the pad shown.
 // `depth` is the undo stack's length as the sheet opens (cmdCreateBegin), for Cancel.
@@ -62,7 +62,7 @@ export function openCreate(pad: string | null = null) {
 export function openCard(id: string): boolean {
   const mine = ++seq
   const open = () => {
-    const depth = cmdCreateEditBegin(id)
+    const depth = cmdCapturedCardBegin(id)
     if (depth !== null) set({ pad: null, seq: mine, depth, edit: id })
   }
   if (!isLive(usePad.getState().all[id])) return false
@@ -130,6 +130,8 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
   const [draft, setDraft] = useState('')
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const ended = useRef(false)
+  // What the last captured card left, as this one opened: its link's box starts from it.
+  const remembered = useRef(useCaptureDefaults.getState())
   const row = id !== null && isLive(all[id]) ? all[id] : null
 
   // An undo (a shake) can take the line away again: the card goes back to a blank one.
@@ -156,6 +158,8 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
     if (ended.current) return
     ended.current = true
     Keyboard.dismiss()
+    // Cancel on a captured line's card takes back what it remembered here, too.
+    if (ask.edit && !keep) setCaptureDefaults(remembered.current)
     cmdCreateEnd(depth, liveId(), keep)
     set(null)
   }
@@ -205,7 +209,22 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
   const text = row ? row.text : draft
   // A captured line that ends in a link: its name and its link are two fields, and the box
   // beside the link leaves it out. The line is still the two together.
-  const link = useLinkFields(row ? row.text : null, ask.edit !== undefined, (line) => { const have = liveId(); if (have) cmdCreateSetText(have, line) })
+  const link = useLinkFields(row ? row.text : null, ask.edit !== undefined, (line) => { const have = liveId(); if (have) cmdCreateSetText(have, line) }, remembered.current.link)
+  // A captured line's card remembers what it is set to (state/captureDefaults.ts): its pad,
+  // its time and whether its link is kept, each as it changes. The next card opens with them.
+  const defaults = useCaptureDefaults()
+  const choice = ask.edit && row ? `${placeKey(createPlaceOf(all, row.id))}|${row.slot ?? ''}|${row.due ?? ''}|${link ? link.include : ''}` : null
+  const chosen = useRef(choice)
+  useEffect(() => {
+    if (choice === null || choice === chosen.current || !row) return
+    chosen.current = choice
+    rememberCapture(row.id, link ? link.include : null)
+  }, [choice])
+  function resetDefaults() {
+    cmdCaptureDefaultsReset(row?.id ?? null)
+    setPlace(MAIN_PLACE)
+    if (link && !link.include) link.setInclude(true)
+  }
   const slot = row?.slot ?? null
   const due = row?.due ?? null
   const category = useLook(row?.id)
@@ -311,6 +330,11 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
             )}
           </View>
           <View style={s.actions}>
+            {ask.edit && captureDefaultsSet(defaults) && (
+              <Pressable onPress={resetDefaults} hitSlop={8} accessibilityRole="button" accessibilityLabel="Reset to defaults" accessibilityHint="The next captured line opens as this one is set. Reset puts this one and the next back in the Inbox, with no time and with the link" style={[s.btn, s.reset]}>
+                <Text style={[s.btnText, { fontSize: 14, color: theme.inkSoft, textDecorationLine: 'underline' }]}>Reset to defaults</Text>
+              </Pressable>
+            )}
             <Pressable onPress={() => finish(true)} disabled={!can} accessibilityRole="button" accessibilityLabel={ask.edit ? 'Done' : 'Add'} accessibilityState={{ disabled: !can }} style={({ pressed }) => [s.add, { backgroundColor: theme.ink, opacity: !can ? 0.45 : pressed ? 0.7 : 1 }]}>
               <Text style={[s.addText, { color: theme.paper }]}>{ask.edit ? 'Done' : 'Add'}</Text>
             </Pressable>
@@ -335,6 +359,7 @@ const s = StyleSheet.create({
   add: { minHeight: 44, paddingHorizontal: 20, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   title: { flexShrink: 1, fontFamily: serif, fontSize: 19 },
   btn: { minHeight: 44, justifyContent: 'center' },
+  reset: { marginRight: 'auto' },
   btnText: { fontFamily: serif, fontSize: 16 },
   addText: { fontFamily: serif, fontSize: 16 },
   scroll: { flex: 1 },

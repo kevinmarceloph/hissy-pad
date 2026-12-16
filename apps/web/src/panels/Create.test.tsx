@@ -140,4 +140,40 @@ describe('the new item card', () => {
     await user.click(button('Done'))
     expect(whole()).toBe('Named again\nB')
   })
+
+  // What a captured line's card is set to is what the next one opens with (Kevin, 2026-12-16).
+  it('the next captured card opens in the last one\'s pad, without its link, until reset', async () => {
+    const user = userEvent.setup()
+    await mount('One https://example.com/1\nTwo https://example.com/2\nThree https://example.com/3')
+    const pad = cmdNewPad('Reading')!
+    openPad(null)
+    const at = (text: string) => idOf(usePad.getState().all, text)
+    const one = at('One https://example.com/1')
+    window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: one }))
+    await screen.findByRole('dialog', { name: 'Captured item' })
+    expect(screen.queryByRole('button', { name: 'Reset to defaults' })).toBeNull()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Where the new item goes' }), 'Reading')
+    await user.click(screen.getByRole('checkbox', { name: 'Keep the link on the line' }))
+    expect(button('Reset to defaults')).toBeInTheDocument()
+    await user.click(button('Done'))
+    expect(usePad.getState().all[one]).toMatchObject({ parentId: pad, text: 'One' })
+
+    const two = at('Two https://example.com/2')
+    window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: two }))
+    await screen.findByRole('dialog', { name: 'Captured item' })
+    expect(usePad.getState().all[two]).toMatchObject({ parentId: pad, text: 'Two' })
+    expect((screen.getByRole('checkbox', { name: 'Keep the link on the line' }) as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByRole('textbox', { name: 'Link' }) as HTMLInputElement).value).toBe('https://example.com/2')
+    // Reset: this line is as a capture left it, and so is the next.
+    await user.click(button('Reset to defaults'))
+    expect(usePad.getState().all[two]).toMatchObject({ parentId: null, text: 'Two https://example.com/2' })
+    expect(screen.queryByRole('button', { name: 'Reset to defaults' })).toBeNull()
+    await user.click(button('Done'))
+
+    const three = at('Three https://example.com/3')
+    window.dispatchEvent(new CustomEvent(CARD_EVENT, { detail: three }))
+    await screen.findByRole('dialog', { name: 'Captured item' })
+    expect(usePad.getState().all[three]).toMatchObject({ parentId: null, text: 'Three https://example.com/3' })
+    await user.click(button('Done'))
+  })
 })
