@@ -1,0 +1,98 @@
+// The keyboard shortcuts, as a sheet: Settings > Keyboard shortcuts, or ? with no line being
+// typed in. It lists the keys the pad's editor answers (pad/Pad.tsx with a line selected,
+// pad/Row.tsx with a line being typed in): a key added or changed there is a row here.
+import { useEffect, type RefObject } from 'react'
+import { MOD } from '../platform/os'
+
+// Each row: the keys, then what they do. A key is one <kbd>; "/" between two ways.
+type Keys = readonly string[] | readonly (readonly string[])[]
+const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])[] }[] = [
+  {
+    title: 'Lines',
+    rows: [
+      [['Enter'], 'A new line under this one. With a line selected: type in it'],
+      [['Shift', 'Enter'], 'A line break inside the line'],
+      [['Tab'], 'Nest the line under the one above'],
+      [['Shift', 'Tab'], 'Bring it back out'],
+      [['Esc'], 'Stop typing and select the line. Again: let go of it'],
+      [[MOD, '.'], 'Fold or unfold what is under the line'],
+      [[MOD, 'Shift', '7'], 'Number the line, or take the number off'],
+    ],
+  },
+  {
+    title: 'Done and gone',
+    rows: [
+      [[MOD, 'Enter'], 'Cross the line out, or bring it back'],
+      [[[MOD, 'Shift', 'Backspace']], 'Archive the line being typed in'],
+      [[['Backspace'], ['Delete']], 'Archive the selected lines'],
+      [[MOD, 'Z'], 'Undo'],
+      [[MOD, 'Shift', 'Z'], 'Redo'],
+    ],
+  },
+  {
+    title: 'Selecting and moving',
+    rows: [
+      [[['↑'], ['↓']], 'The line above or below'],
+      [[['Shift', '↑'], ['Shift', '↓']], 'Select more lines'],
+      [[MOD, 'A'], 'Select every line on screen'],
+      [[['Alt', '↑'], ['Alt', '↓']], 'Move the lines up or down'],
+      [[MOD, 'C'], 'Copy the selected lines'],
+      [[MOD, 'X'], 'Cut them'],
+      [[MOD, 'V'], 'Paste lines under the selected one'],
+    ],
+  },
+  {
+    title: 'Anywhere',
+    rows: [[['?'], 'This list']],
+  },
+]
+
+const ways = (keys: Keys): readonly (readonly string[])[] => (typeof keys[0] === 'string' ? [keys as readonly string[]] : (keys as readonly (readonly string[])[]))
+
+export function ShortcutsDialog({ dialog }: { dialog: RefObject<HTMLDialogElement | null> }) {
+  // ? opens it from anywhere but a field or another dialog.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.metaKey || e.ctrlKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('textarea, input, select, [contenteditable="true"]') || document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      dialog.current?.showModal()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dialog])
+
+  return (
+    <dialog ref={dialog} className="import shortcuts" aria-labelledby="shortcuts-title">
+      <form method="dialog">
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+        <div className="shortcuts-groups">
+          {GROUPS.map((g) => (
+            <section key={g.title} aria-label={g.title}>
+              <h3>{g.title}</h3>
+              <dl>
+                {g.rows.map(([keys, does]) => (
+                  <div key={does}>
+                    <dt>
+                      {ways(keys).map((way, i) => (
+                        <span key={i}>
+                          {i > 0 && <span className="shortcuts-or"> / </span>}
+                          {way.map((k) => <kbd key={k}>{k}</kbd>)}
+                        </span>
+                      ))}
+                    </dt>
+                    <dd>{does}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+        <div className="actions">
+          <button type="submit" className="primary">Close</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}

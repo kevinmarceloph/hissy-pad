@@ -2,12 +2,13 @@
 // since 2026-11-29, not a pad: every line given to the day. Today and Later were pad rows
 // once: a pad row of either name is legacy, out of sight, and what is under it goes to the root.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createFakeRemote, createPad, insertAt, laterOrder, listPads, shape, testCtx, type NodeRow } from '@hissypad/core'
+import { createFakeRemote, createPad, insertAt, laterOrder, listPads, shape, slotKey, testCtx, todayKey, type NodeRow } from '@hissypad/core'
 import { resetStore, tableShape } from './testing'
-import { configureLocalStore, dayNow, inboxShelf, loadPad, openPad, openToday, closeToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
+import { configureLocalStore, dayNow, inboxShelf, isFirstRun, loadPad, openPad, openToday, closeToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
 import { cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, padList, placeList } from './pads'
 import { startSync, stopSync } from './sync'
-import { SAMPLE_OUTLINE } from './sample'
+import { SAMPLE_HOUR_LINE, SAMPLE_LATER_LINE, SAMPLE_OUTLINE, SAMPLE_PAD, SAMPLE_TODAY_LINE } from './sample'
+import { shiftDay } from '@hissypad/core/hours'
 import { createMemoryStore } from '@hissypad/core'
 
 const all = () => usePad.getState().all
@@ -93,16 +94,21 @@ describe('fixed tabs', () => {
     stopSync()
   })
 
-  it('a first visit puts the welcome lines in the Inbox, and no pad row is made', async () => {
+  it('a first visit puts the welcome lines in the Inbox, with one pad beside it and a line each in Today, this hour and Later', async () => {
     resetStore()
     await loadPad()
-    expect(listPads(all())).toEqual([])
-    expect(Object.values(all()).some((r) => r.pad)).toBe(false)
+    expect(listPads(all()).map((p) => p.text)).toEqual([SAMPLE_PAD])
     expect(usePad.getState().padId).toBeNull()
+    expect(isFirstRun()).toBe(true)
     expect(shape(usePad.getState().rows).split('\n')[0]).toBe(SAMPLE_OUTLINE.split('\n')[0])
-    // Today is empty: nothing was given to the day.
+    const row = (text: string) => Object.values(all()).find((r) => r.text === text)!
+    const { day } = dayNow()
+    expect(row(SAMPLE_TODAY_LINE).slot).toBe(day)
+    expect(row(SAMPLE_HOUR_LINE).slot).toBe(slotKey(todayKey(), new Date().getHours()))
+    expect(row(SAMPLE_LATER_LINE)).toMatchObject({ due: shiftDay(day, 7), slot: null })
+    // Today holds the day's line and the hour's.
     openToday()
-    expect(usePad.getState().rows).toEqual({})
+    expect(Object.values(usePad.getState().rows).map((r) => r.text).sort()).toEqual([SAMPLE_TODAY_LINE, SAMPLE_HOUR_LINE].sort())
   })
 
   it('Today is not remembered (it is Hours\' screen since 2026-12-04): a device that had it as its tab opens the Inbox, and closeToday gives the pad back', async () => {

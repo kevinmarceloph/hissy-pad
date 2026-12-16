@@ -4,7 +4,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { createSyncEngine, CURSOR_KEY, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
 import { createSupabaseRemote } from './remote'
-import { clock, getLocalStore, SEED_KEY, setAll, setOnLocalChange, settleFixed, usePad } from './store'
+import { clock, forgetSeed, getLocalStore, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, usePad } from './store'
 import { log, rowBrief } from './log'
 import { SAMPLE_TEXTS } from './sample'
 import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hours'
@@ -30,10 +30,9 @@ export function setSyncTriggers(t: SyncTriggers) {
 // the server has is the account's. A sample line is the sample's while it says what it said:
 // crossed out, moved or deleted to try the app, it still goes. A line whose words the person
 // changed stays, and so does whatever holds a line that is not the sample's (a line typed
-// under the sample's Today). `raw` is what SEED_KEY held (the sample's ids). Returns whether the sample is dealt with.
-async function dropUntouchedSeed(raw: string | null, incoming: readonly NodeRow[]): Promise<boolean> {
-  if (!raw) return false
-  const seed = JSON.parse(raw) as Record<string, string>
+// under the sample's Today). `seed` is what SEED_KEY held (the sample's ids). Returns whether the sample is dealt with.
+async function dropUntouchedSeed(seed: Record<string, string> | null, incoming: readonly NodeRow[]): Promise<boolean> {
+  if (!seed) return false
   const foreign = incoming.some((r) => !(r.id in seed))
   if (!foreign) return false
   const local = getLocalStore()
@@ -68,7 +67,7 @@ async function dropUntouchedSeed(raw: string | null, incoming: readonly NodeRow[
 async function mergeRemote(incoming: readonly NodeRow[]) {
   log('sync:merge', { n: incoming.length, rows: incoming.slice(0, 8).map(rowBrief) })
   const local = getLocalStore()
-  const seed = await local.getMeta(SEED_KEY).catch(() => null)
+  const seed = readSeed(await local.getMeta(SEED_KEY).catch(() => null))
   const s = usePad.getState()
   const all: Record<string, NodeRow> = { ...s.all }
   for (const r of incoming) {
@@ -90,7 +89,7 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
     anchorId: s.anchorId && live(s.anchorId) ? s.anchorId : null,
     focusId: s.focusId && live(s.focusId) ? s.focusId : null,
   })
-  if (dropped) await local.setMeta(SEED_KEY, '').catch(() => {})
+  if (dropped) await forgetSeed()
 }
 
 // A sign-in is over once this device has read the account whole, one time (Kevin,
@@ -127,7 +126,7 @@ export async function hasJoined(userId: string): Promise<boolean> {
 async function joined(userId: string, mine: SyncEngine) {
   const local = getLocalStore()
   await local.setMeta(JOINED_KEY, userId).catch(() => {})
-  await local.setMeta(SEED_KEY, '').catch(() => {})
+  await forgetSeed()
   await Promise.race([hoursSynced(), new Promise((r) => setTimeout(r, 8000))])
   if (engine !== mine) return
   log('sync:joined')

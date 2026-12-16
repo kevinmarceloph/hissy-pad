@@ -16,7 +16,8 @@ if (!root.classList.contains('is-lander')) {
       // A new tab or window (a modified click) is the link's own business: /pad is the app.
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
       e.preventDefault()
-      // From here on this device gets the app at /.
+      // From here on this device gets the app at /, and no intro card: the lander was it
+      // (app/Intro.tsx reads the same key).
       try { localStorage.setItem('hissypad.started', '1') } catch { /* private mode: the address has the path */ }
       history.replaceState(null, '', '/pad')
       root.classList.remove('is-lander')

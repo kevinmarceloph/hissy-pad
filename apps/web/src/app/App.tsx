@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { closeFocus, focusShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
+import { closeFocus, focusShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
 import { DeskHead } from './DeskHead'
 import { Account } from './Account'
+import { IntroDialog } from './Intro'
 import { Joining } from './Joining'
 import { PullToRefresh } from './PullToRefresh'
 import { FreshStart } from '../pads/FreshStart'
@@ -258,6 +259,15 @@ function Shell() {
     asked.current = null
     if (place && place.to !== 'hours') follow(place)
   }, [load])
+  // A first visit (the store has just made the welcome) opens on the Inbox, where the welcome
+  // is, in place of Hours: once, and only when the address asked for nothing (a mode's hash
+  // or path is the person's choice, and a sign-in's #access_token is left for Supabase to read).
+  const bare = useRef(location.hash === '' && (location.pathname === '/' || location.pathname.endsWith('/index.html')))
+  useEffect(() => {
+    if (load !== 'ready' || !bare.current) return
+    bare.current = false
+    if (isFirstRun()) setView('pad')
+  }, [load])
   // The hour picker the toolbar's "Hour…" opens: the slot the lines share and how many they are.
   const [picking, setPicking] = useState<{ value: string | null; back?: boolean; count: number; title?: string } | null>(null)
   // And for the floating Boomerang button: the day the lines are out until, if they are.
@@ -443,6 +453,7 @@ function Shell() {
       />
       {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} onSearch={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'search' }))} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && view !== 'future' && view !== 'remind' && <footer className="foot"><Account /></footer>}
+      <IntroDialog />
     </main>
   )
 }
