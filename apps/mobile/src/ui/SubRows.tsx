@@ -6,11 +6,12 @@
 // (`today`): the store shows the day (`openToday`), and its sections fold away by their headings.
 // And Later, the Today screen's other tab (`later`, `openLater`): a heading over each day's
 // reminders, then the sections Future Dates and Recurring.
+// And the focused lines (`focus`: the store shows them, each with what is under it).
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, slotArchived, slotShown } from '@hissypad/core'
-import { cmdMoveLineTo, cmdPickBoomerang, dayHeads, laterShown, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { cmdFocus, cmdMoveLineTo, cmdPickBoomerang, dayHeads, focusShown, laterShown, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot } from '@hissypad/state/hours'
 import { menu } from './Menu'
 import { CardButtons } from './CardButtons'
@@ -24,9 +25,9 @@ const cardTools = { marginTop: 4, marginBottom: 6 }
 // `id` is the line whose sub items these are, or null when it is not made yet; `slot` is
 // the hour whose lines these are instead. (A new sub item is the caller's: the small button
 // on the card's own line.)
-export function SubRows({ id = null, slot = null, today = false, later = false, theme }: { id?: string | null; slot?: string | null; today?: boolean; later?: boolean; theme: Theme }) {
+export function SubRows({ id = null, slot = null, today = false, later = false, focus = false, theme }: { id?: string | null; slot?: string | null; today?: boolean; later?: boolean; focus?: boolean; theme: Theme }) {
   const rows = usePad((st) => st.rows)
-  const zoomed = usePad((st) => (later ? laterShown(st) : today ? todayShown(st) : slot !== null ? st.slotId === slot : id !== null && st.zoomId === id))
+  const zoomed = usePad((st) => (focus ? focusShown(st) : later ? laterShown(st) : today ? todayShown(st) : slot !== null ? st.slotId === slot : id !== null && st.zoomId === id && !focusShown(st)))
   const editing = usePad((st) => st.editing)
   const selection = usePad((st) => st.selection)
   const subs = zoomed ? rows : null
@@ -79,6 +80,7 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
               ...moveList().map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdMoveLineTo(sub, p) })),
               { text: 'Cancel', style: 'cancel' as const },
             ])}
+            onFocus={() => void cmdFocus([sub])}
             style={cardTools}
           />
         )}

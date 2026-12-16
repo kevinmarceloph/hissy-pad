@@ -44,7 +44,7 @@ export async function refreshClipboard() {
 import { create } from 'zustand'
 import { SITE, spotUrl } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
-import { apply, archiveShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
+import { apply, archiveShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
 import { edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -347,7 +347,8 @@ export function cmdDeleteSelection(trashed = false, held?: readonly string[]) {
     const out = remove(rows, ctx, selection, trashed)
     // Never leave the pad with nothing to type into.
     // (An open hour is left empty: a line made for it would land in Today.)
-    const anyLive = usePad.getState().slotId !== null || archiveShown() || laterShown() || Object.values(out).some((r) => r.deletedAt === null)
+    // (Nor are the focused lines given one: with the last of them gone the focus is over.)
+    const anyLive = usePad.getState().slotId !== null || archiveShown() || laterShown() || focusShown() || Object.values(out).some((r) => r.deletedAt === null)
     return anyLive ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
   }, { label: trashed ? 'cmdTrashSelection' : 'cmdDeleteSelection' })
   const left = new Set(visibleIds())

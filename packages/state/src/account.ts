@@ -5,6 +5,7 @@
 // with the same email. The app reloads after, on an empty pad.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { log } from './log'
+import { cancelSubscription } from './billing'
 
 let wipeLocal: (() => Promise<void>) | null = null
 // The platform's store, emptied (createIdbStore's and createSqliteStore's `wipe`).
@@ -16,12 +17,21 @@ export function configureWipe(fn: (() => Promise<void>) | null) {
 export const DELETE_CONFIRM = 'delete'
 export const deleteConfirmed = (typed: string) => typed.trim().toLowerCase() === DELETE_CONFIRM
 
+export const CANCEL_FAILED = 'Your subscription could not be cancelled, so nothing was deleted. Try again, or cancel it under Settings > Sync > Manage first.'
+
 export type DeleteOutcome = { ok: true } | { ok: false; error: string }
 
 // `signOut` is the app's own (the phone's also drops the watch's and the share sheet's
 // tokens). A sign-out that fails, the user being gone, is not a failure here.
 export async function cmdDeleteAccount(client: SupabaseClient | null, signOut: () => Promise<unknown>): Promise<DeleteOutcome> {
   if (!client) return { ok: false, error: 'This build has no server to delete an account from.' }
+  // A subscription is cancelled at Paddle first (2026-12-15): the row that knows it goes
+  // with the account. If that cannot be done nothing is deleted.
+  const cancelled = await cancelSubscription(client)
+  if (cancelled === 'failed') {
+    log('account:cancel-failed')
+    return { ok: false, error: CANCEL_FAILED }
+  }
   const { error } = await client.rpc('delete_my_account')
   if (error) {
     log('account:delete-failed', { error: error.message })

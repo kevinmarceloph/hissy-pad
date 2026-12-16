@@ -106,9 +106,21 @@ describe('telegram: the tools', () => {
     expect(search(mine, { query: 'rethink' }).lines[0]).toMatchObject({ pad: 'IGS', category: 'IGS' })
   })
 
-  it('leaves archived lines out unless asked', () => {
-    expect(texts(search(t, { query: 'internet plans' }))).toEqual([])
-    expect(search(t, { query: 'internet plans', include_archived: true }).lines[0]).toMatchObject({ archived: true, state: 'done' })
+  it('searches archived lines unless told not to', () => {
+    expect(search(t, { query: 'internet plans' }).lines[0]).toMatchObject({ archived: true, state: 'done' })
+    expect(texts(search(t, { query: 'internet plans', include_archived: false }))).toEqual([])
+    expect(runTool(t, 'search_lines', { query: 'internet plans' }, TZ)).toMatchObject({ lines: [{ archived: true }] })
+  })
+
+  it('finds what was crossed out on a day, scheduled or not, archived or not', () => {
+    const y = addDays(TODAY, -1)
+    const all = search(t, { done_from: y, done_to: y }, { tz: TZ, start: 0 })
+    expect(texts(all).sort()).toEqual(['Add the CSV download', 'Fix the flaky login test', 'Jacket', 'Order printer ink', 'Pay the electric bill'])
+    const loose = runTool(t, 'search_lines', { done_from: y, done_to: y, scheduled: 'no' }, TZ) as ReturnType<typeof search>
+    expect(texts(loose)).not.toContain('Fix the flaky login test')
+    expect(texts(loose)).toEqual(expect.arrayContaining(['Pay the electric bill', 'Order printer ink']))
+    expect(loose.lines.find((l) => l.text === 'Order printer ink')).toMatchObject({ archived: true })
+    expect(texts(search(t, { query: 'ink', done_from: TODAY }, { tz: TZ, start: 0 }))).toEqual([])
   })
 
   it('never lists a deleted line', () => {
@@ -175,7 +187,7 @@ describe('telegram: the tools', () => {
     expect(today.done_that_day.map((l) => l.text)).toEqual(['Water the plants'])
     const yesterday = onDay(t, addDays(TODAY, -1), TZ)
     expect('done_that_day' in yesterday && yesterday.done_that_day.map((l) => l.text).sort()).toEqual(
-      ['Add the CSV download', 'Fix the flaky login test', 'Jacket', 'Pay the electric bill'])
+      ['Add the CSV download', 'Fix the flaky login test', 'Jacket', 'Order printer ink', 'Pay the electric bill'])
     const later = onDay(t, addDays(TODAY, 2), TZ)
     expect('coming_back' in later && later.coming_back.map((l) => l.text)).toEqual(['Ask the landlord about the leaking faucet'])
     expect(onDay(t, 'tomorrow', TZ)).toEqual({ error: 'day has to be YYYY-MM-DD' })

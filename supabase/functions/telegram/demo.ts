@@ -45,6 +45,7 @@ const TREE: Spec[] = [
   { key: 'sqlite', text: 'A visual guide to SQLite indexes https://example.com/sqlite-indexes' },
   { key: 'gym', text: 'Cancel the gym trial', done: 2, cancelled: true },
   { key: 'internet', text: 'Compare internet plans', done: 6, archived: 5 },
+  { key: 'ink', text: 'Order printer ink', done: 1, archived: 1 },
   { key: 'faucet', text: 'Ask the landlord about the leaking faucet', later: 2 },
   { key: 'gift', text: 'Buy a birthday gift for Tita Cora', later: 5 },
   { key: 'plants', text: 'Water the plants', repeat: 'daily' },
@@ -85,7 +86,7 @@ const TREE: Spec[] = [
       { key: 'work-hiring', text: 'Hiring: one backend engineer' },
       { key: 'work-cron', text: 'Retire the old cron server by March' },
     ] },
-    { key: 'work-login', text: 'Fix the flaky login test', done: 1 },
+    { key: 'work-login', text: 'Fix the flaky login test', day: -1, done: 1 },
     { key: 'work-slides', text: "Prepare slides for Monday's demo" },
   ] },
 ]

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
+import { closeFocus, focusShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -15,6 +15,7 @@ import { Sort } from '../panels/Sort'
 import { Deleted } from '../panels/Deleted'
 import { Settings } from '../panels/Settings'
 import { CreateDialog } from '../panels/Create'
+import { FocusDialog } from '../panels/Focus'
 import { BoomerangDialog, Hours, preloadHours, SlotDialog } from '../panels/Hours'
 import {
   cmdApplySlot, openHours, setSlotPickerOpener, targetSlot,
@@ -27,7 +28,7 @@ import { CARD_EVENT } from '../platform/mac'
 
 // The address says where the app is (core/spot.ts): the mode, the pad, the hour. A link, a
 // bookmark and a reload open the same screen, and the browser's Back goes through them.
-const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', search: 'pad', sort: 'sort', deleted: 'deleted', settings: 'settings' }
+const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', search: 'pad', focus: 'pad', sort: 'sort', deleted: 'deleted', settings: 'settings' }
 // In a browser a place is the address's path (/pad/inbox) since 2026-12-15 (Kevin: "No more
 // fragments"); after the # it was for two days, and such a link still opens: the # is read
 // first, then written away. The Mac app keeps the #: its page is a file the shell serves
@@ -40,12 +41,12 @@ const addressIs = (spot: Spot): boolean => (inPath() ? location.pathname === spo
 const spotAtStart = spotInAddress
 // With no sidebar the Pads mode is two screens (Kevin, 2026-12-10): the list of pads (#pads),
 // then a pad (#pad/…). With the sidebar the list is the sidebar, and both addresses are the pad.
-const listFor = (place: Spot | null): boolean => !(place && (place.to === 'pad' || place.to === 'archive' || place.to === 'line'))
+const listFor = (place: Spot | null): boolean => !(place && (place.to === 'pad' || place.to === 'archive' || place.to === 'line' || place.to === 'focus'))
 // What the address changes without a step of the browser's history, for this long after the
 // app took a place from it (a link, Back): whatever settles then is still that same step.
 const SETTLE_MS = 300
 type Hour = { day: string; hour: number }
-const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', deleted: 'Deleted', settings: 'Settings' }
+const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', deleted: 'Deleted', settings: 'Settings' }
 
 // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12): the
 // shell is not mounted, so no key, address or timer of it runs on rows that are about to change.
@@ -112,6 +113,8 @@ function Shell() {
   const here = (): Spot => {
     const s = usePad.getState()
     const v = shown.current
+    // A few lines alone on the screen, over whichever mode they were focused from.
+    if (focusShown(s) && s.focused!.length <= 50) return { to: 'focus', ids: [...s.focused!] }
     if (v === 'hours') return { to: 'hours', at: hour.current }
     if (v === 'today') return !wide.current && laterShown(s) ? { to: s.laterPart } : { to: 'today' }
     if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'settings') return { to: v }
@@ -132,11 +135,13 @@ function Shell() {
   usePad((s) => s.later)
   usePad((s) => s.laterPart)
   usePad(archiveShown)
+  const focusing = usePad(focusShown)
+  usePad((s) => (focusShown(s) ? s.focused!.join(',') : ''))
   const padName = usePad((s) => (s.load === 'ready' ? padNameOf(s.all, s.padId) : null))
   useEffect(() => {
     if (load !== 'ready') return
     const place = here()
-    const name = place.to === 'pad' ? padName : place.to === 'sort' ? 'Sort' : place.to === 'line' || place.to === 'search' ? null : TITLES[place.to]
+    const name = place.to === 'pad' ? padName : place.to === 'sort' ? 'Sort' : place.to === 'focus' ? 'Focus' : place.to === 'line' || place.to === 'search' ? null : TITLES[place.to]
     document.title = name ? `${name} · HissyPad` : 'HissyPad'
     const hash = spotHash(place)
     const moved = wrote.current !== null && wrote.current !== hash
@@ -147,7 +152,7 @@ function Shell() {
     if (!known && !moved) return
     const was = spotInAddress()
     // (A place still said after a # in a browser is rewritten as a path in the same step.)
-    const quiet = !known || !moved || Date.now() < settling.current || (inPath() && old !== null) || (place.to === 'hours' && was?.to === 'hours')
+    const quiet = !known || !moved || Date.now() < settling.current || (inPath() && old !== null) || (place.to === 'hours' && was?.to === 'hours') || (place.to === 'focus' && was?.to === 'focus')
     if (quiet) history.replaceState(history.state, '', addressOf(place))
     else history.pushState(null, '', addressOf(place))
   })
@@ -157,6 +162,8 @@ function Shell() {
   // are there is kept.
   const follow = (place: Spot) => {
     settling.current = Date.now() + SETTLE_MS
+    // Anywhere else is out of the focus (Back from it goes to the screen it was over).
+    if (place.to !== 'focus') closeFocus()
     const s = usePad.getState()
     const now = shown.current
     // Sort gives the store back to the tab it came from before anything else is opened.
@@ -209,6 +216,10 @@ function Shell() {
           return mode('pad')
         }
         return mode('sort')
+      case 'focus':
+        // Over whatever is open; lines that are not here leave the app where it is.
+        if (!openFocus(place.ids)) showToast(place.ids.length === 1 ? 'That line is not on this device.' : 'Those lines are not on this device.')
+        return
       case 'search':
         // Search is a dialog over whatever is open: the address goes back to that.
         history.replaceState(history.state, '', addressOf(here()))
@@ -373,9 +384,10 @@ function Shell() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
-      {(view === 'pad' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !padsList && <SelectionBar />}
+      {(view === 'pad' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !focusing && !padsList && <SelectionBar />}
+      {focusing && creating === null && <FocusDialog />}
       {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(home()) }} />}
       {picking && (
         <SlotDialog

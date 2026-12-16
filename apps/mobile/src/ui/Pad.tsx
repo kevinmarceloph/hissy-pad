@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { apply, dayHeads, archiveOnScreen, archiveShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
+import { focusShown, apply, dayHeads, archiveOnScreen, archiveShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -17,6 +17,7 @@ import { DoneSheet } from './Lists'
 import { DeletedView } from './Deleted'
 import { SortView } from './Sort'
 import { SubRows } from './SubRows'
+import { FocusView } from './Focus'
 import { BoomerangPicker, HoursApp, HoursSettingsApp, SlotPicker } from '@hissypad/ui'
 import { ArchiveHead, SectionHead } from './Boomerangs'
 import {
@@ -132,13 +133,18 @@ export function Pad() {
   // until 2026-12-01; the Archive is a view of the pad's list now, see `arch` below).
   const [deleted, setDeleted] = useState(false)
   // 'pads' is the list of pads, 'pad' a pad.
-  const screen = deleted ? 'deleted' : menuOpen ? 'menu' : mode === 'pad' && sorting ? 'sort' : mode === 'pad' && listing ? 'pads' : mode
+  const under = deleted ? 'deleted' : menuOpen ? 'menu' : mode === 'pad' && sorting ? 'sort' : mode === 'pad' && listing ? 'pads' : mode
+  // Focus (Kevin, 2026-12-16): a few lines alone on the screen, over whichever screen they
+  // were focused from. Hours and Sort stay mounted under it, out of sight, so each has its
+  // place (and gives nothing back to the store) until the focus is over.
+  const focusing = usePad(focusShown)
+  const screen = focusing ? 'focus' : under
   // Search opened from the Archive starts with the archived lines in.
   // Sort deals the open pad: the store is told while it is on screen (the Inbox is whole then).
-  useEffect(() => { if (load === 'ready') setSortMode(screen === 'sort') }, [screen, load])
+  useEffect(() => { if (load === 'ready') setSortMode(under === 'sort') }, [under, load])
   // Today is a mode of its own: the mode follows the store there.
-  const shownMode = useRef(screen)
-  shownMode.current = screen
+  const shownMode = useRef(under)
+  shownMode.current = under
   useEffect(() => usePad.subscribe((st, was) => {
     // Today is a mode of its own (Kevin, 2026-12-04): opened from anywhere else (a widget, a
     // line found in Search), the mode follows it there.
@@ -748,15 +754,16 @@ export function Pad() {
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}
       {screen === 'deleted' && <DeletedView onClose={() => setDeleted(false)} theme={theme} bottom={0} />}
-      {(screen === 'hours' || screen === 'today') && (
-        <View style={s.scroll}>
+      {screen === 'focus' && <FocusView theme={theme} />}
+      {(under === 'hours' || under === 'today') && (
+        <View style={focusing ? s.hidden : s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
               the toolbar and the floating buttons below act on them. */}
-          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={screen === 'today' ? 'today' : 'focus'} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : 'later' in what ? <SubRows later theme={theme} /> : <SubRows today theme={theme} />)} />
+          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={under === 'today' ? 'today' : 'focus'} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : 'later' in what ? <SubRows later theme={theme} /> : <SubRows today theme={theme} />)} />
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}
-      {screen === 'sort' && <SortView key={padId ?? 'main'} theme={theme} paused={creating} onOpen={() => setMode(todayScreenShown() ? 'today' : 'pad')} onClose={() => { cmdSortClose(); setSorting(false) }} brand={<Brand theme={theme} />} />}
+      {under === 'sort' && <View style={focusing ? s.hidden : s.scroll}><SortView key={padId ?? 'main'} theme={theme} paused={creating || focusing} onOpen={() => setMode(todayScreenShown() ? 'today' : 'pad')} onClose={() => { cmdSortClose(); setSorting(false) }} brand={<Brand theme={theme} />} /></View>}
       {load === 'loading' ? (
         screen === 'pad' && <Text style={[s.hint, { color: theme.inkMute }]}>Opening your pad…</Text>
       ) : (
@@ -838,7 +845,7 @@ export function Pad() {
       {!creating && <Toolbar theme={theme} />}
       {/* The bottom nav: the modes and the menu. Away while the keyboard is up, so the
           toolbar sits on the keyboard as before. */}
-      {kb === 0 && <BottomNav mode={deleted || menuOpen ? null : mode} onMode={switchMode} onNew={() => openCreate()} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
+      {kb === 0 && !focusing && <BottomNav mode={deleted || menuOpen ? null : mode} onMode={switchMode} onNew={() => openCreate()} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
     </View>
   )
 }

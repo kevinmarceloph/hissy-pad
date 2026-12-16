@@ -8,7 +8,7 @@ import {
 import { Row } from './Row'
 import { CardFab } from './CardFab'
 import { setAddHandle } from './addHandle'
-import { cmdMoveLineTo, cmdPickBoomerang, moveList } from '@hissypad/state'
+import { cmdFocus, cmdMoveLineTo, cmdPickBoomerang, moveList } from '@hissypad/state'
 import { cmdPickSlot } from '@hissypad/state/hours'
 import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
@@ -150,7 +150,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement
-      const inField = t.closest?.('textarea, input, [contenteditable="true"], dialog:not(.create)')
+      const inField = t.closest?.('textarea, input, [contenteditable="true"], dialog:not(.create):not(.focus)')
       const mod = e.metaKey || e.ctrlKey
       // Cmd+S: swallow the browser's save dialog and sync now instead.
       if (mod && e.key.toLowerCase() === 's') {
@@ -234,7 +234,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     }
     function onPaste(e: ClipboardEvent) {
       const t = e.target as HTMLElement
-      if (t.closest?.('textarea, input, dialog:not(.create)')) return
+      if (t.closest?.('textarea, input, dialog:not(.create):not(.focus)')) return
       if (usePad.getState().selection.length === 0) return
       const text = e.clipboardData?.getData('text/plain') ?? ''
       if (!text) return
@@ -297,6 +297,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
                 onBoomerang={() => cmdPickBoomerang([id])}
                 places={moveList()}
                 onMove={(p) => { if (cmdMoveLineTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
+                onFocus={() => showToast(cmdFocus([id]) ?? null)}
               />
             </div>
           )}

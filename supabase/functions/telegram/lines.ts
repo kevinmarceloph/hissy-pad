@@ -182,23 +182,40 @@ export interface SearchInput {
   state?: 'open' | 'done' | 'any' | undefined // open is open or doing; done is done or cancelled
   pad?: string | undefined
   category?: string | undefined
-  include_archived?: boolean | undefined
+  include_archived?: boolean | undefined // true unless said: archived lines are searched too
+  done_from?: string | undefined           // only lines crossed out on or after this day (YYYY-MM-DD)
+  done_to?: string | undefined             // and on or before this one; a day is Hours' day
+  scheduled?: 'yes' | 'no' | 'any' | undefined // given a day or an hour, or not
 }
+
+// How the account's days are read: its time zone and its day start.
+export interface Clock { tz: string; start: number }
+const UTC: Clock = { tz: 'UTC', start: 0 }
 
 const samePad = (name: string, want: string) => fold(name).trim() === fold(want).trim()
 
 // Every word of the query has to be in the line (or, for a line with few words of its
-// own, in the lines over it). The best are first: the whole phrase, then open lines.
-export function search(t: Table, input: SearchInput): Found {
+// own, in the lines over it). Archived lines are searched unless include_archived is false
+// (Kevin, 2026-12-15: archived is All Mail; deleted lines are never there). The best are
+// first: the whole phrase, then open lines; with a done day asked for, the latest done.
+export function search(t: Table, input: SearchInput, clock: Clock = UTC): Found {
   const words = wordsOf(input.query ?? '')
   const phrase = fold(input.query ?? '').trim()
-  const state = input.state ?? 'any'
+  const from = input.done_from && DAY.test(input.done_from) ? input.done_from : null
+  const to = input.done_to && DAY.test(input.done_to) ? input.done_to : null
+  const state = from || to ? 'done' : input.state ?? 'any'
   const hits: { r: Line; score: number }[] = []
   for (const r of t.byId.values()) {
     if (!listed(r) || r.pad) continue
-    if (archived(r) && !input.include_archived) continue
+    if (archived(r) && input.include_archived === false) continue
     if (state === 'open' && r.done) continue
     if (state === 'done' && !r.done) continue
+    if (from || to) {
+      const day = r.done_at ? dayOf(r.done_at, clock.tz, clock.start) : ''
+      if (!day || (from && day < from) || (to && day > to)) continue
+    }
+    if (input.scheduled === 'yes' && !r.slot) continue
+    if (input.scheduled === 'no' && r.slot) continue
     const place = placeOf(t, r)
     if (input.pad && !samePad(place.pad, input.pad)) continue
     const cat = categoryOf(t, r)
@@ -211,19 +228,20 @@ export function search(t: Table, input: SearchInput): Found {
     if (phrase && own.includes(phrase)) score += 4
     score += words.filter((w) => own.includes(w)).length
     if (!r.done) score += 1
-    if (archived(r)) score -= 2
+    if (archived(r)) score -= 1
     hits.push({ r, score })
   }
-  hits.sort((a, b) => b.score - a.score || (a.r.rank < b.r.rank ? -1 : 1))
+  const latest = (a: Line, b: Line) => (b.done_at ?? '').localeCompare(a.done_at ?? '')
+  hits.sort((a, b) => b.score - a.score || (state === 'done' ? latest(a.r, b.r) : 0) || (a.r.rank < b.r.rank ? -1 : 1))
   return cut(t, hits.map((h) => h.r))
 }
 
-// One line with what is under it, two levels down.
+// One line with what is under it, two levels down, archived sub items too (marked).
 export function getLine(t: Table, id: string): { line: Shown; sub_items: unknown[] } | { error: string } {
   const r = t.byId.get(id)
   if (!r) return { error: 'No line has that id' }
   const under = (p: Line, depth: number): unknown[] =>
-    (t.kids.get(p.id) ?? []).filter((k) => listed(k) && !archived(k)).slice(0, MAX_HITS).map((k) => {
+    (t.kids.get(p.id) ?? []).filter((k) => listed(k)).slice(0, MAX_HITS).map((k) => {
       const s = show(t, k)
       const { pad: _pad, under: _under, ...rest } = s
       return depth > 0 && s.sub_items ? { ...rest, sub: under(k, depth - 1) } : rest
@@ -305,7 +323,7 @@ export interface DayFound {
   scheduled: Shown[]                         // given to the day, with or without hours
   late: (Shown & { days_late: number })[]   // given to an earlier day and still open
   coming_back: Shown[]                       // back from Later on the day
-  done_that_day: Shown[]                     // crossed out during the day
+  done_that_day: Shown[]                     // crossed out during the day, scheduled or not, archived too
   more?: number
 }
 
@@ -322,7 +340,10 @@ export function onDay(t: Table, day: string, tz: string, start = 0, today?: stri
   const done: Line[] = []
   const lateToo = !today || day >= today
   for (const r of t.byId.values()) {
-    if (!listed(r) || r.pad || archived(r) || r.repeat_rule) continue
+    if (!listed(r) || r.pad || r.repeat_rule) continue
+    // Crossed out during the day, scheduled or not, archived or not.
+    if (r.done && r.done_at && dayOf(r.done_at, tz, start) === day) done.push(r)
+    if (archived(r)) continue
     const days = slotDays(r.slot, start)
     const mine = days.filter((d) => d.day === day)
     if (mine.length) scheduled.push({ r, first: mine[0]!.hour === null ? '' : String(mine[0]!.hour).padStart(2, '0') })
@@ -330,8 +351,8 @@ export function onDay(t: Table, day: string, tz: string, start = 0, today?: stri
       late.push({ r, days: daysApart(days.at(-1)!.day, day) })
     }
     if (r.out_until === day) back.push(r)
-    if (r.done && r.done_at && dayOf(r.done_at, tz, start) === day) done.push(r)
   }
+  done.sort((a, b) => (a.done_at ?? '').localeCompare(b.done_at ?? ''))
   // The day's own (no hour) first, then by hour, as Today lists them.
   scheduled.sort((a, b) => a.first.localeCompare(b.first) || (a.r.rank < b.r.rank ? -1 : 1))
   late.sort((a, b) => a.days - b.days)
@@ -356,7 +377,12 @@ export function runTool(t: Table, name: string, input: unknown, tz: string, star
   const state = (['open', 'done', 'any'] as const).find((s) => s === i.state)
   switch (name) {
     case 'search_lines':
-      return search(t, { query: str('query'), state, pad: str('pad'), category: str('category'), include_archived: i.include_archived === true })
+      return search(t, {
+        query: str('query'), state, pad: str('pad'), category: str('category'),
+        include_archived: i.include_archived === false ? false : undefined,
+        done_from: str('done_from'), done_to: str('done_to'),
+        scheduled: (['yes', 'no', 'any'] as const).find((x) => x === i.scheduled),
+      }, { tz, start })
     case 'get_line':
       return getLine(t, str('id') ?? '')
     case 'list_pads':

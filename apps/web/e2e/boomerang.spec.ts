@@ -127,7 +127,7 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   const names = (scope: ReturnType<typeof page.locator>) => scope.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
   await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Welcome to HissyPad')
   expect(await names(page.locator('.sort-card .sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…'])
+  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…', 'Focus'])
 
   // In Sort they are over the card, not on it, and end at the card's column's right edge or the page's.
   const fab = (await page.locator('.card-fab').boundingBox())!
@@ -152,7 +152,7 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   const card = page.locator('dialog.create')
   await expect(card.locator('.sort-text')).toBeVisible()
   expect(await names(card.locator('.sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…'])
+  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…', 'Focus'])
   // As in Sort: a row over the card, clear of it.
   const row = (await card.locator('.card-fab').boundingBox())!
   const newCard = (await card.locator('.sort-card').boundingBox())!

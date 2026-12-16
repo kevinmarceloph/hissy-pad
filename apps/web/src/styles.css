@@ -1450,3 +1450,28 @@ button.settings-row:disabled { cursor: default; opacity: 0.5; }
 .joining-count { margin: 0.25rem 0 0; min-height: 1.5em; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 @keyframes joining-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .joining-ring { animation-duration: 4s; } }
+
+/* Focus: a few lines and what is under them, alone on the page (panels/Focus.tsx). A dialog
+   over everything, the sidebar too: what the lines are under and the way out at the top, the
+   lines in the pad's own column, the pad's toolbar at the bottom. */
+dialog.focus {
+  width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; inset: 0;
+  border: 0; border-radius: 0; padding: 1rem 16px 12rem; overflow-y: auto;
+  background: var(--paper); color: var(--ink);
+}
+dialog.focus::backdrop { background: var(--paper); }
+.focus-head, .focus-body { max-width: 44rem; margin: 0 auto; }
+.focus-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 44px; margin-bottom: 1.25rem; }
+.focus-trail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.4rem; min-width: 0; margin-left: var(--gutter); color: var(--ink-mute); font-size: 0.9rem; }
+.focus-trail > * { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-trail button.link { color: inherit; padding: 0; }
+.focus-trail button.link:hover { color: var(--accent); }
+.focus-sep { color: var(--rule); }
+.focus-leave {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border-radius: 22px;
+  background: var(--paper-raised); border: 1px solid var(--rule); color: var(--ink-soft); cursor: pointer;
+}
+.focus-leave:hover { color: var(--accent); }
+dialog.focus .toast { position: fixed; top: 0.6rem; left: 50%; translate: -50% 0; margin: 0; padding: 0.2rem 0.7rem; border-radius: 4px; background: var(--paper-raised); }
+.app.is-desk dialog.focus .selwrap { left: 0; max-width: calc(100vw - 32px); }

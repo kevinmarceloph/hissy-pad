@@ -24,6 +24,8 @@ export const EVAL: EvalCase[] = [
   // Other days
   { q: 'What is on tomorrow?', must: ['passport', 'deposit', "Paolo"] },
   { q: 'What did I finish yesterday?', must: ['electric bill', 'Jacket', 'flaky login', 'CSV download'] },
+  { q: 'What did I finish yesterday that I did not schedule?', must: ['electric bill', 'printer ink'], never: ['flaky login'] },
+  { q: 'Did I compare internet plans?', must: ['internet plans'], any: ['yes', 'archived', 'done'] },
   { q: 'When is the passport appointment?', must: ['passport'], any: ['10:00', '10am', '10 am'] },
   { q: 'What have I sent to Later?', must: ['faucet', 'Tita Cora'] },
   { q: 'When will I see the faucet item again?', must: ['faucet'] },

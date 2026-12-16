@@ -133,6 +133,15 @@ Since 2026-12-04 Sort is not a mode (Kevin: "put the sort button on the top righ
 - Its title's way out is Close, not Back: Back is the button that takes the last card back.
 - Search has no Archive-only form any more, and no toggle for archived lines since 2026-12-09: they are always searched, last, in a group of their own (left out only when Search was opened to find a line for an hour). Both apps have Search at the pad's top right and in Settings (2026-12-09; the web's top bar had it before).
 
+## Focus
+
+Since 2026-12-16 a few lines can be shown alone on the screen, each with what is under it (Kevin: "wanting to buckle down on a task"; the full-screen button on the toolbar and at the right end of a card's round buttons). Details in `PLAN.md` under "Focus"; the rules that bite:
+
+- It is a view of the store (`focused`, `openFocus`, `closeFocus`; `scopeFocus` and `unscopeFocus` in `core/focus.ts`) that stands where a zoom does: `zoomId` is its first line while it is on. Ask `focusShown()`, never `focused` alone, and check it wherever `zoomId` is read as the id of a card's line (`SubRows`, Sort's unmount). Whatever ends a zoom ends it.
+- A focused line keeps its place in its pad: a move among the focused lines is the view's alone. A line left at the top level of the view goes after the focused line before it, in that line's pad, and is focused too (`applyFocused`). Nothing is made when the last one goes: the focus is over.
+- Each app keeps what was on screen mounted under it and draws no second set of pad rows: on the web it is a dialog (`panels/Focus.tsx`; the pad's keys read `dialog:not(.create):not(.focus)`), on the phone Hours and Sort are hidden, not unmounted, since their lines give the view back to the store when they go.
+- Its address is `/focus/<id>,<id>`; lines added while it is on are no step of the browser's history.
+
 ## Cancelled
 
 Since 2026-12-01 a line can be done as cancelled (`cancelled` on the row, only true with `done`; the toolbar's More, Mark as Cancelled / Reopen, or a long press on the switch's Done side, which offers Mark as Completed and Mark as Cancelled). It is a kind of done, so every `done` check counts it; read the state through `stateOf` and set it through `setState` or `setDone`'s `cancelled`, never by writing the column alone. It is drawn with a slashed ring and a gray strike (`CancelledMark` in `packages/ui`, `.is-cancelled` in the stylesheet). The watch and the widgets do not know it; the server clears it on a row that is not done. Details in `PLAN.md` under "Cancelled".
@@ -187,7 +196,7 @@ Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claud
 
 - It only reads. A tool that writes is a decision for Kevin, not a change to slip in; capture from the chat is to go through the capture endpoint.
 - The function reads with the service role, so every query in it names the user. A chat linked to nobody is the demo account (`TELEGRAM_DEMO_USER`), never anyone else's.
-- The tools (`lines.ts`) hand the agent a line's words and where it is, never the row, never a deleted line, and an archived one only when asked. A line's category is its pad's (`categoryOf`), not its own column. A new column that should show in an answer goes in the function's `select`, in `Line` and in `show`.
+- The tools (`lines.ts`) hand the agent a line's words and where it is, never the row, never a deleted line; archived lines are searched by default and marked (Kevin, 2026-12-15: archived is All Mail), and a day's `done_that_day` and `search_lines` with `done_from`/`done_to` count every line crossed out then, scheduled or not, archived or not. A line's category is its pad's (`categoryOf`), not its own column. A new column that should show in an answer goes in the function's `select`, in `Line` and in `show`.
 - `lines.ts`, `demo.ts`, `shape.ts` and `agent.ts` have no Deno API and no import, so `apps/web/src/telegram.test.ts` can run them; `index.ts` has no test of its own and is checked on the local stack with a stand-in for Telegram (`TELEGRAM_API` points the function at one).
 - The agent lives on Anthropic's side. A change to `agent.ts` does nothing until `node scripts/telegram.mjs agent` is run with `TELEGRAM_AGENT_ID` set; never make a new agent for a change.
 - The demo pad's rows (`demo.ts`) are written as whole rows, like capture's `line`: a new column on `nodes` goes there too. Its tests hold it to core's ranks, slots and repeat rule.
@@ -213,6 +222,7 @@ Since 2026-12-14 the server knows who has paid, through Paddle (details, the san
 - `subscriptions` is written by Paddle's webhook alone, through `apply_paddle_subscription` (`supabase/functions/paddle`). No client, no other function and no hand writes a row there, except Kevin's own account.
 - A lapsed account reads and does not write (2026-12-15): the insert and update policies of `nodes` and the three hours tables ask `can_sync()`, and the `capture` function asks `sync_state` and answers 402. A new table a client syncs gets the same two policies, and a new function that writes for an account asks too. Nothing is lapsed while billing is off.
 - A device of a lapsed account sends nothing and keeps its changes (`syncPaused()` in `state/billing.ts`, asked by both engines through `mayPush`; the plan is read by `refreshPlan` in `state/sync.ts`). Never mark a row clean or drop it because the server refused it: what waits is sent when the account is paid for. The sync line says it through `syncLine`'s third argument. The watch and Siri's add do not know the plan: the server refuses them and they keep what they have queued.
+- Deleting an account cancels its subscription at Paddle first (2026-12-15, `cancelSubscription` in `state/billing.ts`, the function with `{ cancel: true }`): `delete_my_account()` takes the row that knows the subscription, so `cmdDeleteAccount` deletes nothing when the cancel fails. A new way to delete an account goes through `cmdDeleteAccount`. The API key needs Subscriptions: write for it.
 - Billing is off until `billing.opened_at` is set: `sync_status()` answers `free` and nobody is on a trial's clock. Setting it is Kevin's go, never part of a change.
 - The trial is ours: 30 days from the account's first day or from the day billing opened, whichever is later, with no card. Paddle's price has no trial; do not add one.
 - The function checks `Paddle-Signature` over the body as it was sent, so read the body as text before parsing it. It answers 200 to an event it has no use for, since an error has Paddle send it again.
