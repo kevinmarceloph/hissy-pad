@@ -1574,3 +1574,14 @@ Item 2 of what "Paid sync, the plumbing" left. `delete_my_account()` takes the `
 - Paddle's `subscription.canceled` event comes after the account is gone, and `apply_paddle_subscription` answers `nobody` to it.
 - Checked: `state/account.test.ts` (the order, no subscription, a cancelled one, a failed cancel), `apps/web/src/paddle.test.ts` (the function's rules). The function was not run in Deno and no cancel was made against Paddle's sandbox: this session has no sandbox key.
 
+## The Telegram bot reads the Archive, 2026-12-15
+
+Kevin, dogfooding: "Include archived lines by default, don't include deleted lines. Done yesterday should include unassigned but done items. Make them easier to search by the TG bot." He asked for what he finished yesterday and did not schedule; the bot listed scheduled lines only, said it left archived ones out, and when told to take them in could see 40 of 817 done lines.
+
+- `search_lines` searches archived lines unless `include_archived` is false (archived is All Mail; a deleted line, `trashed`, is still never read). An archived line is marked and ranks a little under a live one.
+- `search_lines` takes `done_from` and `done_to` (Hours' days, from the account's time zone and day start): only lines crossed out then, latest first. And `scheduled` (`yes`, `no`, `any`): whether the line has a slot. So "what did I finish yesterday that I didn't schedule" is one call that returns only those, not 40 of every done line.
+- `lines_on_day`'s `done_that_day` holds every line crossed out during the day, scheduled or not, archived or not, in the order they were done. `get_line` lists archived sub items, marked.
+- The agent's prompt says archived lines are part of what was done, which tools answer "done on a day", and to narrow a search when `more` says lines were left out.
+- The demo has an archived line done yesterday (printer ink) and the flaky login test is given to yesterday, so the eval can tell scheduled from not; two eval cases were added.
+
+Checked with `telegram.test.ts`. Ships with `supabase functions deploy telegram`, then `node scripts/telegram.mjs agent` (the same agent, updated) and the eval.
