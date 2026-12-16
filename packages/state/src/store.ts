@@ -375,11 +375,11 @@ export function shownSlot(s: Pick<PadState, 'slotId' | 'zoomId' | 'dayId'> = get
 // selected stays in place until it is let go of (the watcher under the store's making moves
 // it then); one that is already down there stays there when it is picked up. `shelf` is the
 // lines the pad's view last drew in those sections.
+// (The held lines are put back before the sections are made, so the sections start after
+// them: a line moved away from the end of the pad was drawn under the last heading, as if it
+// had a reminder, when the sections were ranked from the last line the pad still had.)
 function padView(all: Rows, padId: PadId): Rows {
-  return withHolds(all, padId, plainPadView(all, padId))
-}
-function plainPadView(all: Rows, padId: PadId): Rows {
-  const rows = scopePad(all, padId, 'shown')
+  const rows = withHolds(all, padId, scopePad(all, padId, 'shown'))
   const { editing, selection } = get()
   const keep = new Set(editing ? [...selection, editing.id] : selection)
   // (Not while Sort deals the Inbox: a card given an hour is still the card on screen, and
