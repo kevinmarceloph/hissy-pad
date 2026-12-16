@@ -2,7 +2,7 @@
 // rules). `text` is the line's text now, null while there is no line; `on` whether this
 // card splits at all; `write` puts a new text on the line. null when the line had no link
 // at its end as the card opened. The phone's card has the same hook (apps/mobile/src/ui).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { linkFieldsFollow, linkFieldsOf, linkLine, type LinkFields } from '@hissypad/state'
 
 export interface LinkControls extends LinkFields {
@@ -11,9 +11,20 @@ export interface LinkControls extends LinkFields {
   setInclude(include: boolean): void
 }
 
-export function useLinkFields(text: string | null, on: boolean, write: (line: string) => void): LinkControls | null {
-  const [fields, setFields] = useState<LinkFields | null>(() => (on ? linkFieldsOf(text) : null))
+// `include` is whether the card opens with the link kept: the last captured card's choice
+// (state/captureDefaults.ts). Opened without it, the line is written without its link once.
+export function useLinkFields(text: string | null, on: boolean, write: (line: string) => void, include = true): LinkControls | null {
+  const [fields, setFields] = useState<LinkFields | null>(() => {
+    const first = on ? linkFieldsOf(text) : null
+    return first ? { ...first, include } : null
+  })
+  const opened = useRef(false)
   useEffect(() => {
+    if (!opened.current) {
+      opened.current = true
+      if (fields && !fields.include) write(linkLine(fields))
+      return
+    }
     if (fields && text !== null) setFields(linkFieldsFollow(fields, text))
   }, [text])
   if (!fields) return null
