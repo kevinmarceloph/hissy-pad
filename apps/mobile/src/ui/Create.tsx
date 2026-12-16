@@ -27,10 +27,10 @@ import { serif, type Theme, SHEET_TOP } from '../theme'
 import { FloatingButtons } from './FloatingButtons'
 import { card, CardField, CardLine } from './Sort'
 import { SubRows } from './SubRows'
+import { CardButtons } from './CardButtons'
 import { Toolbar } from './Toolbar'
-import { HoursIcon, PadIcon } from './TopIcons'
-import { LineIcon } from './LineIcons'
-import { cmdPickBoomerang, dueWords } from '@hissypad/state'
+import { PadIcon } from './TopIcons'
+import { cmdFocus, cmdPickBoomerang, dueWords } from '@hissypad/state'
 
 // `pad` is a widget pad key ('main', 'inbox' or a pad's row id), or null for the pad shown.
 // `depth` is the undo stack's length as the sheet opens (cmdCreateBegin), for Cancel.
@@ -160,6 +160,18 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
     set(null)
   }
 
+  // The card's full-screen button: the item is kept, the sheet closes, and the line is focused.
+  function focus() {
+    if (ended.current) return
+    const have = liveId() ?? (draft.trim() !== '' ? ensure() : null)
+    if (!have) return
+    ended.current = true
+    Keyboard.dismiss()
+    const kept = cmdCreateEnd(depth, have, true)
+    set(null)
+    if (kept) cmdFocus([kept])
+  }
+
   function seeInPad() {
     if (ended.current || !row) return
     ended.current = true
@@ -204,14 +216,14 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => finish(true)} onShow={() => input.current?.focus()}>
       {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
       <View style={[s.root, { backgroundColor: theme.paper, paddingBottom: kb }]}>
+        {/* As Sort's: the title, then the way out as a link, and the card's round buttons at
+            the right, over the card. What keeps the card (Add) is under it. */}
         <View style={s.head}>
-          <Pressable onPress={() => finish(false)} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cancel" accessibilityHint={ask.edit ? 'Takes back what was changed here: the line stays' : 'Takes it back: nothing is added'}>
-            <Text style={[s.btnText, { color: theme.inkSoft }]}>Cancel</Text>
-          </Pressable>
           <Text numberOfLines={1} style={[s.title, { color: theme.ink }]}>{ask.edit ? 'Captured' : 'New item'}</Text>
-          <Pressable onPress={() => finish(true)} disabled={!can} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel={ask.edit ? 'Done' : 'Add'} accessibilityState={{ disabled: !can }}>
-            <Text style={[s.btnText, s.addText, { color: can ? theme.accent : theme.inkMute }]}>{ask.edit ? 'Done' : 'Add'}</Text>
+          <Pressable onPress={() => finish(false)} style={s.btn} hitSlop={12} accessibilityRole="button" accessibilityLabel="Cancel" accessibilityHint={ask.edit ? 'Takes back what was changed here: the line stays' : 'Takes it back: nothing is added'}>
+            <Text style={[s.btnText, { color: theme.inkSoft, textDecorationLine: 'underline' }]}>Cancel</Text>
           </Pressable>
+          <CardButtons theme={theme} slot={slot} due={due} onHour={() => cmdPickSlot([ensure()])} onBoomerang={() => cmdPickBoomerang([ensure()])} onMove={pickPlace} {...(ask.edit ? {} : { onFocus: focus })} style={s.tools} />
         </View>
         <View style={s.scroll}>
         <ScrollView style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
@@ -224,36 +236,6 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
               </Pressable>
               {slot && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotWords(slot)}</Text>}
               {due && <Text style={[card.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>Later: {dueWords(due)}</Text>}
-              <Pressable
-                onPress={() => cmdPickSlot([ensure()])}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={slot ? `Hour: ${slotWords(slot)}, change` : 'Put in an hour'}
-                style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
-              >
-                <HoursIcon color={theme.inkSoft} />
-              </Pressable>
-              {/* The floating buttons' order: hour, Later, move; the pad icon last. */}
-              {/* A reminder from the start: the sheet stays up, the line is in Later. */}
-              <Pressable
-                onPress={() => cmdPickBoomerang([ensure()])}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={due ? `In Later until ${dueWords(due)}, change` : 'Later: remind me now or on a later day'}
-                style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
-                >
-                <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} />
-                </Pressable>
-              {/* The same choice as "In" at the left, where the pad's own buttons have it. */}
-              <Pressable
-                onPress={pickPlace}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Move to another pad or a sub-pad"
-                style={({ pressed }) => [card.hour, { opacity: pressed ? 0.5 : 1 }]}
-              >
-                <LineIcon icon="move" color={theme.inkSoft} ground={theme.paperRaised} />
-              </Pressable>
               <Pressable
                 onPress={seeInPad}
                 disabled={!row || !can}
@@ -328,6 +310,11 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
               </View>
             )}
           </View>
+          <View style={s.actions}>
+            <Pressable onPress={() => finish(true)} disabled={!can} accessibilityRole="button" accessibilityLabel={ask.edit ? 'Done' : 'Add'} accessibilityState={{ disabled: !can }} style={({ pressed }) => [s.add, { backgroundColor: theme.ink, opacity: !can ? 0.45 : pressed ? 0.7 : 1 }]}>
+              <Text style={[s.addText, { color: theme.paper }]}>{ask.edit ? 'Done' : 'Add'}</Text>
+            </Pressable>
+          </View>
         </ScrollView>
         {/* The pad's own floating buttons and toolbar, for the sub item being typed or the
             ones selected. With nothing targeted neither shows: this sheet has its own +. */}
@@ -342,11 +329,14 @@ function Sheet({ ask, theme, onOpen, children }: { ask: Ask; theme: Theme; onOpe
 
 const s = StyleSheet.create({
   root: { flex: 1, paddingTop: 12 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingBottom: 8, paddingHorizontal: 16 },
-  title: { flex: 1, textAlign: 'center', fontFamily: serif, fontSize: 17, fontWeight: '600' },
-  btn: { minHeight: 44, minWidth: 56, justifyContent: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingBottom: 8, paddingHorizontal: 16 },
+  tools: { flex: 1 },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 14 },
+  add: { minHeight: 44, paddingHorizontal: 20, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  title: { flexShrink: 1, fontFamily: serif, fontSize: 19 },
+  btn: { minHeight: 44, justifyContent: 'center' },
   btnText: { fontFamily: serif, fontSize: 16 },
-  addText: { textAlign: 'right', fontWeight: '600' },
+  addText: { fontFamily: serif, fontSize: 16 },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 96 },
   place: { flexShrink: 1, marginRight: 'auto' },

@@ -1,0 +1,113 @@
+// Paid sync, the apps' side (PLAN.md, "Paid sync"): what the account's sync stands on, as
+// the server says it (sync_status(), the subscriptions migration), the checkout's order
+// for Paddle and the way to Paddle's customer portal (supabase/functions/paddle). The app
+// keeps nothing of this: the server has it all, and Paddle's webhook is what writes it.
+// Nothing is bought in the phone's app: an account paid for on the web is signed in to.
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { create } from 'zustand'
+
+// The price, as the lander and the terms say it. Paddle charges what its own price says
+// (the price id); this is only the word for it.
+export const SYNC_PRICE = '$6.99 a month'
+
+// 'free' is "billing has not opened": sync costs nothing and nobody is on a trial's clock.
+export type SyncState = 'free' | 'trial' | 'active' | 'lapsed'
+export interface SyncStatus {
+  state: SyncState
+  until: string | null // the trial's end, or the end of the period paid for
+  ends: string | null // when a cancellation that was asked for takes effect
+  late: boolean // a payment failed and Paddle is trying the card again
+}
+
+const STATES: readonly SyncState[] = ['free', 'trial', 'active', 'lapsed']
+const day = (v: unknown): string | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null)
+
+export function readSyncStatus(data: unknown): SyncStatus | null {
+  if (data === null || typeof data !== 'object') return null
+  const d = data as Record<string, unknown>
+  const state = STATES.find((s) => s === d.state)
+  return state ? { state, until: day(d.until), ends: day(d.ends), late: d.late === true } : null
+}
+
+type Client = Pick<SupabaseClient, 'rpc'>
+
+// Null when it could not be read (offline, signed out, a server from before the table).
+export async function syncStatus(client: Client): Promise<SyncStatus | null> {
+  const { data, error } = await client.rpc('sync_status')
+  return error ? null : readSyncStatus(data)
+}
+
+// What this device last heard of the account's plan. Null until it is read, and after a
+// sign-out. A lapsed account's devices still read the account and send nothing (the server
+// refuses its writes: can_sync(), the sync_needs_a_plan migration): the engines ask
+// syncPaused() before every push, and the changes wait on the device.
+export const useSyncPlan = create<{ status: SyncStatus | null }>(() => ({ status: null }))
+export const syncPaused = () => useSyncPlan.getState().status?.state === 'lapsed'
+export const useSyncPaused = () => useSyncPlan((s) => s.status?.state === 'lapsed')
+// The plan as it was just read (the dialog reads it itself). Answers whether sync was
+// paused and no longer is, which is when the waiting changes are to be sent.
+export function setSyncPlan(status: SyncStatus | null): boolean {
+  const was = syncPaused()
+  useSyncPlan.setState({ status })
+  return was && !syncPaused()
+}
+
+const onDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
+const daysLeft = (iso: string, now: number) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 86_400_000))
+
+// What Settings says under Sync.
+export function syncSaid(status: SyncStatus | null, now = Date.now()): string {
+  if (!status) return 'Could not read your subscription. Are you online?'
+  if (status.state === 'free') return 'Sync is free for now. You will be asked before anything is charged.'
+  if (status.state === 'trial') {
+    if (!status.until) return `Sync is free for your first 30 days, then ${SYNC_PRICE}.`
+    const n = daysLeft(status.until, now)
+    return `Sync is free until ${onDay(status.until)} (${n} ${n === 1 ? 'day' : 'days'} left), then ${SYNC_PRICE}.`
+  }
+  if (status.state === 'active') {
+    if (status.late) return 'Your last payment did not go through. Paddle will try again; update your card under Manage.'
+    if (status.ends) return `Subscribed. Cancelled: sync stops on ${onDay(status.ends)}.`
+    return status.until ? `Subscribed, ${SYNC_PRICE}. Renews on ${onDay(status.until)}.` : `Subscribed, ${SYNC_PRICE}.`
+  }
+  return `Your free days are over. Subscribe to keep syncing, ${SYNC_PRICE}. Your lines stay on this device either way.`
+}
+
+// Whether the account can be offered the checkout (it has nothing live at Paddle) or the
+// portal (it has).
+export const canSubscribe = (status: SyncStatus | null) => status !== null && status.state !== 'active'
+export const canManage = (status: SyncStatus | null) => status !== null && status.state === 'active'
+
+// The build's Paddle keys: the client-side token and the price's id, both public. With
+// either missing there is no Sync row at all.
+export interface PaddleKeys { token: string; price: string }
+export function paddleKeys(token: string | undefined | null, price: string | undefined | null): PaddleKeys | null {
+  const t = (token ?? '').trim()
+  const p = (price ?? '').trim()
+  return /^(test|live)_[0-9a-f]+$/.test(t) && /^pri_[0-9a-z]+$/.test(p) ? { token: t, price: p } : null
+}
+// A sandbox token (test_…) opens the sandbox's checkout.
+export const paddleSandbox = (keys: PaddleKeys) => keys.token.startsWith('test_')
+
+// The order handed to Paddle.Checkout.open. The account's id rides in customData: Paddle
+// keeps it on the subscription and sends it back with every event, which is how the
+// webhook knows whose row to write (readEvent in the function's shape.ts).
+export function checkoutOrder(keys: PaddleKeys, user: { id: string; email?: string | null }) {
+  return {
+    items: [{ priceId: keys.price, quantity: 1 }],
+    customData: { user_id: user.id },
+    ...(user.email ? { customer: { email: user.email } } : {}),
+    settings: { displayMode: 'overlay' as const, allowLogout: false },
+  }
+}
+
+// The account's page on Paddle's customer portal, from the function. Null when it has
+// none or the function did not answer.
+export async function portalLink(client: Pick<SupabaseClient, 'functions'>): Promise<string | null> {
+  try {
+    const { data, error } = await client.functions.invoke('paddle', { method: 'POST', body: {} })
+    const url = error ? null : (data as { url?: unknown } | null)?.url
+    return typeof url === 'string' && /^https:\/\/([a-z0-9-]+\.)*paddle\.com\//.test(url) ? url : null
+  } catch {
+    return null
+  }
+}

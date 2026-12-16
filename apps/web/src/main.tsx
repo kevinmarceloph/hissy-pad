@@ -2,17 +2,22 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setSamplePlain, setSampleTouch, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
 import { supabase } from './platform/supabase'
 import { copyText, readClipboard } from './platform/clipboard'
+import { shareImage } from './platform/shareImage'
 import { isMacApp } from './platform/os'
 import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
+import { watchMove } from './platform/moved'
+import { setReportsOn, startReports } from './platform/report'
 import './styles.css'
 
+// First, so that what breaks while the app starts is heard of.
+startReports()
 initLog(
   {
     get: () => localStorage.getItem('hissypad.debug'),
@@ -30,6 +35,7 @@ setSampleTouch(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 setSamplePlain(localStorage.getItem('hissypad.sample') === 'plain')
 setClipboard(copyText)
 setClipboardReader(readClipboard)
+setImageSharer(shareImage)
 setSyncTriggers((kick) => {
   window.addEventListener('online', kick)
   window.addEventListener('focus', kick)
@@ -48,13 +54,21 @@ configureLocalStore(idb)
 configureWipe(idb.wipe)
 configureHoursBackend(idb.hours)
 configureChimes(webChimes)
-bindAuth(supabase)
+// A sign-in's way back carries its tokens in the address: nothing is drawn while they are read.
+bindAuth(supabase, /[#&?](access_token|code)=/.test(location.hash + location.search))
+// Crash reports go only from a device that is signed in.
+setReportsOn(usePad.getState().session !== null)
+usePad.subscribe((st, was) => { if (st.session !== was.session) setReportsOn(st.session !== null) })
 // The Mac app serves the page from its own folder and keeps it current itself.
 if (isMacApp()) {
   bindMacLinks(supabase, showToast)
   bindMacCapture(import.meta.env.VITE_SUPABASE_URL as string | undefined)
 }
-else registerSW({ immediate: true })
+else {
+  registerSW({ immediate: true })
+  // At the address of before: on to hissypad.com once nothing would be left behind here.
+  watchMove(supabase, showToast)
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

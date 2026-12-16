@@ -2,12 +2,12 @@
   "expo": {
     "name": "HissyPad",
     "slug": "hissy-pad",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "ph.marcelo.hissypad",
+      "bundleIdentifier": "com.hissypad.app",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -20,12 +20,12 @@
       "appleTeamId": "22M56484D3",
       "entitlements": {
         "com.apple.security.application-groups": [
-          "group.ph.marcelo.hissypad"
+          "group.com.hissypad.app"
         ]
       }
     },
     "android": {
-      "package": "ph.marcelo.hissypad",
+      "package": "com.hissypad.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f7f4ec"
@@ -35,6 +35,18 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 132,
+          "backgroundColor": "#f7f4ec",
+          "dark": {
+            "image": "./assets/splash-icon-dark.png",
+            "backgroundColor": "#1b1a17"
+          }
+        }
+      ],
       "expo-sqlite",
       "expo-web-browser",
       "./plugins/withNoShakeToEdit",
@@ -56,11 +68,6 @@
       ]
     ],
     "scheme": "hissypad",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f7f4ec"
-    },
     "extra": {
       "eas": {
         "projectId": "be5fcc66-3f5c-4331-8ba9-ffd9aa663355"

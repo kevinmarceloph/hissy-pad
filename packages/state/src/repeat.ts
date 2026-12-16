@@ -1,7 +1,7 @@
 // Recurring items (core/repeat.ts): the commands the hour picker's Repeat section runs. A
 // line made recurring gets a template under Later and is its first instance; the rule is
 // the template's, so changing it from an instance changes it for every one to come.
-import { makeRepeat, parseRepeat, repeatLink, repeatNote, setRepeat, stopRepeat, unlinkRepeat, type RepeatChoice, type RepeatLink, type Rows } from '@hissypad/core'
+import { makeRepeat, repeatMany, parseRepeat, repeatLink, repeatNote, setRepeat, stopRepeat, unlinkRepeat, type RepeatChoice, type RepeatLink, type Rows } from '@hissypad/core'
 import { dayOf } from '@hissypad/core/hours'
 
 import { applyAll, usePad } from './store'
@@ -37,6 +37,13 @@ export function cmdMakeRepeat(id: string, choice: RepeatChoice, now: Date = new 
   }, { label: 'cmdMakeRepeat' })
   void armDelivery()
   return templateId
+}
+
+// One rule for several lines, in one undo step: see `repeatMany` in core.
+export function cmdRepeatMany(ids: readonly string[], choice: RepeatChoice, now: Date = new Date()) {
+  const { today, start } = clock(now)
+  applyAll((all, ctx) => repeatMany(all, ctx, ids, choice, today, start), { label: 'cmdRepeatMany' })
+  void armDelivery()
 }
 
 // Change the rule, from the template or from any of its instances.

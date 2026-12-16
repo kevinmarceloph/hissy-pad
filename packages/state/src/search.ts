@@ -353,9 +353,9 @@ export function cmdOpenHit(id: string): boolean {
   const target = padOf(after.all, id)
   // (A day on screen in place of the pad gives way too.)
   if (target !== after.padId || after.dayId !== null) openPad(target)
-  // A line the pad does not draw (a recurring item's template) is in Later, the Today
-  // screen's other tab; Today has whatever else that could be.
-  if (!(id in usePad.getState().rows)) openLater()
+  // A line the pad does not draw (a recurring item's template) is in Future, one of the Today
+  // screen's other tabs; Today has whatever else that could be.
+  if (!(id in usePad.getState().rows)) openLater('future')
   if (!(id in usePad.getState().rows)) openToday()
   // (A folded section it is in opens: Today's, or the Inbox's bottom one.)
   unfoldFor(id)

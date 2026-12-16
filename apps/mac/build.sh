@@ -114,7 +114,11 @@ fi
 echo "Built $app"
 
 if [ "$install" = 1 ]; then
-  osascript -e 'tell application id "ph.marcelo.hissypad.mac" to quit' >/dev/null 2>&1 || true
+  # The app under the identifier of before 2026-12-13 too: it holds the data the new one carries over.
+  for id in com.hissypad.mac ph.marcelo.hissypad.mac; do
+    osascript -e "tell application id \"$id\" to quit" >/dev/null 2>&1 || true
+  done
+  sleep 1
   rm -rf /Applications/HissyPad.app
   cp -R "$app" /Applications/HissyPad.app
   open /Applications/HissyPad.app

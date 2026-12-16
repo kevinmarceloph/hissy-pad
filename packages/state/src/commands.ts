@@ -3,7 +3,7 @@
 // selection goes afterwards.
 import {
   buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
-  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows,
+  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows, NOW, type When,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
 // dialog fallback; mobile: expo-clipboard). `html` is the same outline as nested lists,
@@ -42,7 +42,9 @@ export async function refreshClipboard() {
   if (probe === p) useClipboard.setState({ hasText: has })
 }
 import { create } from 'zustand'
-import { apply, archiveShown, laterShown, importOutline, keepInView, lastOwn, usePad } from './store'
+import { SITE, spotUrl } from '@hissypad/core'
+import { shiftDay } from '@hissypad/core/hours'
+import { apply, archiveShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
 import { edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -126,7 +128,25 @@ export function cmdAddChildOf(id: string) {
 
 // The floating +: a new blank line at the very top of the pad, ready to type into.
 // Returns its id.
+// In Later's Remind the top is the top of Now (Kevin, 2026-12-11: Later has the + too): the
+// line is a reminder for today.
 export function cmdAddAtTop(): string {
+  // Future (Kevin, 2026-12-11: Later is Future and Remind): the top of the lines given to a
+  // later day, and the line is given to tomorrow, the nearest of those days.
+  if (laterShown() && usePad.getState().laterPart === 'future') {
+    const give = new Map<string, When>()
+    let made = ''
+    apply((rows, ctx) => {
+      const res = insertAt(rows, ctx, { parentId: null, afterId: null }, '')
+      made = res.newId
+      give.set(made, { slot: shiftDay(dayNow().day, 1) })
+      return res.rows
+    }, { label: 'cmdAddAtTop', give })
+    edit(made, 0)
+    openedBlank(made)
+    return made
+  }
+  if (laterShown()) return cmdAddAt({ parentId: null, afterId: null }, { section: 'away', group: NOW })
   let newId = ''
   apply((rows, ctx) => {
     const res = insertAtTop(rows, ctx, '')
@@ -140,13 +160,21 @@ export function cmdAddAtTop(): string {
 
 // The floating + dragged onto the pad and dropped: a new blank line at that spot, ready to
 // type into. Returns its id.
-export function cmdAddAt(placement: Placement): string {
+// In Today and in Later the line takes the when of the line before it (its hour, the night,
+// its day, its reminder's day): that is what a line made in those views does (unscopeSlot,
+// unscopeLater). `into`: it was dropped under a section's heading, at its top, and takes the
+// section's when instead (`sectionTop`), whether the section is folded or not.
+export function cmdAddAt(placement: Placement, into?: SectionRef): string {
+  const top = into ? sectionTop(into) : null
+  const at = top?.placement ?? placement
+  const give = new Map<string, When>()
   let newId = ''
   apply((rows, ctx) => {
-    const res = insertAt(rows, ctx, placement, '')
+    const res = insertAt(rows, ctx, at, '')
     newId = res.newId
+    if (top?.when) give.set(newId, top.when)
     return res.rows
-  }, { label: 'cmdAddAt' })
+  }, { label: 'cmdAddAt', give })
   edit(newId, 0)
   openedBlank(newId)
   return newId
@@ -226,8 +254,7 @@ export function cmdSplitOpen(): number {
 
 // The toolbar's Duplicate: a copy of each target, with all it holds, right after it. The
 // copies are left selected.
-export function cmdDuplicate(): number {
-  const ids = targets()
+export function cmdDuplicate(ids: readonly string[] = targets()): number {
   let made: string[] = []
   if (ids.length) apply((rows, ctx) => {
     const res = duplicate(rows, ctx, ids)
@@ -320,7 +347,8 @@ export function cmdDeleteSelection(trashed = false, held?: readonly string[]) {
     const out = remove(rows, ctx, selection, trashed)
     // Never leave the pad with nothing to type into.
     // (An open hour is left empty: a line made for it would land in Today.)
-    const anyLive = usePad.getState().slotId !== null || archiveShown() || laterShown() || Object.values(out).some((r) => r.deletedAt === null)
+    // (Nor are the focused lines given one: with the last of them gone the focus is over.)
+    const anyLive = usePad.getState().slotId !== null || archiveShown() || laterShown() || focusShown() || Object.values(out).some((r) => r.deletedAt === null)
     return anyLive ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
   }, { label: trashed ? 'cmdTrashSelection' : 'cmdDeleteSelection' })
   const left = new Set(visibleIds())
@@ -350,17 +378,27 @@ export function copyPayload(rows: Rows, ids: readonly string[], numbers?: Readon
   return { text, html: toOutlineHtml(rows, ids, copyPrefix, numbers) }
 }
 
-export function cmdCopySelection(): string {
+export function cmdCopySelection(ids: readonly string[] = targets()): string {
   const { rows, all, slotId } = usePad.getState()
-  const { text, html } = copyPayload(rows, targets(), slotId !== null ? homeNumbers(all) : undefined)
+  const { text, html } = copyPayload(rows, ids, slotId !== null ? homeNumbers(all) : undefined)
   void copyText(text, html)
   if (text.trim() !== '') useClipboard.setState({ hasText: true })
   return text
 }
 
-export function cmdCutSelection() {
-  cmdCopySelection()
-  cmdDeleteSelection()
+// A link to the line (core/spot.ts), on the clipboard: it opens the line wherever it lives by
+// then, its pad, Today or the Archive, on any device signed in to the account. One line: the
+// first of the targets. Returns false with nothing to link to.
+export function cmdCopyLink(): boolean {
+  const id = targets()[0]
+  if (!id) return false
+  void copyText(spotUrl(SITE, { to: 'line', id }))
+  return true
+}
+
+export function cmdCutSelection(ids?: readonly string[]) {
+  cmdCopySelection(ids)
+  cmdDeleteSelection(false, ids)
 }
 
 // Paste into a textarea: single-line text goes through the browser; multi-line becomes
@@ -381,8 +419,11 @@ export function cmdPasteInto(id: string, text: string): boolean {
 // the first newline) is written before the rest becomes lines, because cmdPasteInto drops
 // the row when the store still says it is empty.
 export function cmdTextChanged(id: string, text: string): string {
+  const late = lateText(id, text)
+  if (late !== null) return late
   const first = text.indexOf('\n')
   if (first < 0) {
+    entered.delete(id)
     cmdSetText(id, text)
     // The stored text, which an emoji turned into a category may have shortened.
     return usePad.getState().all[id]?.text ?? text
@@ -394,8 +435,46 @@ export function cmdTextChanged(id: string, text: string): string {
   }
   const flat = head + text.slice(first + 1)
   cmdSetText(id, flat)
+  const before = first === 0 && flat.length > 0
   cmdEnter(id, first)
+  const to = usePad.getState().editing?.id
+  if (to && to !== id) {
+    entered.delete(id)
+    entered.set(id, { at: first, to, rest: flat.slice(first), before })
+    if (entered.size > ENTERED_MAX) entered.delete(entered.keys().next().value!)
+  }
   return flat
+}
+
+// The lines Enter was last pressed in, by id: where the newline was, the line the caret went
+// to, and what was after the newline. A phone's input can outlive its Enter: until the new
+// line's input is up, the keys typed go to the old one, which still holds the newline, and
+// each of them arrived here as one more Enter (2026-12-15, the Oppo: "Mercury" typed right
+// after Enter left "M", "Me", "Mer"... as lines of their own).
+type Entered = { at: number; to: string; rest: string; before: boolean }
+const entered = new Map<string, Entered>()
+const ENTERED_MAX = 16
+
+// Text from an input whose Enter was already taken: what was typed after its newline is
+// the new line's. Answers with the old line's text as stored, or null when the text is not that.
+function lateText(id: string, text: string): string | null {
+  const was = entered.get(id)
+  const st = usePad.getState()
+  if (!was || st.editing?.id === id) return null
+  const row = st.rows[id]
+  const next = st.rows[was.to]
+  if (!row || !next || next.deletedAt !== null || text[was.at] !== '\n') return null
+  const tail = text.slice(was.at + 1)
+  const kept = tail.endsWith(was.rest)
+  // Enter at the start of a line left its words where they were and put a blank line above.
+  if (was.before ? !kept || row.text !== was.rest : text.slice(0, was.at) !== row.text) return null
+  const typed = was.before ? tail.slice(0, tail.length - was.rest.length) : tail
+  if (typed === next.text) return row.text
+  cmdTextChanged(was.to, typed)
+  const now = usePad.getState()
+  // The caret goes after what was typed, in front of what Enter carried down.
+  if (now.editing?.id === was.to && !typed.includes('\n')) edit(was.to, was.before || !kept ? 'end' : typed.length - was.rest.length)
+  return row.text
 }
 
 export function cmdPasteAfterSelection(text: string) {
@@ -408,8 +487,7 @@ export function cmdPasteAfterSelection(text: string) {
 // The toolbar's Paste (below; 'above' is left for callers): the clipboard's text becomes lines before the
 // first target or after the last one, at its level, and they are left selected. Resolves
 // to how many lines came in, or null when the clipboard could not be read or was empty.
-export async function cmdPaste(where: 'above' | 'below'): Promise<number | null> {
-  const ids = targets()
+export async function cmdPaste(where: 'above' | 'below', ids: readonly string[] = targets()): Promise<number | null> {
   const first = ids[0]
   const last = ids.at(-1)
   if (!first || !last) return null

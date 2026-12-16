@@ -3,7 +3,8 @@
 // updatedAt, so the undo itself syncs and never reverts rows another device changed since.
 import type { NodeRow, Rows } from '@hissypad/core'
 import { log, rowBrief } from './log'
-import { breakCoalesce, ctx, persist, setAll, unfoldedIds, usePad } from './store'
+import { focusRoots } from '@hissypad/core'
+import { breakCoalesce, ctx, focusShown, persist, setAll, unfoldedIds, usePad } from './store'
 
 const get = () => usePad.getState()
 const set = usePad.setState
@@ -31,6 +32,14 @@ function afterHistoryMove(all: Rows, touched: string[]) {
   // Land on what changed: select the restored rows that are live and visible in the pad
   // being shown (an undo of a move to another pad lands on nothing, and that is fine).
   // Redoing a pad's deletion while it is open falls back to the main pad (setAll).
+  // While a few lines are focused: a line the step put back beside one of them (it was under
+  // it, or was made there) is focused with them, so what changed is on screen.
+  if (focusShown()) {
+    const focused = get().focused!
+    const homes = new Set(focusRoots(all, focused).map((id) => all[id]!.parentId))
+    const more = touched.filter((id) => all[id]?.deletedAt === null && homes.has(all[id]!.parentId) && !focused.includes(id))
+    if (more.length > 0) set({ focused: [...focused, ...more] })
+  }
   setAll(all, { editing: null })
   const vis = new Set(unfoldedIds())
   const sel = touched.filter((id) => vis.has(id))

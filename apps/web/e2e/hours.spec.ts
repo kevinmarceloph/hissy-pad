@@ -49,7 +49,7 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   const tools = (await page.locator('.card-tools .card-fab').boundingBox())!
   const first = (await page.locator('.row.card-first, .row.card-only').first().boundingBox())!
   expect(tools.y + tools.height).toBeLessThanOrEqual(first.y)
-  expect(await page.locator('.card-tools button').evaluateAll((els) => els.map((el) => el.getAttribute('title')))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to another pad or a sub-pad'])
+  expect(await page.locator('.card-tools button').evaluateAll((els) => els.map((el) => el.getAttribute('title')))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to another pad or a sub-pad', 'Focus: this line and what is under it, alone on the screen'])
   await page.getByRole('button', { name: 'Later day', exact: true }).click()
   await expect(head).toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
   await expect(rows).toHaveCount(0)
@@ -215,13 +215,14 @@ test('the hour picker takes hours that are apart, and a swipe across its rows', 
   await open.click()
   const picker = page.getByRole('dialog', { name: 'Pick an hour' })
   const hour = (name: string) => picker.getByRole('checkbox', { name: new RegExp(`^${name}(, now)?$`) })
+  // Tomorrow: an hour of today that has passed only asks at its first tap (2026-12-15).
+  await picker.getByRole('button', { name: 'The day after' }).click()
   await hour('9am').click()
   await hour('2pm').click()
   await hour('3pm').click()
   await hour('3pm').click()
-  // The day word is "Now" when the clock is in the hours picked (slotLabel's nowHour).
-  await picker.getByRole('button', { name: /^Put in (Today|Now) 9am, 2pm$/ }).click()
-  await expect(row.locator('.slot')).toHaveText(/^(Today|Now) 9am, 2pm$/)
+  await picker.getByRole('button', { name: 'Put in Tomorrow 9am, 2pm' }).click()
+  await expect(row.locator('.slot')).toHaveText('Tomorrow 9am, 2pm')
 
   test.skip(!hasTouch, 'the swipe below is a finger\'s')
   await open.click()
@@ -234,8 +235,8 @@ test('the hour picker takes hours that are apart, and a swipe across its rows', 
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] })
   for (const k of [0.25, 0.5, 0.75, 1]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(k)] })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await picker.getByRole('button', { name: /^Put in (Today|Now) 10am-2pm$/ }).click()
-  await expect(row.locator('.slot')).toHaveText(/^(Today|Now) 10am-2pm$/)
+  await picker.getByRole('button', { name: 'Put in Tomorrow 10am-2pm' }).click()
+  await expect(row.locator('.slot')).toHaveText('Tomorrow 10am-2pm')
 })
 
 // Hours' settings are a row of the Settings screen (the gear), not a menu on the list of hours.

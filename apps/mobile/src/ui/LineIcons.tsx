@@ -115,6 +115,18 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
     case 'paste':
       body = <Clipboard color={color} />
       break
+    // An arrow up out of a box: send it out (Share).
+    case 'share':
+      body = (
+        <>
+          <View style={{ position: 'absolute', left: 3.5, top: 9.5, width: 13, height: 8, borderBottomLeftRadius: 1.5, borderBottomRightRadius: 1.5, borderWidth: W, borderTopWidth: 0, borderColor: color }} />
+          <H x={3.5} y={9.5} len={3} color={color} />
+          <H x={13.5} y={9.5} len={3} color={color} />
+          <V x={10} y={3.5} len={9} color={color} />
+          <Chevron x={10} y={3} dir="up" size={5} color={color} />
+        </>
+      )
+      break
     // An arrow into a tray: put it somewhere. Also the Sort mode.
     case 'move':
       body = (
@@ -150,6 +162,13 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
       body = (
         <View style={{ position: 'absolute', left: 3.5, top: 5.5, width: 12, height: 12, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 8, borderTopLeftRadius: 2, borderBottomRightRadius: 2, borderColor: color, transform: [{ rotate: '-21deg' }] }} />
       )
+      break
+    // The four corners of a frame, pulled out: the lines alone on the screen (Focus). And pulled in: leave it.
+    case 'focus':
+      body = <><V x={3.5} y={3.5} len={4} color={color} /><H x={3.5} y={3.5} len={4} color={color} /><H x={12.5} y={3.5} len={4} color={color} /><V x={16.5} y={3.5} len={4} color={color} /><V x={16.5} y={12.5} len={4} color={color} /><H x={12.5} y={16.5} len={4} color={color} /><H x={3.5} y={16.5} len={4} color={color} /><V x={3.5} y={12.5} len={4} color={color} /></>
+      break
+    case 'unfocus':
+      body = <><V x={7.5} y={3.5} len={4} color={color} /><H x={3.5} y={7.5} len={4} color={color} /><H x={12.5} y={7.5} len={4} color={color} /><V x={12.5} y={3.5} len={4} color={color} /><V x={12.5} y={12.5} len={4} color={color} /><H x={12.5} y={12.5} len={4} color={color} /><H x={3.5} y={12.5} len={4} color={color} /><V x={7.5} y={12.5} len={4} color={color} /></>
       break
     case 'more':
       body = <>{[4.5, 10, 15.5].map((x) => <View key={x} style={{ position: 'absolute', left: x - 1.4, top: 8.6, width: 2.8, height: 2.8, borderRadius: 1.4, backgroundColor: color }} />)}</>

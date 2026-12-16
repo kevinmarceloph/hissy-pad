@@ -3,7 +3,7 @@ import { CatMark } from './CatMark'
 import { createPortal } from 'react-dom'
 import { kindOf, sharedState, type LineState } from '@hissypad/core'
 import {
-  actionFace, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, stopEditing, usePad, type PlaceItem,
+  actionFace, barGroup, barItems, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, stopEditing, usePad, type PlaceItem,
   LINE_ACTIONS, LINE_KINDS, type LineAction, type LineActionGroup,
 } from '@hissypad/state'
 import { showToast } from '../app/toast'
@@ -16,7 +16,7 @@ const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', do
 const GLYPH: Record<LineState, string> = { open: '•', doing: '', done: '×', cancelled: '' }
 
 // A rule is drawn before the first button of these groups.
-const RULE_BEFORE: ReadonlySet<LineActionGroup> = new Set(['add', 'move', 'tree', 'clip', 'pad', 'remove'])
+const RULE_BEFORE: ReadonlySet<LineActionGroup> = new Set(['add', 'move', 'tree', 'clip', 'share', 'pad', 'remove'])
 
 interface MenuItem {
   key: string
@@ -238,13 +238,13 @@ export function SelectionBar() {
   }
   // What an action says back: a plain line (Paste could not read the clipboard) is shown as
   // it is; anything that changed the pad also says how to undo it.
+  function say(a: LineAction, said: string | void) {
+    if (said) showToast(a.group === 'clip' || a.group === 'share' ? said : `${said} ${MOD}+Z undoes it.`)
+  }
   function run(a: LineAction) {
-    const say = (said: string | void) => {
-      if (said) showToast(a.group === 'clip' ? said : `${said} ${MOD}+Z undoes it.`)
-    }
     const said = a.run()
-    if (said instanceof Promise) void said.then(say)
-    else say(said)
+    if (said instanceof Promise) void said.then((line) => say(a, line))
+    else say(a, said)
   }
   // Mixed selections show the first line's type; a tap sets them all.
   const first = rows[ids[0]!]
@@ -273,7 +273,7 @@ export function SelectionBar() {
     </span>
   )
   const offered = lineActions(can)
-  const shown = offered.filter((a) => !a.more && !a.floats)
+  const shown = barItems(can)
   const tucked = offered.filter((a) => a.more)
   const menus = (
     <>
@@ -293,7 +293,16 @@ export function SelectionBar() {
     // one). Mousedown is swallowed on both so a tap never blurs the textarea.
     <div ref={ref} className="selwrap" onMouseDown={(e) => e.preventDefault()}>
       <div className="fab">
-        {FLOATING.map((a) => (
+        {/* A line that is scheduled, or has a reminder, gets the button in two halves: the
+            icon, which opens the picker as ever, and a × that takes it off. */}
+        {FLOATING.map((a) => a.clear?.when(can) ? (
+          <div key={a.id} className="split" role="group" aria-label={a.label.replace('…', '')}>
+            <button type="button" className="on" onClick={() => run(a)} aria-label={a.name} title={a.hint}>
+              <LineIcon icon={a.icon!} />
+            </button>
+            <button type="button" className="clear" onClick={() => say(a, a.clear!.run())} aria-label={a.clear.name} title={a.clear.hint}>×</button>
+          </div>
+        ) : (
           <button key={a.id} type="button" className="round" onClick={() => run(a)} aria-label={a.name} title={a.hint}>
             <LineIcon icon={a.icon!} />
           </button>
@@ -338,18 +347,45 @@ export function SelectionBar() {
       </div>
       <div className="bar selbar" role="toolbar" aria-label={n > 0 ? 'Selected lines' : 'Current line'}>
         <span className="count">{label}</span>
-        {shown.map((a, i) => {
-          const prev = shown[i - 1]?.group
-          const opens = prev !== a.group
+        {shown.map((item, i) => {
+          const group = barGroup(item)
+          const prev = shown[i - 1] ? barGroup(shown[i - 1]!) : undefined
+          const opens = prev !== group
+          const lead = (
+            <>
+              {/* The line type switcher leads the bar (Done, before it, floats now). */}
+              {i === 0 && kinds}
+              {opens && RULE_BEFORE.has(group) && <span className="sep" aria-hidden="true" />}
+              {/* The second row of the phone-width bar starts after the arrows. */}
+              {opens && prev === 'move' && <span className="brk" aria-hidden="true" />}
+              {opens && group === 'remove' && menus}
+            </>
+          )
+          // A group that is one dropdown (Duplicate, Copy, Cut, Paste): its actions are the menu's lines.
+          if (item.menu) {
+            return (
+              <Fragment key={item.menu.group}>
+                {lead}
+                <BarMenu
+                  className="moveto"
+                  name={item.menu.name}
+                  title={item.menu.hint}
+                  menuLabel={item.menu.name}
+                  items={item.actions.map((a) => {
+                    const face = actionFace(a, can)
+                    return { key: a.id, label: face.label, title: a.keys ? `${face.hint} (${shortcut(a.keys)})` : face.hint, disabled: a.enabled ? !a.enabled(can) : false, run: () => run(a) }
+                  })}
+                >
+                  <LineIcon icon={item.menu.icon} />
+                </BarMenu>
+              </Fragment>
+            )
+          }
+          const a = item.action
           const face = actionFace(a, can)
           return (
             <Fragment key={a.id}>
-              {/* The line type switcher leads the bar (Done, before it, floats now). */}
-              {i === 0 && kinds}
-              {opens && RULE_BEFORE.has(a.group) && <span className="sep" aria-hidden="true" />}
-              {/* The second row of the phone-width bar starts after the arrows. */}
-              {opens && prev === 'move' && <span className="brk" aria-hidden="true" />}
-              {opens && a.group === 'remove' && menus}
+              {lead}
               <button
                 type="button"
                 className={`g-${a.group}${a.danger ? ' danger' : ''}`}
@@ -364,7 +400,7 @@ export function SelectionBar() {
           )
         })}
         {/* In the Archive there is no Archive button to lead the menu: it closes the bar. */}
-        {!shown.some((a) => a.group === 'remove') && menus}
+        {!shown.some((item) => barGroup(item) === 'remove') && menus}
       </div>
     </div>
   )

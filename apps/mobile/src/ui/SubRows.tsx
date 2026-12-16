@@ -6,23 +6,28 @@
 // (`today`): the store shows the day (`openToday`), and its sections fold away by their headings.
 // And Later, the Today screen's other tab (`later`, `openLater`): a heading over each day's
 // reminders, then the sections Future Dates and Recurring.
+// And the focused lines (`focus`: the store shows them, each with what is under it).
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, scopeSlot, slotShown } from '@hissypad/core'
-import { dayHeads, laterShown, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, slotArchived, slotShown } from '@hissypad/core'
+import { cmdFocus, cmdMoveLineTo, cmdPickBoomerang, dayHeads, focusShown, laterShown, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { categoryPrefix, cmdPickSlot } from '@hissypad/state/hours'
+import { menu } from './Menu'
+import { CardButtons } from './CardButtons'
 import type { Theme } from '../theme'
 import { Row } from './Row'
 import { SectionHead } from './Boomerangs'
 
 const noop = () => {}
+const cardTools = { marginTop: 4, marginBottom: 6 }
 
 // `id` is the line whose sub items these are, or null when it is not made yet; `slot` is
 // the hour whose lines these are instead. (A new sub item is the caller's: the small button
 // on the card's own line.)
-export function SubRows({ id = null, slot = null, today = false, later = false, theme }: { id?: string | null; slot?: string | null; today?: boolean; later?: boolean; theme: Theme }) {
+export function SubRows({ id = null, slot = null, today = false, later = false, focus = false, theme }: { id?: string | null; slot?: string | null; today?: boolean; later?: boolean; focus?: boolean; theme: Theme }) {
   const rows = usePad((st) => st.rows)
-  const zoomed = usePad((st) => (later ? laterShown(st) : today ? todayShown(st) : slot !== null ? st.slotId === slot : id !== null && st.zoomId === id))
+  const zoomed = usePad((st) => (focus ? focusShown(st) : later ? laterShown(st) : today ? todayShown(st) : slot !== null ? st.slotId === slot : id !== null && st.zoomId === id && !focusShown(st)))
   const editing = usePad((st) => st.editing)
   const selection = usePad((st) => st.selection)
   const subs = zoomed ? rows : null
@@ -48,7 +53,7 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
   // In Later: a heading before each group of reminders, Now and then each day ahead.
   // In an open hour: the current item (the first line not done) and what is under it, as a card.
   const table = usePad((st) => st.all)
-  const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, scopeSlot(table, slot).archived) : null), [slot, subs, visible, table])
+  const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, slotArchived(table, slot)) : null), [slot, subs, visible, table])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   const selectedChildSet = useMemo(() => {
     const out = new Set<string>()
@@ -61,6 +66,24 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
       {subs && visible.map(({ id: sub, depth }) => (
         <Fragment key={sub}>
         {sections?.get(sub)?.map((h) => <SectionHead key={h.group === undefined ? h.section : `group:${h.group}`} head={h} theme={theme} />)}
+        {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
+        {/* Away while a line is typed in: the toolbar's pill has the same three then, and the
+            list scrolls for the keyboard, which left the row cut in half over the card. */}
+        {editing === null && (card?.get(sub) === 'first' || card?.get(sub) === 'only') && (
+          <CardButtons
+            theme={theme}
+            slot={subs[sub]!.slot}
+            due={subs[sub]!.due}
+            onHour={() => cmdPickSlot([sub])}
+            onBoomerang={() => cmdPickBoomerang([sub])}
+            onMove={() => menu('Move to', undefined, [
+              ...moveList().map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdMoveLineTo(sub, p) })),
+              { text: 'Cancel', style: 'cancel' as const },
+            ])}
+            onFocus={() => void cmdFocus([sub])}
+            style={cardTools}
+          />
+        )}
         <Row
           row={subs[sub]!}
           depth={depth}

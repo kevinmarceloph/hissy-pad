@@ -59,14 +59,14 @@ describe('the Deleted screen', () => {
     await openDeleted(user)
     expect(screen.getByRole('heading', { name: 'Deleted' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: 'Deleted' })).toBeNull()
-    expect(location.hash).toBe('#deleted')
+    expect(location.pathname).toBe('/deleted')
     expect(listed()).toEqual(['report [Work]', 'Trip [Inbox]', '  Flights', '  Hotel'])
     expect(screen.getByText('Today')).toBeInTheDocument()
     // Not the pad: no tabs, no mode lit, nothing to type in.
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Pads', pressed: true })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Back to the pad' }))
-    expect(location.hash).toBe('#pad')
+    expect(location.pathname).toBe('/pad/inbox')
   })
 
   it('says so when nothing is deleted', async () => {

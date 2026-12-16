@@ -91,7 +91,7 @@ test('at phone width the toolbar does not scroll, and the floating buttons are t
   const bar = page.getByRole('toolbar', { name: 'Selected lines' })
   const view = page.viewportSize()!
   expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  for (const name of ['Outdent', 'Move to top', 'Add a line below', 'Add a sub item', 'Fold', 'Duplicate', 'Copy', 'Cut', 'Paste', 'More actions', 'Archive']) {
+  for (const name of ['Outdent', 'Move to top', 'Add a line below', 'Add a sub item', 'Fold', 'Copy, cut and paste', 'Share as an image', 'More actions', 'Archive']) {
     const box = (await bar.getByRole('button', { name, exact: true }).boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(view.width)
@@ -166,7 +166,28 @@ test('the new item\'s card leaves the sidebar in view, and a press on the sideba
   const today = (await page.locator('.top.side').getByRole('button', { name: /^Today/ }).boundingBox())!
   await page.mouse.click(today.x + today.width / 2, today.y + today.height / 2)
   await expect(card).toHaveCount(0)
-  await expect(page).toHaveURL(/#today$/)
+  await expect(page).toHaveURL(/\/today$/)
   await page.goto('/#pad')
   await expect(page.locator('.row .text', { hasText: /^Beside the sidebar$/ })).toBeVisible()
+})
+
+// Share paints the lines on a canvas, which jsdom has none of. This browser has no share
+// sheet, so the picture is shown to copy or save, as on a desktop.
+test('Share makes a picture of the selected lines and shows it where there is no share sheet', async ({ page }, info) => {
+  await page.goto('/#pad')
+  await page.getByRole('button', { name: 'Select line' }).first().click()
+  await page.getByRole('toolbar', { name: 'Selected lines' }).getByRole('button', { name: 'Share as an image' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Share as an image' })
+  await expect(dialog).toBeVisible()
+  const img = dialog.getByRole('img')
+  await expect(img).toHaveAttribute('alt', /A picture of the \d+ lines/)
+  // The picture has the lines in it: far taller than its footer alone, and twice the layout's width.
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(880)
+  expect(await img.evaluate((el: HTMLImageElement) => el.naturalHeight)).toBeGreaterThan(300)
+  await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'hissypad.png')
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/share-${info.project.name}.png` })
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  // The lines are still selected: sharing changed nothing.
+  await expect(page.getByRole('toolbar', { name: 'Selected lines' })).toBeVisible()
 })

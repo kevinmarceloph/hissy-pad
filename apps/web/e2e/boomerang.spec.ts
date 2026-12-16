@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { pickLater } from './later'
-import { expectLater, expectPadOpen, goLater, goPads, newPad, openPad } from './nav'
+import { expectLater, expectPadOpen, goLater, goPads, isDesk, newPad, openPad } from './nav'
 
 const SHOTS = process.env.BOOMERANG_SHOTS // a directory: save screenshots of each step
 
@@ -127,7 +127,7 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   const names = (scope: ReturnType<typeof page.locator>) => scope.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
   await expect(page.getByRole('textbox', { name: 'Line text' })).toHaveText('Welcome to HissyPad')
   expect(await names(page.locator('.sort-card .sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…'])
+  expect(await names(page.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…', 'Focus'])
 
   // In Sort they are over the card, not on it, and end at the card's column's right edge or the page's.
   const fab = (await page.locator('.card-fab').boundingBox())!
@@ -152,7 +152,7 @@ test('a card has hour, Later and move, and keeps the pad icon at its top right',
   const card = page.locator('dialog.create')
   await expect(card.locator('.sort-text')).toBeVisible()
   expect(await names(card.locator('.sort-top button'))).toEqual(['See it in the pad'])
-  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…'])
+  expect(await names(card.locator('.card-fab button'))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to…', 'Focus'])
   // As in Sort: a row over the card, clear of it.
   const row = (await card.locator('.card-fab').boundingBox())!
   const newCard = (await card.locator('.sort-card').boundingBox())!
@@ -196,4 +196,46 @@ test('No reminder is offered for a selection with different days', async ({ page
   await none.click()
   await expect(page.getByRole('status')).toContainText('No reminder.')
   await expect(page.getByRole('button', { name: /^Tomorrow, / })).toHaveCount(0)
+})
+
+// Scheduled or in Later, never both (Kevin, 2026-12-11): a line waiting in Later that is
+// given a day leaves Later for Today, and from Today the Later button takes its day off.
+test('a line of Later given a day leaves Later, and one of Today sent to Later leaves Today', async ({ page }, info) => {
+  await page.goto('/#pad')
+  await page.getByRole('button', { name: 'Select line' }).first().click()
+  await page.getByRole('button', { name: /^Later:/ }).click()
+  await pickLater(page, 1)
+  await expect(page.getByRole('status')).toContainText('1 line is in Later until tomorrow')
+
+  // In Later, the hour picker gives it to today.
+  await goLater(page)
+  const waiting = page.locator('.row', { has: page.locator('.text', { hasText: /^Welcome to HissyPad/ }) })
+  await waiting.locator('.bullet').click()
+  await page.getByRole('button', { name: 'Put in an hour', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Pick an hour' }).getByRole('button', { name: 'Today, no hour' }).click()
+  await expect(page.getByRole('status')).toContainText('1 line is for Today, with no hour.')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: /^Tomorrow, / })).toHaveCount(0)
+  await expect(waiting).toHaveCount(0)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/5-later-empty-${info.project.name}.png` })
+
+  // Today has it, with no reminder's flag.
+  if (isDesk(page)) await page.getByRole('button', { name: 'Today', exact: true }).click()
+  else await page.getByRole('tab', { name: /^Today/ }).click()
+  const today = page.locator('.pad .row', { has: page.locator('.text', { hasText: /^Welcome to HissyPad/ }) })
+  await expect(today).toHaveCount(1)
+  await expect(today.locator('.slot.later')).toHaveCount(0)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/6-today-${info.project.name}.png` })
+
+  // From Today, Later's Now takes the day off: Today lets go of it and Later lists it.
+  await today.locator('.bullet').click()
+  await page.getByRole('button', { name: /^Later:/ }).click()
+  await page.getByRole('button', { name: 'Now', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('1 line is in Later, under Now.')
+  await page.keyboard.press('Escape')
+  await expect(today).toHaveCount(0)
+  await goLater(page)
+  await expect(page.getByRole('heading', { name: 'Now' })).toBeVisible()
+  await expect(waiting).toHaveCount(1)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/7-later-now-${info.project.name}.png` })
 })

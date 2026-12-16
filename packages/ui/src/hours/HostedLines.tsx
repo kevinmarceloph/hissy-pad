@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import { scopeSlot, slotDoneElsewhere, slotKey, type TodayPart } from '@hissypad/core';
+import { byOutline, scopeSlot, slotArchived, slotDoneIn, slotKey, type TodayPart } from '@hissypad/core';
 import { closeLater, closeSlot, closeToday, cmdAppendAtEnd, laterShown, openLater, openToday, todayShown, setArchivedShown, hitBulletSaid, hitChips, hitKids, hitNote, lineHit, openSlot, usePad, type SearchHit } from '@hissypad/state';
 import { cmdFindForSlot, useLineCategory } from '@hissypad/state/hours';
 
@@ -14,10 +14,11 @@ import { LINE, serif, SIZE, SMALL, useTheme } from './theme';
 // (core's hourCard draws it as the card). Without one the hour offers an empty card.
 export function useHourCurrent(slot: string): boolean {
   const all = usePad((s) => s.all);
-  return useMemo(() => {
+  // (Kept by the table's outline, core's byOutline: words typed in a line change none of it.)
+  return useMemo(() => byOutline(all, `hourCurrent ${slot}`, () => {
     const { rows, archived } = scopeSlot(all, slot);
     return Object.values(rows).some((r) => r.parentId === null && !r.done && !r.divider && !archived.has(r.id));
-  }, [all, slot]);
+  }), [all, slot]);
 }
 
 // The app's own pad editor, handed to Hours by its host: these screens cannot import it
@@ -75,10 +76,10 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
   );
 
   // What the row counts as ✕N, in the order it was crossed out (Kevin, 2026-11-25).
-  const finished = useMemo(() => slotDoneElsewhere(all)[slot] ?? [], [all, slot]);
+  const finished = useMemo(() => slotDoneIn(all, slot), [all, slot]);
   const [listed, setListed] = useState(false);
   // The hour's archived lines, shown or not (the hours' own toggle; Today has another).
-  const archived = useMemo(() => scopeSlot(all, slot).archived.size, [all, slot]);
+  const archived = useMemo(() => slotArchived(all, slot).size, [all, slot]);
   const archivedShown = usePad((s) => s.archivedShown);
 
   return (
@@ -180,15 +181,18 @@ export function TodayLines() {
 // Drawn the way the day is: the store is asked to show Later (openLater) and gives the pad
 // back when this goes. A line gets in here by its time (Later and Hour… on the toolbar), so
 // there is no empty space to tap for a new one.
-export function LaterLines() {
+// Two tabs since 2026-12-11 (Kevin: "Today/Future/Remind"): `part` says which, Remind (the
+// lines with a reminder) or Future (the later days' lines and the recurring items). One
+// mount for both, so going from one to the other gives nothing back in between.
+export function LaterLines({ part = 'remind' }: { part?: 'future' | 'remind' }) {
   const theme = useTheme();
   const render = useHostedLines();
-  const shown = usePad((s) => laterShown(s));
+  const shown = usePad((s) => laterShown(s) && s.laterPart === part);
   const busy = usePad((s) => s.slotId !== null || s.zoomId !== null);
   const empty = usePad((s) => laterShown(s) && Object.keys(s.rows).length === 0);
   useEffect(() => {
-    if (render && !busy && !shown) openLater();
-  }, [render, busy, shown]);
+    if (render && !busy && !shown) openLater(part);
+  }, [render, busy, shown, part]);
   useEffect(() => () => closeLater(), []);
   const mine = render !== null && shown;
   return (
@@ -196,7 +200,7 @@ export function LaterLines() {
       {mine && render({ later: true })}
       {mine && empty && (
         <View style={styles.blank}>
-          <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>Nothing is waiting. A line with a reminder, a later day or a repeat is listed here, and stays in its pad.</Text>
+          <Text style={[styles.small, styles.hint, { color: theme.inkQuiet }]}>{part === 'future' ? 'Nothing is ahead. A line given to a later day or made a recurring item is listed here, and stays in its pad.' : 'Nothing is waiting. A line with a reminder is listed here, and stays in its pad.'}</Text>
         </View>
       )}
     </View>

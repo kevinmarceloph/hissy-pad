@@ -12,7 +12,7 @@ import { cmdPickSortSetting, sortRows, sortScope, sortScopeName, slotWords, sort
 import { cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
-import { cmdPickBoomerang, cmdSortMoveTo } from '@hissypad/state'
+import { cmdFocus, cmdPickBoomerang, cmdSortMoveTo, focusShown } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
 import { Pad } from '../pad/Pad'
@@ -120,7 +120,8 @@ export function CardText({ value, onChange, blocked }: { value: string; onChange
   )
 }
 
-// `paused`: something else has the store's zoom (the new item's card is open over Sort), so
+// `paused`: something else has the store's zoom (the new item's card is open over Sort, or
+// the card's line is focused: its full-screen button), so
 // the card draws no sub items and leaves the zoom alone until it is back.
 export function Sort({ onClose, paused = false }: { onClose: () => void; paused?: boolean }) {
   const all = usePad((s) => s.all)
@@ -151,7 +152,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     if (!paused && id && zoomId !== id) zoomTo(id)
   }, [id, zoomId, paused])
   useEffect(() => () => {
-    if (usePad.getState().zoomId !== null) zoomTo(null)
+    if (usePad.getState().zoomId !== null && !focusShown()) zoomTo(null)
   }, [])
   // The sides' settings (the day on the left, the hour on the right): the targets follow them.
   useSortSlot((s) => s.slot)
@@ -296,6 +297,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             onBoomerang={() => cmdPickBoomerang([id])}
             places={placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId)}
             onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
+            onFocus={() => showToast(cmdFocus([id]) ?? null)}
           />
         )}
       </header>

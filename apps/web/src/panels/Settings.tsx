@@ -4,16 +4,19 @@
 // dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
 // event, app/TopBar.tsx), since the dialogs live there.
 import type { ReactNode } from 'react'
-import { cmdClearWelcome, logEnabled, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
+import { SITE as SITE_URL } from '@hissypad/core'
+import { cmdClearWelcome, logEnabled, SYNC_PRICE, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
 import { isMacApp } from '../platform/os'
+import { buildWords } from '../platform/build'
+import { PADDLE_KEYS } from '../platform/paddle'
 
 export const MENU_EVENT = 'hissypad:menu'
 // The privacy and terms pages are files of the site (public/): the Mac app serves the page
 // from its own folder, so it points at the live site's.
-const SITE = isMacApp() ? 'https://hissypad.marcelo.ph' : ''
+const SITE = isMacApp() ? SITE_URL : ''
 const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, { detail: what }))
 
 // `onDeleted` and `onFresh` go to those screens (the Archive is a tab of the pads since
@@ -91,6 +94,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {row('Export…', `Every pad as plain text, or everything ${here === 'this Mac' ? 'here' : 'this browser holds'} as JSON`, () => ask('export'))}
       </>)}
       {(syncEnabled || logEnabled()) && group('Account', <>
+        {syncEnabled && signedIn && PADDLE_KEYS && row('Sync…', `Your subscription: ${SYNC_PRICE} after 30 free days`, () => ask('sync'))}
         {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}
         {syncEnabled && (signedIn
           ? row('Sign out', who ? `Signed in as ${who}. Stops syncing on ${here}` : `Stops syncing on ${here}`, () => ask('signout'))
@@ -101,6 +105,8 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       <p className="settings-foot">
         <a href={`${SITE}/privacy.html`} target="_blank" rel="noopener">Privacy</a> · <a href={`${SITE}/terms.html`} target="_blank" rel="noopener">Terms</a> · <a href="https://github.com/kevinmarceloph/hissy-pad" target="_blank" rel="noopener">Source (AGPL-3.0)</a>
       </p>
+      {/* Which build this is: text to select and copy into a report. */}
+      <p className="settings-foot settings-build" aria-label="Version">{buildWords().map((line) => <span key={line}>{line}</span>)}</p>
     </section>
   )
 }

@@ -20,7 +20,7 @@
 // come from the template's ids and the day (derivedId), and its rows are stamped with the
 // moment that day started, as a boomerang's delivery is.
 import type { NodeRow, OpCtx, Rows } from './types'
-import { buildIndex, descendantIds, isLive } from './tree'
+import { buildIndex, byOutline, descendantIds, isLive, topmost } from './tree'
 import { insertAt, lastPinned, remove } from './ops'
 import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHours, slotRuns, parseSlot } from './slot'
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
@@ -36,7 +36,9 @@ export interface Repeat {
   n: number            // every n units, 1 or more
   unit: RepeatUnit
   keep: RepeatKeep     // 'every' only: what becomes of an instance still open when the next is due
-  on: number[]         // 'every' only, the days it falls on: weekdays for weeks (0 is Sunday), days of the month for months (1-31, a short month's last day for one past it); none: the day the count started on
+  on: number[]         // 'every' only, the days it falls on: weekdays for weeks (0 is Sunday), days of the month for months (1-31, a short month's last day for one past it, and LAST_DAY for the last day whatever the month); none: the day the count started on
+  weeks: number[]      // 'every' in months only (Kevin, 2026-12-15, as a calendar has it): which of the month's weeks, 1-4 and LAST_WEEK, for the weekdays in `days`: "the third Tuesday", "the last Friday". Read with `days`; one without the other is nothing
+  days: number[]       // the weekdays (0 is Sunday) of `weeks`
   from: string         // 'YYYY-MM-DD': the day the count starts at; 'every' falls on from + k·n units
   next: string         // 'every': the day of the next instance. 'after': the earliest day for one
   slot: string | null  // the hours an instance is put in, as they fall for the day `at`
@@ -44,7 +46,11 @@ export interface Repeat {
 }
 
 // What the picker sets; the days are worked out.
-export type RepeatChoice = Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep'> & { on?: readonly number[] }
+export type RepeatChoice = Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep'> & { on?: readonly number[]; weeks?: readonly number[]; days?: readonly number[] }
+// The last day of a month in `on`, and the last week of one in `weeks`.
+export const LAST_DAY = -1
+export const LAST_WEEK = -1
+export const MONTH_WEEKS: readonly number[] = [1, 2, 3, 4, LAST_WEEK]
 export const REPEAT_DEFAULT: RepeatChoice = { mode: 'every', n: 1, unit: 'w', keep: 'reuse' }
 export const REPEAT_UNITS: readonly RepeatUnit[] = ['d', 'w', 'm', 'y']
 export const REPEAT_KEEPS: readonly RepeatKeep[] = ['reuse', 'replace', 'add']
@@ -72,6 +78,7 @@ export function parseRepeat(text: string | null | undefined): Repeat | null {
     unit: v.unit as RepeatUnit,
     keep: REPEAT_KEEPS.includes(v.keep as RepeatKeep) ? (v.keep as RepeatKeep) : 'reuse',
     on: cleanOn(v.mode, v.unit as RepeatUnit, v.on),
+    ...cleanNth(v.mode, v.unit as RepeatUnit, v.weeks, v.days),
     from: v.from,
     next: v.next,
     slot,
@@ -85,11 +92,23 @@ export function parseRepeat(text: string | null | undefined): Repeat | null {
 function cleanOn(mode: unknown, unit: RepeatUnit, on: unknown): number[] {
   if (mode !== 'every' || !Array.isArray(on) || (unit !== 'w' && unit !== 'm')) return []
   const [low, high] = unit === 'w' ? [0, 6] : [1, 31]
-  return [...new Set(on.filter((d): d is number => Number.isInteger(d) && d >= low && d <= high))].sort((a, b) => a - b)
+  // The last day sorts after the dates, where it falls.
+  const order = (d: number) => (d === LAST_DAY ? 32 : d)
+  return [...new Set(on.filter((d): d is number => Number.isInteger(d) && ((d >= low && d <= high) || (unit === 'm' && d === LAST_DAY))))].sort((a, b) => order(a) - order(b))
+}
+// The weekdays of chosen weeks of a month: both lists or neither, sorted, each once.
+function cleanNth(mode: unknown, unit: RepeatUnit, weeks: unknown, days: unknown): { weeks: number[]; days: number[] } {
+  if (mode !== 'every' || unit !== 'm' || !Array.isArray(weeks) || !Array.isArray(days)) return { weeks: [], days: [] }
+  const order = (w: number) => (w === LAST_WEEK ? 5 : w)
+  const w = [...new Set(weeks.filter((x): x is number => Number.isInteger(x) && ((x >= 1 && x <= 4) || x === LAST_WEEK)))].sort((a, b) => order(a) - order(b))
+  const d = [...new Set(days.filter((x): x is number => Number.isInteger(x) && x >= 0 && x <= 6))].sort((a, b) => a - b)
+  return w.length && d.length ? { weeks: w, days: d } : { weeks: [], days: [] }
 }
 
 export function formatRepeat(r: Repeat): string {
-  return JSON.stringify({ mode: r.mode, n: r.n, unit: r.unit, keep: r.keep, on: r.on, from: r.from, next: r.next, slot: r.slot, at: r.at })
+  // `weeks` and `days` only when the rule has them: a rule from before reads the same text.
+  const nth = r.weeks?.length && r.days?.length ? { weeks: r.weeks, days: r.days } : {}
+  return JSON.stringify({ mode: r.mode, n: r.n, unit: r.unit, keep: r.keep, on: r.on, from: r.from, next: r.next, slot: r.slot, at: r.at, ...nth })
 }
 
 export function isTemplate(r: NodeRow | undefined): boolean {
@@ -123,7 +142,12 @@ export function addUnits(day: string, n: number, unit: RepeatUnit): string {
   return key(y, m - 1 + months + 1, Math.min(d, last))
 }
 // The k-th day an 'every' rule falls on, counted from `from` so the 31st does not drift.
-type Falls = Pick<Repeat, 'from' | 'n' | 'unit'> & { on?: readonly number[] }
+type Falls = Pick<Repeat, 'from' | 'n' | 'unit'> & { on?: readonly number[]; weeks?: readonly number[]; days?: readonly number[] }
+// Whether the rule has days of its own to fall on, in place of the day the count started on.
+function chosen(r: Falls): boolean {
+  if (r.unit === 'w') return !!r.on?.length
+  return r.unit === 'm' && (!!r.on?.length || (!!r.weeks?.length && !!r.days?.length))
+}
 function nth(r: Falls, k: number): string {
   return addUnits(r.from, k * r.n, r.unit)
 }
@@ -135,12 +159,23 @@ function periodDays(r: Falls, k: number): string[] {
     const monday = d - ((new Date(y, m - 1, d).getDay() + 6) % 7) + 7 * r.n * k
     return r.on!.map((weekday) => key(y, m, monday + ((weekday + 6) % 7))).sort()
   }
-  const last = new Date(y, m - 1 + r.n * k + 1, 0).getDate()
-  return [...new Set(r.on!.map((day) => Math.min(day, last)))].sort((a, b) => a - b).map((day) => key(y, m + r.n * k, day))
+  const month = m - 1 + r.n * k
+  const last = new Date(y, month + 1, 0).getDate()
+  const dates = (r.on ?? []).map((day) => (day === LAST_DAY ? last : Math.min(day, last)))
+  // The weekdays of the chosen weeks: the first of each in the month, then whole weeks on;
+  // the last week's is the last one the month has.
+  if (r.weeks?.length && r.days?.length) {
+    const starts = new Date(y, month, 1).getDay()
+    for (const weekday of r.days) {
+      const first = 1 + ((weekday - starts + 7) % 7)
+      for (const week of r.weeks) dates.push(week === LAST_WEEK ? first + 7 * Math.floor((last - first) / 7) : first + 7 * (week - 1))
+    }
+  }
+  return [...new Set(dates)].sort((a, b) => a - b).map((day) => key(y, month + 1, day))
 }
 // The first day the rule falls on that is not before `day`.
 export function onOrAfter(r: Falls, day: string): string {
-  if (r.on?.length && (r.unit === 'w' || r.unit === 'm')) {
+  if (chosen(r)) {
     const target = day > r.from ? day : r.from
     const span = r.unit === 'w' ? 7 * r.n : 31 * r.n
     for (let k = Math.max(0, Math.floor(daysBetween(r.from, target) / span) - 1); ; k++) {
@@ -199,15 +234,22 @@ export function unitWord(unit: RepeatUnit, n: number): string {
   return UNIT_WORDS[unit][n === 1 ? 0 : 1]
 }
 // "Every week", "Every 2 weeks", "3 days after it is done".
-export function repeatLabel(r: Pick<Repeat, 'mode' | 'n' | 'unit'> & { on?: readonly number[] }): string {
+export function repeatLabel(r: Pick<Repeat, 'mode' | 'n' | 'unit'> & { on?: readonly number[]; weeks?: readonly number[]; days?: readonly number[] }): string {
   const span = r.n === 1 ? unitWord(r.unit, 1) : `${r.n} ${unitWord(r.unit, r.n)}`
   if (r.mode !== 'every') return `${r.n === 1 ? `A ${span}` : span} after it is done`
   const on = cleanOn(r.mode, r.unit, r.on)
-  if (on.length === 0) return `Every ${span}`
+  const nth = cleanNth(r.mode, r.unit, r.weeks, r.days)
   // Weekdays from Monday, as the picker lists them.
-  if (r.unit === 'w') return `Every ${span} on ${WEEKDAYS.filter((w) => on.includes(w.day)).map((w) => w.name).join(', ')}`
-  return `Every ${span} on the ${on.map(ordinal).join(', ')}`
+  const weekdays = (days: readonly number[]) => WEEKDAYS.filter((w) => days.includes(w.day)).map((w) => w.name).join(', ')
+  if (r.unit === 'w') return on.length ? `Every ${span} on ${weekdays(on)}` : `Every ${span}`
+  // "on the 1st, 15th, last day", "on the first, third Tue".
+  const said = [
+    ...(on.length ? [on.map((d) => (d === LAST_DAY ? 'last day' : ordinal(d))).join(', ')] : []),
+    ...(nth.weeks.length ? [`${nth.weeks.map((w) => WEEK_WORDS[w]).join(', ')} ${weekdays(nth.days)}`] : []),
+  ]
+  return said.length ? `Every ${span} on the ${said.join(' and the ')}` : `Every ${span}`
 }
+export const WEEK_WORDS: Record<number, string> = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', [LAST_WEEK]: 'last' }
 // The weekdays in the order they are offered, Monday first; `day` is what a rule stores.
 export const WEEKDAYS: readonly { day: number; name: string }[] = [
   { day: 1, name: 'Mon' }, { day: 2, name: 'Tue' }, { day: 3, name: 'Wed' }, { day: 4, name: 'Thu' }, { day: 5, name: 'Fri' }, { day: 6, name: 'Sat' }, { day: 0, name: 'Sun' },
@@ -308,13 +350,32 @@ export function makeRepeat(all: Rows, ctx: OpCtx, id: string, choice: RepeatChoi
   return { rows: next, templateId: top.id }
 }
 
-function clean(c: RepeatChoice): Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep' | 'on'> {
+// One rule for several lines (Kevin, 2026-12-15): each line that does not repeat yet becomes
+// a recurring item of its own, and one that already does (a template, or an instance of
+// one) has its template's rule changed. A line picked with a line it is under is left to
+// that one: it is part of its item.
+export function repeatMany(all: Rows, ctx: OpCtx, ids: readonly string[], choice: RepeatChoice, today: string, start: number): Rows {
+  let out = all
+  const set = new Set<string>()
+  for (const id of topmost(buildIndex(all), ids)) {
+    const link = repeatLink(out, id)
+    if (!link) out = makeRepeat(out, ctx, id, choice, today, start).rows
+    else if (!set.has(link.templateId)) {
+      set.add(link.templateId)
+      out = setRepeat(out, ctx, link.templateId, choice, today)
+    }
+  }
+  return out
+}
+
+function clean(c: RepeatChoice): Pick<Repeat, 'mode' | 'n' | 'unit' | 'keep' | 'on' | 'weeks' | 'days'> {
   return {
     mode: c.mode === 'after' ? 'after' : 'every',
     n: Math.min(REPEAT_MAX, Math.max(1, Math.round(c.n) || 1)),
     unit: REPEAT_UNITS.includes(c.unit) ? c.unit : 'w',
     keep: REPEAT_KEEPS.includes(c.keep) ? c.keep : 'reuse',
     on: cleanOn(c.mode === 'after' ? 'after' : 'every', REPEAT_UNITS.includes(c.unit) ? c.unit : 'w', c.on),
+    ...cleanNth(c.mode === 'after' ? 'after' : 'every', REPEAT_UNITS.includes(c.unit) ? c.unit : 'w', c.weeks, c.days),
   }
 }
 
@@ -530,14 +591,19 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
         if (out[own] && out[own]!.deletedAt === null) continue
         const latest = open.reduce((a, r) => ((r.slot ?? '') > (a.slot ?? '') || ((r.slot ?? '') === (a.slot ?? '') && r.id > a.id) ? r : a))
         for (const r of [latest]) {
-          const stamp = at > r.updatedAt ? at : ctx.now()
+          // Stamped just after the row's own last write, not with the day's start (2026-12-15):
+          // a device that had not yet heard the instance was crossed out elsewhere, where the
+          // next one was made ahead, brought it back with a stamp that beat the crossing out,
+          // and the day had two. This way any edit made since, on any device, wins over the
+          // reuse, and every device that reuses the same row still writes the same one.
+          const stamp = justAfter(r.updatedAt)
           // It stays where it is, in its pad (2026-12-09; moved to the top of the Inbox before).
           out = { ...out, [r.id]: { ...out[r.id]!, fresh: true, due: null, laterRank: null, slot: repeatSlot(rule, day) ?? day, slotRank: null, updatedAt: stamp } }
           // The lines under it that are in an hour move to the same hours of the new day.
           for (const id of descendantIds(buildIndex(out), r.id)) {
             const d = out[id]!
             const slot = slotOnDay(d.slot, day, start)
-            if (d.slot && slot !== d.slot) out = { ...out, [id]: { ...d, slot, updatedAt: at > d.updatedAt ? at : ctx.now() } }
+            if (d.slot && slot !== d.slot) out = { ...out, [id]: { ...d, slot, updatedAt: justAfter(d.updatedAt) } }
           }
         }
         continue
@@ -577,6 +643,11 @@ export function spawnUpcoming(all: Rows, ctx: OpCtx, today: string, start: numbe
   return out
 }
 
+// A stamp one millisecond after another: for a write that follows from a row as this device
+// has it and must lose to anything written since.
+function justAfter(stamp: string): string {
+  return new Date(new Date(stamp).getTime() + 1).toISOString()
+}
 function stampFor(day: string, start: number): string {
   return dayStartAt(day, start).toISOString()
 }
@@ -609,7 +680,12 @@ function spawn(all: Rows, t: NodeRow, rule: Repeat, day: string, start: number, 
 // each hour key of `day` (Hours' day, starting at `start`) with the template's line that
 // will be copied into it. Only schedules: a rule that waits for the last one to be done has
 // no day yet. A day whose instance is made already (before the rule's next) gives nothing.
+// (Which lines is kept by the table's outline, tree.ts; the rows are the table's own.)
 export function comingRepeats(all: Rows, day: string, start: number): Map<string, NodeRow> {
+  const ids = byOutline(all, `comingRepeats ${day} ${start}`, () => [...comingIn(all, day, start)].map(([hour, line]) => [hour, line.id] as const))
+  return new Map(ids.map(([hour, id]) => [hour, all[id]!]))
+}
+function comingIn(all: Rows, day: string, start: number): Map<string, NodeRow> {
   const out = new Map<string, NodeRow>()
   let index: ReturnType<typeof buildIndex> | null = null
   const templates = Object.values(all).filter((t) => t.repeat && isTemplate(t)).sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1))

@@ -3,18 +3,24 @@
 // shows up on both. Two widgets are not plain buttons and stay with each app: the line
 // type switcher (drawn after the 'mark' group) and the "Move to…" pad menu (a round button
 // with the 'move' icon, floating beside Hour… and Category…). Actions marked `more` sit in
-// a dropdown (⋯) on both. An action with an `icon` is drawn as that icon, by each app's own
+// a dropdown (⋯) on both, and a group named in ACTION_MENUS (Duplicate, Copy, Cut, Paste) is
+// one dropdown on the bar: both draw `barItems(can)`. An action with an `icon` is drawn as that icon, by each app's own
 // icon set. Actions marked `floats` (Done, Hour…, Category…, Boomerang…) are not on the bar: both apps
 // draw them as round buttons floating above it, Done as the open / doing / done switch.
-import { buildIndex, childrenOf, topmost, type NodeKind, type Rows } from '@hissypad/core'
+// Hour… and Later… have a second half while a target has what they give (`clear`): the button
+// is then two in one, its icon, which opens the picker as ever, and a × that takes the
+// schedule or the reminder off (Kevin, 2026-12-11).
+import { buildIndex, childrenOf, FOREVER, isBoomeranged, isTemplate, topmost, type NodeKind, type Rows } from '@hissypad/core'
 import {
-  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
+  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCopyLink, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
-import { cmdOutOfHour, cmdPickSlot } from './hours/slots'
-import { clearSelection } from './selection'
-import { archiveShown, usePad } from './store'
-import { cmdPickBoomerang } from './boomerang'
+import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
+import { clearSelection, stopEditing, targets } from './selection'
+import { archiveShown, focusShown, usePad } from './store'
+import { cmdToggleFocus } from './focus'
+import { cmdClearLater, cmdPickBoomerang } from './boomerang'
+import { cmdShareImage } from './shareImage'
 
 // What the current targets allow, so an impossible action reads as disabled instead of
 // silently doing nothing.
@@ -35,6 +41,9 @@ export interface LineAbilities {
   paste: boolean    // the clipboard may hold text (off only where the platform can tell it does not)
   cancelled: boolean // every target that can be done is cancelled (so Mark as Cancelled reads Reopen)
   archive: boolean  // the rows are the Archive's: a line there is edited where it is, and cannot be moved among the others
+  slotted: boolean  // some target is scheduled: it has a day, an hour or a night (a recurring item's template has none of its own)
+  reminded: boolean // some target has a reminder, so it is in Later (a template is out for good, which is no reminder)
+  focused: boolean  // the rows are the focused lines' (so Focus reads Leave focus)
 }
 
 // `hour`: the rows are an open hour's lines. The hour keeps its own order (core's
@@ -42,7 +51,7 @@ export interface LineAbilities {
 // Pinned lines move only among the pins, and the others only under them (core's pins.ts).
 export function lineAbilities(
   rows: Rows, ids: readonly string[], hour: boolean = usePad.getState().slotId !== null, zoomed: boolean = usePad.getState().zoomId !== null,
-  paste: boolean = useClipboard.getState().hasText, archive: boolean = archiveShown(),
+  paste: boolean = useClipboard.getState().hasText, archive: boolean = archiveShown(), focused: boolean = focusShown(),
 ): LineAbilities {
   const index = buildIndex(rows)
   // A target can be gone from the rows for a moment: an hour's last line, just archived, is
@@ -50,7 +59,7 @@ export function lineAbilities(
   const tops = topmost(index, ids).filter((id) => rows[id] !== undefined)
   const set = new Set(tops)
   const pads = !hour && !zoomed && !archive
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive }
+  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused }
   let open = false
   let unpinned = false
   for (const id of tops) {
@@ -76,16 +85,18 @@ export function lineAbilities(
   can.pinned = can.pin && !unpinned
   const doable = ids.filter((id) => rows[id] && !rows[id]!.divider && !rows[id]!.pad)
   can.cancelled = doable.length > 0 && doable.every((id) => rows[id]!.cancelled)
+  can.slotted = ids.some((id) => !!rows[id]?.slot && !isTemplate(rows[id]))
+  can.reminded = ids.some((id) => isBoomeranged(rows[id]) && rows[id]!.due !== FOREVER)
   // The Archive keeps the order things were archived in: nothing moves there.
   if (archive) Object.assign(can, { indent: false, dedent: false, up: false, down: false, mixed: false })
   return can
 }
 
-export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'pad' | 'remove'
+export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'share' | 'pad' | 'remove'
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'move' | 'archive' | 'hour' | 'boomerang' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
 
 export interface LineAction {
   id: string
@@ -106,9 +117,15 @@ export interface LineAction {
   offered?: (can: LineAbilities) => boolean
   // What the button reads instead when the targets call for the opposite (Fold: Unfold).
   flip?: { when: (can: LineAbilities) => boolean; label: string; name: string; hint: string; icon?: LineIcon }
+  // The button's second half, drawn beside its icon while `when` holds: it takes off what the
+  // action gives (the schedule, the reminder). Only the floating buttons have one.
+  clear?: { when: (can: LineAbilities) => boolean; name: string; hint: string; run: () => string | void }
   // Returns a line to show the user (a toast on the web), or nothing. A promise when the
   // action has to wait on the platform (Paste reads the clipboard).
   run: () => string | void | Promise<string | void>
+  // The same for lines named by the caller, where the targets may be gone by the time a
+  // choice is made: the phone's menus are the system's alerts, which can end an edit.
+  runOn?: (ids: readonly string[]) => string | void | Promise<string | void>
 }
 
 // The action as it should read for these targets: itself, or its flipped face.
@@ -118,9 +135,35 @@ export function actionFace(a: LineAction, can: LineAbilities): Pick<LineAction, 
   return { label: f.label, name: f.name, hint: f.hint, ...(icon ? { icon } : {}) }
 }
 
-async function paste(where: 'above' | 'below'): Promise<string | void> {
-  const n = await cmdPaste(where)
+async function paste(where: 'above' | 'below', ids?: readonly string[]): Promise<string | void> {
+  const n = await cmdPaste(where, ids)
   if (n === null) return 'Nothing to paste: the clipboard is empty, or could not be read.'
+}
+
+// A line that lost its schedule or its reminder may have left the view with it (an open
+// hour, Today, Later): what is gone from the rows is let go of.
+function letGoOfGone() {
+  const { rows, selection, editing } = usePad.getState()
+  if (selection.some((id) => !(id in rows))) clearSelection()
+  if (editing && !(editing.id in rows)) stopEditing()
+}
+
+// The Hour… button's second half: the targets are not scheduled any more.
+export function cmdClearSchedule(ids: readonly string[] = targets()): string | void {
+  const { all } = usePad.getState()
+  const had = ids.filter((id) => !!all[id]?.slot && !isTemplate(all[id]))
+  if (had.length === 0) return
+  cmdSetSlot(null, had)
+  letGoOfGone()
+  return `Took ${lineCount(had.length)} off the schedule.`
+}
+
+// The Later… button's second half: the targets have no reminder any more.
+export function cmdClearReminder(ids: readonly string[] = targets()): string | void {
+  const n = cmdClearLater(ids)
+  if (n === 0) return
+  letGoOfGone()
+  return `Took the reminder off ${lineCount(n)}.`
 }
 
 export const LINE_ACTIONS: readonly LineAction[] = [
@@ -153,6 +196,12 @@ export const LINE_ACTIONS: readonly LineAction[] = [
     id: 'fold', group: 'tree', label: 'Fold', name: 'Fold', hint: 'Fold: hide its sub items', icon: 'fold', keys: '⌘.', enabled: (c) => c.children, run: cmdToggleCollapsed,
     flip: { when: (c) => c.folded, label: 'Unfold', name: 'Unfold', hint: 'Unfold: show its sub items', icon: 'unfold' },
   },
+  {
+    // The lines alone on the screen, each with what is under it; the same button leaves (focus.ts).
+    id: 'focus', group: 'tree', label: 'Focus', name: 'Focus', hint: 'Focus: these lines and what is under them, alone on the screen', icon: 'focus',
+    offered: (c) => !c.archive, run: () => cmdToggleFocus(), runOn: (ids) => cmdToggleFocus(ids),
+    flip: { when: (c) => c.focused, label: 'Leave focus', name: 'Leave focus', hint: 'Leave focus: back to where the lines are', icon: 'unfocus' },
+  },
   { id: 'ungroup', group: 'tree', label: 'Ungroup', name: 'Ungroup', hint: 'Ungroup: its sub items come out to its own level', more: true, enabled: (c) => c.children && !c.archive, run: cmdUngroup },
   {
     id: 'splitOpen', group: 'tree', label: 'Split off open', name: 'Split off open', hint: 'Split off open: a copy of the line right below takes its open sub items, the done ones stay', more: true,
@@ -162,13 +211,22 @@ export const LINE_ACTIONS: readonly LineAction[] = [
       return n ? undefined : 'Nothing to split: it needs both done and open sub items.'
     },
   },
-  { id: 'duplicate', group: 'clip', label: 'Duplicate', name: 'Duplicate', hint: 'Duplicate: a copy of each line, with its sub items, right below it', icon: 'duplicate', run: () => void cmdDuplicate() },
-  { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection() },
-  { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: cmdCutSelection },
-  { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below') },
-  { id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot },
+  { id: 'duplicate', group: 'clip', label: 'Duplicate', name: 'Duplicate', hint: 'Duplicate: a copy of each line, with its sub items, right below it', icon: 'duplicate', run: () => void cmdDuplicate(), runOn: (ids) => void cmdDuplicate(ids) },
+  { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection(), runOn: (ids) => void cmdCopySelection(ids) },
+  { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: () => cmdCutSelection(), runOn: (ids) => cmdCutSelection(ids) },
+  { id: 'copyLink', group: 'clip', label: 'Copy link', name: 'Copy link', hint: 'Copy a link to this line: it opens the line wherever it is by then', more: true, enabled: (c) => c.single, run: () => (cmdCopyLink() ? 'Link copied.' : undefined) },
+  { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below'), runOn: (ids) => paste('below', ids) },
+  // The lines as a picture, with HissyPad's name under them, to the share sheet (shareImage.ts).
+  { id: 'shareImage', group: 'share', label: 'Share', name: 'Share as an image', hint: 'Share as an image: a picture of the lines, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
+  {
+    id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot,
+    clear: { when: (c) => c.slotted, name: 'Clear the schedule', hint: 'Not scheduled: take its day and hour off', run: () => cmdClearSchedule() },
+  },
   // A reminder, for now or a later day: the line stays in its pad and is listed in Later (boomerang.ts).
-  { id: 'boomerang', group: 'pad', label: 'Later…', name: 'Later: remind me now or on a later day', hint: 'Later: a reminder for now or a later day; the line stays in its pad and is listed in Later', icon: 'boomerang', floats: true, run: cmdPickBoomerang },
+  {
+    id: 'boomerang', group: 'pad', label: 'Later…', name: 'Later: remind me now or on a later day', hint: 'Later: a reminder for now or a later day; the line stays in its pad and is listed in Later', icon: 'boomerang', floats: true, run: cmdPickBoomerang,
+    clear: { when: (c) => c.reminded, name: 'Clear the reminder', hint: 'No reminder: take it out of Later', run: () => cmdClearReminder() },
+  },
   {
     // The lines leave the hour and stay where they are in their pads, still given to the
     // hour's day (with no hour). The selection goes with them: they are out of view.
@@ -202,6 +260,42 @@ export const LINE_ACTIONS: readonly LineAction[] = [
 export function lineActions(can: LineAbilities): readonly LineAction[] {
   return LINE_ACTIONS.filter((a) => !a.offered || a.offered(can))
 }
+
+// The groups whose buttons are one dropdown on the bar (Kevin, 2026-12-15: Duplicate, Copy,
+// Cut and Paste, each a button of its own before). Their keys work as ever.
+export interface ActionMenu {
+  group: LineActionGroup
+  label: string
+  name: string
+  hint: string
+  icon: LineIcon
+}
+export const ACTION_MENUS: readonly ActionMenu[] = [
+  { group: 'clip', label: 'Copy…', name: 'Copy, cut and paste', hint: 'Duplicate, Copy, Cut, Paste', icon: 'copy' },
+]
+
+// What is on the bar itself for these targets, in order: a button for each action that
+// neither floats nor is tucked under More, and one dropdown, where its first action would
+// be, for each group that has a menu. Both toolbars draw this.
+export type BarItem = { action: LineAction; menu?: undefined } | { menu: ActionMenu; actions: LineAction[]; action?: undefined }
+export function barItems(can: LineAbilities): BarItem[] {
+  const out: BarItem[] = []
+  const menus = new Map<LineActionGroup, LineAction[]>()
+  for (const a of lineActions(can)) {
+    if (a.floats || a.more) continue
+    const menu = ACTION_MENUS.find((m) => m.group === a.group)
+    if (!menu) { out.push({ action: a }); continue }
+    let actions = menus.get(a.group)
+    if (!actions) {
+      actions = []
+      menus.set(a.group, actions)
+      out.push({ menu, actions })
+    }
+    actions.push(a)
+  }
+  return out
+}
+export const barGroup = (item: BarItem): LineActionGroup => item.menu ? item.menu.group : item.action.group
 
 // The four line types, for the switcher both toolbars draw.
 export const LINE_KINDS: readonly { kind: NodeKind; glyph: string; name: string; hint: string; keys?: string }[] = [

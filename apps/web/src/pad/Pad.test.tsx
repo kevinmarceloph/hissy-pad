@@ -232,7 +232,7 @@ describe('Pad', () => {
   it('shows the storage banner when the store fails', async () => {
     configureLocalStore({
       getAll: async () => { throw new Error('quota') },
-      upsertMany: async () => {}, dirtyIds: async () => [], markClean: async () => {},
+      upsertMany: async () => {}, dirtyIds: async () => [], markClean: async () => {}, forget: async () => {},
       getMeta: async () => null, setMeta: async () => {},
     })
     usePad.setState({ all: {}, rows: {}, padId: null, load: 'loading', storageError: null, editing: null, selection: [], anchorId: null, focusId: null, past: [], future: [] })
@@ -341,7 +341,7 @@ describe('Done panel', () => {
     let dlg = screen.getByRole('dialog', { name: 'Recently done' })
     expect(dlg).toHaveTextContent('Nothing is crossed out.')
     await user.click(within(dlg).getByRole('button', { name: 'Close' }))
-    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Back' }))
     await startEditing('a')
     await user.keyboard('{Meta>}{Enter}{/Meta}')
     expect(texts()).toBe('~a\nb')
@@ -365,7 +365,7 @@ describe('Done panel', () => {
     await user.keyboard('{Escape}')
     await startEditing('top')
     await user.click(within(bar).getByRole('button', { name: 'More actions' }))
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Mark as Cancelled', 'Pin to top', 'Ungroup', 'Split off open', 'Make pad', 'Delete'])
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Mark as Cancelled', 'Pin to top', 'Ungroup', 'Split off open', 'Copy link', 'Make pad', 'Delete'])
     await user.click(screen.getByRole('menuitem', { name: 'Ungroup' }))
     expect(texts()).toBe('top\nchild\n  grand\nother\nlast')
     expect(usePad.getState().past.at(-1)?.label).toBe('cmdUngroup')
@@ -387,14 +387,16 @@ describe('Done panel', () => {
     expect(screen.queryByRole('separator', { name: 'Pinned lines end here' })).not.toBeInTheDocument()
   })
 
-  it('the toolbar draws icons with their names: Fold turns into Unfold, Top moves a line up to first, Cut takes it out', async () => {
+  it('the toolbar draws icons with their names: Fold turns into Unfold, Top moves a line up to first, Cut, in the dropdown, takes it out', async () => {
     const user = userEvent.setup()
     await mount('a\nb\n  b1\nc')
     await startEditing('b')
     const bar = screen.getByRole('toolbar', { name: 'Current line' })
-    for (const name of ['Add a line above', 'Add a line below', 'Add a sub item', 'Outdent', 'Indent', 'Move down', 'Move up', 'Move to top', 'Fold', 'Duplicate', 'Copy', 'Cut', 'Paste', 'Archive']) {
+    for (const name of ['Add a line above', 'Add a line below', 'Add a sub item', 'Outdent', 'Indent', 'Move down', 'Move up', 'Move to top', 'Fold', 'Copy, cut and paste', 'Share as an image', 'Archive']) {
       expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
     }
+    // Duplicate, Copy, Cut and Paste are one dropdown (2026-12-15), not four buttons.
+    for (const name of ['Duplicate', 'Copy', 'Cut', 'Paste']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
     // Done and Hour… float above the bar instead. There is no Category…: a line's category is its pad.
     for (const name of ['Done', 'Put in an hour']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Put in an hour' })).toBeInTheDocument()
@@ -406,7 +408,9 @@ describe('Done panel', () => {
     await user.click(within(bar).getByRole('button', { name: 'Move to top' }))
     expect(texts()).toBe('b\n  b1\na\nc')
     expect(within(bar).getByRole('button', { name: 'Move to top' })).toBeDisabled()
-    await user.click(within(bar).getByRole('button', { name: 'Cut' }))
+    await user.click(within(bar).getByRole('button', { name: 'Copy, cut and paste' }))
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Duplicate', 'Copy', 'Cut', 'Paste'])
+    await user.click(screen.getByRole('menuitem', { name: 'Cut' }))
     expect(texts()).toBe('a\nc')
   })
 

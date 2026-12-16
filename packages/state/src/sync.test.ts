@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { boomerang, createFakeRemote, createMemoryStore, createPad, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
-import { apply, configureLocalStore, dayNow, loadPad, openToday, todayShown, usePad } from './store'
-import { refresh, startSync, stopSync, syncLine } from './sync'
+import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, remove, setDone, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
+import { apply, configureLocalStore, dayNow, getLocalStore, loadPad, openToday, SEED_KEY, todayShown, usePad } from './store'
+import { hasJoined, JOINED_KEY, joiningCount, planRead, refresh, startSync, stopSync, syncLine } from './sync'
+import { setSyncPlan } from './billing'
+import { undo } from './history'
 import { cmdSetText } from './commands'
 
 async function flush(n = 30) {
@@ -11,7 +13,7 @@ async function flush(n = 30) {
 describe('sync wiring', () => {
   beforeEach(() => {
     stopSync()
-    usePad.setState({ all: {}, rows: {}, padId: null, dayId: null, partId: null, load: 'loading', storageError: null, editing: null, selection: [], anchorId: null, focusId: null, past: [], future: [], session: null, sync: null })
+    usePad.setState({ all: {}, rows: {}, padId: null, dayId: null, partId: null, load: 'loading', storageError: null, editing: null, selection: [], anchorId: null, focusId: null, past: [], future: [], session: null, sync: null, joining: false })
   })
 
   it('pushes local edits and merges remote rows into the store', async () => {
@@ -36,6 +38,32 @@ describe('sync wiring', () => {
     await new Promise((r) => setTimeout(r, 900))
     expect(shape(usePad.getState().rows)).toContain('theirs')
     stopSync()
+  })
+
+  it('a lapsed account sends nothing until it is paid for, and still reads', async () => {
+    const lapsed = { state: 'lapsed' as const, until: null, ends: null, late: false }
+    const remote = createFakeRemote()
+    configureLocalStore(createMemoryStore(Object.values(pad('mine'))))
+    await loadPad()
+    setSyncPlan(lapsed)
+    startSync(remote)
+    await flush()
+    const mine = idOf(usePad.getState().rows, 'mine')
+    cmdSetText(mine, 'mine, edited')
+    const other = insertAt({}, { now: () => new Date(Date.now() + 5000).toISOString(), newId: () => 'other-1' }, { parentId: null, afterId: null }, 'theirs')
+    await remote.push(Object.values(other.rows))
+    await new Promise((r) => setTimeout(r, 900))
+    expect(remote.rows.has(mine)).toBe(false)
+    expect(shape(usePad.getState().rows)).toContain('theirs')
+    expect(usePad.getState().sync).toMatchObject({ state: 'idle', pending: 1 })
+    expect(syncLine(usePad.getState().sync, true, true)).toBe('Sync is paused: your free days are over. 1 change waiting.')
+
+    planRead({ ...lapsed, state: 'active' })
+    await new Promise((r) => setTimeout(r, 900))
+    expect(remote.rows.get(mine)!.row.text).toBe('mine, edited')
+    expect(usePad.getState().sync).toMatchObject({ state: 'idle', pending: 0 })
+    stopSync()
+    setSyncPlan(null)
   })
 
   it('drops a selection or editing line that a remote tombstone removed', async () => {
@@ -97,12 +125,12 @@ describe('sync wiring', () => {
     await remote.push([theirs[today]!, theirs[work]!])
     await remote.push(Object.values(theirs))
 
-    // No row of the sample may reach the account alive, and no pad row may be removed.
+    // No row of the sample may reach the account, alive or deleted, and no pad row may be removed.
     const bad: string[] = []
     const push = remote.push
     remote.push = async (rows) => {
       for (const r of rows) {
-        if (!(r.id in theirs) && r.deletedAt === null) bad.push(`pushed ${r.text}`)
+        if (!(r.id in theirs)) bad.push(`pushed ${r.text}`)
         if ((r.id === today || r.id === work) && r.deletedAt !== null) bad.push(`removed ${r.text}`)
       }
       return push(rows)
@@ -150,6 +178,100 @@ describe('sync wiring', () => {
     stopSync()
   })
 
+  // Kevin, 2026-12-12: the sample was removed as deleted lines, and those were pushed: the
+  // account had "Cross a line out…" and the rest in its Deleted and its history.
+  it('the sample is forgotten, not deleted: nothing of it reaches the account or stays on the device', async () => {
+    const remote = createFakeRemote()
+    const mem = createMemoryStore()
+    configureLocalStore(mem)
+    await loadPad() // seeds the sample
+    const before = usePad.getState().all
+    const sample = new Set(Object.keys(before))
+    // Tried out, as the sample asks: one line crossed out, one deleted. One reworded, one typed.
+    apply((rows, ctx) => setDone(rows, ctx, [idOf(rows, 'Eggs')], true))
+    apply((rows, ctx) => remove(rows, ctx, [idOf(rows, 'Kitchen towels')], true))
+    cmdSetText(idOf(before, 'Oat milk'), 'Oat milk, the barista one')
+    apply((rows, ctx) => insertAt(rows, ctx, { parentId: null, afterId: null }, 'typed signed out').rows)
+    await flush()
+    const theirs = insertAt({}, { now: () => new Date(Date.now() + 5000).toISOString(), newId: () => 'theirs-1' }, { parentId: null, afterId: null }, 'My real pad')
+    await remote.push(Object.values(theirs.rows))
+    const pushed: string[] = []
+    const push = remote.push
+    remote.push = async (rows) => {
+      pushed.push(...rows.map((r) => r.text))
+      return push(rows)
+    }
+    startSync(remote)
+    await new Promise((r) => setTimeout(r, 120))
+    // The reworded line, the heading that holds it, and the typed one go up. Nothing else.
+    expect(pushed.sort()).toEqual(['Groceries', 'Oat milk, the barista one', 'typed signed out'])
+    const all = usePad.getState().all
+    expect(Object.values(all).map((r) => r.text).sort()).toEqual(['Groceries', 'My real pad', 'Oat milk, the barista one', 'typed signed out'])
+    expect([...mem.rows.keys()].filter((id) => sample.has(id)).map((id) => mem.rows.get(id)!.text).sort()).toEqual(['Groceries', 'Oat milk, the barista one'])
+    expect(await mem.dirtyIds()).toEqual([])
+    // No undo step brings a sample line back as a line of the account.
+    undo()
+    await new Promise((r) => setTimeout(r, 950))
+    expect(Object.values(usePad.getState().all).some((r) => r.text === 'Eggs' || r.text === 'Kitchen towels')).toBe(false)
+    expect([...remote.rows.values()].some((r) => r.row.text === 'Eggs')).toBe(false)
+    stopSync()
+  })
+
+  it('a new account keeps the sample, and it is the account`s from then on', async () => {
+    const remote = createFakeRemote()
+    const mem = createMemoryStore()
+    configureLocalStore(mem)
+    await loadPad()
+    usePad.setState({ joining: true })
+    startSync(remote, { join: 'u1' })
+    await new Promise((r) => setTimeout(r, 80))
+    expect(usePad.getState().joining).toBe(false)
+    expect([...remote.rows.values()].some((r) => r.row.text === 'Welcome to HissyPad')).toBe(true)
+    expect(await mem.getMeta(SEED_KEY)).toBe('')
+    // Another device writes: the sample is not taken away here.
+    const other = insertAt({}, { now: () => new Date(Date.now() + 5000).toISOString(), newId: () => 'other-1' }, { parentId: null, afterId: null }, 'theirs')
+    await remote.push(Object.values(other.rows))
+    await new Promise((r) => setTimeout(r, 950))
+    const s = shape(usePad.getState().rows)
+    expect(s).toContain('theirs')
+    expect(s).toContain('Welcome to HissyPad')
+    stopSync()
+  })
+
+  it('a sign-in is joining until the first sync is through, and stays so while it fails', async () => {
+    const remote = createFakeRemote()
+    await remote.push(Object.values(pad('My real pad', testCtx())))
+    const mem = createMemoryStore()
+    configureLocalStore(mem)
+    await loadPad()
+    expect(await hasJoined('u1')).toBe(false)
+    const pull = remote.pull
+    remote.pull = async () => { throw new Error('offline') }
+    usePad.setState({ joining: true })
+    startSync(remote, { join: 'u1' })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(usePad.getState()).toMatchObject({ joining: true, sync: { state: 'error', error: 'offline' } })
+    expect(await mem.getMeta(JOINED_KEY)).toBeNull()
+    remote.pull = pull
+    await refresh()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(usePad.getState().joining).toBe(false)
+    expect(usePad.getState().pulled).toBe(1) // what the screen counted on the way
+    expect(shape(usePad.getState().rows)).toBe('My real pad')
+    expect(await hasJoined('u1')).toBe(true)
+    expect(await hasJoined('u2')).toBe(false)
+    stopSync()
+  })
+
+  it('a device signed in by a build from before has joined: it has a cursor', async () => {
+    const mem = createMemoryStore(Object.values(pad('mine')))
+    configureLocalStore(mem)
+    await mem.setMeta(CURSOR_KEY, '2026-12-01T00:00:00.000Z')
+    expect(getLocalStore()).toBe(mem)
+    expect(await hasJoined('u1')).toBe(true)
+    expect(await mem.getMeta(JOINED_KEY)).toBe('u1')
+  })
+
   it('refresh resolves at once with no engine, and after a full sync with one', async () => {
     configureLocalStore(createMemoryStore())
     await expect(refresh()).resolves.toBeUndefined()
@@ -190,5 +312,17 @@ describe('the sync status line', () => {
     expect(syncLine({ ...ok, pending: 2 }, false)).toBe('Offline. 2 changes waiting.')
     expect(syncLine({ ...ok, state: 'error', error: 'x' }, false)).toBe('Offline. Changes will sync when you are back.')
     expect(syncLine(null, false)).toBe('Offline. Changes will sync when you are back.')
+  })
+  it('an account whose free days are over is told so, with what waits', () => {
+    expect(syncLine({ ...ok, pending: 2 }, true, true)).toBe('Sync is paused: your free days are over. 2 changes waiting.')
+    expect(syncLine(ok, false, true)).toBe('Sync is paused: your free days are over.')
+  })
+})
+
+describe('the first sync`s count', () => {
+  it('says how many items are in, and nothing before the first page', () => {
+    expect(joiningCount(0)).toBe('')
+    expect(joiningCount(1)).toBe('1 item so far')
+    expect(joiningCount(12500)).toBe('12,500 items so far')
   })
 })

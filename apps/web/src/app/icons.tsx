@@ -37,6 +37,8 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   cut: <Icon d="M7.6 12.6L14.5 3.5M12.4 12.6L5.5 3.5"><circle cx="6" cy="14.5" r="2.5" /><circle cx="14" cy="14.5" r="2.5" /></Icon>,
   // A clipboard with two lines on it.
   paste: <Icon d="M7.5 4H5.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-2M7.5 10h5M7.5 13.5h5"><rect x="7.5" y="2.5" width="5" height="3" rx="0.5" /></Icon>,
+  // An arrow up out of a box: send it out (Share).
+  share: <Icon d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M6.5 9.5h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-2" />,
   // An arrow into a tray: put it somewhere. Also the Sort mode.
   move: <Icon d="M3 11v4.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V11M10 3v9M6.5 8.5L10 12l3.5-3.5" />,
   // A box with a lid: put it away (the Archive).
@@ -45,6 +47,9 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   hour: <Icon d="M10 5.5V10l3 2"><circle cx="10" cy="10" r="7" /></Icon>,
   // A boomerang, bent at the top and thrown to the right: out until a later day.
   boomerang: <Icon><g transform="rotate(24 10 10)"><path d="M3 15.5C3 9.5 6 4 10 4s7 5.5 7 11.5c-2.6-3.4-4.8-5-7-5s-4.4 1.6-7 5z" /></g></Icon>,
+  // The four corners of a frame, pulled out: the lines alone on the screen (Focus). And pulled in: leave it.
+  focus: <Icon d="M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4" />,
+  unfocus: <Icon d="M7.5 3.5v4h-4M16.5 7.5h-4v-4M12.5 16.5v-4h4M3.5 12.5h4v4" />,
   more: <svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="4.5" cy="10" r="1.4" /><circle cx="10" cy="10" r="1.4" /><circle cx="15.5" cy="10" r="1.4" /></svg>,
 }
 
@@ -66,7 +71,7 @@ export const SearchIcon = () => <Icon d="M13 13l4 4"><circle cx="8.5" cy="8.5" r
 // New item: a plus.
 export const PlusIcon = () => <Icon d="M10 4v12M4 10h12" />
 export const MenuIcon = () => <Icon d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
-// Later: a calendar page, rings at the top.
+// Future: a calendar page, rings at the top.
 export const CalendarIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /></Icon>
 
 // A cog: Settings, in the top bar. Eight teeth around a hub.
@@ -82,3 +87,5 @@ export function GearIcon() {
     </Icon>
   )
 }
+// Remind: the toolbar's own mark for a reminder.
+export const RemindIcon = () => <LineIcon icon="boomerang" />

@@ -74,25 +74,34 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(texts()).toBe('a\nb')
   })
 
-  it('has Later as an item of its own under Today, each a screen with no tabs', async () => {
+  it('has Future and Remind as items of their own under Today, each a screen with no tabs', async () => {
     const user = userEvent.setup()
     await mount('a\nb')
-    const later = () => screen.getByRole('button', { name: 'Later' })
+    const later = () => screen.getByRole('button', { name: 'Remind' })
+    const future = () => screen.getByRole('button', { name: 'Future' })
     const today = () => screen.getByRole('button', { name: 'Today' })
     // Its number is its Now: the reminders that came.
     expect(later().querySelector('.n')).toBeNull()
     const { day } = dayNow()
     act(() => { applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'a')], day, day)) })
     expect(later().querySelector('.n')!.textContent).toBe('1')
-    expect(later().title).toBe('Later: 1 now')
+    expect(later().title).toBe('Remind: 1 now')
     await user.click(later())
-    expect(await screen.findByRole('heading', { name: 'Later' }, { timeout: 8000 })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Remind' }, { timeout: 8000 })).toBeTruthy()
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(later().getAttribute('aria-current')).toBe('page')
     expect(today().getAttribute('aria-current')).toBeNull()
-    expect(location.hash).toBe('#later')
+    expect(location.hash).toBe('#remind')
     await waitFor(() => expect(laterShown()).toBe(true))
     expect(texts()).toMatch(/^>\S+ a$/)
+    // Future: the lines given to a later day, and no reminder.
+    await user.click(future())
+    expect(await screen.findByRole('heading', { name: 'Future' })).toBeTruthy()
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect([future().getAttribute('aria-current'), later().getAttribute('aria-current')]).toEqual(['page', null])
+    expect(location.hash).toBe('#future')
+    await waitFor(() => expect(usePad.getState().laterPart).toBe('future'))
+    expect(texts()).toBe('')
     await user.click(today())
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
     expect(screen.queryByRole('tablist')).toBeNull()
@@ -101,9 +110,9 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     await waitFor(() => expect(todayShown()).toBe(true))
     // From the rail too.
     await user.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
-    await user.click(screen.getByRole('button', { name: 'Later' }))
-    expect(await screen.findByRole('heading', { name: 'Later' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Later' }).getAttribute('aria-current')).toBe('page')
+    await user.click(screen.getByRole('button', { name: 'Remind' }))
+    expect(await screen.findByRole('heading', { name: 'Remind' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remind' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('counts beside Today the lines waiting for an hour, and beside Hours the hours planned', async () => {
@@ -136,12 +145,12 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     openPad(null)
     // Sort is beside the pad's name in the column's title; the sidebar still marks the pad.
     await user.click(screen.getByRole('button', { name: 'Sort' }))
-    expect(location.hash).toBe('#sort')
+    expect(location.hash).toBe('#sort/inbox')
     expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeTruthy()
     expect(pads().getByRole('button', { name: /Inbox/ }).getAttribute('aria-current')).toBe('page')
     await user.click(pads().getByRole('button', { name: /Work/ }))
     await screen.findByRole('tree')
-    expect(location.hash).toBe('#pads')
+    expect(location.hash).toBe(`#pad/${usePad.getState().padId}`)
     expect(pads().getByRole('button', { name: /^Work/ }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('heading', { name: 'Work' })).toBeTruthy()
     expect(texts()).toBe('')
@@ -219,7 +228,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(screen.getByRole('button', { name: 'Pads' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Sort' }))
-    expect(location.hash).toBe('#sort')
+    expect(location.hash).toBe('#sort/inbox')
     expect(JSON.parse(localStorage.getItem('hissypad.side')!)).toMatchObject({ closed: true })
     fireEvent.keyDown(window, { key: '\\', metaKey: true })
     expect(screen.getByRole('button', { name: 'Hide the sidebar' })).toBeTruthy()
@@ -293,16 +302,17 @@ describe('in a browser', () => {
     expect(authRedirect()).toBe(window.location.origin)
   })
 
-  it('opens a link to Later on a narrow window as the Today screen on its Later tab', async () => {
+  it('opens a link to Future on a narrow window as the Today screen on its Future tab', async () => {
     Element.prototype.scrollIntoView = () => {}
     resetStore('a')
-    location.hash = '#later'
+    location.hash = '#future'
     render(<App />)
-    const tab = await screen.findByRole('tab', { name: 'Later' }, { timeout: 8000 })
+    const tab = await screen.findByRole('tab', { name: 'Future' }, { timeout: 8000 })
     await waitFor(() => expect(tab.getAttribute('aria-selected')).toBe('true'))
     expect(screen.getByRole('group', { name: 'Mode' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true')
-    expect(location.hash).toBe('#today')
+    // The address still says the tab: a reload comes back to it.
+    expect(location.pathname).toBe('/future')
     location.hash = ''
   })
 })

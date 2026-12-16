@@ -7,6 +7,13 @@ import {
   chimeTitle,
   cleanChimes,
   createChimer,
+  chimeHourKey,
+  chimePlan,
+  filledAhead,
+  agendaNote,
+  hoursAhead,
+  AGENDA_WIDTH,
+  NO_HOURS,
   formatChimes,
   nextChime,
   parseChimes,
@@ -87,7 +94,7 @@ describe('what a chime asks about', () => {
 });
 
 // A clock and a timer the test moves by hand.
-function bench(start: Date) {
+function bench(start: Date, filled: Set<string> = new Set(), lines: Record<string, string[]> = {}) {
   let now = start.getTime();
   let timer: { run: () => void; due: number } | null = null;
   const fired: string[] = [];
@@ -95,6 +102,8 @@ function bench(start: Date) {
     now: () => new Date(now),
     setTimer: (run, ms) => (timer = { run, due: now + ms }),
     clearTimer: () => (timer = null),
+    hours: { filled: () => filled, open: () => new Set(Object.keys(lines)), lines: (key) => lines[key] ?? [] },
+    agenda: (target, items) => fired.push(`${target.getHours()}:00 ${items.join('|')}`),
     fire: (target) => fired.push(`${target.getHours()}:${String(target.getMinutes()).padStart(2, '0')}`),
   });
   // Runs every timer that comes due on the way to `to`, as a foreground page would.
@@ -118,6 +127,18 @@ function bench(start: Date) {
 }
 
 describe('the chimer', () => {
+  it('does not ring in an hour that has contents, asked when the chime is due', () => {
+    const filled = new Set<string>([chimeHourKey(at(15, 0))]);
+    const { chimer, fired, runUntil } = bench(at(14, 25), filled);
+    chimer.set([30, 55]);
+    runUntil(at(16, 40));
+    expect(fired).toEqual(['14:30', '14:55', '16:30']);
+    // A line put in the hour after its first chime quiets the rest of it.
+    filled.add(chimeHourKey(at(16, 0)));
+    runUntil(at(17, 40));
+    expect(fired).toEqual(['14:30', '14:55', '16:30', '17:30']);
+  });
+
   it('rings at each chosen minute, hour after hour', () => {
     const { chimer, fired, runUntil } = bench(at(14, 25));
     chimer.set([30, 55]);
@@ -225,5 +246,122 @@ describe('sleeping time', () => {
       run();
     }
     expect(fired).toEqual([22, 7, 8]);
+  });
+});
+
+describe('the list of an hour\'s items', () => {
+  it('rings on the hour in a filled hour, in place of its chimes, with the lines left to do', () => {
+    const three = chimeHourKey(at(15, 0));
+    const four = chimeHourKey(at(16, 0));
+    const lines: Record<string, string[]> = { [three]: ['Write the proposal', 'Call the bank'] };
+    // 4pm has a line, but it is done: nothing to list, and still no chime.
+    const { chimer, fired, runUntil } = bench(at(14, 25), new Set([three, four]), lines);
+    chimer.set([30]);
+    runUntil(at(17, 40));
+    expect(fired).toEqual(['14:30', '15:00 Write the proposal|Call the bank', '17:30']);
+  });
+
+  it('does not ring with the chimes off, nor in the sleeping time', () => {
+    const three = chimeHourKey(at(15, 0));
+    const off = bench(at(14, 25), new Set([three]), { [three]: ['Write the proposal'] });
+    off.chimer.set([]);
+    off.runUntil(at(16, 0));
+    expect(off.fired).toEqual([]);
+    const asleepThen = bench(at(14, 25), new Set([three]), { [three]: ['Write the proposal'] });
+    asleepThen.chimer.set([30], { on: true, from: 15, to: 16 });
+    asleepThen.runUntil(at(16, 10));
+    expect(asleepThen.fired).toEqual(['14:30']);
+  });
+
+  it('a chime on the hour still rings in an empty hour, once', () => {
+    const { chimer, fired, runUntil } = bench(at(14, 25));
+    chimer.set([0]);
+    runUntil(at(16, 10));
+    expect(fired).toEqual(['15:00', '16:00']);
+  });
+
+  it('says the hour, the count and the first few items', () => {
+    expect(agendaNote(15, [])).toBeNull();
+    expect(agendaNote(15, ['Write the proposal'])).toEqual({ title: '3pm: 1 item', body: '\u2022 Write the proposal' });
+    const many = agendaNote(9, ['one', 'two', 'three', 'four', 'five', 'six', 'seven'])!;
+    expect(many.title).toBe('9am: 7 items');
+    expect(many.body.split('\n')).toEqual(['\u2022 one', '\u2022 two', '\u2022 three', '\u2022 four', '\u2022 five', 'and 2 more']);
+    const long = agendaNote(9, ['x'.repeat(200)])!;
+    expect(long.body.length).toBe(AGENDA_WIDTH + 2);
+    expect(long.body.endsWith('\u2026')).toBe(true);
+  });
+
+  it('is in a phone\'s plan for each hour ahead with a line left to do', () => {
+    const d = (n: number, h: number) => new Date(2026, 10, 20 + n, h, 0);
+    const keys = [d(0, 9), d(0, 16), d(1, 8), d(1, 23), d(30, 8)].map(chimeHourKey);
+    const filled = new Set(keys);
+    const plan = chimePlan(at(14, 25), [30], { on: true, from: 23, to: 7 }, filled, null, filled);
+    expect(plan.agenda).toEqual([d(0, 16), d(1, 8)]);
+    // None with the chimes off.
+    expect(chimePlan(at(14, 25), [], null, filled, null, filled).agenda).toEqual([]);
+    // Within what the device holds, the dated ones soonest first, lists and chimes alike.
+    const tight = chimePlan(at(14, 25), [30], null, filled, 22 + 3, filled);
+    expect(tight.daily).toHaveLength(22);
+    expect(tight.agenda).toEqual([d(0, 16), d(1, 8)]);
+    expect(tight.once).toEqual([new Date(2026, 10, 21, 16, 30)]);
+  });
+
+  it('says what a phone\'s schedule rests on: the filled hours ahead and the lists\' words', () => {
+    const three = chimeHourKey(at(15, 0));
+    const src = (words: string[]) => ({ filled: () => new Set([three]), open: () => new Set([three]), lines: () => words });
+    expect(hoursAhead(at(14, 25), src(['a']))).not.toBe(hoursAhead(at(14, 25), src(['b'])));
+    expect(hoursAhead(at(14, 25), src(['a']))).toBe(hoursAhead(at(14, 25), src(['a'])));
+    expect(hoursAhead(at(14, 25), NO_HOURS)).toBe('');
+  });
+});
+
+describe('a phone\'s schedule around the filled hours', () => {
+  const key = (d: Date) => chimeHourKey(d);
+  const day = (n: number, h: number, m = 0) => new Date(2026, 10, 20 + n, h, m);
+
+  it('is every time of the day, each daily, when no hour is filled', () => {
+    const plan = chimePlan(at(14, 25), [30], null, new Set());
+    expect(plan.once).toEqual([]);
+    expect(plan.daily).toHaveLength(24);
+    expect(plan.daily[0]).toEqual({ hour: 14, minute: 30 });
+  });
+
+  it('leaves a filled hour out of the daily ones and dates its rings on the days after', () => {
+    const plan = chimePlan(at(14, 25), [30], null, new Set([key(day(0, 16))]));
+    expect(plan.daily).toHaveLength(23);
+    expect(plan.daily.some((t) => t.hour === 16)).toBe(false);
+    expect(plan.once).toEqual([day(1, 16, 30), day(2, 16, 30), day(3, 16, 30)]);
+  });
+
+  it('reads the hour of the next ring: an hour already past today is tomorrow\'s', () => {
+    // 9am today has a line, but its chime has rung: tomorrow's 9am is the one that counts.
+    expect(chimePlan(at(14, 25), [30], null, new Set([key(day(0, 9))])).daily).toHaveLength(24);
+    const plan = chimePlan(at(14, 25), [30], null, new Set([key(day(1, 9))]));
+    expect(plan.daily.some((t) => t.hour === 9)).toBe(false);
+    expect(plan.once).toEqual([day(2, 9, 30), day(3, 9, 30), day(4, 9, 30)]);
+  });
+
+  it('leaves out a dated ring in an hour filled by then, and the sleeping time', () => {
+    const sleep = { on: true, from: 23, to: 7 };
+    const plan = chimePlan(at(14, 25), [0], sleep, new Set([key(day(0, 16)), key(day(2, 16))]));
+    expect(plan.daily).toHaveLength(15);
+    expect(plan.daily[0]).toEqual({ hour: 7, minute: 0 });
+    expect(plan.once).toEqual([day(1, 16), day(3, 16)]);
+  });
+
+  it('keeps to what the device holds, daily ones first', () => {
+    const filled = new Set([key(day(0, 16)), key(day(0, 17))]);
+    const plan = chimePlan(at(14, 25), [0, 20, 40], null, filled, 64);
+    expect(plan.daily).toHaveLength(64);
+    expect(plan.once).toEqual([]);
+    const two = chimePlan(at(14, 25), [0, 30], null, filled, 64);
+    expect(two.daily).toHaveLength(44);
+    expect(two.once).toHaveLength(12);
+  });
+
+  it('says the filled hours ahead as one text, and nothing of the ones behind', () => {
+    const filled = new Set([key(day(0, 9)), key(day(0, 16)), key(day(1, 8)), key(day(30, 8))]);
+    expect(filledAhead(at(14, 25), filled)).toBe(`${key(day(0, 16))},${key(day(1, 8))}`);
+    expect(filledAhead(at(14, 25), new Set())).toBe('');
   });
 });

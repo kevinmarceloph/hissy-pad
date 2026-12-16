@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { serif, type Theme } from '../theme'
 import { cmdClearWelcome, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
+import { buildWords } from '../build'
 import { Account } from './Account'
 import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
 import { SearchIcon } from './TopIcons'
@@ -80,6 +81,8 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
       <Text style={[s.says, s.foot, { color: theme.inkMute }]}>
         <Text onPress={openPrivacy} accessibilityRole="link">Privacy</Text> · <Text onPress={openTerms} accessibilityRole="link">Terms</Text>
       </Text>
+      {/* Which build and update this is: selectable, to copy into a report. */}
+      <Text selectable accessibilityLabel="Version" style={[s.says, s.foot, s.build, { color: theme.inkMute }]}>{buildWords().join('\n')}</Text>
     </ScrollView>
   )
 }
@@ -98,5 +101,6 @@ const s = StyleSheet.create({
   label: { fontFamily: serif, fontSize: 17 },
   says: { fontFamily: serif, fontSize: 13, lineHeight: 17 },
   foot: { textAlign: 'center' },
+  build: { marginTop: -12 },
   chevron: { width: 8, height: 8, borderRightWidth: 1.5, borderTopWidth: 1.5, transform: [{ rotate: '45deg' }] },
 })

@@ -8,3 +8,4 @@ export * from './entry';
 export * from './flags';
 export * from './store';
 export * from './summary';
+export * from './chime-log';

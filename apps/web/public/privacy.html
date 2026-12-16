@@ -11,7 +11,7 @@
   <body>
     <!-- Written 2026-12-08 from what the code stores; blanks filled by Kevin 2026-12-10. Keep it true: a new place data goes is a change here (CLAUDE.md, "Going public"). -->
     <h1>Privacy</h1>
-    <p class="when">Last changed December 14, 2026</p>
+    <p class="when">Last changed December 15, 2026</p>
 
     <p>HissyPad is an outline you type into. This page says what it keeps, where, who can read it, and how to take it all with you or delete it. The code is open, so you can check every word of this at <a href="https://github.com/kevinmarceloph/hissy-pad">github.com/kevinmarceloph/hissy-pad</a>.</p>
 
@@ -36,11 +36,14 @@
       <li>The site's files are served by <a href="https://render.com">Render</a>. Like any web host, it sees your IP address when you load the page.</li>
       <li>When you capture a link with no title, our server fetches that page once to read its title. The page's site sees our server, not you.</li>
       <li>If you use the Telegram bot, your question and the lines it needs to answer are sent to <a href="https://www.anthropic.com">Anthropic</a> (Claude) to write the answer, and pass through <a href="https://telegram.org">Telegram</a>. Anthropic does not train on them. If you don't use the bot, nothing goes to either.</li>
+      <li>If you are signed in and the app breaks, a crash report is sent to <a href="https://sentry.io">Sentry</a>, in the United States: where in the code it broke, which version of the app, and the kind of browser or phone. It never holds your lines, your pads' names, your email or your account, and Sentry is set not to keep your IP address. Our server reports its own errors the same way. Without an account, no report is sent.</li>
+      <li>If you subscribe to sync, the payment is taken by <a href="https://www.paddle.com">Paddle</a>, which sells the subscription: it gets your email address, your card or other payment details and your country, and it sees your IP address. We never see your card. We keep only what Paddle tells us about the subscription: that it exists, its state and the end of the period paid for. Nothing of Paddle's is loaded, and nothing is sent to it, until you press Subscribe.</li>
       <li>Google, only if you choose to sign in with Google.</li>
     </ul>
 
     <h2>Who can read it</h2>
     <p>Only you, through your account. Each account's rows are locked to it in the database itself. Your data is encrypted on its way to the server and on the server's disks, but it is not end-to-end encrypted: whoever runs the server (Kevin Marcelo) could technically read it. We look only when you ask us to (to fix a sync problem, say), or when the law requires it.</p>
+    <p>To run the service, whoever runs it sees a list of the accounts: each one's email address, the day it signed up and last signed in, whether it signs in with Google or an email link, what its subscription stands on, how many lines and hours it has (a count, never their words) and when it last synced. That list holds nothing of what is in an account, and nothing about a device with no account.</p>
 
     <h2>Taking it with you</h2>
     <p>Settings &gt; Export… gives you every pad as plain text, and one JSON file with everything: every line (archived and deleted ones too), your hours and settings. It works with no account and no network.</p>

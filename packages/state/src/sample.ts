@@ -97,9 +97,11 @@ export function seedSample(rows: Rows, ctx: OpCtx, clock: SampleClock = { day: t
   return { rows: out, ids: Object.keys(out).filter((id) => !(id in rows)) }
 }
 
-// Every line the sample is made of, in either wording, and its pad's name.
-const SAMPLE_TEXTS: ReadonlySet<string> = new Set(
-  [sampleOutline(false), sampleOutline(true), SAMPLE_PAD_OUTLINE, SAMPLE_PAD].flatMap((o) => o.split('\n').map((l) => l.trim())),
+// What the sample's lines say, as rows hold them, in either wording, and its pad's name: a
+// row of the sample that still says one of these is the sample's, whatever else was done to
+// it (sync.ts, and `sampleAsMade` below).
+export const SAMPLE_TEXTS: ReadonlySet<string> = new Set(
+  [...[sampleOutline(false), sampleOutline(true), SAMPLE_PAD_OUTLINE].flatMap((o) => parseOutline(o).map((l) => l.text)), SAMPLE_PAD],
 )
 
 // Whether a row is one of the sample's as it was made: its stamp is the seed's, or its words

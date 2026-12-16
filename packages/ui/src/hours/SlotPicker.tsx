@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Platform, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { daySlot, inTemplate, nightKey, nightSlot, repeatLink, slotCovers, slotHours, slotHoursLabel, slotKey, slotLabel, slotOfHours, slotRuns } from '@hissypad/core';
 import { dayDate, dayKey, dayOf, daySlots, dayTitle, hourLabel, shiftDay, type Entry } from '@hissypad/core/hours';
-import { usePad } from '@hissypad/state';
+import { REPEAT_MARK, usePad } from '@hissypad/state';
 import { hoursIfOpen, openHours, slotPickerLines, type HoursStores } from '@hissypad/state/hours';
 
 import { CalendarIcon, Chevron, DayPicker } from './DayPicker';
 import { drawHours } from './drawn';
 import { hourBox, Mark } from './Mark';
-import { RepeatSection } from './RepeatSection';
+import { RepeatSection, repeatSays } from './RepeatSection';
 import { Tap } from './Tap';
 import { LINE, ROW, SchemeContext, serif, SIZE, SMALL, useTheme } from './theme';
 
@@ -84,6 +84,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   // open: open, it has the room of the hours.
   const [lines] = useState(() => ids ?? slotPickerLines());
   const [repeating, setRepeating] = useState(false);
+  const says = usePad((s) => repeatSays(s.all, lines, clock()));
   const now = clock();
   const stores = useHours();
   // The hour a day starts at: a day runs from it to the same hour of the next.
@@ -91,7 +92,11 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   const today = dayOf(now, start);
   const current = slotRuns(value)[0] ?? null;
   // The day on the screen: the one picked here, or the one the lines are in, or today.
-  const [picked, setDay] = useState<string | null>(null);
+  const [picked, pickDay] = useState<string | null>(null);
+  const setDay = (to: string) => {
+    setWarned(false);
+    pickDay(to);
+  };
   // A recurring item's template: the hours picked are for the items made from it, and the
   // picker opens on the day of the next one.
   const [template] = useState(() => {
@@ -101,6 +106,21 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   // A line under a template is worded the same way: its hours are for its copies.
   const [templated] = useState(() => lines.length > 0 && lines.every((id) => inTemplate(usePad.getState().all, id)));
   const opens = template && template.next > today ? template.next : today;
+  // A day or an hour that has passed is for what was done in it (Kevin, 2026-12-15): for
+  // lines that are not all done it is drawn quiet, and the first tap on one only asks.
+  // The tap after that picks it, so a line can still be left to do in the past.
+  const [open] = useState(() => {
+    const rows = usePad.getState().all;
+    return lines.length === 0 || lines.some((id) => !rows[id]?.done);
+  });
+  const soft = open && title === undefined && !template && !templated;
+  const [forced, setForced] = useState(false);
+  const [warned, setWarned] = useState(false);
+  const locked = soft && !forced;
+  const ask = () => {
+    setForced(true);
+    setWarned(true);
+  };
   // A line given to a day with no hour opens on that day.
   const day = picked ?? daySlot(value) ?? nightSlot(value) ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
   const slots = useMemo(() => daySlots(day, start), [day, start]);
@@ -151,13 +171,22 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
   // The hour the clock is in, as a slot: the calendar's day and hour.
   const nowSlot = slotKey(dayKey(now), now.getHours());
   // A tap on an hour puts it in the set, or takes it out.
-  const toggle = (key: string) =>
+  const toggle = (key: string) => {
+    setWarned(false);
     setHoursPicked((was) => {
       const next = was?.includes(key) ? was.filter((k) => k !== key) : [...(was ?? []), key];
       return next.length ? next : null;
     });
+  };
   // A swipe adds its run to the set.
-  const add = (keys: string[]) => setHoursPicked((was) => [...new Set([...(was ?? []), ...keys])]);
+  const add = (keys: string[]) => {
+    setWarned(false);
+    setHoursPicked((was) => [...new Set([...(was ?? []), ...keys])]);
+  };
+  // Read inside the responder too: whether an hour that has passed still only asks.
+  const gate = useRef({ locked, nowSlot });
+  gate.current = { locked, nowSlot };
+  const passed = (keys: readonly string[]) => gate.current.locked && keys.some((key) => key < gate.current.nowSlot);
 
   // Read inside the responder, which is made once: the latest values through refs.
   const live = useRef({ slots, cols });
@@ -227,8 +256,10 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
         end();
         // The web leaves a press that ends on the box it started on to that box's click.
         if (!s || !s.moved || (Platform.OS === 'web' && s.from === s.to)) return;
-        if (s.from === s.to) toggle(slotOf(s.from, s.to));
-        else add(slotHours(slotOf(s.from, s.to)));
+        const keys = slotHours(slotOf(s.from, s.to));
+        if (passed(keys)) ask();
+        else if (s.from === s.to) toggle(keys[0]!);
+        else add(keys);
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderTerminate: end,
@@ -245,14 +276,29 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
 
   return (
     <View style={[styles.sheet, { backgroundColor: theme.paper }]}>
+      {/* When and how often are two tabs (Kevin, 2026-12-15; Repeat was a section under the
+          hours before, off the screen of a small phone). The Repeat tab says how the lines
+          repeat now, with the recurring mark, whichever tab is open. */}
+      {lines.length >= 1 && (
+        <View role="tablist" aria-label="When, or how often" style={[styles.tabs, { borderBottomColor: theme.line }]}>
+          <Tap role="tab" aria-selected={!repeating} aria-label="When" onPress={() => setRepeating(false)} style={[styles.tab, !repeating && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text numberOfLines={1} style={[styles.small, { color: !repeating ? theme.ink : theme.inkSoft }, !repeating && styles.tabOn]}>When</Text>
+          </Tap>
+          <Tap role="tab" aria-selected={repeating} aria-label={`Repeat: ${says}`} onPress={() => setRepeating(true)} style={[styles.tab, repeating && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text numberOfLines={1} style={[styles.small, { color: repeating ? theme.ink : theme.inkSoft }, repeating && styles.tabOn]}>{says === 'Does not repeat' ? 'Repeat' : `${REPEAT_MARK} Repeat`}</Text>
+          </Tap>
+        </View>
+      )}
       <Text role="heading" aria-level={2} style={[styles.title, { color: theme.ink }]}>
-        {title ?? (repeating ? 'Repeat this line' : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`)}
+        {title ?? (repeating ? (lines.length > 1 ? `Repeat these ${lines.length} lines` : 'Repeat this line') : templated ? 'Which hour are its copies for?' : count === 1 ? 'Which hour is this line for?' : `Which hour are these ${count} lines for?`)}
       </Text>
       <Text aria-live="polite" style={[styles.small, { color: theme.inkSoft }]}>
         {repeating
-          ? 'How often a new one of it is made.'
+          ? `${says}.`
           : run
           ? `${slotLabel(slotOf(run.from, run.to), today, start)}: let go to pick.`
+          : warned
+            ? `That has passed, and ${count === 1 ? 'this line is' : 'these lines are'} not done. Tap it again to put ${count === 1 ? 'it' : 'them'} there anyway.`
           : over !== null
             ? `${slotLabel(slotOf(over, over), today, start)}.`
             : chosen
@@ -264,7 +310,26 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
                   : 'Tap the hours, or swipe across several.'}
       </Text>
       {!repeating && (<>
-      {/* One line, as on the Hours screen: earlier, the day, the calendar, later. */}
+      {/* The hour it is now, over the days (Kevin, 2026-12-15: it is the same hour whatever
+          day is on screen; with the day's two boxes before). Marking a line doing no longer
+          gives it this hour (2026-12-10), so the picker has it one tap away; not for a
+          setting, which outlives the hour. */}
+      {!template && !templated && title === undefined && (
+        <Tap
+          aria-label={`Right now, ${hourLabel(now.getHours())}`}
+          disabled={value === nowSlot}
+          onPress={() => onPick(nowSlot)}
+          style={[styles.box, styles.boxNow, { borderColor: value === nowSlot ? theme.ink : theme.line, backgroundColor: theme.paperRaised }, value === nowSlot && styles.boxHere]}
+          activeStyle={{ borderColor: theme.ink }}>
+          <Text aria-hidden style={[styles.glyph, { color: theme.ink }]}>{'\u25C9'}</Text>
+          <View style={styles.boxWords}>
+            <Text numberOfLines={1} style={[styles.body, { color: theme.ink, fontWeight: '700' }]}>Right Now</Text>
+            <Text numberOfLines={2} style={[styles.small, { color: theme.inkSoft }]}>{value === nowSlot ? 'It is here now' : `This hour, ${hourLabel(now.getHours())}`}</Text>
+          </View>
+        </Tap>
+      )}
+      {/* One line, as on the Hours screen: earlier, the day, the calendar, later; and the
+          way back to today while another day is on screen. */}
       <View role="navigation" aria-label="Days" style={styles.days}>
         {step('The day before', shiftDay(day, -1), false)}
         <View aria-live="polite" style={styles.titleRow}>
@@ -285,6 +350,11 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
           activeStyle={{ backgroundColor: theme.paperRaised }}>
           <CalendarIcon color={theme.ink} />
         </Tap>
+        {day !== today && (
+          <Tap aria-label="Go to today" onPress={() => setDay(today)} style={styles.todayButton} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text style={[styles.body, { color: theme.accent }]}>Today</Text>
+          </Tap>
+        )}
         {step('The day after', shiftDay(day, 1), true)}
       </View>
       {calendar && (
@@ -292,6 +362,7 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
           <DayPicker
             day={day}
             today={today}
+            {...(locked ? { quietBefore: today } : {})}
             onPick={(to) => {
               setDay(to);
               setCalendar(false);
@@ -299,32 +370,29 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
           />
         </View>
       )}
-      {/* The large answers: the hour it is now (Kevin, 2026-12-10: marking a line doing no
-          longer gives it this hour, so the picker has it one tap away; not for a setting,
-          which outlives the hour), then the day with no hour and its night, which the day
-          lists after every hour (2026-12-09). A tap on one is the pick. The specific hours
-          are under them. Right Now is whatever day is on screen, and has a row of its own
-          where the hours are in rows. */}
+      {/* The day's large answers: the day with no hour and its night, which the day lists
+          after every hour (2026-12-09). A tap on one is the pick. The specific hours are
+          under them. */}
       {!template && !templated && (
         <View style={styles.boxes}>
           {([
-            ...(title === undefined ? [{ slot: nowSlot, glyph: '\u25C9', name: 'Right Now', note: `This hour, ${hourLabel(now.getHours())}`, label: `Right now, ${hourLabel(now.getHours())}`, wide: cols !== 24 }] : []),
-            { slot: day, glyph: '\u2600', name: dayTitle(day, now, start), note: 'Any time', label: `${dayTitle(day, now, start)}, no hour`, wide: false },
-            { slot: nightKey(day), glyph: '\u263E', name: day === today ? 'Tonight' : `${dayTitle(day, now, start)} night`, note: 'After the hours', label: day === today ? 'Tonight' : `${dayTitle(day, now, start)}, night`, wide: false },
+            { slot: day, glyph: '\u2600', name: dayTitle(day, now, start), note: 'Any time', label: `${dayTitle(day, now, start)}, no hour` },
+            { slot: nightKey(day), glyph: '\u263E', name: day === today ? 'Tonight' : `${dayTitle(day, now, start)} night`, note: 'After the hours', label: day === today ? 'Tonight' : `${dayTitle(day, now, start)}, night` },
           ]).map((box) => {
             const here = value === box.slot;
+            const gone = locked && day < today && !here;
             return (
               <Tap
                 key={box.slot}
-                aria-label={box.label}
+                aria-label={gone ? `${box.label}, passed` : box.label}
                 disabled={here}
-                onPress={() => onPick(box.slot)}
-                style={[styles.box, box.wide && styles.boxWide, { borderColor: here ? theme.ink : theme.line, backgroundColor: theme.paperRaised }, here && styles.boxHere]}
+                onPress={() => (gone ? ask() : onPick(box.slot))}
+                style={[styles.box, { borderColor: here ? theme.ink : theme.line, backgroundColor: theme.paperRaised }, here && styles.boxHere, gone && styles.gone]}
                 activeStyle={{ borderColor: theme.ink }}>
                 <Text aria-hidden style={[styles.glyph, { color: theme.ink }]}>{box.glyph}</Text>
                 <View style={styles.boxWords}>
                   <Text numberOfLines={1} style={[styles.body, { color: theme.ink, fontWeight: '700' }]}>{box.name}</Text>
-                  <Text numberOfLines={2} style={[styles.small, { color: theme.inkSoft }]}>{here ? 'It is here now' : box.note}</Text>
+                  <Text numberOfLines={2} style={[styles.small, { color: theme.inkSoft }]}>{here ? 'It is here now' : gone ? 'Has passed' : box.note}</Text>
                 </View>
               </Tap>
             );
@@ -350,17 +418,18 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
                   (run !== null && i >= Math.min(run.from, run.to) && i <= Math.max(run.from, run.to)) ||
                   (hoursPicked ? hoursPicked.includes(key) : run === null && slotCovers(value, key));
                 const isNow = h.day === dayKey(now) && h.hour === now.getHours();
+                const gone = locked && key < nowSlot && !on;
                 return (
                   <Tap
                     key={h.hour}
                     role="checkbox"
                     aria-checked={on}
-                    aria-label={`${hourLabel(h.hour)}${isNow ? ', now' : ''}`}
-                    onPress={() => toggle(key)}
+                    aria-label={`${hourLabel(h.hour)}${isNow ? ', now' : gone ? ', passed' : ''}`}
+                    onPress={() => (passed([key]) && !on ? ask() : toggle(key))}
                     onHoverIn={() => setOver(i)}
                     onHoverOut={() => setOver((was) => (was === i ? null : was))}
                     ringInside
-                    style={[styles.hour, { height: cols === 24 ? TALL.line : TALL.rows }]}
+                    style={[styles.hour, { height: cols === 24 ? TALL.line : TALL.rows }, gone && styles.gone]}
                     activeStyle={{ backgroundColor: theme.paperRaised }}>
                     {/* A bar over a box marks the hours picked; a bar under one, the hour in
                         progress. The box between them is the hour as the day screen draws it.
@@ -412,8 +481,8 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
         </Tap>
       </View>
       </>)}
-      {lines.length === 1 && (
-        <RepeatSection id={lines[0]!} open={repeating} onToggle={() => setRepeating((was) => !was)} {...(onOpenTemplate ? { onOpenTemplate } : {})} clock={clock} />
+      {lines.length >= 1 && repeating && (
+        <RepeatSection id={lines[0]!} ids={lines} {...(onOpenTemplate ? { onOpenTemplate } : {})} clock={clock} />
       )}
       {repeating && (
         <View style={styles.actions}>
@@ -428,6 +497,9 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
 
 const styles = StyleSheet.create({
   sheet: { padding: 20, gap: 12, width: '100%' },
+  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  tab: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -StyleSheet.hairlineWidth },
+  tabOn: { fontWeight: '700' },
   title: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE, fontWeight: '700' },
   body: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
@@ -439,7 +511,10 @@ const styles = StyleSheet.create({
   calendar: { alignSelf: 'flex-start', width: 300, maxWidth: '100%', padding: 6, borderWidth: 1, borderRadius: 6 },
   // Boxes side by side, each tall enough to be the easy answer.
   boxes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  boxWide: { flexBasis: '100%' },
+  boxNow: { flex: 0, flexGrow: 0 },
+  // A day or an hour that has passed, for a line that is not done: quiet, and it still takes a tap.
+  gone: { opacity: 0.4 },
+  todayButton: { height: ROW, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 4 },
   box: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderRadius: 8 },
   boxHere: { borderWidth: 2, paddingVertical: 9, paddingHorizontal: 11 },
   boxWords: { flexShrink: 1 },

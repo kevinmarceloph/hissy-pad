@@ -36,7 +36,7 @@ test('Search marks the lines given to a day, a night or an hour, and the recurri
   await pick(page, 'pay the rent', (p) => p.getByRole('button', { name: 'Today, no hour' }).click())
   await pick(page, 'water the plants', (p) => p.getByRole('button', { name: 'Tonight', exact: true }).click())
   await pick(page, 'weekly review', async (p) => {
-    await p.getByRole('button', { name: 'Repeat: Does not repeat' }).click()
+    await p.getByRole('tab', { name: 'Repeat: Does not repeat' }).click()
     await p.getByRole('button', { name: 'Repeat: every week' }).click()
     await p.getByRole('button', { name: 'Done', exact: true }).click()
   })

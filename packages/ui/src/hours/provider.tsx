@@ -5,7 +5,7 @@ import { createStaticChimeStore, type ChimeState, type ChimeStore } from '@hissy
 import type { DayState, DayStore } from '@hissypad/state/hours';
 import type { FlagState, FlagsStore } from '@hissypad/state/hours';
 import { hoursSyncLine, type HoursSyncStatus, type HoursSyncStore } from '@hissypad/state/hours';
-import { refresh, usePad } from '@hissypad/state';
+import { refresh, usePad, useSyncPaused } from '@hissypad/state';
 import { createStore } from 'zustand/vanilla';
 
 type Stores = {
@@ -70,5 +70,6 @@ export type SyncView = {
 export function useSync(): SyncView {
   const status = useStore(useStores().sync, (s) => s.status);
   const signedIn = usePad((s) => s.session !== null);
-  return { signedIn, status, line: signedIn ? hoursSyncLine(status) : 'Saved on this device only.', syncNow: refresh };
+  const paused = useSyncPaused();
+  return { signedIn, status, line: signedIn ? hoursSyncLine(status, true, paused) : 'Saved on this device only.', syncNow: refresh };
 }

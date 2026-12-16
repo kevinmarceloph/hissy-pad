@@ -23,10 +23,11 @@ import { useShakeAction } from '../shake'
 import { serif, type Theme } from '../theme'
 import { FloatingButtons } from './FloatingButtons'
 import { SubRows } from './SubRows'
+import { CardButtons } from './CardButtons'
 import { marked } from './Row'
 import { HoursIcon, PadIcon } from './TopIcons'
 import { CrossIcon, LineIcon } from './LineIcons'
-import { cmdPickBoomerang, cmdSortMoveTo, dueWords } from '@hissypad/state'
+import { cmdFocus, cmdPickBoomerang, cmdSortMoveTo, focusShown } from '@hissypad/state'
 
 const SLOP = 10 // px before a touch on the card becomes a drag
 
@@ -96,7 +97,8 @@ export function CardLine({ category, onSub, theme, children }: { category: Retur
 
 // Drawn in place of the pad, with no pad chips: the title says which pad is sorted (the one
 // it was opened from), and Close (`onClose`) is the way out.
-// `paused`: something else has the store's zoom (the new item's sheet is up), so the card
+// `paused`: something else has the store's zoom (the new item's sheet is up, or the card's
+// line is focused: its full-screen button), so the card
 // draws no sub items and leaves the zoom alone until it is back.
 // `brand`: the app's name, for the left of the first row.
 export function SortView({ theme, onOpen, onClose, paused = false, brand = null }: { theme: Theme; onOpen?: () => void; onClose?: () => void; paused?: boolean; brand?: ReactNode }) {
@@ -131,7 +133,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
     if (!paused && id && zoomId !== id) zoomTo(id)
   }, [id, zoomId, paused])
   useEffect(() => () => {
-    if (usePad.getState().zoomId !== null) zoomTo(null)
+    if (usePad.getState().zoomId !== null && !focusShown()) zoomTo(null)
   }, [])
   // The sides' settings (the day on the left, the hour on the right): the targets follow them.
   useSortSlot((st) => st.slot)
@@ -229,16 +231,40 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
       </View>
     </Pressable>
   )
+  // Where Move to can send the card: with nowhere to go (the Inbox alone, sorted as itself)
+  // the round button is left out, not a menu of Cancel alone.
+  const places = placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId)
   // Each way's icon: a boomerang for Later, a clock for today, the pad icon for a pad.
   const sideIcon = (act: typeof left.act) =>
     act === 'boomerang' ? <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} /> : act === 'today' ? <HoursIcon color={theme.inkSoft} /> : <PadIcon color={theme.inkSoft} />
 
   return (
       <Pressable style={[s.root, { backgroundColor: theme.paper }]} onPress={Keyboard.dismiss} accessible={false}>
+        {/* The first row: the app's name, and at its right the card's round buttons, over the
+            card. Under it the title, then Close as a link (as on the web). */}
         <View style={s.head}>
           {brand}
+          {!paused && id && row && (
+            <CardButtons
+              theme={theme}
+              slot={row.slot}
+              due={row.due}
+              onHour={() => cmdPickSlot([id])}
+              onBoomerang={() => cmdPickBoomerang([id])}
+              {...(places.length > 0 && {
+                onMove: () => menu('Move to', undefined, [
+                  ...places.map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdSortMoveTo(id, p) })),
+                  { text: 'Cancel', style: 'cancel' as const },
+                ]),
+              })}
+              onFocus={() => void cmdFocus([id])}
+              style={s.tools}
+            />
+          )}
+        </View>
+        <View style={s.titleRow}>
           {/* No pad chips in Sort, and no pad to pick: it deals the pad it was opened from. */}
-          <Text accessibilityRole="header" style={[s.title, s.titleRight, { color: theme.ink }]} numberOfLines={1}>
+          <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]} numberOfLines={1}>
             Sort <Text style={{ fontStyle: 'italic' }}>{sortScopeName(all, padId)}</Text>
           </Text>
           {onClose && (
@@ -262,39 +288,6 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
               <View style={s.top}>
                 <Text style={[s.count, { color: theme.inkMute }]}>{progress.at} of {progress.total}</Text>
                 {row.slot && <Text style={[s.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotWords(row.slot)}</Text>}
-                <Pressable
-                  onPress={() => cmdPickSlot([id])}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={row.slot ? `Hour: ${slotWords(row.slot)}, change` : 'Put in an hour'}
-                  style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
-                >
-                  <HoursIcon color={theme.inkSoft} />
-                </Pressable>
-                {/* The floating buttons' order: hour, Later, move; the pad icon last. */}
-                {/* Out of the pads until a later day: the card moves on, the line is under Later. */}
-                <Pressable
-                  onPress={() => cmdPickBoomerang([id])}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={row.due ? `In Later until ${dueWords(row.due)}, change` : 'Later: remind me now or on a later day'}
-                  style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
-                >
-                  <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} />
-                </Pressable>
-                {/* Any pad or sub-pad, beside what the swipes offer: the card moves on (iOS stacks them). */}
-                <Pressable
-                  onPress={() => menu('Move to', undefined, [
-                    ...placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId).map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdSortMoveTo(id, p) })),
-                    { text: 'Cancel', style: 'cancel' as const },
-                  ])}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Move to another pad or a sub-pad"
-                  style={({ pressed }) => [s.hour, { opacity: pressed ? 0.5 : 1 }]}
-                >
-                  <LineIcon icon="move" color={theme.inkSoft} ground={theme.paperRaised} />
-                </Pressable>
                 <Pressable
                   onPress={() => { if (cmdOpenHit(id)) onOpen?.() }}
                   hitSlop={8}
@@ -363,10 +356,11 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
 
 const s = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 16, paddingBottom: 12 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 4, marginBottom: 12 },
-  title: { fontFamily: serif, fontSize: 19 },
-  titleRight: { flex: 1, textAlign: 'right' },
-  backBtn: { minHeight: 44, justifyContent: 'center', paddingLeft: 4 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 4 },
+  tools: { flex: 1 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44, paddingHorizontal: 4, marginBottom: 8 },
+  title: { flexShrink: 1, fontFamily: serif, fontSize: 19 },
+  backBtn: { minHeight: 44, justifyContent: 'center' },
   back: { fontFamily: serif, fontSize: 16, textDecorationLine: 'underline' },
   lede: { fontFamily: serif, fontSize: 15, marginTop: 2 }, // the summary under "All sorted."
   stage: { flex: 1 },

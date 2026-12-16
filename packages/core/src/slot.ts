@@ -7,9 +7,10 @@
 // are runs with commas between them, earliest first: 'YYYY-MM-DDT09,YYYY-MM-DDT14+2'
 // (Kevin, 2026-11-25: tap hours that are apart). slotOfHours writes that form.
 import { sameRow, type NodeRow, type Rows } from './types'
-import { buildIndex, childrenOf, isBlank, isLive } from './tree'
+import { buildIndex, byOutline, childrenOf, isBlank, isLive, rowsByOutline, sameOutline } from './tree'
 import { listPads } from './pads'
 import { between, ranksBetween } from './rank'
+import { offLater } from './boomerang'
 
 export const MAX_SLOT_HOURS = 24
 
@@ -270,40 +271,49 @@ export function slotCounts(all: Rows): Record<string, SlotCount> {
 // The hours that have something planned: a line put in the hour, still to do or crossed out
 // (Kevin, 2026-12-10: an hour whose line is done was still planned). An archived line counts,
 // as in `slotCounts`; a deleted one does not.
-export function slotsPlanned(all: Rows): Set<string> {
-  const out = new Set<string>()
-  for (const id in all) {
-    const r = all[id]!
-    if (r.slot === null || r.trashed || isBlank(r) || r.pad || r.divider) continue
-    for (const key of slotHours(r.slot)) out.add(key)
-  }
-  return out
+// (Kept by the table's outline, tree.ts: words typed in a line change none of it. Shared: never changed in place.)
+export function slotsPlanned(all: Rows): ReadonlySet<string> {
+  return byOutline(all, 'slotsPlanned', () => {
+    const out = new Set<string>()
+    for (const id in all) {
+      const r = all[id]!
+      if (r.slot === null || r.trashed || isBlank(r) || r.pad || r.divider) continue
+      for (const key of slotHours(r.slot)) out.add(key)
+    }
+    return out
+  })
 }
 
 // The hours that have a line still to do: a live line put in the hour and not crossed out.
 // Unlike `slotCounts`, an archived line does not count: it is out of the way, so the hour's
 // box in the strip shows no dot for it.
-export function slotsOpen(all: Rows): Set<string> {
-  const out = new Set<string>()
-  for (const id in all) {
-    const r = all[id]!
-    if (r.slot === null || r.done || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
-    for (const key of slotHours(r.slot)) out.add(key)
-  }
-  return out
+// (Kept by the table's outline, tree.ts: words typed in a line change none of it. Shared: never changed in place.)
+export function slotsOpen(all: Rows): ReadonlySet<string> {
+  return byOutline(all, 'slotsOpen', () => {
+    const out = new Set<string>()
+    for (const id in all) {
+      const r = all[id]!
+      if (r.slot === null || r.done || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
+      for (const key of slotHours(r.slot)) out.add(key)
+    }
+    return out
+  })
 }
 
 // The hours with a line left behind: like `slotsOpen`, but a line being worked on (doing)
 // does not count (Kevin, 2026-12-10: the strip's dot is for an hour that has passed with a
 // line nobody took up; whether the hour has passed is the caller's to ask).
-export function slotsUndone(all: Rows): Set<string> {
-  const out = new Set<string>()
-  for (const id in all) {
-    const r = all[id]!
-    if (r.slot === null || r.done || r.doing || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
-    for (const key of slotHours(r.slot)) out.add(key)
-  }
-  return out
+// (Kept by the table's outline, tree.ts: words typed in a line change none of it. Shared: never changed in place.)
+export function slotsUndone(all: Rows): ReadonlySet<string> {
+  return byOutline(all, 'slotsUndone', () => {
+    const out = new Set<string>()
+    for (const id in all) {
+      const r = all[id]!
+      if (r.slot === null || r.done || r.doing || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
+      for (const key of slotHours(r.slot)) out.add(key)
+    }
+    return out
+  })
 }
 
 // The lines crossed out during each hour (by doneAt, device local time) beyond the ones
@@ -333,6 +343,16 @@ export function slotDoneElsewhere(all: Rows): Record<string, NodeRow[]> {
   return out
 }
 
+// The same for one hour, with the lines found by the table's outline (tree.ts): what an open
+// hour lists, asked for again at every key typed in it.
+export function slotDoneIn(all: Rows, slot: string): NodeRow[] {
+  const ids = byOutline(all, 'slotDoneElsewhere', () => {
+    const lines = slotDoneElsewhere(all)
+    return new Map(Object.keys(lines).map((key) => [key, lines[key]!.map((r) => r.id)]))
+  })
+  return (ids.get(slot) ?? []).map((id) => all[id]!)
+}
+
 // How many of those each hour has.
 export function slotDoneExtra(all: Rows): Record<string, number> {
   const out: Record<string, number> = {}
@@ -345,25 +365,24 @@ export function slotDoneExtra(all: Rows): Record<string, number> {
 // the Inbox, then the other pads as their tabs run), then down the pad as it reads.
 // It is how an hour orders its lines, which may come from several pads (Kevin, 2026-11-25:
 // an hour keeps no order of its own). Kept per table: the same rows give the same map.
-const orders = new WeakMap<Rows, Map<string, number>>()
+// (And by its outline, tree.ts: words typed in a line change no order.)
 export function lineOrder(all: Rows): Map<string, number> {
-  let order = orders.get(all)
-  if (order) return order
-  order = new Map()
-  const index = buildIndex(all)
-  let n = 0
-  const walk = (parentId: string | null, root: boolean) => {
-    for (const r of childrenOf(index, parentId)) {
-      // The root holds the Inbox's lines and the pads' own rows, which are walked as pads.
-      if (root && r.pad) continue
-      order!.set(r.id, n++)
-      walk(r.id, false)
+  return byOutline(all, 'lineOrder', () => {
+    const order = new Map<string, number>()
+    const index = buildIndex(all)
+    let n = 0
+    const walk = (parentId: string | null, root: boolean) => {
+      for (const r of childrenOf(index, parentId)) {
+        // The root holds the Inbox's lines and the pads' own rows, which are walked as pads.
+        if (root && r.pad) continue
+        order.set(r.id, n++)
+        walk(r.id, false)
+      }
     }
-  }
-  walk(null, true)
-  for (const p of listPads(all)) walk(p.id, false)
-  orders.set(all, order)
-  return order
+    walk(null, true)
+    for (const p of listPads(all)) walk(p.id, false)
+    return order
+  })
 }
 
 // ---- archived lines stay in their hour -------------------------------------------------------
@@ -394,49 +413,61 @@ export function slotShown(all: Rows, slot: string): SlotShown {
   if (!bySlot) shownOf.set(all, (bySlot = new Map()))
   const had = bySlot.get(slot)
   if (had) return had
+  // Which lines those are is kept by the table's outline (tree.ts): words typed in a line
+  // archive nothing, so a key typed does not have the whole table read for it.
+  const archived = byOutline(all, `slotArchived ${slot}`, () => archivedIn(all, slot))
+  let shown: SlotShown = { table: all, archived: NONE }
+  if (archived.size > 0) {
+    const table: Record<string, NodeRow> = { ...all }
+    for (const id of archived) table[id] = revive(all[id]!)
+    // (The table made here has the outline of the one made for the last key.)
+    const first = byOutline(all, `slotTable ${slot}`, () => table as Rows)
+    if (first !== table) sameOutline(table, first)
+    shown = { table, archived }
+  }
+  bySlot.set(slot, shown)
+  return shown
+}
+function archivedIn(all: Rows, slot: string): ReadonlySet<string> {
   const tops: NodeRow[] = []
   for (const id in all) {
     const r = all[id]!
     if (r.deletedAt !== null && !r.trashed && !r.pad && slotHolds(r, slot)) tops.push(r)
   }
-  let shown: SlotShown = { table: all, archived: NONE }
-  if (tops.length > 0) {
-    const kids = new Map<string, NodeRow[]>()
-    for (const id in all) {
-      const r = all[id]!
-      if (r.deletedAt === null || r.trashed || r.parentId === null) continue
-      const list = kids.get(r.parentId)
-      if (list) list.push(r)
-      else kids.set(r.parentId, [r])
-    }
-    const archived = new Set<string>()
-    for (const top of tops) {
-      if (archived.has(top.id)) continue
-      const at = Date.parse(top.deletedAt!)
-      const taken: NodeRow[] = []
-      const take = (r: NodeRow) => {
-        taken.push(r)
-        for (const c of kids.get(r.id) ?? []) if (!archived.has(c.id) && Math.abs(Date.parse(c.deletedAt!) - at) <= BATCH_GAP_MS) take(c)
-      }
-      take(top)
-      if (taken.every(isBlank)) continue
-      for (const r of taken) archived.add(r.id)
-    }
-    if (archived.size > 0) {
-      const table: Record<string, NodeRow> = { ...all }
-      for (const id of archived) table[id] = revive(all[id]!)
-      shown = { table, archived }
-    }
+  if (tops.length === 0) return NONE
+  const kids = new Map<string, NodeRow[]>()
+  for (const id in all) {
+    const r = all[id]!
+    if (r.deletedAt === null || r.trashed || r.parentId === null) continue
+    const list = kids.get(r.parentId)
+    if (list) list.push(r)
+    else kids.set(r.parentId, [r])
   }
-  bySlot.set(slot, shown)
-  return shown
+  const archived = new Set<string>()
+  for (const top of tops) {
+    if (archived.has(top.id)) continue
+    const at = Date.parse(top.deletedAt!)
+    const taken: NodeRow[] = []
+    const take = (r: NodeRow) => {
+      taken.push(r)
+      for (const c of kids.get(r.id) ?? []) if (!archived.has(c.id) && Math.abs(Date.parse(c.deletedAt!) - at) <= BATCH_GAP_MS) take(c)
+    }
+    take(top)
+    if (taken.every(isBlank)) continue
+    for (const r of taken) archived.add(r.id)
+  }
+  return archived.size > 0 ? archived : NONE
 }
 
 // The lines in one hour (a single-hour key), a run of hours that takes it in included, in
 // the order above. An archived line stays listed, where it was in its pad. The rows are the
 // stored ones: an archived line still has its deletedAt.
 // `blank` keeps the empty ones too: the hour's view needs the line that is about to be typed.
+// (Which lines, and in what order, is kept by the table's outline: tree.ts.)
 export function slotLines(all: Rows, slot: string, blank = false): NodeRow[] {
+  return rowsByOutline(all, `slotLines ${slot} ${blank}`, () => linesIn(all, slot, blank))
+}
+function linesIn(all: Rows, slot: string, blank: boolean): NodeRow[] {
   const { table } = slotShown(all, slot)
   const list: NodeRow[] = []
   for (const id in table) {
@@ -456,6 +487,9 @@ export function slotLines(all: Rows, slot: string, blank = false): NodeRow[] {
 // The lines an hour lists at its top level: the ones put in it, less any that sits under
 // another line of the same hour, which shows it as one of its children instead.
 export function slotTops(all: Rows, slot: string, blank = false): NodeRow[] {
+  return rowsByOutline(all, `slotTops ${slot} ${blank}`, () => topsIn(all, slot, blank))
+}
+function topsIn(all: Rows, slot: string, blank: boolean): NodeRow[] {
   const { table } = slotShown(all, slot)
   return slotLines(all, slot, blank).filter((r) => {
     let up = r.parentId ? table[r.parentId] : undefined
@@ -480,6 +514,12 @@ export function slotTops(all: Rows, slot: string, blank = false): NodeRow[] {
 export interface SlotHome {
   parentId: string | null
   rank: string
+}
+// A when for a line that is being made: an hour, a day or a night (`slot`), or a reminder's
+// day (`due`).
+export interface When {
+  slot?: string
+  due?: string
 }
 export interface SlotView {
   rows: Rows
@@ -538,6 +578,15 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
   return view
 }
 
+// Hand over the view of a table that differs from the one `view` was made for only in the
+// words of its lines, with those lines' rows as they now are: the store has it after a key
+// typed in an hour or a day, and scopeSlot answers with it and does not read the table again.
+export function keepSlotView(all: Rows, slot: string, view: SlotView): void {
+  let bySlot = views.get(all)
+  if (!bySlot) views.set(all, (bySlot = new Map()))
+  bySlot.set(slot, view)
+}
+
 // The rows an op changed in an hour's view (`view`, as scopeSlot gave it), back in table terms:
 //   - one of the hour's own lines still at the root goes back to its pad, where it was.
 //     Moved up or down among the others, it stays put in its pad and takes its place in
@@ -554,7 +603,9 @@ export function scopeSlot(all: Rows, slot: string): SlotView {
 // stored as the op left it. A row that ends up as the table has it is left out.
 // An archived line the view shows stays archived whatever the op did to it, and a line put
 // under one is archived with it: it would have no live line over it in its pad.
-export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: readonly NodeRow[], fallbackPad: string | null = null): NodeRow[] {
+// `give`: the when a line made at the root is to take, by its id, in place of the one the
+// line above it would hand it (the floating + dropped at the top of a section: the section's).
+export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: readonly NodeRow[], fallbackPad: string | null = null, give: ReadonlyMap<string, When> | null = null): NodeRow[] {
   const { homes, rows } = view
   // The lowest rank among the live lines right under `parentId` that is above `after`.
   const nextRank = (parentId: string | null, after: string | null) => {
@@ -570,7 +621,8 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
   // The Inbox (the root), since 2026-11-29; the Today pad before that.
   void fallbackPad
   const into = null
-  let first = nextRank(into, null)
+  // (Read only when a line was made: it reads the whole table.)
+  let first = made.length > 0 ? nextRank(into, null) : null
   const fresh = new Map<string, string>()
   for (const r of [...made].sort((a, b) => (a.rank < b.rank ? 1 : a.rank > b.rank ? -1 : 0))) {
     first = between(null, first)
@@ -618,6 +670,8 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
   const dayOf = parseDayKey(slot)
   const tag = (r: NodeRow): string => {
     if (!dayOf) return slot
+    const given = all[r.id] ? undefined : give?.get(r.id)?.slot
+    if (given) return given
     const above = beside(r.rank, 'above')
     // (A line to come is shared with the same way: a line typed under it is for its day.
     // So is a late one: a line typed in Leftovers stays there, beside it. One typed under a
@@ -709,6 +763,9 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
       }
       const rank = ranked.get(r.id)
       if (rank !== undefined) back = { ...back, slotRank: rank }
+      // A line the view gave a slot (one that joined it, or moved to another of a day's
+      // groups) is out of Later: scheduled or in Later, never both.
+      if (back.slot && back.slot !== (stored?.slot ?? null)) back = offLater(back)
     }
     const was = all[r.id]
     if (was && view.archived.has(r.id) && back.deletedAt === null) back = { ...back, deletedAt: was.deletedAt }
@@ -757,9 +814,23 @@ export function slotProgress(all: Rows, slot: string): { top: NodeRow | undefine
 // lines that is not done, a divider or archived. `left` is how many such lines it has, the
 // current one among them. The Mac app's sidebar says it without opening the hour.
 export function slotCurrent(all: Rows, slot: string): { line: NodeRow | undefined; left: number } {
-  const { archived } = slotShown(all, slot)
-  const open = slotTops(all, slot).filter((r) => !r.divider && !r.done && r.deletedAt === null && !archived.has(r.id))
+  const open = slotOpenTops(all, slot)
   return { line: open[0], left: open.length }
+}
+
+// An hour's own lines that are left to do, in its order: what its card goes through, and
+// what the hour's notification lists (hours/chime.ts).
+export function slotOpenTops(all: Rows, slot: string): NodeRow[] {
+  return rowsByOutline(all, `slotOpenTops ${slot}`, () => {
+    const { archived } = slotShown(all, slot)
+    return slotTops(all, slot).filter((r) => !r.divider && !r.done && r.deletedAt === null && !archived.has(r.id))
+  })
+}
+
+// The archived lines an hour's or a day's view draws alive (scopeSlot's `archived`), for what
+// asks only that: kept by the table's outline, so the view is not made for each key typed.
+export function slotArchived(all: Rows, slot: string): ReadonlySet<string> {
+  return byOutline(all, `viewArchived ${slot}`, () => scopeSlot(all, slot).archived)
 }
 
 // What "Fresh start" on an hour does (Kevin, 2026-11-27): every line put in the hour that

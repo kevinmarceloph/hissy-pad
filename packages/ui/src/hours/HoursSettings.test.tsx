@@ -1,5 +1,5 @@
-import { MemoryStore, SAMPLE_FLAGS } from '@hissypad/core/hours';
-import { createChimeStore, createDayStore, createFlagStore } from '@hissypad/state/hours';
+import { chimeRan, listRan, MemoryStore, SAMPLE_FLAGS } from '@hissypad/core/hours';
+import { chimeLog, chimeLogged, createChimeStore, createDayStore, createFlagStore, resetChimeLog } from '@hissypad/state/hours';
 
 import { fireEvent, render, screen } from '../testing/rntl';
 import { Settings } from './HoursSettings';
@@ -81,5 +81,33 @@ describe("Hours' settings", () => {
     await fireEvent.press(screen.getByLabelText('Until an hour later'));
     expect(await screen.findByText('Sleeping time is 10pm to 8am')).toBeTruthy();
     expect(saved).toEqual(['23-7', '22-7', '22-8']);
+  });
+
+  // The chimes that rang (Kevin, 2026-12-15): the newest first, the unread ones marked, and
+  // read once the list has been looked at.
+  it('lists the chimes that rang, marks the new one and reads it', async () => {
+    resetChimeLog();
+    const chimes = createChimeStore({ apply: async () => 'on', resume: () => 'on', save: async () => {} });
+    chimeLogged(chimeRan(new Date(2026, 10, 19, 13, 30)));
+    chimeLogged(listRan(new Date(2026, 10, 19, 14, 0), ['Write the proposal', 'Call the bank']));
+    expect(chimeLog.getState().unread).toBe(1);
+    await setup(chimes);
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]!.textContent).toContain('2:00pm');
+    expect(items[0]!.textContent).toContain('New');
+    expect(items[0]!.textContent).toContain('2pm: 2 items');
+    expect(items[0]!.textContent).toContain('Call the bank');
+    expect(items[1]!.textContent).toContain('1:30pm');
+    expect(items[1]!.textContent).not.toContain('New');
+    expect(chimeLog.getState().unread).toBe(0);
+    resetChimeLog();
+  });
+
+  it('says so when no chime has rung yet', async () => {
+    resetChimeLog();
+    await setup(createChimeStore({ apply: async () => 'on', resume: () => 'on', save: async () => {} }));
+    expect(screen.getByText('None on this device yet.')).toBeTruthy();
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
   });
 });

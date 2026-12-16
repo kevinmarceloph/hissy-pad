@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { idOf, pad, shape } from '@hissypad/core'
 import { loadPad, usePad } from './store'
 import { select } from './selection'
-import { actionFace, LINE_ACTIONS, LINE_KINDS, lineAbilities, lineCount } from './actions'
-import { cmdSetKind, cmdCopySelection, setClipboard, setClipboardProbe, setClipboardReader, useClipboard } from './commands'
+import { ACTION_MENUS, actionFace, barItems, LINE_ACTIONS, LINE_KINDS, lineAbilities, lineCount } from './actions'
+import { setImageSharer, type ShareCard } from './shareImage'
+import { cmdAddBelow, cmdSetKind, cmdCopySelection, setClipboard, setClipboardProbe, setClipboardReader, useClipboard } from './commands'
 import { padList } from './pads'
 import { resetStore } from './testing'
 import { undo } from './history'
@@ -15,7 +16,7 @@ describe('line abilities', () => {
   const can = (...texts: string[]) => lineAbilities(rows, texts.map((t) => idOf(rows, t)))
 
   it('says what the targets allow', () => {
-    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false })
+    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false })
     expect(can('B')).toMatchObject({ indent: true, up: true, down: true, children: true, dedent: false })
     expect(can('B1')).toMatchObject({ indent: false, dedent: true, up: false, down: true })
     expect(can('C')).toMatchObject({ indent: true, up: true, down: false })
@@ -24,7 +25,7 @@ describe('line abilities', () => {
     expect(can('B', 'B1').single).toBe(true)
     expect(can('A', 'B').single).toBe(false)
     expect(can('A', 'B', 'C')).toMatchObject({ indent: false, up: false, down: false }) // every sibling selected
-    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false })
+    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false })
   })
 
   it('a target that is not among the rows is passed over (a line just archived out of an open hour)', () => {
@@ -93,6 +94,41 @@ describe('the toolbar registry', () => {
     expect(groups[0]).toBe('mark')
     for (const a of LINE_ACTIONS) expect(a.name && a.hint && a.label).toBeTruthy()
     expect(LINE_KINDS.map((k) => k.kind)).toEqual(['plain', 'header', 'numbered', 'divider'])
+  })
+
+  it('the bar has one dropdown for Duplicate, Copy, Cut and Paste, where the first of them was, and Share after it', () => {
+    pick('B')
+    const items = barItems(lineAbilities(usePad.getState().rows, usePad.getState().selection))
+    const said = items.map((it) => (it.menu ? `[${it.actions.map((a) => a.id).join(' ')}]` : it.action.id))
+    expect(said.slice(said.indexOf('fold'))).toEqual(['fold', 'focus', '[duplicate copy cut paste]', 'shareImage', 'delete'])
+    // Nothing that floats or is under More is on the bar, and no action is there twice.
+    const ids = items.flatMap((it) => (it.menu ? it.actions : [it.action])).map((a) => a.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ids) expect(action(id).floats || action(id).more).toBeFalsy()
+    for (const menu of ACTION_MENUS) expect(menu.name && menu.hint && menu.label && menu.icon).toBeTruthy()
+  })
+
+  it('a dropdown\'s action runs on the lines it is handed, whatever is selected by then', () => {
+    const b = idOf(usePad.getState().rows, 'B')
+    pick('C')
+    void action('cut').runOn!([b])
+    expect(shown()).toBe('A\nC')
+  })
+
+  it('Share hands the platform the targets as lines and as an outline, and says so when there is nothing to send', async () => {
+    const got: ShareCard[] = []
+    setImageSharer((card) => { got.push(card) })
+    pick('B')
+    await action('shareImage').run()
+    expect(got[0]!.lines.map((l) => `${l.depth} ${l.text}`)).toEqual(['0 B', '1 B1'])
+    expect(got[0]!.text).toBe('- B\n  - B1')
+    // A blank line is no picture.
+    cmdAddBelow()
+    expect(await action('shareImage').run()).toMatch(/Nothing to share/)
+    expect(got).toHaveLength(1)
+    setImageSharer(null)
+    pick('A')
+    expect(await action('shareImage').run()).toMatch(/not set up/)
   })
 
   it('each action runs its command on the selection', () => {

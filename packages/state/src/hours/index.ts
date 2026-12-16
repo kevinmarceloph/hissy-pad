@@ -8,19 +8,22 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
-  cleanDayStart, formatChimes, formatSleep, HoursStore, parseChimes, parseSleep,
-  type ChimeOutcome, type ChimeSleep, type DayKey, type HoursBackend,
+  cleanDayStart, hoursAhead, formatChimes, formatSleep, HoursStore, parseChimes, parseSleep,
+  type ChimeOutcome, type ChimeSleep, type DayKey, type HourSource, type HoursBackend,
 } from '@hissypad/core/hours';
 
+import { openChimeLog, resetChimeLog } from './chime-log';
 import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chime-store';
 import { createDayStore, type DayStore } from './day-store';
 import { createSyncEngine, cursorKey, type Remote, type SyncEngine, type SyncStatus } from './engine';
 import { createFlagStore, type FlagsStore } from './flag-store';
 import { createSupabaseRemote } from './remote';
 import { cmdSlotAdd } from './slots';
-import { formatFolded, parseFolded } from '@hissypad/core';
+import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from '@hissypad/core';
+import { syncPaused } from '../billing';
 import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
+export * from './chime-log';
 export * from './chime-store';
 export * from './day-store';
 export * from './flag-store';
@@ -50,10 +53,16 @@ export function configureHoursBackend(b: HoursBackend) {
 // local notifications the operating system keeps, with a text reply.
 export interface ChimePlatform {
   // Schedules or starts ringing. Called inside the press that asked; may ask for permission.
-  // Nothing rings in the hours of `sleep` while it is on.
-  apply(minutes: number[], sleep: ChimeSleep): Promise<ChimeOutcome>;
+  // Nothing rings in the hours of `sleep` while it is on, nor in an hour that already has
+  // contents (Kevin, 2026-12-11), which gets the list of its items on the hour instead
+  // (2026-12-13): `hours` answers about the hours whenever it is asked.
+  apply(minutes: number[], sleep: ChimeSleep, hours: HourSource): Promise<ChimeOutcome>;
   // The same without asking for anything: what a saved setting gets when the app opens.
-  resume(minutes: number[], sleep: ChimeSleep): ChimeOutcome;
+  resume(minutes: number[], sleep: ChimeSleep, hours: HourSource): ChimeOutcome;
+  // True where the schedule is made ahead and kept by the operating system (a phone): it
+  // is made again, through `resume`, when the hours that have contents, or the words of
+  // their lists, change. A browser asks `hours` when a chime is due instead.
+  schedulesAhead?: boolean;
   // The most chimes of a day the device will hold once each is scheduled by its hour (an
   // iPhone with a sleeping time), or null where there is no such limit.
   limit?: number | null;
@@ -135,8 +144,8 @@ async function open(): Promise<HoursStores> {
     const platform = chimePlatform;
     const chimes = platform
       ? createChimeStore({
-          apply: platform.apply,
-          resume: platform.resume,
+          apply: (minutes, sleep) => platform.apply(minutes, sleep, hourSource),
+          resume: (minutes, sleep) => platform.resume(minutes, sleep, hourSource),
           save: (minutes) => store.putSetting(CHIMES_KEY, formatChimes(minutes), Date.now()),
           saveSleep: (sleep) => store.putSetting(SLEEP_KEY, formatSleep(sleep), Date.now()),
         })
@@ -144,6 +153,9 @@ async function open(): Promise<HoursStores> {
     await flags.getState().load();
     // The day on the screen depends on the day start, so it is read before anything draws.
     day.getState().adoptStart(cleanDayStart(store.getSetting(DAY_START_KEY)));
+    // The list of the chimes that rang is read first: taking the chimes up schedules a phone
+    // again, which reads back what the schedule before it has rung since.
+    await openChimeLog(store.sync, () => chimes.getState().sleep);
     chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)), parseSleep(store.getSetting(SLEEP_KEY)));
     // (A section folded before these rows were open is on its way to them: it stands.)
     adoptFolded(parseFolded(foldedAsked ?? store.getSetting(FOLDED_KEY)));
@@ -158,6 +170,7 @@ async function open(): Promise<HoursStores> {
         add();
       });
     });
+    if (platform?.schedulesAhead) followFilled(chimes);
     const stores: HoursStores = { store, day, flags, chimes, sync: syncStore };
     ready = stores;
     // The pad's day is Hours' day: until now it was read with a day that starts at midnight.
@@ -168,6 +181,44 @@ async function open(): Promise<HoursStores> {
     if (signedIn) await startEngine(stores, signedIn.remote, signedIn.userId);
     return stores;
   }
+}
+
+// ---- chimes and the hours that have contents ------------------------------------------------
+
+// What the hours hold, from the pad's rows as they are when asked: the hours with a line in
+// them, still to do or done, in any pad (nothing chimes in one), the ones with a line left
+// to do, and one hour's own lines left to do, in its order (its list on the hour). Empty
+// until the pad's rows are read, so a chime due before then rings.
+const hourSource: HourSource = {
+  filled: () => slotsPlanned(usePad.getState().all),
+  open: () => slotsOpen(usePad.getState().all),
+  lines: (key) => slotOpenTops(usePad.getState().all, key).map((r) => r.text),
+};
+
+// A phone's schedule is made ahead, from the hours as they were then: when they change (a
+// line given an hour, crossed out or reworded, here or in a pull), it is made again, the way a saved
+// setting is taken up, once the rows have been still for a moment.
+const FILLED_WAIT_MS = 2000;
+let stopFilled: (() => void) | null = null;
+function followFilled(chimes: ChimeStore) {
+  stopFilled?.();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let had = hoursAhead(new Date(), hourSource);
+  const look = () => {
+    timer = null;
+    const { minutes, sleep, adopt } = chimes.getState();
+    const now = hoursAhead(new Date(), hourSource);
+    if (now === had) return;
+    had = now;
+    if (minutes.length > 0) adopt(minutes, sleep);
+  };
+  const stop = usePad.subscribe((s, before) => {
+    if (s.all !== before.all && timer === null) timer = setTimeout(look, FILLED_WAIT_MS);
+  });
+  stopFilled = () => {
+    stop();
+    if (timer !== null) clearTimeout(timer);
+  };
 }
 
 // ---- settings -----------------------------------------------------------------------------
@@ -248,6 +299,7 @@ async function startEngine(stores: HoursStores, remote: Remote, userId: string) 
       void stores.day.getState().refresh();
     },
     onStatus: (status) => syncStore.setState({ status }),
+    mayPush: () => !syncPaused(),
   });
   syncStore.setState({ status: engine.status() });
   engine.start();
@@ -276,9 +328,18 @@ export function refreshHours(): Promise<void> {
   return engine?.sync() ?? Promise.resolve();
 }
 
+// The sync that is running now, or one more: over once the Hours rows of the account are
+// here (the day start among them). Never rejects.
+export function hoursSynced(): Promise<void> {
+  return openHours().then(() => engine?.sync()).then(() => undefined, () => undefined);
+}
+
 // Tests: forget the opened store so the next openHours starts from the configured backend.
 export function resetHours() {
   stopHoursSync();
+  stopFilled?.();
+  stopFilled = null;
+  resetChimeLog();
   opened = null;
   ready = null;
   taken = false;

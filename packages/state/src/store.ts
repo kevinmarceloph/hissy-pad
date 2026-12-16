@@ -6,9 +6,11 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, spawnUpcoming, settleFixedPads, settlePins,
-  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
-  type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins,
+  sameOutline, wordsOnly, slotArchived, keepSlotView,
+  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopeFocus, unscopeFocus, focusRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
+  NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
+  slotPast,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -39,6 +41,10 @@ export interface PadState {
   rows: Rows                // the current pad, live rows only, scoped (scopePad)
   padId: PadId              // null = the main pad
   zoomId: string | null     // a line shown as a pad of its own: `rows` is what is under it (the new item's card)
+  // Focus (Kevin, 2026-12-16): a few lines and what is under them, alone on the screen. `rows`
+  // is those lines at the top level, each with its sub items (scopeFocus). It stands where a
+  // zoom does, so `zoomId` is its first line while it is on: ask focusShown(), never this alone.
+  focused: readonly string[] | null
   slotId: string | null     // an hour shown as a pad of its own: `rows` is the lines put in it and what is under them (scopeSlot)
   dayId: string | null      // a day shown in place of the pad: Today, every line given to the day (scopeSlot with a day key, 'YYYY-MM-DD@6'), or one part of it
   partId: TodayPart | null  // the part of the day `dayId` shows, from Hours: its own lines, or its lines with an hour; null for the whole day (the Today tab) and for no day
@@ -48,6 +54,7 @@ export interface PadState {
   archive: boolean          // the Archive shown in place of the pad: `rows` is the archived lines, alive, the newest archive first (scopeArchive)
   archiveOlder: boolean     // whether the Archive shows the archives from before its first 30 days too
   laterTurned: readonly string[] // Later's groups (NOW, or a day) whose fold was turned from how it starts: a day ahead starts folded, Now open. This device's, while the app is open
+  laterPart: LaterPart      // which of Later's two tabs `rows` is while `later` is on (Kevin, 2026-12-11): Remind, the lines with a reminder, or Future, the lines given to a later day and the recurring items
   later: boolean            // Later shown in place of the pad: `rows` is every line with a reminder, from every pad, Now first (scopeLater)
   load: LoadState
   storageError: string | null
@@ -60,6 +67,11 @@ export interface PadState {
   future: HistoryEntry[]
   session: Session | null   // Supabase auth; null = local only
   sync: SyncStatus | null   // null until the engine runs
+  // A sign-in on a device that has not yet read the account whole: the first sync is running
+  // (or failed and waits), and the apps draw nothing but a note until it is over (sync.ts).
+  joining: boolean
+  // While joining: how many of the account's rows the first sync has read so far.
+  pulled: number
 }
 
 export const SEED_KEY = 'seed.rows'
@@ -140,6 +152,7 @@ export const usePad = create<PadState>(() => ({
   rows: {},
   padId: null,
   zoomId: null,
+  focused: null,
   slotId: null,
   dayId: null,
   partId: null,
@@ -149,6 +162,7 @@ export const usePad = create<PadState>(() => ({
   archive: false,
   archiveOlder: false,
   later: false,
+  laterPart: 'remind',
   laterTurned: [],
   load: 'loading',
   storageError: null,
@@ -161,6 +175,8 @@ export const usePad = create<PadState>(() => ({
   future: [],
   session: null,
   sync: null,
+  joining: false,
+  pulled: 0,
 }))
 
 const get = usePad.getState
@@ -201,6 +217,12 @@ export function setOnEmptied(fn: (() => void) | null) {
 // Later stands where the pad does too (Kevin, 2026-12-09).
 function view(all: Rows, padId: PadId, zoomId: string | null = get().zoomId, slotId: string | null = get().slotId, dayId: string | null = get().dayId, archive: boolean = get().archive, later: boolean = get().later): Rows {
   if (slotId !== null) return slotRows(all, slotId)
+  // Focus stands where the zoom does (its first line is the zoom's id while it is on).
+  const focused = get().focused
+  if (zoomId !== null && focused && focused[0] === zoomId) {
+    const lines = scopeFocus(all, focused)
+    if (lines.roots.length > 0) return lines.rows
+  }
   if (zoomId !== null && isLive(all[zoomId])) return scopeNode(all, zoomId)
   if (dayId !== null) return slotRows(all, dayId)
   if (archive) return archiveView(all).rows
@@ -224,8 +246,8 @@ function archiveView(all: Rows): ArchiveView {
 // apply hands back to unscopeLater.
 let shownLater: LaterView | null = null
 function laterView(all: Rows): LaterView {
-  // (With the day's key: the lines given to a later day and the templates are under Later's own.)
-  shownLater = scopeLater(all, dayClock().day, dayKeyNow())
+  // (One of its two tabs: Remind is Later's own lines, Future the later days' and the templates.)
+  shownLater = scopeLater(all, dayClock().day, dayKeyNow(), get().laterPart)
   return shownLater
 }
 // Later's view as it is on screen (its headings); null when Later is not what is shown.
@@ -297,14 +319,14 @@ export function setArchivedShown(on: boolean, where?: 'hour' | 'day') {
 // How many archived lines the hour or day on screen has, shown or not: what the toggle says.
 export function archivedInView(s: Pick<PadState, 'all' | 'slotId' | 'zoomId' | 'dayId'> = get()): number {
   const key = shownSlot(s)
-  return key === null ? 0 : scopeSlot(s.all, key).archived.size
+  return key === null ? 0 : slotArchived(s.all, key).size
 }
 // How many crossed-out lines the hour or day on screen has left to archive: what "Archive N
 // completed" says there. Its archived lines are rows of the view too, and are left out.
 export function doneInView(s: Pick<PadState, 'all' | 'rows' | 'slotId' | 'zoomId' | 'dayId'> = get()): number {
   const key = shownSlot(s)
   if (key === null) return 0
-  const gone = scopeSlot(s.all, key).archived
+  const gone = slotArchived(s.all, key)
   return Object.values(s.rows).filter((r) => r.deletedAt === null && r.done && !gone.has(r.id)).length
 }
 
@@ -427,11 +449,13 @@ export function dropHolds() {
 }
 
 // Write whatever differs between two versions of the table to local storage as dirty.
-export function persist(prev: Rows, next: Rows) {
-  const changed = changedRows(prev, next)
+// `known`: the rows that differ, from a caller that has them and whose `next` has every row
+// of `prev` (commit); the two tables are not read then.
+export function persist(prev: Rows, next: Rows, known?: readonly NodeRow[]) {
+  const changed = known ? [...known] : changedRows(prev, next)
   // Undoing an insert leaves the row out of `next` entirely; storage still has it, so
   // write a tombstone (a redo brings it back with a newer updatedAt).
-  for (const id in prev) {
+  if (!known) for (const id in prev) {
     if (!(id in next)) {
       const now = clock.tick()
       changed.push({ ...prev[id]!, deletedAt: now, trashed: true, updatedAt: now })
@@ -449,12 +473,20 @@ export function persist(prev: Rows, next: Rows) {
 // `coalesce` lets a run of keystrokes on one node share a single undo entry. The op sees
 // the scoped pad; its changed rows are put back in table terms before they are saved.
 let lastCoalesce: { key: string; at: number } | null = null
+// The time of day the store goes by for "has this hour passed": the device's, unless a test says.
+let wallClock: () => Date = () => new Date()
+export function setWallClock(fn: (() => Date) | null) {
+  wallClock = fn ?? (() => new Date())
+}
 // The next edit starts a new undo entry even if it would have merged (after an undo or redo).
 export function breakCoalesce() {
   lastCoalesce = null
 }
-export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string } = {}): Rows {
+// `give`: the when each line the op makes at the top of a day's view or of Later is to take,
+// by its id (filled by the op itself: the floating + dropped at the top of a section).
+export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string; give?: ReadonlyMap<string, When> } = {}): Rows {
   const { rows, all, padId, zoomId, slotId, dayId, archive, later } = get()
+  if (focusShown()) return applyFocused(fn, opts)
   const zoomed = zoomId !== null && isLive(all[zoomId])
   const root = zoomed ? zoomId : padId
   // An hour, or a day: both are lines from every pad.
@@ -465,28 +497,75 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
     log(`op:${label}`, { changed: 0 })
     return rows
   }
+  const viewed = changedRows(rows, next)
   // An hour's lines go back to the pads they came from; a pad's or a zoom's to their one root.
   const changed = key !== null
-    ? unscopeSlot(all, key, slotViewFor(all, key), changedRows(rows, next), padId)
+    ? unscopeSlot(all, key, slotViewFor(all, key), viewed, padId, opts.give ?? null)
     : archive && !zoomed
       // The Archive's lines stay where they are, archived; a removed one is deleted.
-      ? unscopeArchive(all, shownArchive && shownArchive.rows === rows ? shownArchive : archiveView(all), changedRows(rows, next))
+      ? unscopeArchive(all, shownArchive && shownArchive.rows === rows ? shownArchive : archiveView(all), viewed)
     : later && !zoomed
       // Later's lines stay in their pads; a move among them changes Later's own order.
-      ? unscopeLater(all, shownLater && shownLater.rows === rows ? shownLater : laterView(all), changedRows(rows, next), dayClock().day, ctx.now)
+      ? unscopeLater(all, shownLater && shownLater.rows === rows ? shownLater : laterView(all), viewed, dayClock().day, ctx.now, opts.give ?? null)
       // (A held line stays where its move put it, whatever the op did to its place here.)
       // (And a line of the Inbox's bottom section keeps its real place in the Inbox: its rank there is the view's.)
-      : changedRows(rows, next).map((r) =>
+      : viewed.map((r) =>
           !zoomed && holds.has(r.id) && all[r.id] ? { ...r, parentId: all[r.id]!.parentId, rank: all[r.id]!.rank }
           : !zoomed && r.parentId === null && all[r.id] && rows[r.id]?.parentId === null && inboxShelf()?.has(r.id) ? { ...unscopeRow(r, root), rank: all[r.id]!.rank }
           : unscopeRow(r, root))
+  // A line typed into an hour that is over is done as it is made (Kevin, 2026-12-15: an hour
+  // that has passed is a record of what was done in it). Only as it is made: reopened, it
+  // stays open, and a line found for the hour or moved into it is left as it is.
+  if (slotId !== null && slotPast(slotId, wallClock())) {
+    // (A line made under one that is still to do is left to do with it. Top down, so a
+    // pasted outline's lines are read after the line over them.)
+    const made = new Map<string, NodeRow>()
+    const order = changed.map((_, i) => i).filter((i) => !all[changed[i]!.id])
+    const depth = (r: NodeRow): number => (r.parentId !== null && made.has(r.parentId) ? 1 + depth(made.get(r.parentId)!) : 0)
+    for (const i of order) made.set(changed[i]!.id, changed[i]!)
+    order.sort((a, b) => depth(changed[a]!) - depth(changed[b]!))
+    for (const i of order) {
+      const r = changed[i]!
+      const over = r.parentId === null ? null : made.get(r.parentId) ?? all[r.parentId]
+      // (A line at the top of the hour is under nothing there, whatever it is under in its pad.)
+      const top = viewed.some((v) => v.id === r.id && v.parentId === null)
+      if (r.done || r.divider || r.deletedAt !== null || (!top && over && !over.done)) continue
+      const done = { ...r, done: true, doneAt: r.updatedAt, doing: false }
+      changed[i] = done
+      made.set(r.id, done)
+    }
+  }
   for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
   // (Or the Archive's: a move there is not kept.)
   // An hour's view can leave nothing to write (a move among its lines: it keeps no order).
   if (changed.length === 0) return rows
   const nextAll: Record<string, NodeRow> = { ...all }
   for (const r of changed) nextAll[r.id] = r
-  commit(all, nextAll, label, opts.coalesce)
+  commit(all, nextAll, label, opts.coalesce, false, { changed, viewed, rows, next })
+  return get().rows
+}
+
+// The same while a few lines are focused: the op sees them at the top level, and its rows go
+// back where they live (unscopeFocus). A line it left at the top level is focused with them.
+function applyFocused(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string }): Rows {
+  const { rows, all, focused } = get()
+  const next = fn(rows, ctx)
+  const label = opts.label ?? 'op'
+  if (next === rows) {
+    log(`op:${label}`, { changed: 0 })
+    return rows
+  }
+  const viewed = changedRows(rows, next)
+  const changed = unscopeFocus(all, { rows, roots: focusRoots(all, focused!) }, viewed, next)
+  for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
+  const tops = focusAfter(next)
+  if (tops.length > 0 && (tops.length !== focused!.length || tops.some((id, i) => id !== focused![i]))) set({ focused: tops, zoomId: tops[0]! })
+  if (changed.length === 0) return rows
+  const nextAll: Record<string, NodeRow> = { ...all }
+  for (const r of changed) nextAll[r.id] = r
+  commit(all, nextAll, label, opts.coalesce, false, { changed, viewed, rows, next })
+  // Nothing of it is left (its last line was archived): the focus is over.
+  if (focusShown() && focusRoots(get().all, get().focused!).length === 0) closeFocus()
   return get().rows
 }
 
@@ -516,9 +595,9 @@ function tombstone(r: NodeRow): NodeRow {
 
 // The rows an edit placed somewhere (new, moved, pinned or unpinned, made or unmade a pad,
 // archived): the ones whose sibling groups settlePins has to look at. A text edit has none.
-function placed(all: Rows, nextAll: Rows): string[] {
+function placed(all: Rows, changed: readonly NodeRow[]): string[] {
   const out: string[] = []
-  for (const r of changedRows(all, nextAll)) {
+  for (const r of changed) {
     const b = all[r.id]
     if (!b || b.parentId !== r.parentId || b.rank !== r.rank || b.pinned !== r.pinned || b.pad !== r.pad || b.deletedAt !== r.deletedAt) out.push(r.id)
   }
@@ -534,16 +613,35 @@ export function setClassifier(fn: Classifier | null, key = 'emoji') {
   else classifiers.delete(key)
 }
 
-function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold = false) {
+// `from`: what `apply` knows of the edit, so a key typed in a line does not have the whole
+// table read over and over (2026-12-14: with 10,000 rows every step below that asked "what
+// changed" took a few ms of each key). `changed` is every row of `edited` that is not `all`'s;
+// `rows` and `next` are the view the op was given and the one it answered with, and `viewed`
+// the rows of `next` that are not `rows`'s.
+function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold = false, from?: { changed: readonly NodeRow[]; viewed: readonly NodeRow[]; rows: Rows; next: Rows }) {
   const { past, padId } = get()
+  // The rows that differ from `all`'s, read off `from` while the table is still the one it
+  // was made for, and off the two tables once a step below has made another.
+  let diffOf: Rows | null = null
+  let diffRows: NodeRow[] = []
+  const diff = (table: Rows): NodeRow[] => {
+    if (table !== diffOf) {
+      diffRows = from && table === edited ? from.changed.filter((r) => all[r.id] !== r) : changedRows(all, table)
+      diffOf = table
+    }
+    return diffRows
+  }
+  // Words typed in a line and nothing else: the table keeps its outline (core's sameOutline),
+  // so what the steps below and the screens make from the whole table is not made again.
+  if (from && from.changed.length > 0 && from.changed.every((r) => wordsOnly(all[r.id], r))) sameOutline(edited, all)
   // Pins stay first in their pad, and only a pad's top-level line stays pinned (pins.ts):
   // a drag or a paste that breaks that is put right in the same step, so one undo takes it back.
-  const moved = placed(all, edited)
+  const moved = placed(all, diff(edited))
   let nextAll = moved.length ? settlePins(edited, ctx, moved) : edited
   // A line typed (or made) with a pad's emoji in front goes to that pad, and one
   // with an hour in front in that hour, in the same step (moveByEmoji in core, handed in from the hours side).
   if (classifiers.size) {
-    const typed = changedRows(all, nextAll).filter((r) => r.text !== all[r.id]?.text).map((r) => r.id)
+    const typed = diff(nextAll).filter((r) => r.text !== all[r.id]?.text).map((r) => r.id)
     // Twice, so either one can come first: "3pm 💻 call" and "💻 3pm call" both read.
     if (typed.length) {
       const before = nextAll
@@ -552,25 +650,25 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
       if (typed.some((id) => nextAll[id]?.parentId !== before[id]?.parentId)) hold = true
     }
   }
-  const dued = changedRows(all, nextAll).filter((r) => r.due || all[r.id]?.due).map((r) => r.id)
+  const dued = diff(nextAll).filter((r) => r.due || all[r.id]?.due).map((r) => r.id)
   // A recurring item's template is out for good at the top level of its pad, or it is no template (repeat.ts).
   // (A line whose hour changed is looked at too: under a template its hours are kept with no day.)
-  const houred = changedRows(all, nextAll).filter((r) => r.slot !== (all[r.id]?.slot ?? null)).map((r) => r.id)
+  const houred = diff(nextAll).filter((r) => r.slot !== (all[r.id]?.slot ?? null)).map((r) => r.id)
   if (moved.length || dued.length || houred.length) nextAll = settleRepeats(nextAll, ctx, [...moved, ...dued, ...houred])
   // A recurring item's instance crossed out (or archived): the next one is made now, given
   // to its day, so Today lists it under Upcoming; one undo takes both back (repeat.ts).
-  const ended = changedRows(all, nextAll).filter((r) => r.origin && (r.done !== (all[r.id]?.done ?? false) || r.deletedAt !== (all[r.id]?.deletedAt ?? null))).map((r) => r.origin!)
+  const ended = diff(nextAll).filter((r) => r.origin && (r.done !== (all[r.id]?.done ?? false) || r.deletedAt !== (all[r.id]?.deletedAt ?? null))).map((r) => r.origin!)
   if (ended.length) {
     const { day, start } = dayClock()
     nextAll = spawnUpcoming(nextAll, ctx, day, start, ended, true)
   }
   // A line that came back from a boomerang keeps its dot until it is touched: any edit to
   // the row takes the dot off, in the same step.
-  for (const r of changedRows(all, nextAll)) {
+  for (const r of diff(nextAll)) {
     if (r.fresh && all[r.id]?.fresh) nextAll = { ...nextAll, [r.id]: { ...r, fresh: false } }
   }
   const now = Date.now()
-  const changed = changedRows(all, nextAll)
+  const changed = diff(nextAll)
   const merge = coalesce !== undefined && lastCoalesce?.key === coalesce && now - lastCoalesce.at < 1500 && past.length > 0
   lastCoalesce = coalesce !== undefined ? { key: coalesce, at: now } : null
   let entry: HistoryEntry
@@ -590,7 +688,23 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
   }
   const newPast = merge ? [...past.slice(0, -1), entry] : [...past.slice(-UNDO_LIMIT + 1), entry]
   if (hold) holdMoved(all, nextAll)
-  const shown = view(nextAll, padId)
+  // Words typed in a line and nothing else: the table keeps its outline (the lists of pads and
+  // the counts are not made again), and what is on screen is what the op answered with, so the
+  // view is not made again from the whole table either.
+  const words = changed.length > 0 && changed.every((r) => wordsOnly(all[r.id], r))
+  if (words) sameOutline(nextAll, all)
+  const asTyped = words && !hold && from !== undefined && from.rows === get().rows && from.viewed.length === changed.length && sameWords(from.viewed, from.rows, nextAll)
+  if (asTyped) {
+    // (The Archive's and Later's views are known by the rows they were made with.)
+    if (shownArchive && shownArchive.rows === from!.rows) shownArchive = { ...shownArchive, rows: from!.next }
+    if (shownLater && shownLater.rows === from!.rows) shownLater = { ...shownLater, rows: from!.next }
+    // (An hour's or a day's view, when what is on screen is all of it: the next key's rows are
+    // written back through it.)
+    const key = shownSlot()
+    const was = key !== null ? scopeSlot(all, key) : null
+    if (key !== null && was!.rows === from!.rows) keepSlotView(nextAll, key, { ...was!, rows: from!.next })
+  }
+  const shown = asTyped ? from!.next : view(nextAll, padId)
   // A line an edit took out of the view (given a day in the Inbox, say) is let go of.
   const { selection, anchorId, focusId } = get()
   const gone = selection.some((id) => !(id in shown))
@@ -600,7 +714,14 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
     merged: merge,
     undoDepth: newPast.length,
   })
-  persist(all, nextAll)
+  persist(all, nextAll, from && nextAll === edited ? changed : undefined)
+}
+
+// Whether the rows a view changed are, word for word, the rows the table now has for them.
+// (And in the view too they differ from what was on screen by their words alone: a move among
+// the lines of a pad's bottom sections changes the view and leaves the table as it was.)
+function sameWords(viewed: readonly NodeRow[], before: Rows, table: Rows): boolean {
+  return viewed.every((v) => wordsOnly(before[v.id], v) && table[v.id] !== undefined && table[v.id]!.text === v.text && table[v.id]!.updatedAt === v.updatedAt)
 }
 
 // The lines under the hand that a move just gave another parent, in a pad shown as itself:
@@ -878,6 +999,51 @@ export function unfoldFor(id: string) {
   if (section) cmdFoldSection(section, false)
 }
 
+// A heading of the view on screen, as a drop names it: a section of the day, or one of
+// Later's groups (NOW, or a day). `headKey` is the same in one word, for an element or a key.
+export interface SectionRef {
+  section: DaySection
+  group?: string
+}
+export function headKey(h: SectionRef): string {
+  return h.group === undefined ? h.section : `group:${h.group}`
+}
+export function parseHeadKey(key: string): SectionRef {
+  return key.startsWith('group:') ? { section: 'away', group: key.slice(6) } : { section: key as DaySection }
+}
+// The top of a section of Today or of Later, for a line made there (the floating + dropped
+// under its heading; Kevin, 2026-12-11): where it goes, over the section's first line
+// whether the section is folded or not, and the when it takes, which is the section's. In
+// Today that is the first line's: its hour, the night, the day it was left over from. In
+// Later it is the group's day. null when the view on screen has no such section (Later's
+// Now is the exception: with nothing in it yet, its top is over the first group there is).
+export function sectionTop(into: SectionRef, s: PadState = get()): { placement: Placement; when: When | null } | null {
+  if (s.zoomId !== null || s.slotId !== null) return null
+  const tops = childrenOf(buildIndex(s.rows), null)
+  const before = (first: NodeRow | undefined): Placement => {
+    const at = first ? tops.indexOf(first) : tops.length
+    return { parentId: null, afterId: tops[at - 1]?.id ?? null }
+  }
+  const day = parseDayKey(s.dayId)
+  if (day) {
+    if (into.group !== undefined) return null
+    const first = tops.find((r) => daySection(r, day) === into.section)
+    if (!first) return null
+    return { placement: before(first), when: first.slot && !first.repeat ? { slot: first.slot } : null }
+  }
+  const view = laterOnScreen(s)
+  if (!view) return null
+  if (into.group === undefined) {
+    const first = tops.find((r) => view.extra.get(r.id) === into.section)
+    return first ? { placement: before(first), when: null } : null
+  }
+  const today = dayClock().day
+  const first = tops.find((r) => view.groups.get(r.id) === into.group)
+  if (first) return { placement: before(first), when: { due: into.group === NOW ? today : into.group } }
+  if (into.group !== NOW) return null
+  return { placement: before(tops.find((r) => view.groups.has(r.id) || view.extra.get(r.id) === 'recurring')), when: { due: today } }
+}
+
 // The day moved on (its start passed, or the setting changed): the day on screen follows.
 export function refreshDay() {
   const { dayId, partId, all, padId, load } = get()
@@ -912,12 +1078,14 @@ export function openArchive() {
 // then the days ahead (scopeLater in core). A fixed tab of the Pads side, after the Inbox:
 // the pad's own editor draws it and its commands edit the lines, which stay in their pads.
 // Opening a pad, Today or the Archive ends it. Not remembered: the app opens on a pad.
-export function openLater() {
+// `part` is which of its two tabs (Kevin, 2026-12-11): Remind, the lines with a reminder, or
+// Future, the lines given to a later day and the recurring items.
+export function openLater(part: LaterPart = 'remind') {
   const { all, padId } = get()
-  if (laterShown()) return
-  log('pad:open', { padId: 'later' })
+  if (laterShown() && get().laterPart === part) return
+  log('pad:open', { padId: part })
   todayTab = false
-  set({ later: true, archive: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null })
+  set({ later: true, laterPart: part, archive: false, editing: null, selection: [], anchorId: null, focusId: null, zoomId: null, slotId: null, dayId: null, partId: null })
   set({ rows: view(all, padId, null, null, null, false, true) })
 }
 // Back from Later to the pad that was under it (Later is a tab of the Today screen, which
@@ -940,7 +1108,41 @@ export function setArchiveOlder(on: boolean) {
 export function zoomTo(id: string | null) {
   const { all, padId } = get()
   const zoomId = id !== null && isLive(all[id]) ? id : null
+  set({ focused: null })
   set({ zoomId, slotId: null, rows: view(all, padId, zoomId, null), editing: null, selection: [], anchorId: null, focusId: null })
+}
+
+// Whether a few lines are focused: on screen alone, with what is under them.
+export function focusShown(s: Pick<PadState, 'focused' | 'zoomId'> = get()): boolean {
+  return s.focused !== null && s.zoomId !== null && s.focused[0] === s.zoomId
+}
+// Focus on these lines (the ones under another of them come along with it): they are shown
+// alone, at the top level, each with its sub items, and the pad's own commands edit them.
+// It stands over whatever was on screen, as a zoom does: an open hour ends, and its screen
+// takes the view back when the focus is over. The line being typed in keeps the caret when
+// it is one of them. Returns false when none of the lines is there.
+export function openFocus(ids: readonly string[]): boolean {
+  const { all, padId, editing } = get()
+  const focused = focusRoots(all, ids)
+  if (focused.length === 0) return false
+  log('focus:open', { n: focused.length })
+  set({ focused, zoomId: focused[0]!, slotId: null })
+  const rows = view(all, padId, focused[0]!, null)
+  set({ rows, editing: editing && editing.id in rows ? { ...editing, rev: editing.rev + 1 } : null, selection: [], anchorId: null, focusId: null })
+  return true
+}
+// Leave the focus: back to what it stood over (the pad, a day, Later, the Archive). The line
+// being typed in keeps the caret when it is on screen there too.
+export function closeFocus() {
+  if (get().focused === null) return
+  const on = focusShown()
+  set({ focused: null })
+  if (!on) return
+  log('focus:close')
+  const { all, padId, editing } = get()
+  set({ zoomId: null })
+  const rows = view(all, padId, null, null)
+  set({ rows, editing: editing && editing.id in rows ? { ...editing, rev: editing.rev + 1 } : null, selection: [], anchorId: null, focusId: null })
 }
 
 // Show one hour's lines as if the hour were a pad (null: back to the pad): the lines put in
@@ -989,6 +1191,11 @@ export function setAll(all: Rows, extra: Partial<PadState> = {}) {
   const stillThere = padId === null || isPadNode(all[padId])
   const nextPad = stillThere ? padId : null
   // The same for a zoomed line (an undo can take a new item away while its card is open).
+  // The focused lines that are still there stay focused; with none left the focus is over.
+  if (focusShown()) {
+    const focused = focusRoots(all, get().focused!)
+    set({ focused: focused.length > 0 ? focused : null, zoomId: focused[0] ?? null })
+  }
   const zoomId = get().zoomId !== null && isLive(all[get().zoomId!]) ? get().zoomId : null
   set({ all, padId: nextPad, zoomId, rows: view(all, nextPad, zoomId), ...extra })
   if (!stillThere) void local.setMeta(PAD_KEY, '').catch(() => {})

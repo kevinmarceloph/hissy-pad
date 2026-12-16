@@ -11,8 +11,12 @@ export const isDesk = (page: Page): boolean => (page.viewportSize()?.width ?? 0)
 export const toList = async (page: Page) => {
   if (isDesk(page)) return
   const back = page.getByRole('button', { name: 'All pads' })
+  const list = page.getByRole('navigation', { name: 'Pads' })
+  // The app starts a moment after the page has loaded (src/boot.ts), so wait for one of the
+  // two screens before asking which it is.
+  await expect(back.or(list)).toBeVisible()
   if (await back.isVisible()) await back.click()
-  await expect(page.getByRole('navigation', { name: 'Pads' })).toBeVisible()
+  await expect(list).toBeVisible()
 }
 
 // A pad's item in the list of pads.
@@ -47,19 +51,19 @@ export const expectMode = (page: Page, name: string) =>
 export const goPads = (page: Page) =>
   isDesk(page) ? padTab(page, /^Inbox/).click() : page.getByRole('button', { name: 'Pads', exact: true }).click()
 
-// To Later: an item of the sidebar under Today (2026-12-11), and with no sidebar the Today
-// screen's other tab (2026-12-10; one of the pads' tabs before).
+// To Later's lines, the ones with a reminder: Remind (2026-12-11; Later for a day before),
+// an item of the sidebar under Today, and with no sidebar a tab of the Today screen.
 export const goLater = async (page: Page) => {
-  if (isDesk(page)) await page.getByRole('button', { name: 'Later', exact: true }).click()
+  if (isDesk(page)) await page.getByRole('button', { name: 'Remind', exact: true }).click()
   else {
     await page.getByRole('button', { name: 'Today', exact: true }).click()
-    await page.getByRole('tab', { name: /^Later/ }).click()
+    await page.getByRole('tab', { name: /^Remind/ }).click()
   }
   await openLaterDays(page)
 }
-// Later is the screen that is up.
+// Remind is the screen that is up.
 export const expectLater = (page: Page) =>
-  isDesk(page) ? expectMode(page, 'Later') : expect(page.getByRole('tab', { name: /^Later/ })).toHaveAttribute('aria-selected', 'true')
+  isDesk(page) ? expectMode(page, 'Remind') : expect(page.getByRole('tab', { name: /^Remind/ })).toHaveAttribute('aria-selected', 'true')
 // Today says how many of its lines wait for an hour (`n`: a number, or its pattern): beside
 // its item in the sidebar, and on its tab where there is none.
 export const expectWaiting = (page: Page, n: string) =>

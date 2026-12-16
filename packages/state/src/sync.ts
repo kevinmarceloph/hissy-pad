@@ -2,14 +2,14 @@
 // session exists; then every local change, realtime event, reconnect or tab focus asks the
 // engine to sync.
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import { createSyncEngine, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
+import { createSyncEngine, CURSOR_KEY, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
 import { createSupabaseRemote } from './remote'
-import { applyAll, clock, forgetSeed, getLocalStore, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, usePad } from './store'
-import { remove } from '@hissypad/core'
+import { clock, forgetSeed, getLocalStore, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, usePad } from './store'
 import { log, rowBrief } from './log'
-import { untouchedSeed } from './sample'
-import { refreshHours, startHoursSync, stopHoursSync } from './hours'
+import { SAMPLE_TEXTS } from './sample'
+import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hours'
 import { deliverBoomerangs } from './boomerang'
+import { setSyncPlan, syncPaused, syncStatus, type SyncStatus as Plan } from './billing'
 
 let engine: SyncEngine | null = null
 let detachWindow: (() => void) | null = null
@@ -23,18 +23,39 @@ export function setSyncTriggers(t: SyncTriggers) {
 }
 
 // A device that started with the welcome sample and then signs in to an account that
-// already has a pad: the sample rows nobody touched are removed so they do not pile onto
-// the real pad. Lines the person edited stay, and so does whatever holds a line that is not
-// the sample's (a line typed under the sample's Today): removing a row removes what is under
-// it (`untouchedSeed`). Returns whether the sample is dealt with.
-function dropUntouchedSeed(seed: Record<string, string> | null, incoming: readonly NodeRow[]): boolean {
+// already has a pad: the sample rows nobody touched are forgotten, as if they had never been
+// (Kevin, 2026-12-12; removed as deleted lines before, which were then pushed, so the sample
+// was in the account's Deleted and in its history). The pull comes before the push, so the
+// server has never seen them, and only a row that still waits to be pushed is forgotten: one
+// the server has is the account's. A sample line is the sample's while it says what it said:
+// crossed out, moved or deleted to try the app, it still goes. A line whose words the person
+// changed stays, and so does whatever holds a line that is not the sample's (a line typed
+// under the sample's Today). `seed` is what SEED_KEY held (the sample's ids). Returns whether the sample is dealt with.
+async function dropUntouchedSeed(seed: Record<string, string> | null, incoming: readonly NodeRow[]): Promise<boolean> {
   if (!seed) return false
   const foreign = incoming.some((r) => !(r.id in seed))
   if (!foreign) return false
-  const untouched = untouchedSeed(usePad.getState().all, seed)
-  if (untouched.length) {
-    applyAll((r, ctx) => remove(r, ctx, untouched, true), { label: 'dropSeed' })
-    log('seed:dropped', { n: untouched.length })
+  const local = getLocalStore()
+  const waiting = new Set(await local.dirtyIds())
+  const rows = usePad.getState().all
+  const untouched = (r: NodeRow | undefined): boolean => r !== undefined && r.id in seed && waiting.has(r.id) && SAMPLE_TEXTS.has(r.text)
+  const keep = new Set<string>()
+  for (const r of Object.values(rows)) {
+    if (untouched(r) || r.deletedAt !== null) continue
+    let cur: string | null = r.id
+    while (cur && !keep.has(cur)) {
+      keep.add(cur)
+      cur = rows[cur]?.parentId ?? null
+    }
+  }
+  const gone = Object.keys(seed).filter((id) => untouched(rows[id]) && !keep.has(id))
+  if (gone.length) {
+    const all = { ...rows }
+    for (const id of gone) delete all[id]
+    // No undo step may hold one: an undo would write it back as a line of the account.
+    setAll(all, { past: [], future: [] })
+    await local.forget(gone)
+    log('seed:forgotten', { n: gone.length })
   }
   return true
 }
@@ -56,7 +77,7 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
     if (!cur || r.updatedAt >= cur.updatedAt) all[r.id] = r
   }
   setAll(all)
-  const dropped = dropUntouchedSeed(seed, incoming)
+  const dropped = await dropUntouchedSeed(seed, incoming)
   settleFixed()
   // Keep the selection and the editing line only if they are still in the pad shown
   // (a remote tombstone, or a move to another pad, takes them out).
@@ -71,25 +92,102 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
   if (dropped) await forgetSeed()
 }
 
-export function startSync(remote: Remote, opts: { pageSize?: number } = {}) {
+// A sign-in is over once this device has read the account whole, one time (Kevin,
+// 2026-12-12: "the initial sync after login to be fully blocking: don't show anything").
+// JOINED_KEY holds the user whose account this device has read. Until then `joining` is true
+// in the store and each app draws a note in place of everything; a first sync that fails
+// keeps it up (the note says why, and the engine tries again when the app wakes).
+export const JOINED_KEY = 'sync.joined'
+
+// The line under "Getting your pad…": how many rows have been read so far (`pulled` in the
+// store), nothing before the first page is in. Lines, pads and archived ones alike, so "items".
+export function joiningCount(pulled: number): string {
+  if (pulled <= 0) return ''
+  return `${pulled.toLocaleString('en-US')} ${pulled === 1 ? 'item' : 'items'} so far`
+}
+
+export async function hasJoined(userId: string): Promise<boolean> {
+  try {
+    const local = getLocalStore()
+    const who = await local.getMeta(JOINED_KEY)
+    if (who !== null) return who === userId
+    // A device signed in by a build from before has no note of it, but a cursor: it has pulled.
+    if ((await local.getMeta(CURSOR_KEY)) === null) return false
+    await local.setMeta(JOINED_KEY, userId)
+    return true
+  } catch {
+    return true // storage that cannot say must not shut the app
+  }
+}
+
+// The first sync went through: the note of it, the sample is dealt with for good (kept by a
+// new account, which has it now; it must not be taken away when another device writes), and
+// the Hours rows are waited for a little, so the day starts where the account says.
+async function joined(userId: string, mine: SyncEngine) {
+  const local = getLocalStore()
+  await local.setMeta(JOINED_KEY, userId).catch(() => {})
+  await forgetSeed()
+  await Promise.race([hoursSynced(), new Promise((r) => setTimeout(r, 8000))])
+  if (engine !== mine) return
+  log('sync:joined')
+  usePad.setState({ joining: false })
+  void deliverBoomerangs().catch(() => {})
+}
+
+// The account's plan, read when a session starts, when the app wakes, and when the server
+// has refused a push (a trial that ran out while the app was open). One that could not be
+// read leaves the last answer standing. When sync is no longer paused, what waited is sent.
+let planClient: Pick<SupabaseClient, 'rpc'> | null = null
+let planReadAt = 0
+export async function refreshPlan(): Promise<void> {
+  const client = planClient
+  if (!client) return
+  planReadAt = Date.now()
+  const status = await syncStatus(client)
+  // Signed out, or in as someone else, while it was read.
+  if (client !== planClient) return
+  if (status) planRead(status)
+}
+// The plan as something else read it (Settings > Sync).
+export function planRead(status: Plan) {
+  if (!setSyncPlan(status)) return
+  log('sync:resumed')
+  engine?.requestSync()
+  void refreshHours()
+}
+const PLAN_EVERY = 60_000
+
+export function startSync(remote: Remote, opts: { pageSize?: number; join?: string } = {}) {
   stopSync()
-  engine = createSyncEngine({
+  let join = opts.join ?? null
+  const mine = (engine = createSyncEngine({
     local: getLocalStore(),
     remote,
     clock,
     getRows: () => usePad.getState().all,
     ...(opts.pageSize ? { pageSize: opts.pageSize } : {}),
     applyRemote: mergeRemote,
+    mayPush: () => !syncPaused(),
+    onPulled: (n) => {
+      if (join !== null) usePad.setState({ pulled: n })
+    },
     onStatus: (status: SyncStatus) => {
       const prev = usePad.getState().sync
       if (!prev || prev.state !== status.state || prev.pending !== status.pending || prev.error !== status.error) log('sync:status', status)
       usePad.setState({ sync: status })
+      if (status.state === 'error' && !syncPaused() && Date.now() - planReadAt > PLAN_EVERY) void refreshPlan()
+      if (join !== null && status.state === 'idle' && status.lastSyncAt !== null) {
+        const who = join
+        join = null
+        void joined(who, mine)
+      }
     },
-  })
+  }))
   setOnLocalChange(() => engine?.requestSync())
   detachWindow = triggers(() => {
     void engine?.sync()
     void deliverBoomerangs().catch(() => {})
+    void refreshPlan()
   })
   engine.start()
 }
@@ -124,30 +222,42 @@ export function refresh(): Promise<void> {
 }
 
 // Follow auth: a session starts the engine for that user, sign-out stops it.
-export function bindAuth(client: SupabaseClient | null) {
+// `arriving`: the app was opened by a sign-in's way back (the link's tokens are in the
+// address), so nothing is drawn while the session is read either.
+export function bindAuth(client: SupabaseClient | null, arriving = false) {
   if (!client) return
-  const apply = (session: Session | null) => {
-    usePad.setState({ session })
+  if (arriving) usePad.setState({ joining: true })
+  let turn = 0
+  const apply = async (session: Session | null) => {
+    const n = ++turn
+    const joining = session !== null && !(await hasJoined(session.user.id))
+    if (n !== turn) return
+    usePad.setState({ session, joining, pulled: 0 })
+    planClient = session ? client : null
+    if (!session) setSyncPlan(null)
     if (session) {
-      startSync(createSupabaseRemote(client, session.user.id))
+      void refreshPlan()
+      startSync(createSupabaseRemote(client, session.user.id), joining ? { join: session.user.id } : {})
       startHoursSync(client, session.user.id)
     } else {
       stopSync()
       stopHoursSync()
     }
   }
-  void client.auth.getSession().then(({ data }) => apply(data.session))
+  void client.auth.getSession().then(({ data }) => apply(data.session), () => apply(null))
   client.auth.onAuthStateChange((_event, session) => {
     const cur = usePad.getState().session
     if (session?.user.id === cur?.user.id && session?.access_token === cur?.access_token) return
-    apply(session)
+    void apply(session)
   })
 }
 
 // The one-line sync status both apps print under the pad. `online` is the platform's own
 // reading of the network; without one, pass true.
-export function syncLine(sync: SyncStatus | null, online = true): string {
+// `paused`: the account's sync is not paid for (syncPaused()), so nothing is sent.
+export function syncLine(sync: SyncStatus | null, online = true, paused = false): string {
   const waiting = (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} waiting.`
+  if (paused) return sync && sync.pending > 0 ? `Sync is paused: your free days are over. ${waiting(sync.pending)}` : 'Sync is paused: your free days are over.'
   if (!online) return sync && sync.pending > 0 ? `Offline. ${waiting(sync.pending)}` : 'Offline. Changes will sync when you are back.'
   if (!sync || sync.state === 'syncing') return 'Syncing…'
   if (sync.state === 'error') return `Sync failed: ${sync.error ?? 'unknown error'}.`

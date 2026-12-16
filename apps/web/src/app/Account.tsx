@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { SITE } from '@hissypad/core'
 import { usePad } from '@hissypad/state'
 import { supabase } from '../platform/supabase'
-import { cmdDismissSyncNudge, requestSync, syncLine, syncNudgeDue, useWelcome } from '@hissypad/state'
+import { cmdDismissSyncNudge, requestSync, syncLine, syncNudgeDue, useSyncPaused, useWelcome } from '@hissypad/state'
+import { PADDLE_KEYS } from '../platform/paddle'
 import { authRedirect, isMacApp } from '../platform/os'
 import { mountTurnstile, TURNSTILE_SITE_KEY } from '../platform/turnstile'
 
 // The Mac app cannot draw Turnstile (its page is not on the site's address), so with a key its
 // email sign-in is the site's sign-in page, in the browser; the link comes back through
 // hissypad://auth as before.
-const SIGNIN_PAGE = 'https://hissypad.marcelo.ph/signin.html?to=' + encodeURIComponent('hissypad://auth')
+const SIGNIN_PAGE = SITE + '/signin.html?to=' + encodeURIComponent('hissypad://auth')
 const viaSite = () => isMacApp() && TURNSTILE_SITE_KEY !== null
 
 // Whether this build has a server to sign in to; without one Settings offers no sign-in.
@@ -23,6 +25,7 @@ export async function signOut() {
 export function Account() {
   const session = usePad((s) => s.session)
   const sync = usePad((s) => s.sync)
+  const paused = useSyncPaused()
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   // The one nudge to sign in (state/welcome.ts): once the person has typed lines worth
   // keeping, this line says where they are and offers the way. Either answer is the last.
@@ -56,12 +59,13 @@ export function Account() {
   }
   if (!session) return <span>{isMacApp() ? 'Saved on this Mac.' : 'Saved in this browser.'} Sign in from Settings to sync across devices.</span>
 
-  const line = syncLine(sync, online)
+  const line = syncLine(sync, online, paused)
 
   return (
     <span className="account">
       <span aria-live="polite">{line}</span>
       {sync?.state === 'error' && <button type="button" className="link" onClick={requestSync}>Retry</button>}
+      {paused && PADDLE_KEYS && <button type="button" className="link" onClick={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'sync' }))}>Subscribe…</button>}
       <span className="who">{session.user.email}</span>
     </span>
   )
@@ -123,7 +127,7 @@ export function SignInDialog({ dialog }: { dialog: RefObject<HTMLDialogElement |
         )}
         <div ref={challenge} className="challenge" />
         {note && <p role="status">{note}</p>}
-        <p className="signin-legal">By signing in you agree to the <a href={isMacApp() ? 'https://hissypad.marcelo.ph/terms.html' : '/terms.html'} target="_blank" rel="noopener">terms</a> and the <a href={isMacApp() ? 'https://hissypad.marcelo.ph/privacy.html' : '/privacy.html'} target="_blank" rel="noopener">privacy page</a>.</p>
+        <p className="signin-legal">By signing in you agree to the <a href={isMacApp() ? SITE + '/terms.html' : '/terms.html'} target="_blank" rel="noopener">terms</a> and the <a href={isMacApp() ? SITE + '/privacy.html' : '/privacy.html'} target="_blank" rel="noopener">privacy page</a>.</p>
         <div className="actions">
           <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
           <button type="button" onClick={google}>Continue with Google</button>

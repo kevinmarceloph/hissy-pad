@@ -57,7 +57,7 @@ describe('top bar', () => {
     const tools = [...document.querySelectorAll('.pad-head > button')].map((b) => b.getAttribute('aria-label'))
     expect(tools).toEqual(['All pads', 'Search', 'Sort'])
     await user.click(button('Sort'))
-    expect(location.hash).toBe('#sort')
+    expect(location.pathname).toBe('/sort/inbox')
     // Still the Pad mode: Sort deals the pad it was opened from.
     expect(button('Pads')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('textbox', { name: 'Line text' })).toHaveTextContent('a')
@@ -68,7 +68,7 @@ describe('top bar', () => {
     // Close, and the Pad mode's own button, go back to the pad.
     await user.click(button('Close'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
-    expect(location.hash).toBe('#pad')
+    expect(location.pathname).toBe('/pad/inbox')
     await user.click(button('Sort'))
     await user.click(button('Pads'))
     expect(screen.getByRole('tree')).toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('top bar', () => {
     expect(screen.getByRole('heading', { name: 'Inbox' })).toBeInTheDocument()
     // The way back, and a second press of the nav's Pads, both go to the list.
     await user.click(button('All pads'))
-    expect(location.hash).toBe('#pads')
+    expect(location.pathname).toBe('/pads')
     expect(screen.queryByRole('tree')).toBeNull()
     expect(screen.getByRole('heading', { name: 'Pads' })).toBeInTheDocument()
     expect(within(list()!).getAllByRole('button').map((b) => b.textContent)).toEqual(['Inbox', 'Archive', '+New pad'])
@@ -97,7 +97,7 @@ describe('top bar', () => {
     expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Archive \d+ completed$/ })).toBeNull()
     await user.click(within(list()!).getByRole('button', { name: /^Inbox/ }))
-    expect(location.hash).toBe('#pad')
+    expect(location.pathname).toBe('/pad/inbox')
     expect(screen.getByRole('tree')).toBeInTheDocument()
     await user.click(button('Pads'))
     expect(list()).not.toBeNull()
@@ -137,29 +137,28 @@ describe('top bar', () => {
     // Search is no part of it: it is at the top right of Pads (Sort has no tabs) and a row of Settings.
     expect(screen.queryByRole('button', { name: 'Search' })).toBeNull()
     await user.click(button('Hours'))
-    expect(location.hash).toBe('#hours')
+    expect(location.pathname).toBe('/hours')
     await user.click(button('Pads'))
-    expect(location.hash).toBe('#pads')
+    expect(location.pathname).toBe('/pads')
     location.hash = '#hours'
     window.dispatchEvent(new HashChangeEvent('hashchange'))
     expect(await screen.findByRole('button', { name: 'Hours', pressed: true })).toBeInTheDocument()
   })
 
-  it('the gear opens Settings and a second press goes back to where it was opened from', async () => {
+  it('the gear opens Settings, a second press stays there and Back goes to where it was opened from', async () => {
     const user = userEvent.setup()
     await mount('a')
     await user.click(button('Sort'))
     await user.click(button('Settings'))
-    expect(location.hash).toBe('#settings')
+    expect(location.pathname).toBe('/settings')
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     // A row with a dialog opens it over the screen.
     await user.click(settings().getByRole('button', { name: 'Import…' }))
     expect(screen.getByRole('dialog', { name: 'Import' })).toBeInTheDocument()
     await user.click(within(screen.getByRole('dialog', { name: 'Import' })).getByRole('button', { name: 'Cancel' }))
     await user.click(button('Settings'))
-    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
-    await user.click(button('Settings'))
+    expect(location.pathname).toBe('/settings')
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
     await user.click(settings().getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
   })
