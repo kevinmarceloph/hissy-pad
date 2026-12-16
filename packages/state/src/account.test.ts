@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { cmdDeleteAccount, configureWipe, deleteConfirmed } from './account'
+import { CANCEL_FAILED, cmdDeleteAccount, configureWipe, deleteConfirmed } from './account'
 
-const client = (error: { message: string } | null) => {
+// `sub`: the account's own subscriptions row as the server answers it; `paddle`: what the
+// function answers to { cancel: true }.
+const client = (error: { message: string } | null, sub: { data: unknown; error: unknown } = { data: null, error: null }, paddle: { data: unknown; error: unknown } = { data: { cancelled: 'now' }, error: null }) => {
   const rpc = vi.fn(async () => ({ data: null, error }))
   const signOut = vi.fn(async () => ({ error: null }))
-  return { c: { rpc, auth: { signOut } } as unknown as SupabaseClient, rpc, signOut }
+  const invoke = vi.fn(async () => paddle)
+  const from = vi.fn(() => ({ select: () => ({ maybeSingle: async () => sub }) }))
+  return { c: { rpc, from, functions: { invoke }, auth: { signOut } } as unknown as SupabaseClient, rpc, signOut, invoke }
 }
 
 describe('cmdDeleteAccount', () => {
@@ -41,6 +45,37 @@ describe('cmdDeleteAccount', () => {
     expect(signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(wipe).toHaveBeenCalled()
     configureWipe(null)
+  })
+
+  it('cancels a subscription at Paddle before the account goes', async () => {
+    const order: string[] = []
+    const { c, rpc, invoke } = client(null, { data: { status: 'active' }, error: null })
+    invoke.mockImplementation(async () => (order.push('cancel'), { data: { cancelled: 'now' }, error: null }))
+    rpc.mockImplementation(async () => (order.push('rpc'), { data: null, error: null }))
+    expect(await cmdDeleteAccount(c, async () => {})).toEqual({ ok: true })
+    expect(invoke).toHaveBeenCalledWith('paddle', { method: 'POST', body: { cancel: true } })
+    expect(order).toEqual(['cancel', 'rpc'])
+  })
+
+  it('asks Paddle nothing for an account with no subscription, or a cancelled one', async () => {
+    for (const data of [null, { status: 'canceled' }]) {
+      const { c, rpc, invoke } = client(null, { data, error: null })
+      expect((await cmdDeleteAccount(c, async () => {})).ok).toBe(true)
+      expect(invoke).not.toHaveBeenCalled()
+      expect(rpc).toHaveBeenCalledWith('delete_my_account')
+    }
+  })
+
+  it('deletes nothing when the subscription could not be cancelled or read', async () => {
+    const cases = [
+      client(null, { data: { status: 'past_due' }, error: null }, { data: null, error: { message: '502' } }),
+      client(null, { data: { status: 'paused' }, error: null }, { data: { url: 'x' }, error: null }),
+      client(null, { data: null, error: { message: 'offline' } }),
+    ]
+    for (const { c, rpc } of cases) {
+      expect(await cmdDeleteAccount(c, async () => {})).toEqual({ ok: false, error: CANCEL_FAILED })
+      expect(rpc).not.toHaveBeenCalled()
+    }
   })
 
   it('says so with no server', async () => {

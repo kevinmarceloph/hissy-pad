@@ -7,12 +7,16 @@
 //   POST /functions/v1/paddle, from the app, with a session's token:
 //     answers { url }, the account's page on Paddle's customer portal (cancel, card,
 //     invoices). 404 for an account that never subscribed.
+//   The same with { cancel: true }: the account's subscription is cancelled at Paddle, at
+//     once (the app asks before it deletes the account, which takes the row that knows the
+//     subscription with it). Answers { cancelled: 'none' | 'already' | 'now' }; 502 when
+//     Paddle did not do it, and the app then deletes nothing.
 //
 // The rows are written with the service role, so every query here names the user.
 // Secrets: PADDLE_WEBHOOK_SECRET (the destination's secret key) and PADDLE_API_KEY (a
 // sandbox key talks to the sandbox). Without the first, nothing is taken.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { apiFor, portalUrl, readEvent, signed } from './shape.ts'
+import { apiFor, asksCancel, portalUrl, readEvent, saysCanceled, signed } from './shape.ts'
 import { report, watched } from '../_shared/report.ts'
 
 const CORS = {
@@ -46,15 +50,35 @@ async function fromPaddle(req: Request): Promise<Response> {
   return json({ took: data })
 }
 
+// Cancelled at once, not at the period's end: the account is about to be gone, and nothing
+// would be left to sync. A refusal is read again, since Paddle refuses to cancel what is
+// cancelled already (our row can be an event behind).
+async function cancelNow(key: string, subscription: string): Promise<Response> {
+  const at = `${apiFor(key)}/subscriptions/${encodeURIComponent(subscription)}`
+  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }
+  const res = await fetch(`${at}/cancel`, { method: 'POST', headers, body: JSON.stringify({ effective_from: 'immediately' }), signal: AbortSignal.timeout(8000) })
+  if (res.ok && saysCanceled(await res.json())) return json({ cancelled: 'now' })
+  await res.body?.cancel().catch(() => {})
+  const seen = await fetch(at, { headers, signal: AbortSignal.timeout(8000) })
+  if (seen.ok && saysCanceled(await seen.json())) return json({ cancelled: 'already' })
+  await seen.body?.cancel().catch(() => {})
+  await report(new Error(`Paddle cancel: ${res.status}`), 'paddle', 'cancel')
+  return json({ error: 'Paddle did not cancel it' }, 502)
+}
+
 async function fromApp(req: Request): Promise<Response> {
   const bearer = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
   const db = admin()
   const { data: who, error } = await db.auth.getUser(bearer)
   if (error || !who?.user) return json({ error: 'Sign in first' }, 401)
-  const { data: row } = await db.from('subscriptions').select('customer_id, subscription_id').eq('user_id', who.user.id).maybeSingle()
-  if (!row) return json({ error: 'No subscription' }, 404)
+  const cancel = asksCancel(await req.json().catch(() => null))
+  const { data: row, error: unread } = await db.from('subscriptions').select('customer_id, subscription_id, status').eq('user_id', who.user.id).maybeSingle()
+  if (unread) throw new Error(`subscriptions: ${unread.code ?? 'failed'}`)
+  if (!row) return cancel ? json({ cancelled: 'none' }) : json({ error: 'No subscription' }, 404)
+  if (cancel && row.status === 'canceled') return json({ cancelled: 'already' })
   const key = Deno.env.get('PADDLE_API_KEY') ?? ''
   if (!key) return json({ error: 'Billing is not set up' }, 503)
+  if (cancel) return await cancelNow(key, row.subscription_id as string)
   const res = await fetch(`${apiFor(key)}/customers/${encodeURIComponent(row.customer_id as string)}/portal-sessions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },

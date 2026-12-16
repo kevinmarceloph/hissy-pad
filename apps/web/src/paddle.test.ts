@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { apiFor, portalUrl, readEvent, readSignature, signed, SIGNATURE_AGE } from '../../../supabase/functions/paddle/shape'
+import { apiFor, asksCancel, portalUrl, readEvent, saysCanceled, readSignature, signed, SIGNATURE_AGE } from '../../../supabase/functions/paddle/shape'
 
 // The Paddle function (supabase/functions/paddle) runs on Deno and has no test runner of
 // its own, so its pure half is tested from here, like capture's and the Telegram bot's.
@@ -94,5 +94,15 @@ describe('paddle: the API', () => {
     expect(portalUrl(answer('https://paddle.com.example.test/cpl_1'))).toBeNull()
     expect(portalUrl(answer('http://customer-portal.paddle.com/cpl_1'))).toBeNull()
     expect(portalUrl({})).toBeNull()
+  })
+
+  it('a cancel is asked for in so many words, and believed only from a cancelled subscription', () => {
+    expect(asksCancel({ cancel: true })).toBe(true)
+    expect(asksCancel({ cancel: 'yes' })).toBe(false)
+    expect(asksCancel({})).toBe(false)
+    expect(asksCancel(null)).toBe(false)
+    expect(saysCanceled({ data: { id: 'sub_1', status: 'canceled' } })).toBe(true)
+    expect(saysCanceled({ data: { id: 'sub_1', status: 'active' } })).toBe(false)
+    expect(saysCanceled({ error: { code: 'forbidden' } })).toBe(false)
   })
 })
