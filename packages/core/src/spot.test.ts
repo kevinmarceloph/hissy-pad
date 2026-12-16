@@ -19,6 +19,8 @@ describe('a place as an address', () => {
     ['#sort/abc', { to: 'sort', pad: 'abc' }],
     ['#sort/today', { to: 'sort', day: true }],
     ['#search', { to: 'search' }],
+    ['#focus/abc', { to: 'focus', ids: ['abc'] }],
+    ['#focus/abc,0b0c9a52-3f1e-4c62-9c57-0d2f4a1f6a11', { to: 'focus', ids: ['abc', '0b0c9a52-3f1e-4c62-9c57-0d2f4a1f6a11'] }],
     ['#deleted', { to: 'deleted' }],
     ['#settings', { to: 'settings' }],
   ]
@@ -50,7 +52,7 @@ describe('a place as an address', () => {
   })
 
   it('what is no place is left alone: a sign-in\'s way back, a typo, nothing', () => {
-    for (const hash of ['', '#', '#access_token=abc&refresh_token=def', '#error=access_denied', '#nowhere', '#today/extra', '#line', '#line/', '#pad/a/b']) {
+    for (const hash of ['', '#', '#access_token=abc&refresh_token=def', '#error=access_denied', '#nowhere', '#today/extra', '#line', '#line/', '#pad/a/b', '#focus', '#focus/', '#focus/a,,b', '#focus/a b']) {
       expect(parseSpot(hash), hash).toBeNull()
     }
   })

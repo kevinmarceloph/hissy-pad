@@ -27,7 +27,7 @@ import { CardButtons } from './CardButtons'
 import { marked } from './Row'
 import { HoursIcon, PadIcon } from './TopIcons'
 import { CrossIcon, LineIcon } from './LineIcons'
-import { cmdPickBoomerang, cmdSortMoveTo } from '@hissypad/state'
+import { cmdFocus, cmdPickBoomerang, cmdSortMoveTo, focusShown } from '@hissypad/state'
 
 const SLOP = 10 // px before a touch on the card becomes a drag
 
@@ -97,7 +97,8 @@ export function CardLine({ category, onSub, theme, children }: { category: Retur
 
 // Drawn in place of the pad, with no pad chips: the title says which pad is sorted (the one
 // it was opened from), and Close (`onClose`) is the way out.
-// `paused`: something else has the store's zoom (the new item's sheet is up), so the card
+// `paused`: something else has the store's zoom (the new item's sheet is up, or the card's
+// line is focused: its full-screen button), so the card
 // draws no sub items and leaves the zoom alone until it is back.
 // `brand`: the app's name, for the left of the first row.
 export function SortView({ theme, onOpen, onClose, paused = false, brand = null }: { theme: Theme; onOpen?: () => void; onClose?: () => void; paused?: boolean; brand?: ReactNode }) {
@@ -132,7 +133,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
     if (!paused && id && zoomId !== id) zoomTo(id)
   }, [id, zoomId, paused])
   useEffect(() => () => {
-    if (usePad.getState().zoomId !== null) zoomTo(null)
+    if (usePad.getState().zoomId !== null && !focusShown()) zoomTo(null)
   }, [])
   // The sides' settings (the day on the left, the hour on the right): the targets follow them.
   useSortSlot((st) => st.slot)
@@ -256,6 +257,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
                   { text: 'Cancel', style: 'cancel' as const },
                 ]),
               })}
+              onFocus={() => void cmdFocus([id])}
               style={s.tools}
             />
           )}

@@ -49,7 +49,7 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   const tools = (await page.locator('.card-tools .card-fab').boundingBox())!
   const first = (await page.locator('.row.card-first, .row.card-only').first().boundingBox())!
   expect(tools.y + tools.height).toBeLessThanOrEqual(first.y)
-  expect(await page.locator('.card-tools button').evaluateAll((els) => els.map((el) => el.getAttribute('title')))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to another pad or a sub-pad'])
+  expect(await page.locator('.card-tools button').evaluateAll((els) => els.map((el) => el.getAttribute('title')))).toEqual(['Put in an hour', 'Later: remind me now or on a later day', 'Move to another pad or a sub-pad', 'Focus: this line and what is under it, alone on the screen'])
   await page.getByRole('button', { name: 'Later day', exact: true }).click()
   await expect(head).toHaveAttribute('aria-label', new RegExp(`^${hourNow}, `))
   await expect(rows).toHaveCount(0)

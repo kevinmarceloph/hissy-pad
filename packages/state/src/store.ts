@@ -8,7 +8,7 @@ import type { Session } from '@supabase/supabase-js'
 import {
   buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins,
   sameOutline, wordsOnly, slotArchived, keepSlotView,
-  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopePad, scopeSlot, unscopeRow, unscopeSlot,
+  insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopeFocus, unscopeFocus, focusRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
   slotPast,
 } from '@hissypad/core'
@@ -41,6 +41,10 @@ export interface PadState {
   rows: Rows                // the current pad, live rows only, scoped (scopePad)
   padId: PadId              // null = the main pad
   zoomId: string | null     // a line shown as a pad of its own: `rows` is what is under it (the new item's card)
+  // Focus (Kevin, 2026-12-16): a few lines and what is under them, alone on the screen. `rows`
+  // is those lines at the top level, each with its sub items (scopeFocus). It stands where a
+  // zoom does, so `zoomId` is its first line while it is on: ask focusShown(), never this alone.
+  focused: readonly string[] | null
   slotId: string | null     // an hour shown as a pad of its own: `rows` is the lines put in it and what is under them (scopeSlot)
   dayId: string | null      // a day shown in place of the pad: Today, every line given to the day (scopeSlot with a day key, 'YYYY-MM-DD@6'), or one part of it
   partId: TodayPart | null  // the part of the day `dayId` shows, from Hours: its own lines, or its lines with an hour; null for the whole day (the Today tab) and for no day
@@ -127,6 +131,7 @@ export const usePad = create<PadState>(() => ({
   rows: {},
   padId: null,
   zoomId: null,
+  focused: null,
   slotId: null,
   dayId: null,
   partId: null,
@@ -191,6 +196,12 @@ export function setOnEmptied(fn: (() => void) | null) {
 // Later stands where the pad does too (Kevin, 2026-12-09).
 function view(all: Rows, padId: PadId, zoomId: string | null = get().zoomId, slotId: string | null = get().slotId, dayId: string | null = get().dayId, archive: boolean = get().archive, later: boolean = get().later): Rows {
   if (slotId !== null) return slotRows(all, slotId)
+  // Focus stands where the zoom does (its first line is the zoom's id while it is on).
+  const focused = get().focused
+  if (zoomId !== null && focused && focused[0] === zoomId) {
+    const lines = scopeFocus(all, focused)
+    if (lines.roots.length > 0) return lines.rows
+  }
   if (zoomId !== null && isLive(all[zoomId])) return scopeNode(all, zoomId)
   if (dayId !== null) return slotRows(all, dayId)
   if (archive) return archiveView(all).rows
@@ -454,6 +465,7 @@ export function breakCoalesce() {
 // by its id (filled by the op itself: the floating + dropped at the top of a section).
 export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string; give?: ReadonlyMap<string, When> } = {}): Rows {
   const { rows, all, padId, zoomId, slotId, dayId, archive, later } = get()
+  if (focusShown()) return applyFocused(fn, opts)
   const zoomed = zoomId !== null && isLive(all[zoomId])
   const root = zoomed ? zoomId : padId
   // An hour, or a day: both are lines from every pad.
@@ -509,6 +521,30 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
   const nextAll: Record<string, NodeRow> = { ...all }
   for (const r of changed) nextAll[r.id] = r
   commit(all, nextAll, label, opts.coalesce, false, { changed, viewed, rows, next })
+  return get().rows
+}
+
+// The same while a few lines are focused: the op sees them at the top level, and its rows go
+// back where they live (unscopeFocus). A line it left at the top level is focused with them.
+function applyFocused(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: string; coalesce?: string }): Rows {
+  const { rows, all, focused } = get()
+  const next = fn(rows, ctx)
+  const label = opts.label ?? 'op'
+  if (next === rows) {
+    log(`op:${label}`, { changed: 0 })
+    return rows
+  }
+  const viewed = changedRows(rows, next)
+  const changed = unscopeFocus(all, { rows, roots: focusRoots(all, focused!) }, viewed, next)
+  for (const id in rows) if (!(id in next)) changed.push(tombstone(all[id]!))
+  const tops = focusAfter(next)
+  if (tops.length > 0 && (tops.length !== focused!.length || tops.some((id, i) => id !== focused![i]))) set({ focused: tops, zoomId: tops[0]! })
+  if (changed.length === 0) return rows
+  const nextAll: Record<string, NodeRow> = { ...all }
+  for (const r of changed) nextAll[r.id] = r
+  commit(all, nextAll, label, opts.coalesce, false, { changed, viewed, rows, next })
+  // Nothing of it is left (its last line was archived): the focus is over.
+  if (focusShown() && focusRoots(get().all, get().focused!).length === 0) closeFocus()
   return get().rows
 }
 
@@ -1046,7 +1082,41 @@ export function setArchiveOlder(on: boolean) {
 export function zoomTo(id: string | null) {
   const { all, padId } = get()
   const zoomId = id !== null && isLive(all[id]) ? id : null
+  set({ focused: null })
   set({ zoomId, slotId: null, rows: view(all, padId, zoomId, null), editing: null, selection: [], anchorId: null, focusId: null })
+}
+
+// Whether a few lines are focused: on screen alone, with what is under them.
+export function focusShown(s: Pick<PadState, 'focused' | 'zoomId'> = get()): boolean {
+  return s.focused !== null && s.zoomId !== null && s.focused[0] === s.zoomId
+}
+// Focus on these lines (the ones under another of them come along with it): they are shown
+// alone, at the top level, each with its sub items, and the pad's own commands edit them.
+// It stands over whatever was on screen, as a zoom does: an open hour ends, and its screen
+// takes the view back when the focus is over. The line being typed in keeps the caret when
+// it is one of them. Returns false when none of the lines is there.
+export function openFocus(ids: readonly string[]): boolean {
+  const { all, padId, editing } = get()
+  const focused = focusRoots(all, ids)
+  if (focused.length === 0) return false
+  log('focus:open', { n: focused.length })
+  set({ focused, zoomId: focused[0]!, slotId: null })
+  const rows = view(all, padId, focused[0]!, null)
+  set({ rows, editing: editing && editing.id in rows ? { ...editing, rev: editing.rev + 1 } : null, selection: [], anchorId: null, focusId: null })
+  return true
+}
+// Leave the focus: back to what it stood over (the pad, a day, Later, the Archive). The line
+// being typed in keeps the caret when it is on screen there too.
+export function closeFocus() {
+  if (get().focused === null) return
+  const on = focusShown()
+  set({ focused: null })
+  if (!on) return
+  log('focus:close')
+  const { all, padId, editing } = get()
+  set({ zoomId: null })
+  const rows = view(all, padId, null, null)
+  set({ rows, editing: editing && editing.id in rows ? { ...editing, rev: editing.rev + 1 } : null, selection: [], anchorId: null, focusId: null })
 }
 
 // Show one hour's lines as if the hour were a pad (null: back to the pad): the lines put in
@@ -1095,6 +1165,11 @@ export function setAll(all: Rows, extra: Partial<PadState> = {}) {
   const stillThere = padId === null || isPadNode(all[padId])
   const nextPad = stillThere ? padId : null
   // The same for a zoomed line (an undo can take a new item away while its card is open).
+  // The focused lines that are still there stay focused; with none left the focus is over.
+  if (focusShown()) {
+    const focused = focusRoots(all, get().focused!)
+    set({ focused: focused.length > 0 ? focused : null, zoomId: focused[0] ?? null })
+  }
   const zoomId = get().zoomId !== null && isLive(all[get().zoomId!]) ? get().zoomId : null
   set({ all, padId: nextPad, zoomId, rows: view(all, nextPad, zoomId), ...extra })
   if (!stillThere) void local.setMeta(PAD_KEY, '').catch(() => {})
