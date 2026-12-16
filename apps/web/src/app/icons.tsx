@@ -65,8 +65,10 @@ export const HoursIcon = () => <LineIcon icon="hour" />
 export const TodayIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /><circle cx="10" cy="12.2" r="1.7" fill="currentColor" stroke="none" /></Icon>
 // A cross: crossed out, done. Sort's up.
 export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
-// Sort: a line on its way into a tray. The same icon as the toolbar's Move to….
-export const SortIcon = () => <LineIcon icon="move" />
+// Sort: four arrows out of one point, the four ways a card can go (Kevin, 2026-12-16; the
+// toolbar's Move to… icon before). The shared screens and the phone draw the same with
+// Views (SortMark in packages/ui): change both together.
+export const SortIcon = () => <Icon d="M10 3v14M3 10h14M7.75 5.25L10 3l2.25 2.25M7.75 14.75L10 17l2.25-2.25M5.25 7.75L3 10l2.25 2.25M14.75 7.75L17 10l-2.25 2.25" />
 export const SearchIcon = () => <Icon d="M13 13l4 4"><circle cx="8.5" cy="8.5" r="5" /></Icon>
 // New item: a plus.
 export const PlusIcon = () => <Icon d="M10 4v12M4 10h12" />

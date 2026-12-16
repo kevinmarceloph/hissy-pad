@@ -10,7 +10,7 @@ import { HoursIcon, LineIcon, SearchIcon, SortIcon } from '../app/icons'
 // The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort,
 // Later the lines with a reminder.
 const LaterIcon = () => <LineIcon icon="boomerang" />
-const FIXED_ICON: Record<FixedTab, () => ReactElement> = { Today: HoursIcon, Inbox: SortIcon, Later: LaterIcon }
+const FIXED_ICON: Record<FixedTab, () => ReactElement> = { Today: HoursIcon, Inbox: () => <LineIcon icon="move" />, Later: LaterIcon }
 
 
 type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }

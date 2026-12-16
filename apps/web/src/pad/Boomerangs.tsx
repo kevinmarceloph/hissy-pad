@@ -2,19 +2,22 @@
 // Now, then each day ahead. This is the heading drawn before the first row of each group;
 // the first one also carries the view's name.
 import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
-import { cmdFoldLater, cmdFoldSection, cmdSortBegin, headKey } from '@hissypad/state'
+import { cmdFoldLater, cmdFoldSection, cmdSortBegin, headKey, sectionSortScope } from '@hissypad/state'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon, SortIcon } from '../app/icons'
 
 // A section of the day's view (core/schedule.ts: Hourly Items, Tonight, Leftovers, Future Dates,
 // Recurring), or one of the Inbox's two at its bottom (Scheduled and Later), drawn before the first of its lines. A press folds it away or opens it; folded,
-// the heading stays, with how many lines it holds. The fold follows the account.
+// the heading stays, with how many lines it holds. The fold follows the account. Sort at
+// its right deals the section's lines one card at a time (Kevin, 2026-12-16; Recurring has
+// none: a template is no card).
 export function SectionHead({ head }: { head: Head }) {
   if (head.group !== undefined) return <GroupHead head={head} group={head.group} />
   const title = SECTION_TITLE[head.section]
+  const scope = sectionSortScope(head)
   return (
-    <div className={head.folded ? 'due-head is-first section-head is-folded' : 'due-head is-first section-head'} data-head={headKey(head)}>
+    <div className={`due-head is-first section-head${scope ? ' is-group' : ''}${head.folded ? ' is-folded' : ''}`} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldSection(head.section)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
@@ -22,6 +25,11 @@ export function SectionHead({ head }: { head: Head }) {
           <span className="section-name">{title}</span>
           <span className="section-count" aria-hidden="true">{head.count}</span>
         </button>
+        {scope && (
+          <button type="button" className="section-sort" aria-label={`Sort ${title}`} title={`Sort ${title}: one line at a time`} onClick={() => cmdSortBegin(scope)}>
+            <SortIcon />
+          </button>
+        )}
       </h2>
     </div>
   )

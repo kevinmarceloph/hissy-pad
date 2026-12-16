@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
-import { idOf, insertAt, nightKey, remove, setDone, setSlot, setState, slotKey } from '@hissypad/core';
-import { MemoryStore } from '@hissypad/core/hours';
-import { applyAll, cmdFoldSection, dayNow, laterShown, loadPad, resetStore, todayShown, usePad, visibleIds } from '@hissypad/state';
+import { boomerang, idOf, insertAt, nightKey, remove, setDone, setSlot, setState, slotKey } from '@hissypad/core';
+import { MemoryStore, shiftDay } from '@hissypad/core/hours';
+import { applyAll, cmdFoldSection, dayNow, laterShown, loadPad, resetStore, setSortOpener, sortScope, todayShown, usePad, visibleIds } from '@hissypad/state';
 import { cmdSetSlot, createDayStore, createFlagStore } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen } from '../testing/rntl';
@@ -317,15 +317,26 @@ describe('Today inside Hours', () => {
   it('keeps the notes\' line under the tabs whether it holds a note or not, so no line moves', async () => {
     await setup();
     const line = screen.getByTestId('today-notes');
-    // (Sort is there while the day has a line left to do.)
-    expect(line.textContent).toBe('Sort');
+    // (Sort is there while the day has a line left to do: an icon, at the right end.)
+    expect(line.textContent).toBe('');
+    expect(screen.getByLabelText("Sort today's lines, one at a time")).toBeTruthy();
     // Inside the tabs: after the row of tabs, before the lines.
     const tabs = screen.getByRole('tablist');
     expect(tabs.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(line.compareDocumentPosition(screen.getByTestId('host-rows')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => applyAll((rows, ctx) => setDone(rows, ctx, [idOf(rows, 'water the plants')], true)));
     expect(screen.getByTestId('today-notes')).toBe(line);
-    expect(line.textContent).toBe('SortArchive 1 completed');
+    expect(line.textContent).toBe('Archive 1 completed');
+    // Future and Remind have their own, while they have a line to deal.
+    await act(async () => applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'draft the post')], shiftDay(dayNow().day, 2), dayNow().day)));
+    await fireEvent.press(screen.getByRole('tab', { name: /Remind/ }));
+    let scope: unknown = null;
+    setSortOpener(() => { scope = sortScope(); });
+    await fireEvent.press(screen.getByLabelText("Sort Remind's lines, one at a time"));
+    expect(scope).toEqual({ kind: 'later' });
+    setSortOpener(null);
+    await fireEvent.press(screen.getByRole('tab', { name: /Future/ }));
+    expect(screen.queryByLabelText(/^Sort /)).toBeNull();
   });
 
   it('gives the pad back when it goes', async () => {

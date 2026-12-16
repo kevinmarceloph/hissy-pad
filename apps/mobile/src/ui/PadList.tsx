@@ -11,7 +11,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
 import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useLineCategory } from '@hissypad/state/hours'
-import { CategoryBadge } from '@hissypad/ui'
+import { CategoryBadge, SortMark } from '@hissypad/ui'
 import { COLORS } from '@hissypad/core/hours'
 import { serif, type Theme } from '../theme'
 import { PlusIcon, SearchIcon } from './TopIcons'
@@ -213,7 +213,7 @@ export function PadHead({ theme, onBack, onSearch, onSort }: { theme: Theme; onB
         </Pressable>
         {!inArchive && (
           <Pressable accessibilityRole="button" accessibilityLabel="Sort this pad" accessibilityHint="One line at a time" onPress={onSort} style={s.tool}>
-            <LineIcon icon="move" color={theme.inkSoft} ground={theme.paper} />
+            <SortMark color={theme.inkSoft} />
           </Pressable>
         )}
       </View>
