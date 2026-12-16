@@ -182,7 +182,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     ;(window as unknown as { webkit?: unknown }).webkit = { messageHandlers: { hissypad: { postMessage: (m: unknown) => { asked.push(m); return Promise.resolve(null) } } } }
     await mount('a')
     const zooms = () => asked.filter((m) => (m as { type: string }).type === 'titleDoubleClick').length
-    await user.dblClick(screen.getByRole('heading', { name: 'HissyPad' }))
+    await user.dblClick(document.querySelector('.side-top h1')!)
     expect(zooms()).toBe(1)
     await user.dblClick(screen.getByRole('heading', { name: 'Inbox' }))
     expect(zooms()).toBe(2)

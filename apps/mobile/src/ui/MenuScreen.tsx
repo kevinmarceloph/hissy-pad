@@ -1,7 +1,8 @@
 // Settings, as a screen of its own (Kevin, 2026-11-28): the bottom nav's fifth cell. It has
-// what the top bar's Search and hamburger had, and what Hours' own menu had (its settings),
-// laid out to be read: Search first, then the lists to look at, then what is set up once,
-// then the account. A new item is the nav's own + since 2026-12-09.
+// what the top bar's hamburger had, and what Hours' own menu had (its settings), laid out to
+// be read: the lists to look at, then what is set up once, then the account. A new item is
+// the nav's own + since 2026-12-09, and Search the app's name over every screen since
+// 2026-12-16 (a tile at the top here before).
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { serif, type Theme } from '../theme'
@@ -10,10 +11,8 @@ import { supabase } from '../supabase'
 import { buildWords } from '../build'
 import { Account } from './Account'
 import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
-import { SearchIcon } from './TopIcons'
 
 export interface MenuActions {
-  onSearch(): void
   onDone(): void
   onDeleted(): void
   onSettings(): void
@@ -26,13 +25,6 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
   // What is left of the welcome a first run was given: its row is here until it is cleared.
   useWelcome((st) => st.tick)
   const welcome = usePad((st) => welcomeLeft(st.all))
-  const tile = (label: string, hint: string, icon: ReactNode, onPress: () => void) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={({ pressed }) => [s.tile, { backgroundColor: theme.paperRaised, borderColor: pressed ? theme.accent : theme.rule }]}>
-      {icon}
-      <Text style={[s.tileText, { color: theme.ink }]}>{label}</Text>
-      <Text style={[s.says, { color: theme.inkMute }]} numberOfLines={2}>{hint}</Text>
-    </Pressable>
-  )
   const row = (label: string, says: string, onPress: () => void, last = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={says} onPress={onPress} style={({ pressed }) => [s.row, !last && { borderBottomColor: theme.rule, borderBottomWidth: StyleSheet.hairlineWidth }, pressed && { backgroundColor: theme.accentFaint }]}>
       <View style={s.rowText}>
@@ -50,9 +42,6 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
   )
   return (
     <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      <View style={s.tiles}>
-        {tile('Search', 'A line in any pad or in the Archive', <SearchIcon color={theme.ink} />, actions.onSearch)}
-      </View>
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', actions.onDone, true)}
       </>)}
@@ -90,9 +79,6 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
 const s = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 32, gap: 22 },
-  tiles: { flexDirection: 'row', gap: 12 },
-  tile: { flex: 1, minHeight: 84, padding: 14, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth * 2, gap: 6, alignItems: 'flex-start' },
-  tileText: { fontFamily: serif, fontSize: 18, fontWeight: '700', marginTop: 4 },
   group: { gap: 8 },
   heading: { fontFamily: serif, fontSize: 12, letterSpacing: 0.8, paddingHorizontal: 4 },
   card: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth * 2, overflow: 'hidden' },

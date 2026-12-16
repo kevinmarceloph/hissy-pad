@@ -68,7 +68,15 @@ export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
 // Sort: a line on its way into a tray. The same icon as the toolbar's Move to….
 export const SortIcon = () => <LineIcon icon="move" />
 export const SearchIcon = () => <Icon d="M13 13l4 4"><circle cx="8.5" cy="8.5" r="5" /></Icon>
-// New item: a plus.
+// All pads: four tiles, the list every pad is in (the way back from a pad, at its top right).
+export const AllPadsIcon = () => (
+  <Icon>
+    <rect x="3.5" y="3.5" width="5" height="5" rx="1" />
+    <rect x="11.5" y="3.5" width="5" height="5" rx="1" />
+    <rect x="3.5" y="11.5" width="5" height="5" rx="1" />
+    <rect x="11.5" y="11.5" width="5" height="5" rx="1" />
+  </Icon>
+)
 export const PlusIcon = () => <Icon d="M10 4v12M4 10h12" />
 export const MenuIcon = () => <Icon d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
 // Future: a calendar page, rings at the top.
