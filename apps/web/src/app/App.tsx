@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { closeFocus, focusShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad } from '@hissypad/state'
+import { closeFocus, focusShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCreateEditBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -8,6 +8,7 @@ import { DeskHead } from './DeskHead'
 import { Account } from './Account'
 import { IntroDialog } from './Intro'
 import { Joining } from './Joining'
+import { UpdateNeeded } from './UpdateNeeded'
 import { PullToRefresh } from './PullToRefresh'
 import { FreshStart } from '../pads/FreshStart'
 import { PadsPage } from '../pads/PadsPage'
@@ -52,6 +53,9 @@ const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'f
 // shell is not mounted, so no key, address or timer of it runs on rows that are about to change.
 export function App() {
   const joining = usePad((s) => s.joining)
+  // A build the server has said is too old draws that and nothing else (state's floor.ts).
+  const block = useGate((s) => s.block)
+  if (block) return <UpdateNeeded block={block} />
   return joining ? <Joining /> : <Shell />
 }
 

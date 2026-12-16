@@ -4,10 +4,11 @@ import { StatusBar } from 'expo-status-bar'
 import * as Linking from 'expo-linking'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
-import { loadPad, usePad } from '@hissypad/state'
+import { loadPad, useGate, usePad } from '@hissypad/state'
 import { setupApp } from './src/setup'
 import { Pad } from './src/ui/Pad'
 import { Joining } from './src/ui/Joining'
+import { UpdateNeeded } from './src/ui/UpdateNeeded'
 import { MenuHost } from './src/ui/Menu'
 import { ShareShotHost } from './src/ui/ShareShot'
 import { completeAuthFromUrl } from './src/ui/Account'
@@ -25,6 +26,8 @@ export default function App() {
   const [ready, setReady] = useState(false)
   // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12).
   const joining = usePad((st) => st.joining)
+  // A build the server has said is too old draws that and nothing else (state's floor.ts).
+  const block = useGate((st) => st.block)
   useShakeToUndo()
   useWidgetBridge(ready)
   useShareIntake(ready)
@@ -46,7 +49,7 @@ export default function App() {
       <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
           <StatusBar style="auto" />
-          {ready && (joining ? <Joining /> : <Pad />)}
+          {ready && (block ? <UpdateNeeded block={block} /> : joining ? <Joining /> : <Pad />)}
           <MenuHost />
           <ShareShotHost />
         </SafeAreaView>

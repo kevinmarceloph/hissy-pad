@@ -26,6 +26,7 @@ import { onRepeatDay, REPEAT_DAY, slotHours, slotHoursLabel, slotKey, slotOfHour
 import { dayStartAt, dueLabel, FOREVER } from './boomerang'
 import { dayOf, shiftDay } from './hours/day'
 import { isPadNode, isSubPad } from './pads'
+import { DATA_VERSION } from './version'
 
 export type RepeatMode = 'every' | 'after'
 export type RepeatUnit = 'd' | 'w' | 'm' | 'y'
@@ -58,6 +59,47 @@ export const REPEAT_MAX = 999
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
+// The version of the data's shapes a rule needs to be read (`v` in its text; none is 1): the
+// one that brought the newest thing it uses, not the one of the build that wrote it, so a
+// rule with nothing new in it stays every build's to change (version.ts).
+function ruleNeeds(r: Pick<Repeat, 'weeks' | 'days'>): number {
+  return r.weeks?.length && r.days?.length ? 2 : 1
+}
+// A rule a later build wrote in a shape this one does not know (Kevin, 2026-12-15: an old
+// build read "the third Tuesday" as a date, and wrote the rule back without its weekdays).
+// Such a rule is no rule here: nothing is made from it, and nothing may write over it or the
+// line that carries it (`unread`, `keepUnread`).
+export function repeatNewer(text: string | null | undefined, version: number = DATA_VERSION): boolean {
+  if (!text || !text.includes('"v"')) return false
+  try {
+    const v = (JSON.parse(text) as { v?: unknown } | null)?.v
+    return typeof v === 'number' && Number.isInteger(v) && v > version
+  } catch {
+    return false
+  }
+}
+// A line this build shows and does not change: it carries a rule from a later build.
+export const unread = (r: NodeRow | undefined): boolean => r !== undefined && r.repeat !== null && repeatNewer(r.repeat)
+
+// The table an edit made, with the lines this build cannot read put back as they were: such
+// a line itself, whatever was done to it, and a line under one that the edit removed. Run by
+// the store on every edit, with the rows that changed. The same table when nothing was put back.
+export function keepUnread(all: Rows, edited: Rows, changed: readonly NodeRow[]): Rows {
+  let out = edited
+  for (const r of changed) {
+    const was = all[r.id]
+    if (!was) continue
+    let held = unread(was)
+    if (!held && r.deletedAt !== was.deletedAt) {
+      for (let up = was.parentId, n = 0; up !== null && n < 64; up = all[up]?.parentId ?? null, n++) {
+        if (unread(all[up])) { held = true; break }
+      }
+    }
+    if (held) out = { ...out, [r.id]: was }
+  }
+  return out
+}
+
 export function parseRepeat(text: string | null | undefined): Repeat | null {
   if (!text) return null
   let v: Partial<Repeat>
@@ -67,6 +109,8 @@ export function parseRepeat(text: string | null | undefined): Repeat | null {
     return null
   }
   if (!v || typeof v !== 'object') return null
+  const needs = (v as { v?: unknown }).v
+  if (typeof needs === 'number' && needs > DATA_VERSION) return null
   if (v.mode !== 'every' && v.mode !== 'after') return null
   if (!REPEAT_UNITS.includes(v.unit as RepeatUnit)) return null
   if (typeof v.n !== 'number' || !Number.isInteger(v.n) || v.n < 1 || v.n > REPEAT_MAX) return null
@@ -107,7 +151,8 @@ function cleanNth(mode: unknown, unit: RepeatUnit, weeks: unknown, days: unknown
 
 export function formatRepeat(r: Repeat): string {
   // `weeks` and `days` only when the rule has them: a rule from before reads the same text.
-  const nth = r.weeks?.length && r.days?.length ? { weeks: r.weeks, days: r.days } : {}
+  // `v` beside them: the version a build has to know to read the rule (ruleNeeds).
+  const nth = r.weeks?.length && r.days?.length ? { weeks: r.weeks, days: r.days, v: ruleNeeds(r) } : {}
   return JSON.stringify({ mode: r.mode, n: r.n, unit: r.unit, keep: r.keep, on: r.on, from: r.from, next: r.next, slot: r.slot, at: r.at, ...nth })
 }
 
@@ -413,7 +458,7 @@ export function setRepeatSlot(all: Rows, ctx: OpCtx, templateId: string, slot: s
 // A template is an ordinary line of the Inbox again. Its instances stay as they are.
 export function stopRepeat(all: Rows, ctx: OpCtx, templateId: string): Rows {
   const t = all[templateId]
-  if (!t || !t.repeat) return all
+  if (!t || !t.repeat || unread(t)) return all
   return { ...all, [templateId]: { ...t, repeat: null, due: t.due === FOREVER ? null : t.due, updatedAt: ctx.now() } }
 }
 
@@ -451,6 +496,8 @@ export function settleRepeats(all: Rows, ctx: OpCtx, touched?: Iterable<string>)
   for (const id of ids) {
     const r = out[id]
     if (!r || r.deletedAt !== null) continue
+    // (A rule from a later build is left as it is, wherever its line is.)
+    if (unread(r)) continue
     if (r.repeat) {
       if (r.pad || !atRoot(id) || !parseRepeat(r.repeat)) out = { ...out, [id]: { ...r, repeat: null, due: r.due === FOREVER ? null : r.due, updatedAt: ctx.now() } }
       else if (r.due !== FOREVER || r.slot !== null || r.pinned) out = { ...out, [id]: { ...r, due: FOREVER, slot: null, pinned: false, updatedAt: ctx.now() } }

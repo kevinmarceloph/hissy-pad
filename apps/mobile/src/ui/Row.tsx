@@ -3,7 +3,7 @@ import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useCol
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
 import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
-import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, slotArchived, slotPast, toggleCollapsed } from '@hissypad/core'
+import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, slotArchived, slotPast, toggleCollapsed, unread } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
 import { PALETTES } from '@hissypad/ui/palette'
@@ -52,6 +52,8 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const archived = usePad((st) => { const slot = shownSlot(st); return slot !== null && slotArchived(st.all, slot).has(row.id) })
   // A recurring item: its template says its rule after its text, an instance carries the mark.
   const repeat = usePad((st) => (row.repeat || row.origin ? repeatMark(st.all, row.id) : ''))
+  // A rule from a later build: the line is shown and not changed.
+  const locked = row.repeat !== null && unread(row)
   // In the Archive, a line on top says the pad it was in.
   const source = usePad((st) => { const src = archiveOnScreen(st)?.sources.get(row.id); return src ? padName(st.all, src.padId) : null })
   // A reminder (core/boomerang.ts): a flag after the words that says when, and once its day
@@ -235,6 +237,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
       {isEditing ? (
         <TextInput
           autoFocus
+          editable={!locked}
           selection={pendingSel}
           value={ANDROID ? undefined : draft}
           multiline

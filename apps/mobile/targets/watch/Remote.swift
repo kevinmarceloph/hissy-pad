@@ -44,6 +44,10 @@ struct Remote {
     var request = URLRequest(url: target)
     request.httpMethod = method
     request.setValue(key, forHTTPHeaderField: "apikey")
+    // Which shapes of data this code reads (DATA_VERSION in packages/core/src/version.ts,
+    // repeated here): the server holds a build below its floor back, and one that says
+    // nothing is the oldest there is.
+    request.setValue("hissypad-data/2", forHTTPHeaderField: "X-Client-Info")
     if let access { request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization") }
     if let prefer { request.setValue(prefer, forHTTPHeaderField: "Prefer") }
     if let body {

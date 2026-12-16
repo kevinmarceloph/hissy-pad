@@ -2,14 +2,15 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
 import { supabase } from './platform/supabase'
 import { copyText, readClipboard } from './platform/clipboard'
 import { shareImage } from './platform/shareImage'
-import { isMacApp } from './platform/os'
+import { isMacApp, macShell } from './platform/os'
+import { webUpdater } from './platform/update'
 import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
 import { watchMove } from './platform/moved'
@@ -54,6 +55,9 @@ configureLocalStore(idb)
 configureWipe(idb.wipe)
 configureHoursBackend(idb.hours)
 configureChimes(webChimes)
+// Which build this is and how it gets a newer one, for what the server requires (floor.ts).
+configureBuild({ platform: isMacApp() ? 'mac' : 'web', native: macShell()?.version ?? null })
+setUpdater(webUpdater)
 // A sign-in's way back carries its tokens in the address: nothing is drawn while they are read.
 bindAuth(supabase, /[#&?](access_token|code)=/.test(location.hash + location.search))
 // Crash reports go only from a device that is signed in.

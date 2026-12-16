@@ -5,10 +5,10 @@ import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
-import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo } from '@hissypad/state'
+import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo, UNREAD_TITLE } from '@hissypad/state'
 import { apply, cmdAddChildOf } from '@hissypad/state'
 import { LineIcon } from '../app/icons'
-import { dueLabel, FOREVER, NOW, daySlot, slotArchived, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, URL_RE } from '@hissypad/core'
+import { dueLabel, FOREVER, NOW, daySlot, slotArchived, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, unread, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
@@ -207,6 +207,8 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
   const archived = usePad((s) => { const slot = shownSlot(s); return slot !== null && slotArchived(s.all, slot).has(row.id) })
   // A recurring item: its template says its rule after its text, an instance carries the mark.
   const repeat = usePad((s) => (row.repeat || row.origin ? repeatMark(s.all, row.id) : ''))
+  // A rule from a later build: the line is shown and not changed.
+  const locked = row.repeat !== null && unread(row)
   // In its category's own pad a line shows no icon, only the bullet in the category's color.
   const padCategory = usePadCategoryOf(row.id)
   const badge = category && category.id !== padCategory
@@ -260,6 +262,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
           className="text"
           rows={1}
           value={row.text}
+          readOnly={locked}
           aria-label="Line text"
           onChange={(e) => cmdSetText(row.id, e.target.value)}
           onKeyDown={onKeyDown}
@@ -302,7 +305,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
             </span>
           )}
           {laterPad !== null && <span className="slot source" title={`It is in ${laterPad}`}>{laterPad}</span>}
-          {repeat && <span className="slot repeat" title={row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
+          {repeat && <span className="slot repeat" title={locked ? UNREAD_TITLE : row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
           {source !== null && <span className="slot source" title={`It was in ${source}`}>{source}</span>}
           {folded && (
             <button
