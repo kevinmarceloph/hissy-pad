@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, configureBuild, setUpdater, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSyncTriggers } from '@hissypad/state'
+import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
@@ -30,6 +30,10 @@ initPrefs({
   get: (k) => localStorage.getItem(k),
   set: (k, v) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)),
 })
+// A first visit's welcome is worded for a finger where the pointer is one.
+setSampleTouch(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+// The browser tests start from the welcome's plain lines (playwright.config.ts).
+setSamplePlain(localStorage.getItem('hissypad.sample') === 'plain')
 setClipboard(copyText)
 setClipboardReader(readClipboard)
 setImageSharer(shareImage)

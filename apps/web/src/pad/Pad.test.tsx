@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen, within, act } from '@testing-library/react'
+import { cleanup, render, screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { moveToPlace, setKind, setLook, shape } from '@hissypad/core'
 import { App } from '../app/App'
-import { applyAll, cmdNewPad, configureLocalStore, openPad, resetStore, usePad } from '@hissypad/state'
+import { applyAll, cmdClearWelcome, cmdNewPad, configureLocalStore, openPad, resetStore, usePad } from '@hissypad/state'
 
 // The Settings screen (the gear): its rows.
 const settings = () => within(screen.getByRole('region', { name: 'Settings' }))
@@ -31,12 +31,43 @@ describe('Pad', () => {
     Element.prototype.scrollIntoView = () => {}
   })
 
-  it('seeds a welcome pad on first visit; clearing it leaves one line and the hint', async () => {
+  it('a first run starts with the intro card over the welcome, and Start closes it; a device with lines gets none', async () => {
+    const user = userEvent.setup()
+    localStorage.removeItem('hissypad.started')
+    await mount()
+    const card = screen.getByRole('dialog', { name: 'Welcome to HissyPad' })
+    expect(within(card).getByText('Pads hold it.')).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Start' }))
+    expect(screen.queryByRole('dialog', { name: 'Welcome to HissyPad' })).toBeNull()
+    expect(rowByText('Welcome to HissyPad')).toBeTruthy()
+    cleanup()
+    await mount('mine')
+    expect(screen.queryByRole('dialog', { name: 'Welcome to HissyPad' })).toBeNull()
+  })
+
+  it('Settings has Clear the welcome while the sample is here, and the row goes with it', async () => {
     const user = userEvent.setup()
     await mount()
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    await user.click(settings().getByRole('button', { name: 'Clear the welcome' }))
+    expect(settings().queryByRole('button', { name: 'Clear the welcome' })).toBeNull()
+    expect(Object.values(usePad.getState().all).filter((r) => r.deletedAt === null).map((r) => r.text)).toEqual([''])
+  })
+
+  it('a pad that never had the welcome has no row to clear it, and Settings opens the shortcuts', async () => {
+    const user = userEvent.setup()
+    await mount('mine')
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(settings().queryByRole('button', { name: 'Clear the welcome' })).toBeNull()
+    await user.click(settings().getByRole('button', { name: 'Keyboard shortcuts' }))
+    expect(within(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).getByText('Cross the line out, or bring it back')).toBeInTheDocument()
+  })
+
+  it('seeds a welcome pad on first visit; clearing it leaves one line and the hint', async () => {
+    await mount()
     expect(rowByText('Welcome to HissyPad')).toBeTruthy()
-    await user.click(within(rowByText('Today')).getByRole('button', { name: /Select line/ }))
-    await user.keyboard('{Meta>}a{/Meta}{Delete}')
+    // Settings > Clear the welcome (state/welcome.ts): every sample line goes, wherever it is.
+    act(() => void cmdClearWelcome())
     expect(screen.getByText(/Type anything/)).toBeInTheDocument()
     const ta = await startEditing('')
     await userEvent.type(ta, 'hello')

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'rea
 import { SITE } from '@hissypad/core'
 import { usePad } from '@hissypad/state'
 import { supabase } from '../platform/supabase'
-import { requestSync, syncLine, useSyncPaused } from '@hissypad/state'
+import { cmdDismissSyncNudge, requestSync, syncLine, syncNudgeDue, useSyncPaused, useWelcome } from '@hissypad/state'
 import { PADDLE_KEYS } from '../platform/paddle'
 import { authRedirect, isMacApp } from '../platform/os'
 import { mountTurnstile, TURNSTILE_SITE_KEY } from '../platform/turnstile'
@@ -27,6 +27,10 @@ export function Account() {
   const sync = usePad((s) => s.sync)
   const paused = useSyncPaused()
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+  // The one nudge to sign in (state/welcome.ts): once the person has typed lines worth
+  // keeping, this line says where they are and offers the way. Either answer is the last.
+  const nudge = usePad((s) => syncNudgeDue(s, useWelcome.getState()))
+  const answered = useWelcome((s) => s.nudge)
 
   useEffect(() => {
     const on = () => setOnline(true)
@@ -40,6 +44,19 @@ export function Account() {
   }, [])
 
   if (!syncEnabled) return <span>{isMacApp() ? 'Saved on this Mac only.' : 'Saved in this browser only.'}</span>
+  if (!session && nudge && answered) {
+    const signIn = () => {
+      cmdDismissSyncNudge()
+      window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'signin' }))
+    }
+    return (
+      <span className="account nudge" role="status">
+        <span>Your lines are saved {isMacApp() ? 'on this Mac' : 'in this browser'} only. Sign in to have them on every device.</span>
+        <button type="button" className="link" onClick={signIn}>Sign in</button>
+        <button type="button" className="link" onClick={cmdDismissSyncNudge}>Not now</button>
+      </span>
+    )
+  }
   if (!session) return <span>{isMacApp() ? 'Saved on this Mac.' : 'Saved in this browser.'} Sign in from Settings to sync across devices.</span>
 
   const line = syncLine(sync, online, paused)

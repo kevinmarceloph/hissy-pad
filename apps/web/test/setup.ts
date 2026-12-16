@@ -9,8 +9,11 @@ configureHoursBackend(createMemoryBackend())
 
 // The app opens on Hours when the address has no mode in it; the tests are about the pad
 // unless they set a hash of their own.
+// A first run's intro card is left out, as for a device that came through the lander: a test
+// of the card takes the mark off (Pad.test.tsx).
 beforeEach(() => {
   history.replaceState(null, '', '/#pad')
+  localStorage.setItem('hissypad.started', '1')
 })
 
 afterEach(() => {
