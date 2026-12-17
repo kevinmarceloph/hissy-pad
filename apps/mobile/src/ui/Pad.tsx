@@ -24,7 +24,7 @@ import {
   cmdApplySlot, openHours, setSlotFinder, setSlotPickerOpener, targetSlot,
 } from '@hissypad/state/hours'
 import { SearchSheet } from './Search'
-import { PadHead, PadList, PadListTools } from './PadList'
+import { PadHead, PadList } from './PadList'
 import { BottomNav, Brand, type Mode } from './TopIcons'
 import { SyncNudge } from './SyncNudge'
 import { Intro } from './Intro'
@@ -671,28 +671,29 @@ export function Pad() {
     </>
   )
 
+  // The app's name at the left of every screen's first row: Search, for every pad.
+  const openSearch = () => { setAssign(null); setSheet('search') }
+  const brand = <Brand theme={theme} onSearch={openSearch} />
+
   return (
     <View style={[s.root, { backgroundColor: theme.paper, paddingBottom: kb > 0 ? kb : insets.bottom }]}>
-      {/* The first row: the app's name, and at its right the mode's own control (the pads'
-          tools). Hours and Sort draw theirs themselves, with the same name. */}
+      {/* The first row: the app's name, which is Search's button. Hours and Sort draw theirs
+          themselves, with the same name. */}
       {(screen === 'pads' || screen === 'menu') && (
         <View style={s.top}>
-          <Brand theme={theme} />
-          <View style={{ flex: 1 }} />
-          {screen === 'pads' && <PadListTools theme={theme} onSearch={() => { setAssign(null); setSheet('search') }} />}
+          {brand}
         </View>
       )}
-      {/* A pad's first row: the way back to the list of pads, its name, then Search and Sort. */}
+      {/* A pad's first row: the app's name, the pad's, then Sort and the way back to the list. */}
       {screen === 'pad' && (
         <View style={s.top}>
-          <PadHead theme={theme} onBack={showList} onSearch={() => { setAssign(null); setSheet('search') }} onSort={openSort} />
+          <PadHead theme={theme} onBack={showList} onSearch={openSearch} onSort={openSort} />
         </View>
       )}
       {screen === 'menu' && (
         <MenuScreen
           theme={theme}
           actions={{
-            onSearch: () => { setAssign(null); setSheet('search') },
             onDone: () => setSheet('done'),
             onDeleted: () => { setMenuOpen(false); openDeleted() },
             onSettings: () => setSheet('settings'),
@@ -763,11 +764,11 @@ export function Pad() {
         <View style={focusing ? s.hidden : s.scroll}>
           {/* An open hour's lines are the pad's own rows (the store shows that hour), so
               the toolbar and the floating buttons below act on them. */}
-          <HoursApp brand={<Brand theme={theme} />} now={hourNow} screen={under === 'today' ? 'today' : 'focus'} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : 'later' in what ? <SubRows later theme={theme} /> : <SubRows today theme={theme} />)} />
+          <HoursApp brand={brand} now={hourNow} screen={under === 'today' ? 'today' : 'focus'} renderLines={(what) => ('slot' in what ? <SubRows slot={what.slot} theme={theme} /> : 'later' in what ? <SubRows later theme={theme} /> : <SubRows today theme={theme} />)} />
           {hourOpen && !creating && (liveEditing !== null || liveSelection.length > 0) && <FloatingButtons theme={theme} />}
         </View>
       )}
-      {under === 'sort' && <View style={focusing ? s.hidden : s.scroll}><SortView key={padId ?? 'main'} theme={theme} paused={creating || focusing} onOpen={() => setMode(todayScreenShown() ? 'today' : 'pad')} onClose={() => { cmdSortClose(); setSorting(false) }} brand={<Brand theme={theme} />} /></View>}
+      {under === 'sort' && <View style={focusing ? s.hidden : s.scroll}><SortView key={padId ?? 'main'} theme={theme} paused={creating || focusing} onOpen={() => setMode(todayScreenShown() ? 'today' : 'pad')} onClose={() => { cmdSortClose(); setSorting(false) }} brand={brand} /></View>}
       {load === 'loading' ? (
         screen === 'pad' && <Text style={[s.hint, { color: theme.inkMute }]}>Opening your pad…</Text>
       ) : (

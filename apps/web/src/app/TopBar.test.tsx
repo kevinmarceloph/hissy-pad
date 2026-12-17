@@ -53,9 +53,9 @@ describe('top bar', () => {
     const user = userEvent.setup()
     await mount('a\nb')
     expect(button('Pads')).toHaveAttribute('aria-pressed', 'true')
-    // A pad's first row: the way back to the list of pads, then Search and Sort at the right.
+    // A pad's first row: Sort, then the way back to the list of pads, last at the right.
     const tools = [...document.querySelectorAll('.pad-head > button')].map((b) => b.getAttribute('aria-label'))
-    expect(tools).toEqual(['All pads', 'Search', 'Sort'])
+    expect(tools).toEqual(['Sort', 'All pads'])
     await user.click(button('Sort'))
     expect(location.pathname).toBe('/sort/inbox')
     // Still the Pad mode: Sort deals the pad it was opened from.
@@ -134,8 +134,10 @@ describe('top bar', () => {
     // The nav, in its order (Kevin, 2026-12-09): Search is no part of it.
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
     expect(modes).toEqual(['Hours', 'Today', 'New item', 'Pads', 'Settings'])
-    // Search is no part of it: it is at the top right of Pads (Sort has no tabs) and a row of Settings.
-    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull()
+    // Search is no part of it: it is the app's name before the nav, on every screen.
+    const name = screen.getByRole('button', { name: 'Search' })
+    expect(name.textContent).toBe('HissyPad')
+    expect(name.closest('h1')).toBeTruthy()
     await user.click(button('Hours'))
     expect(location.pathname).toBe('/hours')
     await user.click(button('Pads'))

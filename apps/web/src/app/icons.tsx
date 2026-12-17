@@ -70,7 +70,15 @@ export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
 // Views (SortMark in packages/ui): change both together.
 export const SortIcon = () => <Icon d="M10 3v14M3 10h14M7.75 5.25L10 3l2.25 2.25M7.75 14.75L10 17l2.25-2.25M5.25 7.75L3 10l2.25 2.25M14.75 7.75L17 10l-2.25 2.25" />
 export const SearchIcon = () => <Icon d="M13 13l4 4"><circle cx="8.5" cy="8.5" r="5" /></Icon>
-// New item: a plus.
+// All pads: four tiles, the list every pad is in (the way back from a pad, at its top right).
+export const AllPadsIcon = () => (
+  <Icon>
+    <rect x="3.5" y="3.5" width="5" height="5" rx="1" />
+    <rect x="11.5" y="3.5" width="5" height="5" rx="1" />
+    <rect x="3.5" y="11.5" width="5" height="5" rx="1" />
+    <rect x="11.5" y="11.5" width="5" height="5" rx="1" />
+  </Icon>
+)
 export const PlusIcon = () => <Icon d="M10 4v12M4 10h12" />
 export const MenuIcon = () => <Icon d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
 // Future: a calendar page, rings at the top.

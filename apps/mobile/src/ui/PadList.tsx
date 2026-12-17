@@ -14,7 +14,7 @@ import { categoryPrefix, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge, SortMark } from '@hissypad/ui'
 import { COLORS } from '@hissypad/core/hours'
 import { serif, type Theme } from '../theme'
-import { PlusIcon, SearchIcon } from './TopIcons'
+import { AllPadsIcon, Brand, PlusIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
 import { Account } from './Account'
 
@@ -171,18 +171,11 @@ export function PadList({ theme, onOpen }: { theme: Theme; onOpen: () => void })
   )
 }
 
-// The list's own control at the right of its first row: Search, every pad.
-export function PadListTools({ theme, onSearch }: { theme: Theme; onSearch: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Search" accessibilityHint="Every pad, and the Archive" onPress={onSearch} style={s.tool}>
-      <SearchIcon color={theme.inkSoft} />
-    </Pressable>
-  )
-}
-
-// A pad's first row: the way back to the list of pads, the pad's name (a tap on it is the
-// pad's menu; the Inbox and the Archive have none), then Search (every pad) and Sort (this
-// pad, one line at a time; the Archive has nothing to deal).
+// A pad's first row: the app's name, which is Search (every pad), the pad's name (a tap on
+// it is the pad's menu; the Inbox and the Archive have none), then Sort (this pad, one line
+// at a time; the Archive has nothing to deal) and, last, the way back to the list of pads,
+// an icon for all of them (Kevin, 2026-12-16: "Pads" with an arrow at the row's left, and
+// Search among the tools, before).
 export function PadHead({ theme, onBack, onSearch, onSort }: { theme: Theme; onBack: () => void; onSearch: () => void; onSort: () => void }) {
   const { pads, isOpen, inArchive, manage } = usePads()
   const open = inArchive ? null : pads.find(isOpen)
@@ -190,10 +183,8 @@ export function PadHead({ theme, onBack, onSearch, onSort }: { theme: Theme; onB
   const name = inArchive ? 'Archive' : (open?.name ?? 'Pad')
   return (
     <View style={s.head}>
-      <Pressable accessibilityRole="button" accessibilityLabel="All pads" accessibilityHint="Back to the list of pads" onPress={onBack} hitSlop={{ top: 6, bottom: 6, left: 12 }} style={s.back}>
-        <View style={[s.backArrow, { borderColor: theme.inkSoft }]} />
-        <Text style={[s.backText, { color: theme.inkSoft }]}>Pads</Text>
-      </Pressable>
+      <Brand theme={theme} onSearch={onSearch} />
+      <View style={s.headGap} />
       <View style={[s.headRule, { backgroundColor: theme.rule }]} />
       <Pressable
         accessibilityRole={own ? 'button' : 'header'}
@@ -208,14 +199,14 @@ export function PadHead({ theme, onBack, onSearch, onSort }: { theme: Theme; onB
         {own && <Text style={[s.headMore, { color: theme.inkMute }]}>…</Text>}
       </Pressable>
       <View style={s.tools}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Search" accessibilityHint={inArchive ? 'Every pad, and the Archive' : 'Every pad'} onPress={onSearch} style={s.tool}>
-          <SearchIcon color={theme.inkSoft} />
-        </Pressable>
         {!inArchive && (
           <Pressable accessibilityRole="button" accessibilityLabel="Sort this pad" accessibilityHint="One line at a time" onPress={onSort} style={s.tool}>
             <SortMark color={theme.inkSoft} />
           </Pressable>
         )}
+        <Pressable accessibilityRole="button" accessibilityLabel="All pads" accessibilityHint="Back to the list of pads" onPress={onBack} style={s.tool}>
+          <AllPadsIcon color={theme.inkSoft} />
+        </Pressable>
       </View>
     </View>
   )
@@ -240,9 +231,7 @@ const s = StyleSheet.create({
   subName: { fontSize: 16 },
   // The pad's first row fills the screen's first row (Pad.tsx's `top`).
   head: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
-  back: { flexDirection: 'row', alignItems: 'center', minHeight: 36, paddingRight: 12, marginLeft: -4 },
-  backArrow: { width: 9, height: 9, borderLeftWidth: 1.5, borderBottomWidth: 1.5, transform: [{ rotate: '45deg' }], marginRight: 6 },
-  backText: { fontFamily: serif, fontSize: 16 },
+  headGap: { width: 12 },
   headRule: { width: StyleSheet.hairlineWidth * 2, height: 20 },
   headName: { flex: 1, minWidth: 0, minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12 },
   headText: { flexShrink: 1, fontFamily: serif, fontSize: 18 },

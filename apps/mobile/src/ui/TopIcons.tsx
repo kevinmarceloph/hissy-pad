@@ -76,6 +76,19 @@ export function GearIcon({ color, ground }: { color: string; ground: string }) {
   )
 }
 
+// All pads: four tiles, the list every pad is in (the way back from a pad, at its top right).
+export function AllPadsIcon({ color }: { color: string }) {
+  const tile = { position: 'absolute' as const, width: 6.5, height: 6.5, borderRadius: 1.5, borderWidth: W, borderColor: color }
+  return (
+    <View style={i.box}>
+      <View style={[tile, { left: 2.5, top: 2.5 }]} />
+      <View style={[tile, { right: 2.5, top: 2.5 }]} />
+      <View style={[tile, { left: 2.5, bottom: 2.5 }]} />
+      <View style={[tile, { right: 2.5, bottom: 2.5 }]} />
+    </View>
+  )
+}
+
 // New item: a plus.
 export function PlusIcon({ color, size = 14, stroke = W }: { color: string; size?: number; stroke?: number }) {
   return (
@@ -93,15 +106,22 @@ const MODES: { mode: Mode; label: string }[] = [
 ]
 
 // The bottom nav (Kevin, 2026-11-27; five cells since 2026-12-09): Hours, Today, + (a new
-// item), Pads and Settings (Search and the rest), across the foot of the screen in place of
+// item), Pads and Settings, across the foot of the screen in place of
 // the top bar. The open
 // mode is a raised cell with a line of the accent over it and full ink, so which one is open
 // does not rest on color alone. `mode` is null on a screen that is no mode (the Archive):
 // nothing is lit.
 // The app's name, at the left of every screen's first row (Kevin, 2026-11-28): each mode's
-// own control sits at the right of the same row.
-export function Brand({ theme }: { theme: Theme }) {
-  return <Text accessibilityRole="header" style={[i.brand, { color: theme.inkSoft }]}>HissyPad</Text>
+// own control sits at the right of the same row. It is Search's button since 2026-12-16
+// (Kevin: the Pads' rows and Settings had Search before): the name, then a search icon,
+// pressed as one, from every screen that has the name.
+export function Brand({ theme, onSearch }: { theme: Theme; onSearch: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Search" accessibilityHint="HissyPad: a line in any pad or in the Archive" onPress={onSearch} hitSlop={{ top: 6, bottom: 6, left: 12, right: 8 }} style={({ pressed }) => [i.brandRow, pressed && { opacity: 0.6 }]}>
+      <Text style={[i.brand, { color: theme.inkSoft }]}>HissyPad</Text>
+      <View style={i.brandIcon}><SearchIcon color={theme.inkMute} /></View>
+    </Pressable>
+  )
 }
 
 // `menuOn`: the menu's screen is up; its cell is lit and no mode is.
@@ -139,7 +159,7 @@ export function BottomNav({ mode, onMode, onNew, onMenu, menuOn = false, theme }
         </Pressable>
         {cell(MODES[2]!)}
       </View>
-      <Pressable accessibilityRole="tab" accessibilityState={{ selected: menuOn }} accessibilityLabel="Settings: Search, the lists and the settings" onPress={onMenu} style={[i.navCell, { backgroundColor: menuOn ? theme.paperRaised : theme.paper, borderTopColor: menuOn ? theme.accent : 'transparent' }]}>
+      <Pressable accessibilityRole="tab" accessibilityState={{ selected: menuOn }} accessibilityLabel="Settings: the lists and the settings" onPress={onMenu} style={[i.navCell, { backgroundColor: menuOn ? theme.paperRaised : theme.paper, borderTopColor: menuOn ? theme.accent : 'transparent' }]}>
         <GearIcon color={menuOn ? theme.ink : theme.inkMute} ground={menuOn ? theme.paperRaised : theme.paper} />
       </Pressable>
     </View>
@@ -150,6 +170,8 @@ const i = StyleSheet.create({
   box: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   padRow: { flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 5.5 },
   brand: { fontFamily: serif, fontStyle: 'italic', fontSize: 19 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
+  brandIcon: { transform: [{ scale: 0.85 }] },
   nav: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
   navModes: { flex: 4, flexDirection: 'row' },
   navCell: { flex: 1, height: 48, borderTopWidth: 2, alignItems: 'center', justifyContent: 'center' },

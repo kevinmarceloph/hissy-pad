@@ -5,7 +5,7 @@ import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
-import { HoursIcon, LineIcon, SearchIcon, SortIcon } from '../app/icons'
+import { AllPadsIcon, HoursIcon, LineIcon, SortIcon } from '../app/icons'
 
 // The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort,
 // Later the lines with a reminder.
@@ -25,8 +25,8 @@ type Sheet = { mode: 'new' } | { mode: 'edit'; padId: string }
 export type SidePads = { active: boolean; go: (open: () => void) => void }
 
 // `head` (no sidebar): the pad's own first row instead of the list. The way back to the
-// list, the pad's name, its menu (name, place, look, fold in, archive), then Search and Sort.
-export type PadHeadAsk = { onBack: () => void; onSort: () => void; onSearch: () => void }
+// list, the pad's name, its menu (name, place, look, fold in, archive), then Sort.
+export type PadHeadAsk = { onBack: () => void; onSort: () => void }
 
 export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } = {}) {
   const all = usePad((s) => s.all)
@@ -224,23 +224,22 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   const open = inArchive ? null : pads.find(isOpen)
   return (
     <div className="pad-head">
-      <button type="button" className="back" aria-label="All pads" title="Back to the list of pads" onClick={head?.onBack}>
-        <span aria-hidden="true">‹</span> Pads
-      </button>
       <h2>{!inArchive && <CatMark id={open?.category ?? null} />}<span className="name">{inArchive ? 'Archive' : (open?.name ?? 'Pad')}</span></h2>
       {open && open.id !== null && !open.fixed && (
         <button type="button" className="tool edit" aria-label={`Rename, fold in or delete ${open.name}`} title="Rename, fold in or delete this pad" onClick={() => setSheet({ mode: 'edit', padId: open.id! })}>…</button>
       )}
       <span className="grow" />
-      <button type="button" className="tool" aria-label="Search" title={`Find a line in any pad or in the Archive (${MOD}+K)`} onClick={head?.onSearch}>
-        <SearchIcon />
-      </button>
       {/* The Archive has nothing to deal. */}
       {!inArchive && (
         <button type="button" className="tool" aria-label="Sort" title="Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={head?.onSort}>
           <SortIcon />
         </button>
       )}
+      {/* The way back to the list of pads, last (Kevin, 2026-12-16: "Pads" with an arrow at the
+          row's left before): an icon for all the pads. Search is the app's name, over this row. */}
+      <button type="button" className="tool" aria-label="All pads" title="All pads: back to the list of pads" onClick={head?.onBack}>
+        <AllPadsIcon />
+      </button>
       {sheetDialog}
     </div>
   )

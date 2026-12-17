@@ -455,7 +455,7 @@ function Shell() {
         }}
         {...(desk ? { side: { go } } : { list: { on: listing, back: showPads, pads: showPads } })}
       />
-      {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} onSearch={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'search' }))} />}{body}</div> : body}
+      {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && view !== 'future' && view !== 'remind' && <footer className="foot"><Account /></footer>}
       <IntroDialog />
     </main>

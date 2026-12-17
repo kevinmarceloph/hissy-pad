@@ -297,7 +297,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
         {/* The calendar opens over the screen, under the hour line; a press outside closes it. */}
         {calendar && <Pressable aria-hidden onPress={() => setCalendar(false)} style={styles.away} />}
         {calendar && (
-          <View style={[styles.calendar, brand ? styles.calendarRight : styles.calendarLeft, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
+          <View style={[styles.calendar, brand ? styles.calendarRight : styles.calendarLeft, brand ? styles.calendarUnderName : null, { backgroundColor: theme.paperRaised, borderColor: theme.line }]}>
             <DayPicker day={day} today={dayOf(now, start)} onPick={pickDay} />
           </View>
         )}
@@ -510,7 +510,10 @@ const styles = StyleSheet.create({
   when: { flexShrink: 1 },
   // With the app's name at the left (the phone): the row holds both, and the head is at the right.
   top: { flexDirection: 'row', alignItems: 'center' },
-  headRight: { flex: 1, justifyContent: 'flex-end' },
+  // The row is as tall as the first row of the host's other screens (48pt on the phone), so the
+  // name stays where it is from one mode to the next (it sat 4pt lower here until 2026-12-16).
+  headRight: { flex: 1, justifyContent: 'flex-end', minHeight: 48 },
+  calendarUnderName: { top: 50 },
   day: { fontFamily: serif, fontSize: SIZE, lineHeight: 22, fontWeight: '700' },
   date: { fontFamily: serif, fontSize: SMALL, lineHeight: 18 },
   back: { width: 28, alignItems: 'center' },

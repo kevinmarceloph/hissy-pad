@@ -19,7 +19,7 @@ import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { CalendarIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SidebarIcon, TodayIcon } from './icons'
+import { CalendarIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard, useNow } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
@@ -184,10 +184,21 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   }
 
   // The nav is Hours, Today, +, Pads, Settings, in that order, in the top bar, the sidebar
-  // and its rail (Kevin, 2026-12-09). Search is at the top right of Pads and a row of
-  // Settings; ⌘K opens it from anywhere.
+  // and its rail (Kevin, 2026-12-09). Search is the app's name itself (Kevin, 2026-12-16:
+  // at the top right of Pads and a row of Settings before): the name with a search icon
+  // after it is one button, in the top bar and at the top of the sidebar, and the rail,
+  // which has no name, has the icon alone. ⌘K opens it from anywhere.
+  const SEARCH_TITLE = `Find a line in any pad or in the Archive (${MOD}+K)`
+  const brand = (
+    <h1 className="brand">
+      <button type="button" aria-label="Search" title={SEARCH_TITLE} onClick={openSearch}>
+        <span className="word">HissyPad</span>
+        <SearchIcon />
+      </button>
+    </h1>
+  )
   const NEW_TITLE = 'A new item: its words, its pad, its hour and its sub items'
-  const SETTINGS_TITLE = 'Settings: Search, Done, Deleted, Hours, Fresh start, the theme, Capture, Import and the account'
+  const SETTINGS_TITLE = 'Settings: Done, Deleted, Hours, Fresh start, the theme, Capture, Import and the account'
   const rest = (
     <>
       {/* The pad's notes at the top right, side by side: the day's archived lines shown or
@@ -286,6 +297,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
         <header className="top side is-closed">
           <div className="side-rail">
             {fold}
+            <button type="button" className="icon" aria-label="Search" title={SEARCH_TITLE} onClick={openSearch}><SearchIcon /></button>
             <nav className="side-modes" aria-label="Mode">
               {MODES.slice(0, 2).map(railItem)}
               {railItem(FUTURE)}
@@ -313,7 +325,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     return (
       <header className="top side">
         <div className="side-top">
-          <h1>HissyPad</h1>
+          {brand}
           {/* The new item's +, beside the fold (Kevin, 2026-12-10; a row of the nav before). */}
           <button type="button" className="icon side-new" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
           {fold}
@@ -345,7 +357,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   )
   return (
     <header className="top">
-      <h1>HissyPad</h1>
+      {brand}
       <div className="modes" role="group" aria-label="Mode">
         {MODES.slice(0, 2).map(modeButton)}
         <button type="button" className="create" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
@@ -353,9 +365,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press stays there. */}
         <button type="button" aria-label="Settings" aria-pressed={view === 'settings'} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
       </div>
-      {/* A pad's first row: the way back to the list of pads, its name, Search and Sort. The
+      {/* A pad's first row: its name, then Sort and the way back to the list of pads. The
           list itself is the page (App.tsx), and Sort and Fresh start have their own titles. */}
-      {onPad && list && <PadTabs head={{ onBack: list.back, onSort: () => onView('sort'), onSearch: openSearch }} />}
+      {onPad && list && <PadTabs head={{ onBack: list.back, onSort: () => onView('sort') }} />}
       {rest}
     </header>
   )
