@@ -29,3 +29,7 @@ apps/chrome/build/
 
 # The category migration's dumps and mapping files: they hold pad content
 scripts/.merge/
+
+# Playwright output
+test-results/
+playwright-report/
