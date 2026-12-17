@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import { nightKey, nightSlot,
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
-  isLegacyName, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeSlot, dayPlace, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
+  isLegacyName, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeSlot, dayPlace, daySection, parseDayKey, shelveTimed, SECTION_TITLE, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
 } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { cmdPickSlotSetting } from './hours/slots'
@@ -161,7 +161,8 @@ export function cmdPickSortSetting(side: SortSide) {
 
 // ---- what Sort deals -----------------------------------------------------------------------
 // The open pad, or (Kevin, 2026-12-10) today's lines, or one of Later's groups: the scope,
-// kept by the store beside its sort mode. A Sort button of Today's tab or of one of Later's
+// kept by the store beside its sort mode. Since 2026-12-16 also Future's lines, all of Remind's,
+// and one section of the day or of the pad alone (SortScope in the store). A Sort button of Today's tab or of one of Later's
 // headings says the scope and asks the app for the screen (each app's own switch: the
 // opener); Close goes back to the tab it came from.
 let openSort: (() => void) | null = null
@@ -180,14 +181,29 @@ export function cmdSortClose() {
   if (usePad.getState().zoomId !== null) zoomTo(null)
   setSortMode(false)
   if (scope.kind === 'day') openToday()
-  else if (scope.kind === 'later') openLater()
+  else if (scope.kind === 'later') openLater('remind')
+  else if (scope.kind === 'future') openLater('future')
 }
-// What is being dealt, for Sort's title: the pad's name, "Today", or "Later, Tomorrow".
+// The scope a section's heading asks for (the Sort button at its right): a section of the
+// day, of the pad on screen, Future's lines, or one of Remind's groups. Null for Recurring:
+// a template is no card.
+export function sectionSortScope(head: { section: string; group?: string }): SortScope | null {
+  if (head.group !== undefined) return { kind: 'later', group: head.group }
+  const s = head.section
+  if (s === 'scheduled' || s === 'tonight' || s === 'stale') return { kind: 'day', section: s }
+  if (s === 'timed' || s === 'away') return { kind: 'pad', section: s }
+  if (s === 'upcoming') return { kind: 'future' }
+  return null
+}
+// What is being dealt, for Sort's title: the pad's name, "Today", "Future", "Remind" or
+// "Remind, Tomorrow"; a section is said after its tab or its pad ("Today, Tonight").
 export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = usePad.getState().padId): string {
   const scope = sortScope()
-  if (scope.kind === 'day') return 'Today'
-  if (scope.kind === 'later') return `Later, ${dueLabel(scope.group, dayNow().day)}`
-  return placeName(all, { padId, subId: null })
+  if (scope.kind === 'day') return scope.section ? `Today, ${SECTION_TITLE[scope.section]}` : 'Today'
+  if (scope.kind === 'future') return 'Future'
+  if (scope.kind === 'later') return scope.group === undefined ? 'Remind' : `Remind, ${dueLabel(scope.group, dayNow().day)}`
+  const name = placeName(all, { padId, subId: null })
+  return scope.section ? `${name}, ${SECTION_TITLE[scope.section]}` : name
 }
 
 // The pad being sorted as a pad of its own, whatever the store is zoomed into: the sort
@@ -215,6 +231,9 @@ export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState())
     return out
   }
   if (scope.kind === 'later') return scopeLater(state.all, day).rows
+  if (scope.kind === 'future') return scopeLater(state.all, day, dayKey(day, start), 'future').rows
+  // One of the pad's two bottom sections: the pad as it is on screen, its away lines too.
+  if (scope.section) return scopePad(state.all, state.padId, 'shown')
   return scopePad(state.all, state.padId, false, day)
 }
 
@@ -223,22 +242,30 @@ export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState())
 // spacers with nothing under them, and lines that have a day or an hour: those are sorted
 // already (the right side's default gives a line to today and leaves it where it is).
 // Of today's lines: every one still open, as the day lists them, whatever its hour. Of one
-// of Later's groups: its lines still open.
+// of Later's groups: its lines still open. Of Future: the lines given to a later day, not
+// the templates. Of a section: its own lines, as the day or the pad draws it.
 export function sortQueue(rows: Rows = sortRows()): string[] {
   const index = buildIndex(rows)
   const scope = sortScope()
   const tops = childrenOf(index, null)
+  const { day: today, start } = dayNow()
+  const open = (r: Rows[string]) => !r.done && !r.divider && !r.repeat && (!isBlank(r) || childrenOf(index, r.id).length > 0)
+  if (scope.kind === 'pad' && scope.section) {
+    const { shelved } = shelveTimed(rows, dayKey(today, start), today)
+    return [...tops].sort(compareSiblings).filter((r) => open(r) && shelved.get(r.id) === scope.section).map((r) => r.id)
+  }
   if (scope.kind === 'pad') {
     return tops
       .filter((r) => !r.done && !r.pinned && !r.divider && !r.slot && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
       .map((r) => r.id)
   }
-  const today = dayNow().day
-  return [...tops]
-    .sort(compareSiblings)
-    .filter((r) => !r.done && !r.divider && !r.repeat && (!isBlank(r) || childrenOf(index, r.id).length > 0))
-    .filter((r) => scope.kind === 'day' || (!!r.due && laterGroup(r.due, today) === scope.group))
-    .map((r) => r.id)
+  const key = parseDayKey(dayKey(today, start, 'today'))
+  const mine = (r: Rows[string]): boolean => {
+    if (scope.kind === 'day') return !scope.section || (key !== null && daySection(r, key) === scope.section)
+    if (scope.kind === 'later') return !!r.due && (scope.group === undefined || laterGroup(r.due, today) === scope.group)
+    return true
+  }
+  return [...tops].sort(compareSiblings).filter((r) => open(r) && mine(r)).map((r) => r.id)
 }
 
 export interface SortResult {
@@ -293,8 +320,10 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
   // The card on screen is zoomed into: back to the pad, where the line itself is.
   if (usePad.getState().zoomId !== null) zoomTo(null)
   const state = usePad.getState()
-  // (Today's lines and Later's are lines of every pad: the whole table has them.)
-  const scoped = sortScope().kind !== 'pad'
+  // (Today's lines and Later's are lines of every pad: the whole table has them. A pad's
+  // bottom section is dealt the same way: its lines are out of the pad's own order.)
+  const scope = sortScope()
+  const scoped = scope.kind !== 'pad' || scope.section !== undefined
   if (!isLive(scoped ? state.all[id] : state.rows[id])) return null
   const undoDepth = state.past.length
   const here = state.padId

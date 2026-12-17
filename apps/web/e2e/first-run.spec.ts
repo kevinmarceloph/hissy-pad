@@ -32,7 +32,7 @@ test('a first visit through the lander opens on the Inbox with the welcome, whic
   // The lander was the intro: no card over the pad.
   await expect(page.getByRole('dialog', { name: 'Welcome to HissyPad' })).toBeHidden()
   // Its timed lines are under the two sections at its bottom, folded.
-  await expect(page.getByRole('button', { name: /Scheduled/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Scheduled/ })).toBeVisible()
   await expect(texts.filter({ hasText: 'This line is given to today' })).toHaveCount(0)
 
   // Today has the day's line and the hour's; Hours opens on the hour's.

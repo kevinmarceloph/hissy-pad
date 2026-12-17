@@ -105,7 +105,15 @@ export const inSortMode = () => sortMode
 // What Sort deals (Kevin, 2026-12-10: "a sort button per later date too", and on Today's
 // tab): the open pad, or today's lines, or one of Later's groups (NOW, or a day). Said
 // before Sort comes on screen (cmdSortBegin in sort.ts), and the pad's again once it is off.
-export type SortScope = { kind: 'pad' } | { kind: 'day' } | { kind: 'later'; group: string }
+// Since 2026-12-16 (Kevin: "make Sort work through all Today's tabs and the sections under
+// them"): each of the three tabs whole (the day; Future, the lines given to a later day;
+// Remind, a 'later' with no group), and one section alone: of the day (Hourly Items, Tonight,
+// Leftovers) or of the open pad (its Scheduled or its Later section at the bottom).
+export type SortScope =
+  | { kind: 'pad'; section?: 'timed' | 'away' }
+  | { kind: 'day'; section?: 'scheduled' | 'tonight' | 'stale' }
+  | { kind: 'future' }
+  | { kind: 'later'; group?: string }
 const SORT_PAD: SortScope = { kind: 'pad' }
 let scopeOfSort: SortScope = SORT_PAD
 export const sortScope = () => scopeOfSort
@@ -367,11 +375,11 @@ export function shownSlot(s: Pick<PadState, 'slotId' | 'zoomId' | 'dayId'> = get
 // selected stays in place until it is let go of (the watcher under the store's making moves
 // it then); one that is already down there stays there when it is picked up. `shelf` is the
 // lines the pad's view last drew in those sections.
+// (The held lines are put back before the sections are made, so the sections start after
+// them: a line moved away from the end of the pad was drawn under the last heading, as if it
+// had a reminder, when the sections were ranked from the last line the pad still had.)
 function padView(all: Rows, padId: PadId): Rows {
-  return withHolds(all, padId, plainPadView(all, padId))
-}
-function plainPadView(all: Rows, padId: PadId): Rows {
-  const rows = scopePad(all, padId, 'shown')
+  const rows = withHolds(all, padId, scopePad(all, padId, 'shown'))
   const { editing, selection } = get()
   const keep = new Set(editing ? [...selection, editing.id] : selection)
   // (Not while Sort deals the Inbox: a card given an hour is still the card on screen, and

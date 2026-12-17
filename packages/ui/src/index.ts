@@ -7,3 +7,4 @@ export { CategoryBadge } from './hours/CategoryBadge';
 export { BoomerangPicker } from './hours/BoomerangPicker';
 export { HitMark } from './hours/HitMark';
 export { CancelledMark } from './hours/StateMark';
+export { SortMark } from './hours/SortMark';

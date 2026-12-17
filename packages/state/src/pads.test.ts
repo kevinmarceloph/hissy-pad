@@ -1,8 +1,9 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { shape, idOf, listPads, setDone, setSlot } from '@hissypad/core'
-import { apply, applyAll, dayNow, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
+import { apply, applyAll, dayNow, dayHeads, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
+import { cmdBoomerang } from './boomerang'
 import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
@@ -108,6 +109,26 @@ describe('pads in the store', () => {
     undo()
     undo()
     expect(usePad.getState().all[b]).toMatchObject({ text: 'B', parentId: null, due: null })
+  })
+
+  it('a line moved from the end of the Inbox is held over the bottom sections, not in one', () => {
+    const w = cmdNewPad('Work')
+    openPad(null)
+    const a = idOf(usePad.getState().rows, 'A')
+    cmdBoomerang('2099-01-01', [a])
+    clearSelection()
+    expect(shown().split('\n').map((l) => l.slice(-1))).toEqual(['B', '1', 'C', 'A'])
+    // C is the last line over the sections; moved to a pad, it is drawn where it was until
+    // it is let go of, over Later's heading still.
+    const c = idOf(usePad.getState().rows, 'C')
+    select([c], c)
+    cmdMoveToPad(w)
+    expect(usePad.getState().all[c]!.parentId).toBe(w)
+    expect(heldTo(usePad.getState(), c)).toBe('Work')
+    expect(shown().split('\n').map((l) => l.slice(-1))).toEqual(['B', '1', 'C', 'A'])
+    expect([...dayHeads()!.keys()]).toEqual([a])
+    clearSelection()
+    expect(shown().split('\n').map((l) => l.slice(-1))).toEqual(['B', '1', 'A'])
   })
 
   it('move to pad takes the selection with subtrees to the top of the other pad', () => {
