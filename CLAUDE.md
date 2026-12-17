@@ -231,7 +231,7 @@ Since 2026-12-14 the server knows who has paid, through Paddle (details, the san
 - The function checks `Paddle-Signature` over the body as it was sent, so read the body as text before parsing it. It answers 200 to an event it has no use for, since an error has Paddle send it again.
 - `shape.ts` beside the function has no Deno API and no import, so `apps/web/src/paddle.test.ts` can run it; `index.ts` has no test of its own.
 - The web shows Sync only with both `VITE_PADDLE_CLIENT_TOKEN` and `VITE_PADDLE_PRICE_ID` (Render); a `test_` token is the sandbox, so never set the sandbox's on the live site. Paddle.js is loaded when Subscribe is pressed, not before: the privacy page says so.
-- Nothing is bought in the phone's app or the Mac app: both send the user to the site. A price or a buy button in a store build is a decision for Kevin (Apple's rules).
+- Nothing is bought in the phone's app or the Mac app: both send the user to the site. A price or a buy button in a store build is a decision for Kevin (Apple's rules). The phone's menu has a Sync row since 2026-12-17 (`apps/mobile/src/ui/Sync.ts`, `PLAN.md` under "The phone's Sync row"): shown by `syncRowShown` (never while the plan is `free`), worded by `syncBrief` and by `syncSaid` with `priced` false, so anything the phone says of the plan goes through those and names no price.
 - The secrets (`PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET`) are set with `supabase secrets set`, never written in the repo or a chat. The price's words are `SYNC_PRICE` in `state/billing.ts`, repeated by the lander: change them together.
 - It ships with `supabase db push` and `supabase functions deploy paddle`.
 
