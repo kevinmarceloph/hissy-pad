@@ -1639,7 +1639,7 @@ Kevin: "Capture tools: remember last chosen pad, date/hour/later and URL/no and 
 
 Kevin: "Change the Sort icon to something else (up-down-left-right move icon?), and use that on the Today tab too. Also make Sort work through all Today's tabs and the sections under them. (Same as pad sections)"
 
-- The icon is four arrows out of one point: `SortIcon` on the web (an SVG) and `SortMark` in `packages/ui` (Views, for the shared screens and the phone). Move to… and the Inbox's item keep the arrow into a tray.
+- The icon is a stack of cards since 2026-12-17 (Kevin did not like the four arrows out of one point it was for a day, and picked it from four drawn for him): `SortIcon` on the web (an SVG) and `SortMark` in `packages/ui` (Views, for the shared screens and the phone). Move to… and the Inbox's item keep the arrow into a tray.
 - `SortScope` (the store) grew: `{ kind: 'day', section? }`, `{ kind: 'future' }`, `{ kind: 'later', group? }` (no group: all of Remind) and `{ kind: 'pad', section? }` (a pad's Scheduled or Later section). `sortRows`, `sortQueue`, `sortScopeName` and `cmdSortClose` answer for each; a pad's section is dealt like the other views' lines (sends write to `all`, Cycle only deals the card again).
 - The Today screen's notes' line ends with the icon on each of the three tabs while the tab has a line to deal (the word "Sort" on Today's tab before). A template is no card, so Future with only recurring items has none.
 - A section's heading has the icon at its right in both editors (`SectionHead`), with the scope from `sectionSortScope(head)`; Recurring has none.
