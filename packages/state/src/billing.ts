@@ -5,6 +5,10 @@
 // Nothing is bought in the phone's app: an account paid for on the web is signed in to.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { create } from 'zustand'
+import { SITE } from '@hissypad/core'
+
+// The site as a reader would type it.
+const SITE_NAME = SITE.replace(/^https?:\/\//, '')
 
 // The price, as the lander and the terms say it. Paddle charges what its own price says
 // (the price id); this is only the word for it.
@@ -55,21 +59,42 @@ export function setSyncPlan(status: SyncStatus | null): boolean {
 const onDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })
 const daysLeft = (iso: string, now: number) => Math.max(0, Math.ceil((Date.parse(iso) - now) / 86_400_000))
 
-// What Settings says under Sync.
-export function syncSaid(status: SyncStatus | null, now = Date.now()): string {
+// What Settings says under Sync. The phone's and the Mac's builds say it with no price
+// (`priced` false): nothing is sold in them, and a price in a store build is not ours to
+// add in passing (CLAUDE.md, "Paid sync").
+export function syncSaid(status: SyncStatus | null, now = Date.now(), priced = true): string {
+  const then = priced ? `, then ${SYNC_PRICE}` : ''
+  const at = priced ? `, ${SYNC_PRICE}` : ''
   if (!status) return 'Could not read your subscription. Are you online?'
   if (status.state === 'free') return 'Sync is free for now. You will be asked before anything is charged.'
   if (status.state === 'trial') {
-    if (!status.until) return `Sync is free for your first 30 days, then ${SYNC_PRICE}.`
+    if (!status.until) return `Sync is free for your first 30 days${then}.`
     const n = daysLeft(status.until, now)
-    return `Sync is free until ${onDay(status.until)} (${n} ${n === 1 ? 'day' : 'days'} left), then ${SYNC_PRICE}.`
+    return `Sync is free until ${onDay(status.until)} (${n} ${n === 1 ? 'day' : 'days'} left)${then}.`
   }
   if (status.state === 'active') {
     if (status.late) return 'Your last payment did not go through. Paddle will try again; update your card under Manage.'
     if (status.ends) return `Subscribed. Cancelled: sync stops on ${onDay(status.ends)}.`
-    return status.until ? `Subscribed, ${SYNC_PRICE}. Renews on ${onDay(status.until)}.` : `Subscribed, ${SYNC_PRICE}.`
+    return status.until ? `Subscribed${at}. Renews on ${onDay(status.until)}.` : `Subscribed${at}.`
   }
-  return `Your free days are over. Subscribe to keep syncing, ${SYNC_PRICE}. Your lines stay on this device either way.`
+  return priced
+    ? `Your free days are over. Subscribe to keep syncing, ${SYNC_PRICE}. Your lines stay on this device either way.`
+    : `Your free days are over, and this device has stopped sending its changes. Sync is subscribed to on ${SITE_NAME}. Your lines stay on this device either way.`
+}
+
+// The phone's menu has a Sync row only for an account whose plan has something to say:
+// not before it is read, and not while billing has not opened.
+export const syncRowShown = (status: SyncStatus | null) => status !== null && status.state !== 'free'
+// That row's one line.
+export function syncBrief(status: SyncStatus | null, now = Date.now()): string {
+  if (!status || status.state === 'free') return 'Free for now'
+  if (status.state === 'trial') {
+    if (!status.until) return 'Free for your first 30 days'
+    const n = daysLeft(status.until, now)
+    return `Free for ${n} more ${n === 1 ? 'day' : 'days'}`
+  }
+  if (status.state === 'active') return status.late ? 'The last payment did not go through' : status.ends ? `Cancelled: stops on ${onDay(status.ends)}` : 'Subscribed'
+  return 'Paused: your free days are over'
 }
 
 // Whether the account can be offered the checkout (it has nothing live at Paddle) or the
