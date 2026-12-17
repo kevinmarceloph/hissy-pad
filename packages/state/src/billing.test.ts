@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canManage, canSubscribe, checkoutOrder, paddleKeys, paddleSandbox, portalLink, readSyncStatus, setSyncPlan, syncPaused, syncSaid, syncStatus } from './billing'
+import { canManage, canSubscribe, checkoutOrder, paddleKeys, paddleSandbox, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowShown, syncSaid, syncStatus } from './billing'
 
 const NOW = Date.parse('2026-12-14T00:00:00Z')
 const rpc = (answer: { data: unknown; error: unknown }) => ({ rpc: async () => answer }) as never
@@ -22,6 +22,33 @@ describe('Settings > Sync', () => {
     expect(syncSaid(readSyncStatus({ state: 'active', until: '2027-01-14T00:00:00Z', ends: '2027-01-14T00:00:00Z' }), NOW)).toContain('sync stops on')
     expect(syncSaid(readSyncStatus({ state: 'active', late: true }), NOW)).toContain('did not go through')
     expect(syncSaid(readSyncStatus({ state: 'lapsed' }), NOW)).toContain('stay on this device')
+  })
+
+  it('says the plan with no price where nothing is sold', () => {
+    const all = [
+      readSyncStatus({ state: 'trial' }),
+      readSyncStatus({ state: 'trial', until: '2026-12-20T00:00:00Z' }),
+      readSyncStatus({ state: 'active', until: '2027-01-14T00:00:00Z' }),
+      readSyncStatus({ state: 'active' }),
+      readSyncStatus({ state: 'lapsed' }),
+    ]
+    for (const st of all) expect(syncSaid(st, NOW, false)).not.toMatch(/\$|a month/)
+    expect(syncSaid(all[1]!, NOW, false)).toContain('(6 days left).')
+    expect(syncSaid(all[2]!, NOW, false)).toMatch(/^Subscribed\. Renews on /)
+    expect(syncSaid(all[4]!, NOW, false)).toContain('hissypad.com')
+  })
+
+  it('has a row on the phone only for a plan with something to say', () => {
+    expect(syncRowShown(null)).toBe(false)
+    expect(syncRowShown(readSyncStatus({ state: 'free' }))).toBe(false)
+    expect(syncRowShown(readSyncStatus({ state: 'trial' }))).toBe(true)
+    expect(syncRowShown(readSyncStatus({ state: 'lapsed' }))).toBe(true)
+    expect(syncBrief(readSyncStatus({ state: 'trial', until: '2026-12-20T00:00:00Z' }), NOW)).toBe('Free for 6 more days')
+    expect(syncBrief(readSyncStatus({ state: 'trial', until: '2026-12-14T12:00:00Z' }), NOW)).toBe('Free for 1 more day')
+    expect(syncBrief(readSyncStatus({ state: 'active' }), NOW)).toBe('Subscribed')
+    expect(syncBrief(readSyncStatus({ state: 'active', late: true }), NOW)).toContain('did not go through')
+    expect(syncBrief(readSyncStatus({ state: 'active', ends: '2027-01-14T00:00:00Z' }), NOW)).toMatch(/^Cancelled: stops on /)
+    expect(syncBrief(readSyncStatus({ state: 'lapsed' }), NOW)).toContain('Paused')
   })
 
   it('offers the checkout to an account with nothing live, and the portal to one that has', () => {
