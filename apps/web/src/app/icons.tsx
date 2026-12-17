@@ -65,10 +65,11 @@ export const HoursIcon = () => <LineIcon icon="hour" />
 export const TodayIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /><circle cx="10" cy="12.2" r="1.7" fill="currentColor" stroke="none" /></Icon>
 // A cross: crossed out, done. Sort's up.
 export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
-// Sort: a stack of cards, the one on top to be dealt (Kevin, 2026-12-17; four arrows out of
-// one point for a day, the toolbar's Move to… icon before that). The shared screens and the
-// phone draw the same with Views (SortMark in packages/ui): change both together.
-export const SortIcon = () => <Icon d="M6 5h9.5a1.5 1.5 0 0 1 1.5 1.5V14"><rect x="3" y="7.5" width="11" height="9.5" rx="1.5" /></Icon>
+// Sort: a card with an arrow at each side, the two ways it is swiped (Kevin, 2026-12-18; a
+// stack of cards for an hour, four arrows out of one point for a day, the toolbar's Move to…
+// icon before that). The shared screens and the phone draw the same with Views (SortMark in
+// packages/ui): change both together.
+export const SortIcon = () => <Icon d="M4 8L2 10l2 2M16 8l2 2-2 2"><rect x="6.5" y="4" width="7" height="12" rx="1.5" /></Icon>
 export const SearchIcon = () => <Icon d="M13 13l4 4"><circle cx="8.5" cy="8.5" r="5" /></Icon>
 // All pads: four tiles, the list every pad is in (the way back from a pad, at its top right).
 export const AllPadsIcon = () => (
