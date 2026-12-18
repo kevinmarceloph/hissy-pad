@@ -1644,6 +1644,7 @@ Kevin: "Change the Sort icon to something else (up-down-left-right move icon?), 
 - The Today screen's notes' line ends with the icon on each of the three tabs while the tab has a line to deal (the word "Sort" on Today's tab before). A template is no card, so Future with only recurring items has none.
 - A section's heading has the icon at its right in both editors (`SectionHead`), with the scope from `sectionSortScope(head)`; Recurring has none.
 - The address is as before: `/sort/today` for the day (a section's too, so a reload deals the whole day) and `/sort` for Future and Remind.
+- Cycle moves the card since 2026-12-19 (Kevin: "I tried to Cycle items in Today > Leftovers > Sort but it didn't really move the item to the bottom"): where Sort deals a view's lines it goes last among the lines it is listed with (`cycleInView` in `state/sort.ts`): its section of the day (a line with an hour, last of that hour, since Hourly Items is in the order of the hours), its group in Remind, its pad for a pad's bottom section. One undo step, so Back puts it back. In Future the card only comes round again: its lines are in the order of their days.
 - Not done: read "Same as pad sections" as "the pads' two bottom sections get it too"; a sub-pad's header has no Sort of its own.
 
 ## The name is Search, 2026-12-16

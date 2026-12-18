@@ -578,3 +578,78 @@ describe('Sort on each of Today\'s tabs and on one section', () => {
     expect(names(sortQueue())).toEqual(['G', 'H'])
   })
 })
+
+// Kevin, 2026-12-19: "I tried to Cycle items in Today > Leftovers > Sort but it didn't really
+// move the item to the bottom."
+describe('Cycle where Sort deals a view', () => {
+  const day = () => dayNow().day
+  const next = (n: number) => shiftDay(day(), n)
+  const names = (ids: readonly string[]) => ids.map((i) => all()[i]!.text)
+  beforeEach(async () => {
+    resetStore('A\nB\nC\nD\nE\nF\nG\nH\nI')
+    await loadPad()
+    const { applyAll } = await import('./store')
+    const { boomerang, setSlot } = await import('@hissypad/core')
+    applyAll((rows, ctx) => {
+      // A, B and C are late (C from another day), D and E are today's own, F and G have
+      // the same hour, H and I wait for the same day.
+      let out = setSlot(rows, ctx, [idOf(rows, 'A'), idOf(rows, 'B')], next(-1))
+      out = setSlot(out, ctx, [idOf(out, 'C')], next(-2))
+      out = setSlot(out, ctx, [idOf(out, 'D'), idOf(out, 'E')], day())
+      out = setSlot(out, ctx, [idOf(out, 'F'), idOf(out, 'G')], `${day()}T23`)
+      return boomerang(out, ctx, [idOf(out, 'H'), idOf(out, 'I')], next(3), day())
+    })
+    usePad.setState({ past: [], future: [] })
+  })
+  afterEach(() => setSortMode(false))
+
+  it('puts a late line last in Leftovers, with its day, and Back puts it back', async () => {
+    const { cmdSortBegin } = await import('./sort')
+    cmdSortBegin({ kind: 'day', section: 'stale' })
+    setSortMode(true)
+    let session = sortSessionStart()
+    const was = names(session.queue)
+    expect([...was].sort()).toEqual(['A', 'B', 'C'])
+    const first = session.queue[0]!
+    const slot = all()[first]!.slot
+    session = sortSessionSend(session, 'cycle')
+    expect(names(sortQueue())).toEqual([...was.slice(1), was[0]])
+    expect(all()[first]!.slot).toBe(slot)
+    // It comes round again after the others.
+    expect(names(session.queue)).toEqual([...was, was[0]])
+    session = sortSessionBack(session)
+    expect(names(sortQueue())).toEqual(was)
+  })
+
+  it('puts one of the day\'s own last of those, and a line with an hour last of its hour', async () => {
+    const { cmdSortBegin, cmdSortClose } = await import('./sort')
+    cmdSortBegin({ kind: 'day' })
+    setSortMode(true)
+    expect(names(sortQueue()).slice(0, 4)).toEqual(['D', 'E', 'F', 'G'])
+    sortSessionSend(sortSessionStart(), 'cycle')
+    expect(names(sortQueue()).slice(0, 4)).toEqual(['E', 'D', 'F', 'G'])
+    expect(all()[id('D')]!.slot).toBe(day())
+    cmdSortClose()
+    cmdSortBegin({ kind: 'day', section: 'scheduled' })
+    setSortMode(true)
+    sortSessionSend(sortSessionStart(), 'cycle')
+    expect(names(sortQueue())).toEqual(['G', 'F'])
+    expect(all()[id('F')]!.slot).toBe(`${day()}T23`)
+  })
+
+  it('puts a reminder last of its day in Remind, and a line last in a pad\'s section', async () => {
+    const { cmdSortBegin, cmdSortClose } = await import('./sort')
+    cmdSortBegin({ kind: 'later', group: next(3) })
+    setSortMode(true)
+    const was = names(sortQueue())
+    expect([...was].sort()).toEqual(['H', 'I'])
+    sortSessionSend(sortSessionStart(), 'cycle')
+    expect(names(sortQueue())).toEqual([was[1], was[0]])
+    cmdSortClose()
+    cmdSortBegin({ kind: 'pad', section: 'timed' })
+    setSortMode(true)
+    expect(names(sortQueue())).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
+    sortSessionSend(sortSessionStart(), 'cycle')
+    expect(names(sortQueue())).toEqual(['B', 'C', 'D', 'E', 'F', 'G', 'A'])
+  })
+})

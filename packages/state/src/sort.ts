@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import { nightKey, nightSlot,
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
-  isLegacyName, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeSlot, dayPlace, daySection, parseDayKey, shelveTimed, SECTION_TITLE, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
+  isLegacyName, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeSlot, dayPlace, daySection, parseDayKey, shelveTimed, SECTION_TITLE, between, unscopeSlot, unscopeLater, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
 } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { cmdPickSlotSetting } from './hours/slots'
@@ -314,6 +314,61 @@ export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<Sor
   return { rows: out, moved }
 }
 
+// Cycle where Sort deals a view's lines, not a pad's: the line goes last among the lines it
+// is listed with, as a move by hand in that view would put it.
+//   The day: last of its section (the day's own, the night's, Leftovers), in the day's own
+//     order (`slotRank`, written by unscopeSlot); a line with an hour goes last of that hour,
+//     since Hourly Items is in the order of the hours.
+//   Remind: last of its group (Now, or its day), in Later's order (unscopeLater).
+//   A pad's Scheduled or Later section: last of its pad, which is the section's order.
+//   Future: nowhere. Its lines are in the order of their days, and the card only comes
+//     round again.
+export function cycleInView(all: Rows, ctx: OpCtx, id: string, scope: SortScope): Rows {
+  const { day: today, start } = dayNow()
+  const write = (changed: readonly Rows[string][]): Rows => {
+    if (changed.length === 0) return all
+    const out: Record<string, Rows[string]> = { ...all }
+    for (const r of changed) out[r.id] = r
+    return out
+  }
+  // The card with a rank after the last of `same` in the view's order, or null when it is
+  // the last of them already.
+  const moved = (rows: Rows, same: (r: Rows[string]) => boolean): Rows[string] | null => {
+    const me = rows[id]
+    if (!me || me.parentId !== null) return null
+    const tops = Object.values(rows).filter((r) => r.parentId === null).sort(compareSiblings)
+    const mine = tops.filter((r) => r.id !== id && same(r))
+    const last = mine.at(-1)
+    if (!last || compareSiblings(last, me) < 0) return null
+    const after = tops[tops.indexOf(last) + 1]
+    return { ...me, rank: between(last.rank, after && after.id !== id ? after.rank : null) }
+  }
+  if (scope.kind === 'day') {
+    const key = dayKey(today, start, 'today')
+    const at = parseDayKey(key)
+    const view = scopeSlot(all, key)
+    const me = view.rows[id]
+    if (!at || !me) return all
+    const section = daySection(me, at)
+    const put = moved(view.rows, (r) => daySection(r, at) === section && (section !== 'scheduled' || r.slot === me.slot))
+    return put ? write(unscopeSlot(all, key, view, [put])) : all
+  }
+  if (scope.kind === 'later') {
+    const view = scopeLater(all, today)
+    const me = view.rows[id]
+    if (!me?.due) return all
+    const group = laterGroup(me.due, today)
+    const put = moved(view.rows, (r) => !!r.due && laterGroup(r.due, today) === group)
+    return put ? write(unscopeLater(all, view, [put], today, ctx.now)) : all
+  }
+  if (scope.kind === 'pad' && all[id]) {
+    const parentId = all[id]!.parentId
+    const last = childrenOf(buildIndex(all), parentId).filter((r) => !r.pad).at(-1)
+    return !last || last.id === id ? all : moveNodes(all, ctx, [id], { parentId, afterId: last.id })
+  }
+  return all
+}
+
 // Send one card on its way: one undo step, the default pad made on the spot if needed.
 // The line goes to the top of its new pad, so the card sorted last is the first line there.
 export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
@@ -333,8 +388,12 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
     // Cycle: the line goes to the bottom of the pad it is in (one undo step), and the
     // session deals it again at the end of the queue.
     let moved = false
-    // (Of today's lines or Later's, the card only comes round again: it has no pad's bottom to go to.)
-    if (!scoped) apply((rows, ctx) => {
+    // Of today's lines, Remind's or a pad's bottom section, it goes last among the lines it
+    // is listed with (Kevin, 2026-12-19; the card only came round again before).
+    if (scoped) {
+      const before = state.all
+      moved = applyAll((all, ctx) => cycleInView(all, ctx, id, scope), { label: 'cmdSortSend:cycle' }) !== before
+    } else apply((rows, ctx) => {
       const last = childrenOf(buildIndex(rows), null).filter((r) => !r.pad).at(-1)
       if (!last || last.id === id) return rows
       moved = true
