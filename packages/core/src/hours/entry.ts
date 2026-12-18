@@ -31,6 +31,11 @@ export type Entry = {
   flags: string[];
   // Deprecated: the state once set by hand.
   state: HourState;
+  // The hour was declared lost (Kevin, 2026-12-19, "Lost Mode"): it passed with nothing
+  // planned for it and no mind paid to what it was for. The one thing a screen writes on an
+  // hour's own row. It is drawn only while the hour has no line (hourLost): a line put in
+  // the hour later says what the hour was, and the mark waits under it.
+  lost: boolean;
   updatedAt: number; // ms since epoch, client clock
 };
 
@@ -38,6 +43,7 @@ export type EntryPatch = {
   note?: string;
   flags?: string[];
   state?: HourState;
+  lost?: boolean;
 };
 
 // Something was written on the hour itself: a summary or a flag.
@@ -51,8 +57,16 @@ export function hourState(entry: Pick<Entry, 'state'> | undefined): HourState {
 
 // A row written before hours had a state (2026-11-24) has none: one that was logged then
 // counts as done, which is what its filled box said.
-export function withState(row: Omit<Entry, 'state'> & { state?: unknown }): Entry {
-  return { ...row, state: cleanHourState(row.state) ?? (isLogged(row) ? 'done' : 'open') };
+// A row written before hours could be lost (2026-12-19), or by a build from before, has no
+// `lost`: it is not.
+export function withState(row: Omit<Entry, 'state' | 'lost'> & { state?: unknown; lost?: unknown }): Entry {
+  return { ...row, state: cleanHourState(row.state) ?? (isLogged(row) ? 'done' : 'open'), lost: row.lost === true };
+}
+
+// Whether an hour is drawn as lost: it was declared lost and no line is in it. `lines` is
+// whether the hour has a line of its own, to do or done.
+export function hourLost(entry: Pick<Entry, 'lost'> | undefined, lines: boolean): boolean {
+  return !!entry?.lost && !lines;
 }
 
 // A text can run to several lines. Lists show the first one that says anything, the way a
@@ -109,6 +123,7 @@ export function applyPatch(
     note: patch.note ?? base?.note ?? '',
     flags: cleanFlagIds(patch.flags ?? base?.flags ?? []),
     state: patch.state ?? base?.state ?? 'open',
+    lost: patch.lost ?? base?.lost ?? false,
     // Never go backwards: a device with a slow clock still produces a newer write than
     // the row it is editing, or the server's last-write-wins would drop the edit.
     updatedAt: Math.max(now, (base?.updatedAt ?? 0) + 1),

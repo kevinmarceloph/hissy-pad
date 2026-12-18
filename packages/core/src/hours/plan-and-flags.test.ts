@@ -33,6 +33,7 @@ const entry = (hour: number, over: Partial<Entry> = {}): Entry => ({
   note: '',
   flags: [],
   state: 'open',
+  lost: false,
   updatedAt: 1,
   ...over,
 });
@@ -56,6 +57,10 @@ describe('an hour', () => {
     expect(withState(old).state).toBe('done');
     const { state: _gone, ...blank } = entry(9);
     expect(withState(blank).state).toBe('open');
+    // And from before an hour could be lost: it is not.
+    expect(withState(old).lost).toBe(false);
+    expect(withState({ ...old, lost: true }).lost).toBe(true);
+    expect(withState({ ...old, lost: 'yes' }).lost).toBe(false);
     expect(withState({ ...old, state: 'doing' }).state).toBe('doing');
     expect(withState({ ...old, state: 'kept' }).state).toBe('done');
   });

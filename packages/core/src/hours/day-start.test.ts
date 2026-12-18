@@ -10,6 +10,7 @@ const entry = (day: string, hour: number, over: Partial<Entry> = {}): Entry => (
   note: '',
   flags: [],
   state: 'open',
+  lost: false,
   updatedAt: 1,
   ...over,
 });

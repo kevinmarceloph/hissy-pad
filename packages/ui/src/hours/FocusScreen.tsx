@@ -64,7 +64,8 @@ type Props = {
 // those between two double arrows (a day back, a day on, the same hour), and
 // beside it the day, a button for the calendar, which keeps the hour; then the day's hours as
 // a strip of boxes (a tap on one goes to that hour, a drag along it shows each hour it
-// passes, and a dot under a box says that hour has lines left to do), the hour's pad (its
+// passes, a dot under a box says that hour has lines left to do, and a cross in a box that the
+// hour was declared lost: Kevin, 2026-12-19, from the line under an empty past hour), the hour's pad (its
 // first line in a card, drawn by the host; over it on another hour, the way back to the one
 // the clock is in) with the lines done in it, and pinned at the bottom how the sync stands.
 // Before that day the day had its own arrows and calendar at the right of the date, and the
@@ -131,8 +132,12 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
   const open = useDay((s) => s.open);
   const byHour = useDay((s) => s.byHour);
   const categories = useAllCategories();
+  // The day store starts on the day the clock is in with nothing read yet, so that day is
+  // opened once too: a lost hour is one of its rows.
+  const read = useRef(false);
   useEffect(() => {
-    if (stored !== day) void open(day);
+    if (stored !== day || !read.current) void open(day);
+    read.current = true;
   }, [stored, day, open]);
   const drawn = useMemo(
     () => drawHours(daySlots(day, start), stored === day ? byHour : {}, all, theme.palette, start),
@@ -140,7 +145,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
   );
   const cells: Record<number, HourCell> = {};
   for (const h of drawn) cells[h.hour] = h.cell;
-  const counted: SummaryHour[] = drawn.map((h) => ({ day: h.day, hour: h.hour, state: h.cell.state, category: h.says.category }));
+  const counted: SummaryHour[] = drawn.map((h) => ({ day: h.day, hour: h.hour, state: h.cell.state, category: h.says.category, lost: h.lost }));
   const summary = summarize(counted, day, now, categories, start);
   // The hours of the day that have passed with a line left behind: a dot under each one's
   // box (Kevin, 2026-12-10: past hours only, and a line being worked on is not left behind).
@@ -148,6 +153,17 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
     const open = slotsUndone(all);
     return new Set(daySlots(day, start).filter((s) => slotState(s.day, s.hour, now) === 'past' && open.has(slotKey(s.day, s.hour))).map((s) => s.hour));
   }, [all, day, start, now]);
+
+  // Lost Mode (Kevin, 2026-12-19): an hour that has passed with no line in it can be declared
+  // lost, which draws a cross in its box, and taken back. The one thing written on the hour's
+  // own row, so only once that day's rows are the ones in hand.
+  const dayReady = useDay((s) => s.status === 'ready');
+  const save = useDay((s) => s.save);
+  const here = drawn.find((h) => h.day === slot.day && h.hour === slot.hour);
+  const lost =
+    here && !here.top && stored === day && dayReady && slotState(slot.day, slot.hour, now) === 'past'
+      ? { on: here.lost, set: (on: boolean) => void save(slot.hour, { lost: on }) }
+      : undefined;
 
   // Pulling the pad down syncs now, the pad's rows and the hours'.
   const sync = useSync();
@@ -264,7 +280,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
           )}
           <View style={styles.pad}>
             {/* A new hour is a new pad: its own done list, closed. */}
-            <HostedLines key={slotKey(slot.day, slot.hour)} day={slot.day} hour={slot.hour} roomy />
+            <HostedLines key={slotKey(slot.day, slot.hour)} day={slot.day} hour={slot.hour} roomy lost={lost} />
           </View>
         </ScrollView>
         </View>

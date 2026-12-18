@@ -117,6 +117,43 @@ describe('the focus screen', () => {
     expect(screen.getByLabelText('Go to 11am')).toBeTruthy();
   });
 
+  it('lets an hour that has passed with nothing in it be declared lost, and taken back', async () => {
+    const s = await stores();
+    const at = { day: '2026-11-19', hour: 11 };
+    const tree = (
+      <StoresProvider {...s}>
+        <LinesContext.Provider value={() => <HostRows />}>
+          <FocusScreen at={at} clock={clock} onGo={vi.fn()} />
+        </LinesContext.Provider>
+      </StoresProvider>
+    );
+    await render(tree);
+    // 11am has passed and holds nothing: it can be marked as lost, which its box says.
+    expect(screen.getByText('What is this hour for?')).toBeTruthy();
+    await fireEvent.press(await screen.findByLabelText('Mark this hour as lost'));
+    expect(s.day.getState().byHour[11]).toMatchObject({ day: '2026-11-19', hour: 11, lost: true });
+    expect(screen.getByLabelText('Go to 11am, lost')).toBeTruthy();
+    expect(screen.getByText('This hour was lost.')).toBeTruthy();
+    expect(screen.getByRole('group', { name: /Lost 1h; Not done 13h\.$/ })).toBeTruthy();
+    // A line put in the hour says what it was: the cross waits under it, and nothing offers it.
+    await act(async () => void cmdSetSlot(slotKey('2026-11-19', 11), [id('call the bank')]));
+    expect(screen.getByLabelText('Go to 11am, lines left to do')).toBeTruthy();
+    expect(screen.queryByLabelText(/lost/i)).toBeNull();
+    await act(async () => void cmdSetSlot(null, [id('call the bank')]));
+    // Taken back.
+    await fireEvent.press(screen.getByLabelText('This hour is marked as lost. Take it back'));
+    expect(s.day.getState().byHour[11]).toMatchObject({ lost: false });
+    expect(screen.getByLabelText('Go to 11am')).toBeTruthy();
+    expect(screen.getByLabelText('Mark this hour as lost')).toBeTruthy();
+  });
+
+  it('offers no hour that is still running or still to come to be lost', async () => {
+    await setup();
+    expect(screen.queryByLabelText('Mark this hour as lost')).toBeNull();
+    await setup({ day: '2026-11-19', hour: 16 });
+    expect(screen.queryByLabelText('Mark this hour as lost')).toBeNull();
+  });
+
   it('adds a line at the top of the hour from the floating +, given the hour', async () => {
     await setup();
     await act(async () => void cmdSetSlot(slotKey('2026-11-19', 14), [id('send invoice'), id('buy milk')]));

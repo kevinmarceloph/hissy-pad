@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.hour_entries. Run with `supabase test db`.
 begin;
-select plan(19);
+select plan(22);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -32,6 +32,16 @@ select throws_ok(
   $$ insert into public.hour_entries (user_id, day, hour, note, updated_at)
      values ('22222222-2222-2222-2222-222222222222', '2026-11-19', 10, 'x', 1000) $$,
   '42501', null, 'insert with another user_id is rejected by RLS');
+
+-- An hour is not lost until it is said to be, and a write that does not name the column
+-- (a build from before) leaves it as it is.
+select is((select lost from public.hour_entries where hour = 9), false, 'an hour is not lost by default');
+update public.hour_entries set lost = true, updated_at = 1001 where hour = 9;
+insert into public.hour_entries (day, hour, note, updated_at) values ('2026-11-19', 9, 'proposals', 1002)
+on conflict (user_id, day, hour) do update set note = excluded.note, updated_at = excluded.updated_at;
+select is((select lost from public.hour_entries where hour = 9), true, 'a write that does not name lost keeps it');
+update public.hour_entries set lost = false, note = 'proposals', updated_at = 1003 where hour = 9;
+select is((select lost from public.hour_entries where hour = 9), false, 'a lost hour can be taken back');
 
 -- An hour is 0-23.
 select throws_ok(

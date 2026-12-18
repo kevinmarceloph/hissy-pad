@@ -37,6 +37,7 @@ const entry = (hour: number, over: Partial<Entry> = {}): Entry => ({
   note: '',
   flags: [],
   state: 'open',
+  lost: false,
   updatedAt: 1,
   ...over,
 });
@@ -103,8 +104,13 @@ describe('entry', () => {
       note: 'deep',
       flags: [],
       state: 'open',
+      lost: false,
       updatedAt: 200,
     });
+    // Lost is the hour's own, kept by a patch that does not name it.
+    const lost = applyPatch(base, TODAY, 9, { lost: true }, 200);
+    expect(lost).toMatchObject({ note: 'standup', lost: true });
+    expect(applyPatch(lost, TODAY, 9, { note: 'x' }, 300).lost).toBe(true);
   });
 
   it('never stamps an edit older than the row it edits', () => {
@@ -206,6 +212,14 @@ describe('summarize', () => {
       open: 9, // 14 finished hours, 5 of them done
       elapsed: 14,
     });
+  });
+
+  it('counts the hours declared lost apart from the ones still to confirm, past hours only', () => {
+    const lost = (h: number, state: 'open' | 'done' = 'open') => ({ day: TODAY, hour: h, state, category: null, lost: true });
+    // 9 and 10 have passed and are lost; a done hour is done whatever it was called; an hour
+    // still to come is not lost yet.
+    const summary = summarize([lost(9), lost(10), lost(11, 'done'), lost(20)], TODAY, NOW, SAMPLE_CATEGORIES);
+    expect(summary).toMatchObject({ lost: 2, done: 1, open: 11, elapsed: 14 });
   });
 
   it('ignores other days and reports a full open past day', () => {

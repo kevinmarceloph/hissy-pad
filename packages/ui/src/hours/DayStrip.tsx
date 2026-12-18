@@ -60,14 +60,15 @@ export function stripWords(summary: Summary): string {
         : `${summary.elapsed - summary.open} of ${summary.elapsed} ${plural(summary.elapsed)} done.`;
   const parts = summary.byCategory.map(({ category, hours: n }) => `${categoryShort(category)} ${hours(n)}`);
   if (summary.untagged > 0) parts.push(`Untagged ${hours(summary.untagged)}`);
+  if (summary.lost > 0) parts.push(`Lost ${hours(summary.lost)}`);
   if (summary.open > 0) parts.push(`Not done ${hours(summary.open)}`);
   return [count, parts.length ? `${parts.join('; ')}.` : ''].filter(Boolean).join(' ');
 }
 
 // The whole day at a glance: 24 boxes, from the day's start hour around the clock. A box
 // is solid once its hour is done, an outline around a core while it is being done, a
-// colored outline when something is in it, and a thin grey one when it is empty (see
-// Mark). A bar under a box marks the hour in progress. Under it, only the four hour ticks.
+// colored outline when something is in it, a thin grey one when it is empty, and an empty
+// one with a cross when the hour was declared lost (see Mark). A bar under a box marks the hour in progress. Under it, only the four hour ticks.
 // With `onHour` a tap on a box goes to its hour and a drag along the strip goes through them.
 export function DayStrip({ day, start, now, cells, summary, at, undone, onHour }: Props) {
   const theme = useTheme();
@@ -125,7 +126,7 @@ export function DayStrip({ day, start, now, cells, summary, at, undone, onHour }
             </>
           );
           return onHour ? (
-            <Tap key={hour} aria-label={`Go to ${hourLabel(hour)}${undone?.has(hour) ? ', lines left to do' : ''}`} aria-current={hour === at ? 'true' : undefined} onPress={() => onHour(slot, false)} hitSlop={{ top: 6, bottom: 6 }} style={styles.slot} activeStyle={{ opacity: 0.6 }}>
+            <Tap key={hour} aria-label={`Go to ${hourLabel(hour)}${cells[hour]?.lost ? ', lost' : ''}${undone?.has(hour) ? ', lines left to do' : ''}`} aria-current={hour === at ? 'true' : undefined} onPress={() => onHour(slot, false)} hitSlop={{ top: 6, bottom: 6 }} style={styles.slot} activeStyle={{ opacity: 0.6 }}>
               {drawn}
             </Tap>
           ) : (
