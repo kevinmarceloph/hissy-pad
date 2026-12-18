@@ -16,6 +16,8 @@ type WireEntry = {
   flags?: string[] | null;
   // Absent on a row read from a server that has not run the hour-state migration.
   state?: string | null;
+  // Absent on a row read from a server that has not run the lost-hours migration.
+  lost?: boolean | null;
   updated_at: number;
   synced_at?: string;
 };
@@ -53,6 +55,7 @@ export const entryToWire = (e: Entry): WireEntry => ({
   note: e.note,
   flags: e.flags,
   state: e.state,
+  lost: e.lost,
   updated_at: e.updatedAt,
 });
 
@@ -63,6 +66,7 @@ export const entryFromWire = (w: WireEntry): Pulled<Entry> => ({
     note: w.note,
     flags: cleanFlagIds(Array.isArray(w.flags) ? w.flags : []),
     state: w.state,
+    lost: w.lost,
     updatedAt: Number(w.updated_at),
   }),
   syncedAt: new Date(w.synced_at ?? 0).toISOString(),

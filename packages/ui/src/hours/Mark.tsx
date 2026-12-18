@@ -15,6 +15,8 @@ type Props = {
   faint?: boolean;
   // A category's icon, drawn in the middle of the box at the size the box has room for.
   icon?: string | null;
+  // A cross from corner to corner of an empty box: the hour was lost.
+  cross?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -24,8 +26,9 @@ type Props = {
 //   hollow, colored outline    something in it, still open
 //   outline around a core      doing
 //   solid                      done
+//   hollow, with a cross       lost: it passed with nothing planned for it
 // An hour's box also holds its category's icon where the box is wide enough (see iconSize).
-export function Mark({ fill, outline, faint, icon, style }: Props) {
+export function Mark({ fill, outline, faint, icon, cross, style }: Props) {
   const theme = useTheme();
   // The box as laid out: its width is a share of a row, so the icon's size comes from it.
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
@@ -82,8 +85,18 @@ export function Mark({ fill, outline, faint, icon, style }: Props) {
       </View>
     );
   }
+  // The cross of a lost hour: two strokes from corner to corner, in the ink of quiet text,
+  // each as long as the box's diagonal and turned to lie along it.
+  const strokes = cross && room && room.width > 4 && room.height > 4 ? crossStrokes(room.width - 2, room.height - 2) : null;
   return (
-    <View onLayout={measure} style={[styles.box, { borderColor: faint ? theme.rule : theme.line }, style]}>
+    <View onLayout={measure} style={[styles.box, { borderColor: cross ? theme.inkSoft : faint ? theme.rule : theme.line }, style]}>
+      {strokes && (
+        <View aria-hidden style={[styles.icon, styles.clip]}>
+          {[strokes.angle, -strokes.angle].map((angle) => (
+            <View key={angle} style={{ position: 'absolute', width: strokes.length, height: CROSS_STROKE, borderRadius: 1, backgroundColor: theme.inkSoft, transform: [{ rotate: `${angle}deg` }] }} />
+          ))}
+        </View>
+      )}
       {drawn}
     </View>
   );
@@ -99,16 +112,25 @@ export function iconSize(width: number, height: number): number {
   return size >= ICON_MIN ? size : 0;
 }
 
+// The cross in a lost hour's box, inside its outline: how long each stroke is and how far it
+// is turned from level to lie along the box's diagonal.
+export const CROSS_STROKE = 1.5;
+export function crossStrokes(width: number, height: number): { length: number; angle: number } {
+  return { length: Math.round(Math.hypot(width, height) * 10) / 10, angle: Math.round((Math.atan2(height, width) * 180) / Math.PI * 10) / 10 };
+}
+
 // One hour of a strip: its state, the color and the icon of the category its row shows (null
-// for none), and whether there is anything in it at all.
-export type HourCell = { state: 'open' | 'doing' | 'done'; color: string | null; icon: string | null; any: boolean };
+// for none), and whether there is anything in it at all. `lost`: the hour was declared lost
+// and nothing is in it (core's hourLost): its box is empty with a cross.
+export type HourCell = { state: 'open' | 'doing' | 'done'; color: string | null; icon: string | null; any: boolean; lost?: boolean };
 
 // The box an hour is drawn as in a strip. No category draws in ink.
 export function hourBox(
   cell: HourCell | undefined,
   ink: string,
-): { fill: string | null; outline: string | null; icon: string | null } {
+): { fill: string | null; outline: string | null; icon: string | null; cross?: boolean } {
   if (!cell) return { fill: null, outline: null, icon: null };
+  if (cell.lost) return { fill: null, outline: null, icon: null, cross: true };
   const color = cell.color ?? ink;
   const icon = cell.icon;
   if (cell.state === 'done') return { fill: color, outline: null, icon };
@@ -121,5 +143,6 @@ const styles = StyleSheet.create({
   // The gap between the outline and the core is the paper showing through.
   ring: { borderWidth: 2, padding: 1.5 },
   core: { flex: 1, borderRadius: 1 },
+  clip: { overflow: 'hidden', borderRadius: 1 },
   icon: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
 });

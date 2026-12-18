@@ -38,6 +38,9 @@ type Props = {
   onClose?: (() => void) | undefined;
   // More empty space under the lines to tap for a new one: the hour has the screen to itself.
   roomy?: boolean | undefined;
+  // Lost Mode (Kevin, 2026-12-19): given for an hour that has passed with no line in it,
+  // which can be declared lost, and taken back. `on` is whether it is.
+  lost?: { on: boolean; set(on: boolean): void } | undefined;
 };
 
 // An open hour: a pad scoped to it (PLAN.md, "Hours joins the pad" and "The hour view,
@@ -47,9 +50,10 @@ type Props = {
 // left to do (none at all, or all done), an empty card that takes the tap and has the
 // find-then-add button at its top right (Kevin, 2026-12-01, round 6). Under that, one quiet line: a
 // text toggle ("✕2 done") for the lines crossed out while the hour ran that were not put in
-// it, the archived lines' toggle, and Close. (Find is a floating button of the focus screen
+// it, the archived lines' toggle, and Close. First on that line, for an hour that has passed
+// with nothing in it, "Mark as lost" (Kevin, 2026-12-19; `lost`). (Find is a floating button of the focus screen
 // since 2026-12-01, and the count and Fresh start are gone from here: Kevin, round 5.)
-export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
+export function HostedLines({ day, hour, onClose, roomy = false, lost }: Props) {
   const theme = useTheme();
   // Both apps hand an editor in. Without one (a screen under test) no lines are drawn and
   // the store's view is left alone.
@@ -90,7 +94,7 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
         // the end of the hour, which is then the card, with the caret in it.
         <View style={[styles.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
           <Tap aria-label="Add a line to this hour" onPress={cmdAppendAtEnd} style={styles.cardLine} activeStyle={null}>
-            <Text style={[styles.cardText, { color: theme.inkQuiet }]}>{empty ? 'What is this hour for?' : 'What is next?'}</Text>
+            <Text style={[styles.cardText, { color: theme.inkQuiet }]}>{lost?.on ? 'This hour was lost.' : empty ? 'What is this hour for?' : 'What is next?'}</Text>
           </Tap>
           <Tap aria-label="Find a line in a pad for this hour" onPress={() => cmdFindForSlot(day, hour)} hitSlop={6} style={styles.cardFind} activeStyle={{ backgroundColor: theme.paper }}>
             <FindAddIcon color={theme.inkSoft} />
@@ -104,8 +108,15 @@ export function HostedLines({ day, hour, onClose, roomy = false }: Props) {
           {null}
         </Tap>
       )}
-      {(finished.length > 0 || archived > 0 || onClose) && (
+      {(finished.length > 0 || archived > 0 || onClose || lost) && (
       <View style={styles.foot}>
+        {/* A past hour with nothing in it: say it was lost, which draws a cross in its box
+            of the day's strip, or take that back. */}
+        {lost && (
+          <Tap aria-pressed={lost.on} aria-label={lost.on ? 'This hour is marked as lost. Take it back' : 'Mark this hour as lost'} onPress={() => lost.set(!lost.on)} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paperRaised }}>
+            <Text style={[styles.small, styles.underline, { color: theme.inkSoft }]}>{lost.on ? 'Not lost' : 'Mark as lost'}</Text>
+          </Tap>
+        )}
         {finished.length > 0 && (
           <Tap aria-expanded={listed} aria-label={`Done in this hour: ${finished.length}`} onPress={() => setListed(!listed)} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paper }}>
             <Text style={[styles.small, styles.underline, { color: theme.inkSoft }]}>

@@ -113,7 +113,7 @@ describe('sync engine', () => {
     await a.store.put(applyPatch(before, DAY, 9, { note: '' }, 300));
     await a.engine.sync();
     await b.engine.sync();
-    expect(await b.store.listDay(DAY)).toEqual([{ day: DAY, hour: 9, note: '', flags: [], state: 'open', updatedAt: 300 }]);
+    expect(await b.store.listDay(DAY)).toEqual([{ day: DAY, hour: 9, note: '', flags: [], state: 'open', lost: false, updatedAt: 300 }]);
   });
 
   it('keeps a row dirty when it was edited while its push was in flight', async () => {

@@ -4,7 +4,8 @@ import type { HourState } from './entry';
 
 // One hour as the day counts it: its state, and the category its row shows (its own, or
 // its top line's, or the one it falls back on).
-export type SummaryHour = { day: DayKey; hour: number; state: HourState; category: string | null };
+// `lost`: the hour was declared lost and has no line (hourLost).
+export type SummaryHour = { day: DayKey; hour: number; state: HourState; category: string | null; lost?: boolean };
 
 export type Summary = {
   // Done hours per category, in the user's category order. Categories with none are left
@@ -13,8 +14,10 @@ export type Summary = {
   // Done hours with no category, or one this device does not know.
   untagged: number;
   done: number;
-  // Hours that are over and not marked done: the ones still to confirm.
+  // Hours that are over, not marked done and not declared lost: the ones still to confirm.
   open: number;
+  // Hours that are over and were declared lost.
+  lost: number;
   elapsed: number;
 };
 
@@ -33,9 +36,12 @@ export function summarize(
   let untagged = 0;
   let done = 0;
   let doneElapsed = 0;
+  let lost = 0;
 
   for (const h of hours) {
-    if (h.day !== slotDay(day, h.hour, start) || h.state !== 'done') continue;
+    if (h.day !== slotDay(day, h.hour, start)) continue;
+    if (h.lost && h.state !== 'done' && slotState(h.day, h.hour, now) === 'past') lost += 1;
+    if (h.state !== 'done') continue;
     done += 1;
     if (slotState(h.day, h.hour, now) === 'past') doneElapsed += 1;
     if (h.category === null || !known.has(h.category)) untagged += 1;
@@ -48,7 +54,8 @@ export function summarize(
       .map((category) => ({ category, hours: counts.get(category.id)! })),
     untagged,
     done,
-    open: elapsed - doneElapsed,
+    open: elapsed - doneElapsed - lost,
+    lost,
     elapsed,
   };
 }

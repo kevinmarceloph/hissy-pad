@@ -11,7 +11,7 @@ import {
 
 describe('wire rows', () => {
   it('maps an entry to the table and back', () => {
-    const entry = { day: '2026-11-19', hour: 9, note: 'proposals', flags: [], state: 'open', updatedAt: 1795000000000 };
+    const entry = { day: '2026-11-19', hour: 9, note: 'proposals', flags: [], state: 'open', lost: true, updatedAt: 1795000000000 };
     expect(entryToWire(entry)).toEqual({
       day: '2026-11-19',
       hour: 9,
@@ -19,6 +19,7 @@ describe('wire rows', () => {
      
       flags: [],
       state: 'open',
+      lost: true,
       updated_at: 1795000000000,
     });
     expect(entryFromWire({ ...entryToWire(entry), synced_at: '2026-11-19T13:00:00.123456+00:00' })).toEqual({
@@ -28,7 +29,7 @@ describe('wire rows', () => {
   });
 
   it('carries the flags, sends no plan columns, and reads a row from before flags existed', () => {
-    const entry = { day: '2026-11-20', hour: 9, note: 'scrolled', flags: ['distracted', 'halts'], state: 'open', updatedAt: 5 };
+    const entry = { day: '2026-11-20', hour: 9, note: 'scrolled', flags: ['distracted', 'halts'], state: 'open', lost: false, updatedAt: 5 };
     expect(entryToWire(entry)).toMatchObject({ flags: ['distracted', 'halts'] });
     // The server dropped `planned` and `planned_note` on 2026-11-27: sending either would
     // be refused. A row that still carries them (a cached pull) reads without them.
@@ -38,7 +39,7 @@ describe('wire rows', () => {
 
     const old = { day: '2026-11-19', hour: 9, note: 'proposals', updated_at: 5 };
     // And from before hours had a state: an hour that was logged counts as done.
-    expect(entryFromWire(old).row).toMatchObject({ flags: [], state: 'done' });
+    expect(entryFromWire(old).row).toMatchObject({ flags: [], state: 'done', lost: false });
     expect(entryFromWire({ ...old, note: '' }).row.state).toBe('open');
     expect(entryFromWire({ ...old, state: 'doing' }).row.state).toBe('doing');
   });
