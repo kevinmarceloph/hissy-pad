@@ -306,9 +306,16 @@ export function restore(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
 // Move a set of nodes (with their subtrees) to one spot, keeping their document order.
 // Refused (rows returned unchanged) when the target is inside one of the moved subtrees,
 // or is a divider: nothing goes under one.
-export function moveNodes(rows: Rows, ctx: OpCtx, ids: Iterable<string>, p: Placement): Rows {
+export function moveNodes(rows: Rows, ctx: OpCtx, ids: Iterable<string>, p: Placement, archived = false): Rows {
   const index = buildIndex(rows)
-  const moving = topmost(index, ids)
+  // With `archived` (an open hour lists its archived lines), an archived line moves as it
+  // is, still archived; one under another that is moving goes with it, where it is.
+  const asked = new Set(ids)
+  const under = (id: string) => {
+    for (let cur = rows[id]?.parentId ?? null, n = 0; cur !== null && n < 1000; cur = rows[cur]?.parentId ?? null, n++) if (asked.has(cur)) return true
+    return false
+  }
+  const moving = topmost(index, asked).filter((id) => isLive(rows[id]) || (archived && rows[id] !== undefined && !under(id)))
   if (moving.length === 0) return rows
   const movingSet = new Set(moving)
   if (p.parentId !== null) {
@@ -321,7 +328,7 @@ export function moveNodes(rows: Rows, ctx: OpCtx, ids: Iterable<string>, p: Plac
   const ranks = g.ranks
   let out = g.rows
   moving.forEach((id, i) => {
-    out = patch(out, ctx, id, { parentId: p.parentId, rank: ranks[i]! })
+    out = { ...out, [id]: { ...out[id]!, parentId: p.parentId, rank: ranks[i]!, updatedAt: ctx.now() } }
   })
   return out
 }

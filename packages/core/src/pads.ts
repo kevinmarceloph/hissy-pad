@@ -315,12 +315,12 @@ export function moveToPad(all: Rows, ctx: OpCtx, ids: Iterable<string>, padId: P
 
 // The same for any place: the lines go to the top of the pad, or to the top of the
 // sub-pad's own lines. A sub-pad is never moved into itself.
-export function moveToPlace(all: Rows, ctx: OpCtx, ids: Iterable<string>, place: Place): Rows {
+export function moveToPlace(all: Rows, ctx: OpCtx, ids: Iterable<string>, place: Place, archived = false): Rows {
   if (!isPlace(all, place)) return all
   const index = buildIndex(all)
   const moving = topmost(index, ids).filter((id) => id !== place.subId)
   if (moving.length === 0) return all
-  return moveNodes(all, ctx, moving, { parentId: place.subId ?? place.padId, afterId: null })
+  return moveNodes(all, ctx, moving, { parentId: place.subId ?? place.padId, afterId: null }, archived)
 }
 
 // ---- Fresh start -------------------------------------------------------------------

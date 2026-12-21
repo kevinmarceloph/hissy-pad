@@ -6,6 +6,7 @@ import { applyAll, dayNow, inboxShelf, loadPad, openPad, openSlot, openToday, us
 import { edit, select, stopEditing } from '../selection';
 import { redo, undo } from '../history';
 import { cmdDeleteSelection, cmdSetText } from '../commands';
+import { cmdMoveTo } from '../pads';
 import { dayOf } from '@hissypad/core/hours';
 import { cmdApplySlot, cmdFindForSlot, cmdPickSlot, cmdSetSlot, cmdSlotAdd, cmdSlotFresh, cmdSlotPut, cmdSlotUnarchive, inSlot, linesInSlot, setSlotFinder, setSlotPickerOpener, targetSlot } from './slots';
 
@@ -123,6 +124,26 @@ describe('lines in an hour', () => {
     openSlot(null);
     cmdSetSlot(SLOT, [c]);
     expect(usePad.getState().all[c]!.slot).toBeNull();
+  });
+
+  it('moves an archived line of an open hour to a pad as it is, still archived', () => {
+    select([id('A'), id('C'), id('D')]);
+    cmdSetSlot(SLOT);
+    const c = id('C');
+    openToday();
+    select([c]);
+    cmdDeleteSelection();
+    applyAll((all, ctx) => createPad(all, ctx, 'Work').rows);
+    const work = idOf(usePad.getState().all, 'Work');
+    openSlot(SLOT);
+    // With a live line beside it: both go, each as it is.
+    select([c, id('D')]);
+    expect(cmdMoveTo({ padId: work, subId: null })).toBe(2);
+    const all = usePad.getState().all;
+    expect(all[c]).toMatchObject({ parentId: work, slot: SLOT, deletedAt: expect.any(String) });
+    expect(all[id('D')]).toMatchObject({ parentId: work, slot: SLOT, deletedAt: null });
+    undo();
+    expect(usePad.getState().all[c]).toMatchObject({ parentId: null, deletedAt: expect.any(String) });
   });
 
   it('starts an hour fresh: the lines not crossed out leave it, marked as back', () => {
