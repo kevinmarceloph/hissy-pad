@@ -317,7 +317,10 @@ export function cmdMoveTo(place: Place): number {
   // Time and pad are two things (Kevin, 2026-12-10): a move to a place changes where the
   // lines live and nothing else, so from an hour or a day they keep their day and hour and
   // stay on screen there. (From 2026-12-09 until then such a move cleared the slot.)
-  applyAll((table, ctx) => (archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place)), { label: 'cmdMoveTo', hold: waits })
+  // An open hour or a day lists its archived lines, and one of those moves as it is, still
+  // archived (2026-12-21: the op refused a line that is not alive, and the phone's app closed).
+  const kept = shownSlot() !== null
+  applyAll((table, ctx) => (archived ? unarchiveTo(table, ctx, ids, place) : moveToPlace(table, ctx, ids, place, kept)), { label: 'cmdMoveTo', hold: waits })
   if (!waits) usePad.setState({ selection: [], anchorId: null, focusId: null })
   // The menu took the focus: the caret goes back in the line that was being typed in.
   const typing = usePad.getState().editing

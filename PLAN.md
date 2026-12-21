@@ -1670,3 +1670,14 @@ Kevin: "the ability to declare a past hour as lost (mark the square with x) beca
 - The focus screen opens the day the clock is in once as it mounts: the day store started with nothing read for that day, so today's rows were never in hand until another day had been looked at.
 - Not built: the Telegram bot does not say an hour was lost, the widgets and the watch do not know it, there is no count of lost hours on screen (a week's or a month's would be the place), and no way to mark several hours in one go.
 - Shipping: `supabase db push` for `20261219000000_hour_entries_lost.sql` first; a device on the new build that marks an hour before that has its hours' push refused until the column is there (the row stays queued).
+
+## The first Sentry issues, 2026-12-21
+
+Kevin: "Check and fix the Sentry alerts since we started with Sentry." Five issues in the week since 2026-12-14, across the three projects:
+
+- `HISSYPAD-MOBILE-1` (Android, 2026-12-15, once, fatal): "ops: no live node". Move to… on an archived line listed in an open hour: `cmdMoveTo` took the line from the view, where it is alive, and `moveNodes` refused it in the whole table, where it is archived. Fixed: `moveNodes` and `moveToPlace` take `archived`, as `setSlot` does, and `cmdMoveTo` says it while an hour or a day is on screen, so the line moves as it is, still archived (`state/hours/slots.test.ts`). `moveNodes` also leaves out an id that is not alive instead of throwing.
+- `HISSYPAD-FUNCTIONS-2` (2026-12-15, five times): "A second subscription for an account that has one". The second sandbox subscription of "The first sandbox purchase": the report did its job, and the cause was fixed that day in `20261215000000_subscriptions_fixes.sql`. Nothing since.
+- `HISSYPAD-FUNCTIONS-3` (2026-12-15, three times): "Paddle portal session: 403". Paddle refused the API key for Manage's portal session: the key lacks the permission to write customer portal sessions. No code change: the key in `PADDLE_API_KEY` (the sandbox's then, and the live one when it is made) needs "Customer portal sessions: Write" beside "Subscriptions: Write". Not seen to work yet.
+- `HISSYPAD-WEB-1` and `HISSYPAD-FUNCTIONS-1` (2026-12-14): the two test errors of the setup.
+
+The stacks of the phone and the functions are not read back to the source yet (no source maps uploaded, as "Crash reports and monitoring" says); the phone's was read from its function names.
