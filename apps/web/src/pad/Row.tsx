@@ -12,6 +12,7 @@ import { dueLabel, FOREVER, NOW, daySlot, slotArchived, slotChip, slotPast, inli
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { addCategoryCss } from './categoryColors'
 import { markClass } from './CatMark'
+import { grownHeight, linePitch } from './linePitch'
 
 addCategoryCss()
 
@@ -128,13 +129,14 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
 
   // Auto-grow. scrollHeight is a whole number, but a line is 25.5px (17px * 1.5), so copying
   // it as-is made the editing row half a pixel taller than its neighbours and nudged every row
-  // below it. Snap to whole lines instead.
+  // below it. Snap to whole lines instead, as far apart as this browser stacks them
+  // (linePitch.ts: WebKit's wrapped lines are 25px apart, not 25.5).
   useEffect(() => {
     const ta = ref.current
     if (!ta) return
     const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24
     ta.style.height = '0px'
-    ta.style.height = `${Math.round(ta.scrollHeight / lh) * lh}px`
+    ta.style.height = `${grownHeight(ta.scrollHeight, lh, linePitch(ta, lh))}px`
   })
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
