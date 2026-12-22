@@ -38,7 +38,7 @@ type Props = {
   onClose?: (() => void) | undefined;
   // More empty space under the lines to tap for a new one: the hour has the screen to itself.
   roomy?: boolean | undefined;
-  // Lost Mode (Kevin, 2026-12-19): given for an hour that has passed with no line in it,
+  // Lost Mode (Kevin, 2026-12-19): given for an hour that has passed, with lines in it or none (2026-12-23),
   // which can be declared lost, and taken back. `on` is whether it is.
   lost?: { on: boolean; set(on: boolean): void } | undefined;
 };
@@ -50,8 +50,8 @@ type Props = {
 // left to do (none at all, or all done), an empty card that takes the tap and has the
 // find-then-add button at its top right (Kevin, 2026-12-01, round 6). Under that, one quiet line: a
 // text toggle ("✕2 done") for the lines crossed out while the hour ran that were not put in
-// it, the archived lines' toggle, and Close. First on that line, for an hour that has passed
-// with nothing in it, "Mark as lost" (Kevin, 2026-12-19; `lost`). (Find is a floating button of the focus screen
+// it, the archived lines' toggle, and Close. First on that line, for an hour that has passed,
+// "Mark as lost" (Kevin, 2026-12-19; `lost`). (Find is a floating button of the focus screen
 // since 2026-12-01, and the count and Fresh start are gone from here: Kevin, round 5.)
 export function HostedLines({ day, hour, onClose, roomy = false, lost }: Props) {
   const theme = useTheme();
@@ -110,7 +110,7 @@ export function HostedLines({ day, hour, onClose, roomy = false, lost }: Props) 
       )}
       {(finished.length > 0 || archived > 0 || onClose || lost) && (
       <View style={styles.foot}>
-        {/* A past hour with nothing in it: say it was lost, which draws a cross in its box
+        {/* A past hour, with lines or none: say it was lost, which draws a cross in its box
             of the day's strip, or take that back. */}
         {lost && (
           <Tap aria-pressed={lost.on} aria-label={lost.on ? 'This hour is marked as lost. Take it back' : 'Mark this hour as lost'} onPress={() => lost.set(!lost.on)} hitSlop={6} style={styles.link} activeStyle={{ backgroundColor: theme.paperRaised }}>

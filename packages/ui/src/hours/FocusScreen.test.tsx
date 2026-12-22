@@ -117,7 +117,7 @@ describe('the focus screen', () => {
     expect(screen.getByLabelText('Go to 11am')).toBeTruthy();
   });
 
-  it('lets an hour that has passed with nothing in it be declared lost, and taken back', async () => {
+  it('lets an hour that has passed be declared lost, with lines in it or none, and taken back', async () => {
     const s = await stores();
     const at = { day: '2026-11-19', hour: 11 };
     const tree = (
@@ -135,16 +135,16 @@ describe('the focus screen', () => {
     expect(screen.getByLabelText('Go to 11am, lost')).toBeTruthy();
     expect(screen.getByText('This hour was lost.')).toBeTruthy();
     expect(screen.getByRole('group', { name: /Lost 1h; Not done 13h\.$/ })).toBeTruthy();
-    // A line put in the hour says what it was: the cross waits under it, and nothing offers it.
+    // A line in the hour changes nothing (Kevin, 2026-12-23): it is still lost, and can be
+    // taken back and marked again with the line in it.
     await act(async () => void cmdSetSlot(slotKey('2026-11-19', 11), [id('call the bank')]));
-    expect(screen.getByLabelText('Go to 11am, lines left to do')).toBeTruthy();
-    expect(screen.queryByLabelText(/lost/i)).toBeNull();
-    await act(async () => void cmdSetSlot(null, [id('call the bank')]));
-    // Taken back.
+    expect(screen.getByLabelText('Go to 11am, lost, lines left to do')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('This hour is marked as lost. Take it back'));
     expect(s.day.getState().byHour[11]).toMatchObject({ lost: false });
-    expect(screen.getByLabelText('Go to 11am')).toBeTruthy();
-    expect(screen.getByLabelText('Mark this hour as lost')).toBeTruthy();
+    expect(screen.getByLabelText('Go to 11am, lines left to do')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Mark this hour as lost'));
+    expect(screen.getByLabelText('Go to 11am, lost, lines left to do')).toBeTruthy();
+    expect(screen.getByRole('group', { name: /Lost 1h; Not done 13h\.$/ })).toBeTruthy();
   });
 
   it('offers no hour that is still running or still to come to be lost', async () => {

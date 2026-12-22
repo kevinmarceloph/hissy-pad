@@ -21,7 +21,7 @@ export type DrawnHour = {
   says: HourShown;
   // Its box in a strip of hours.
   cell: HourCell;
-  // The hour was declared lost and has no line of its own (hourLost).
+  // The hour was declared lost (hourLost), with lines in it or none.
   lost: boolean;
 };
 
@@ -53,7 +53,7 @@ export function drawHours(
     // A line's category is its pad's look (lookKey), not a column of its own.
     const says = hourShown(top && { ...top, category: lookKey(all, top.id) }, more, byHour[hour], lead && { text: lead.text, category: lookKey(all, lead.id) });
     const category = looks.get(says.category ?? '');
-    const lost = hourLost(byHour[hour], !!top);
+    const lost = hourLost(byHour[hour]);
     const cell: HourCell = {
       state: says.state,
       color: category ? palette[category.color] : null,

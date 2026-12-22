@@ -65,7 +65,7 @@ type Props = {
 // beside it the day, a button for the calendar, which keeps the hour; then the day's hours as
 // a strip of boxes (a tap on one goes to that hour, a drag along it shows each hour it
 // passes, a dot under a box says that hour has lines left to do, and a cross in a box that the
-// hour was declared lost: Kevin, 2026-12-19, from the line under an empty past hour), the hour's pad (its
+// hour was declared lost: Kevin, 2026-12-19, from the line under a past hour's lines), the hour's pad (its
 // first line in a card, drawn by the host; over it on another hour, the way back to the one
 // the clock is in) with the lines done in it, and pinned at the bottom how the sync stands.
 // Before that day the day had its own arrows and calendar at the right of the date, and the
@@ -154,14 +154,15 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
     return new Set(daySlots(day, start).filter((s) => slotState(s.day, s.hour, now) === 'past' && open.has(slotKey(s.day, s.hour))).map((s) => s.hour));
   }, [all, day, start, now]);
 
-  // Lost Mode (Kevin, 2026-12-19): an hour that has passed with no line in it can be declared
-  // lost, which draws a cross in its box, and taken back. The one thing written on the hour's
-  // own row, so only once that day's rows are the ones in hand.
+  // Lost Mode (Kevin, 2026-12-19): an hour that has passed can be declared lost, which draws
+  // a cross in its box, and taken back; with lines in it or none (Kevin, 2026-12-23: an empty
+  // hour only before). The one thing written on the hour's own row, so only once that day's
+  // rows are the ones in hand.
   const dayReady = useDay((s) => s.status === 'ready');
   const save = useDay((s) => s.save);
   const here = drawn.find((h) => h.day === slot.day && h.hour === slot.hour);
   const lost =
-    here && !here.top && stored === day && dayReady && slotState(slot.day, slot.hour, now) === 'past'
+    here && stored === day && dayReady && slotState(slot.day, slot.hour, now) === 'past'
       ? { on: here.lost, set: (on: boolean) => void save(slot.hour, { lost: on }) }
       : undefined;
 
