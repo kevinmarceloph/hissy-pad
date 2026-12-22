@@ -4,7 +4,8 @@ import type { HourState } from './entry';
 
 // One hour as the day counts it: its state, and the category its row shows (its own, or
 // its top line's, or the one it falls back on).
-// `lost`: the hour was declared lost and has no line (hourLost).
+// `lost`: the hour was declared lost (hourLost). A lost hour that has passed counts as lost
+// and nothing else, whatever its lines' state.
 export type SummaryHour = { day: DayKey; hour: number; state: HourState; category: string | null; lost?: boolean };
 
 export type Summary = {
@@ -40,7 +41,10 @@ export function summarize(
 
   for (const h of hours) {
     if (h.day !== slotDay(day, h.hour, start)) continue;
-    if (h.lost && h.state !== 'done' && slotState(h.day, h.hour, now) === 'past') lost += 1;
+    if (h.lost && slotState(h.day, h.hour, now) === 'past') {
+      lost += 1;
+      continue;
+    }
     if (h.state !== 'done') continue;
     done += 1;
     if (slotState(h.day, h.hour, now) === 'past') doneElapsed += 1;

@@ -32,9 +32,9 @@ export type Entry = {
   // Deprecated: the state once set by hand.
   state: HourState;
   // The hour was declared lost (Kevin, 2026-12-19, "Lost Mode"): it passed with nothing
-  // planned for it and no mind paid to what it was for. The one thing a screen writes on an
-  // hour's own row. It is drawn only while the hour has no line (hourLost): a line put in
-  // the hour later says what the hour was, and the mark waits under it.
+  // planned for it, or with no mind paid to what it was for. The one thing a screen writes
+  // on an hour's own row. An hour with lines can be lost too (Kevin, 2026-12-23; only an
+  // empty one before): planned, and not followed.
   lost: boolean;
   updatedAt: number; // ms since epoch, client clock
 };
@@ -63,10 +63,10 @@ export function withState(row: Omit<Entry, 'state' | 'lost'> & { state?: unknown
   return { ...row, state: cleanHourState(row.state) ?? (isLogged(row) ? 'done' : 'open'), lost: row.lost === true };
 }
 
-// Whether an hour is drawn as lost: it was declared lost and no line is in it. `lines` is
-// whether the hour has a line of its own, to do or done.
-export function hourLost(entry: Pick<Entry, 'lost'> | undefined, lines: boolean): boolean {
-  return !!entry?.lost && !lines;
+// Whether an hour is drawn as lost: it was declared lost, whatever is in it (until
+// 2026-12-23 only while it had no line).
+export function hourLost(entry: Pick<Entry, 'lost'> | undefined): boolean {
+  return !!entry?.lost;
 }
 
 // A text can run to several lines. Lists show the first one that says anything, the way a

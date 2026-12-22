@@ -216,10 +216,10 @@ describe('summarize', () => {
 
   it('counts the hours declared lost apart from the ones still to confirm, past hours only', () => {
     const lost = (h: number, state: 'open' | 'done' = 'open') => ({ day: TODAY, hour: h, state, category: null, lost: true });
-    // 9 and 10 have passed and are lost; a done hour is done whatever it was called; an hour
-    // still to come is not lost yet.
+    // 9, 10 and 11 have passed and are lost, the one whose first line was done too: lost is
+    // what the hour was. An hour still to come is not lost yet.
     const summary = summarize([lost(9), lost(10), lost(11, 'done'), lost(20)], TODAY, NOW, SAMPLE_CATEGORIES);
-    expect(summary).toMatchObject({ lost: 2, done: 1, open: 11, elapsed: 14 });
+    expect(summary).toMatchObject({ lost: 3, done: 0, open: 11, elapsed: 14 });
   });
 
   it('ignores other days and reports a full open past day', () => {

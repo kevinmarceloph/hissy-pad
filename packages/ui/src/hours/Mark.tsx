@@ -26,7 +26,7 @@ type Props = {
 //   hollow, colored outline    something in it, still open
 //   outline around a core      doing
 //   solid                      done
-//   hollow, with a cross       lost: it passed with nothing planned for it
+//   hollow, with a cross       lost: it was not planned, or not followed
 // An hour's box also holds its category's icon where the box is wide enough (see iconSize).
 export function Mark({ fill, outline, faint, icon, cross, style }: Props) {
   const theme = useTheme();
@@ -121,7 +121,7 @@ export function crossStrokes(width: number, height: number): { length: number; a
 
 // One hour of a strip: its state, the color and the icon of the category its row shows (null
 // for none), and whether there is anything in it at all. `lost`: the hour was declared lost
-// and nothing is in it (core's hourLost): its box is empty with a cross.
+// (core's hourLost): its box is empty with a cross, whatever is in the hour.
 export type HourCell = { state: 'open' | 'doing' | 'done'; color: string | null; icon: string | null; any: boolean; lost?: boolean };
 
 // The box an hour is drawn as in a strip. No category draws in ink.
