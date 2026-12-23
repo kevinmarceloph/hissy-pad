@@ -75,7 +75,7 @@ function raise(r: NodeRow, parentId: string | null, rank: string): NodeRow {
   if (!l || l.rank !== rank || l.parentId !== parentId) {
     // An archived pad's row is drawn as a header line: `pad` would hide it (unscopeArchive
     // puts both back).
-    l = padRow(r) ? { ...r, deletedAt: null, parentId, rank, pad: false, header: true, numbered: false, divider: false } : { ...r, deletedAt: null, parentId, rank }
+    l = padRow(r) ? { ...r, deletedAt: null, parentId, rank, pad: false, header: true, numbered: false, divider: false, checkbox: false } : { ...r, deletedAt: null, parentId, rank }
     raised.set(r, l)
   }
   return l
@@ -190,7 +190,7 @@ export function unscopeArchive(all: Rows, view: ArchiveView, changed: readonly N
       continue
     }
     if (!(r.id in view.rows)) continue
-    const fixed = { parentId: was.parentId, rank: was.rank, pad: was.pad, ...(padRow(was) ? { header: was.header, numbered: was.numbered, divider: was.divider } : null) }
+    const fixed = { parentId: was.parentId, rank: was.rank, pad: was.pad, ...(padRow(was) ? { header: was.header, numbered: was.numbered, divider: was.divider, checkbox: was.checkbox } : null) }
     const back: NodeRow = r.deletedAt !== null ? { ...r, ...fixed, trashed: true } : { ...r, ...fixed, deletedAt: was.deletedAt, trashed: false }
     if (sameRow({ ...back, updatedAt: was.updatedAt }, was)) continue
     out.push(back)

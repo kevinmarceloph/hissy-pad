@@ -13,11 +13,15 @@ export interface OutlineLine {
   numbered?: boolean // the line carried a "1." style marker
   header?: boolean   // the line carried a "# " marker (Markdown heading)
   divider?: boolean  // the line was a rule: "---", or "--- Words ---" for a section divider that says something
+  checkbox?: boolean // the line carried a "[ ] " or "[x] " marker, after its bullet or alone (a Markdown task)
+  done?: boolean     // a checkbox that came ticked
 }
 
 const BULLET = /^(?:[-*+•◦○●■▪►]|(\d{1,3})[.)]|[a-z][.)]|(#{1,6}))(?:\s+|$)/u
 // Three or more hyphens (or one long dash, as a phone's keyboard makes of them), then words, then the same again or nothing.
 const DIVIDER = /^(?:-{3,}|—+)(?:\s+(.*?))?(?:\s+(?:-{3,}|—+))?$/u
+// A Markdown task's box, after the bullet ("- [ ] milk") or with none.
+const BOX = /^\[([ xX]?)\](?:\s+|$)/u
 const TAB_WIDTH = 4
 
 function indentWidth(line: string): number {
@@ -55,10 +59,16 @@ export function parseOutline(text: string): OutlineLine[] {
       continue
     }
     const m = BULLET.exec(stripped)
-    const body = m ? stripped.slice(m[0].length) : stripped
+    const marked = m ? stripped.slice(m[0].length) : stripped
+    const box = m?.[1] === undefined && m?.[2] === undefined ? BOX.exec(marked) : null
+    const body = box ? marked.slice(box[0].length) : marked
     const line: OutlineLine = { text: body, depth }
     if (m?.[1] !== undefined) line.numbered = true
     else if (m?.[2] !== undefined) line.header = true
+    else if (box) {
+      line.checkbox = true
+      if (box[1] !== '' && box[1] !== ' ') line.done = true
+    }
     out.push(line)
   }
   while (out.length > 0 && out.at(-1)!.text === '' && !out.at(-1)!.divider) out.pop()
@@ -114,19 +124,21 @@ export function insertOutline(
     used.set(pl, k + 1)
     const id = ctx.newId()
     ids.push(id)
+    const ticked = l.checkbox === true && l.done === true && l.numbered !== true && l.header !== true && l.divider !== true
     out[id] = {
       id,
       parentId: pl === -1 ? p.parentId : ids[pl]!,
       rank: ranks.get(pl)![k]!,
       text: l.text,
-      done: false,
-      doneAt: null,
+      done: ticked,
+      doneAt: ticked ? ctx.now() : null,
       doing: false,
       cancelled: false,
       collapsed: false,
       numbered: l.numbered === true,
       header: l.header === true && l.numbered !== true,
       divider: l.divider === true,
+      checkbox: l.checkbox === true && l.numbered !== true && l.header !== true && l.divider !== true,
       pad: false,
       slot: null,
       pinned: false,
@@ -151,7 +163,8 @@ export interface OutlineFormat {
 
 // Plain-text outline of the given nodes (topmost only, with their subtrees), relative to
 // the shallowest one. Numbered lines keep their "1. " marker, headers their "# " and a
-// divider is "--- Words ---" (or "---"), so all three survive a round trip. Collapsed state is ignored: copy gives you everything.
+// divider is "--- Words ---" (or "---"), so all three survive a round trip; a checkbox is "[ ] " after
+// its bullet, or "[x] " ticked (which says it is done, so it gets no done suffix). Collapsed state is ignored: copy gives you everything.
 export function toOutline(rows: Rows, ids: Iterable<string>, fmt: OutlineFormat = {}): string {
   const bullet = fmt.bullet ?? '- '
   const indent = fmt.indent ?? '  '
@@ -159,8 +172,8 @@ export function toOutline(rows: Rows, ids: Iterable<string>, fmt: OutlineFormat 
   const pre = fmt.prefix ?? (() => '')
   const index = buildIndex(rows)
   const numbers = fmt.numbers ?? listNumbers(index)
-  const mark = (id: string) => (numbers.has(id) ? `${numbers.get(id)}. ` : rows[id]!.header ? '# ' : bullet)
-  const line = (row: NodeRow) => (row.divider ? dividerText(row.text) : mark(row.id) + pre(row) + row.text + (row.done ? doneMark : ''))
+  const mark = (id: string) => (numbers.has(id) ? `${numbers.get(id)}. ` : rows[id]!.header ? '# ' : rows[id]!.checkbox ? `${bullet}[${rows[id]!.done ? 'x' : ' '}] ` : bullet)
+  const line = (row: NodeRow) => (row.divider ? dividerText(row.text) : mark(row.id) + pre(row) + row.text + (row.done && !row.checkbox ? doneMark : ''))
   const lines: string[] = []
   for (const top of topmost(index, ids)) {
     lines.push(line(rows[top]!))

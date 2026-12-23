@@ -3,7 +3,7 @@
 // selection goes afterwards.
 import {
   buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
-  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows, NOW, type When,
+  homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setDone, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows, NOW, type When,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
 // dialog fallback; mobile: expo-clipboard). `html` is the same outline as nested lists,
@@ -321,6 +321,15 @@ export function cmdTogglePin(held?: readonly string[]) {
 export function cmdToggleDone() {
   const ids = targets()
   if (ids.length) apply((rows, ctx) => toggleDone(rows, ctx, ids), { label: 'cmdToggleDone' })
+}
+
+// A checkbox line's box (2026-12-23): one press ticks it, which is done, and the next unticks
+// it. The line named, whatever is selected or edited.
+export function cmdTick(id: string) {
+  apply((rows, ctx) => {
+    const r = rows[id]
+    return r ? setDone(rows, ctx, [id], !r.done) : rows
+  }, { label: 'cmdTick' })
 }
 
 // Cancelled: done as dropped, not finished; with every target cancelled already, they open

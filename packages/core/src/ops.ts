@@ -32,7 +32,7 @@ function patch(rows: Rows, ctx: OpCtx, id: string, changes: Partial<NodeRow>): R
   return { ...rows, [id]: { ...cur, ...changes, updatedAt: ctx.now() } }
 }
 
-function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: string, numbered = false): NodeRow {
+function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: string, numbered = false, checkbox = false): NodeRow {
   return {
     id: ctx.newId(),
     parentId,
@@ -45,7 +45,7 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     collapsed: false,
     numbered,
     header: false,
-    divider: false,
+    divider: false, checkbox: checkbox && !numbered,
     pad: false,
     slot: null,
     pinned: false,
@@ -95,17 +95,17 @@ export function placementAfter(index: TreeIndex, id: string): Placement {
   return { parentId: index.parentOf.get(id) ?? null, afterId: id }
 }
 
-export function insertAt(rows: Rows, ctx: OpCtx, p: Placement, text = '', numbered = false): { rows: Rows; newId: string } {
+export function insertAt(rows: Rows, ctx: OpCtx, p: Placement, text = '', numbered = false, checkbox = false): { rows: Rows; newId: string } {
   const g = gapRanks(rows, ctx, p, 1)
-  const node = makeNode(ctx, p.parentId, g.ranks[0]!, text, numbered)
+  const node = makeNode(ctx, p.parentId, g.ranks[0]!, text, numbered, checkbox)
   return { rows: { ...g.rows, [node.id]: node }, newId: node.id }
 }
 
-// A new sibling continues a numbered list; a new first child starts plain.
+// A new sibling continues a numbered list, or a list of checkboxes (unticked); a new first child starts plain.
 // A new sibling of a pinned line is pinned too (pins.ts), so it stays where it was made.
 export function insertAfter(rows: Rows, ctx: OpCtx, id: string, text = ''): { rows: Rows; newId: string } {
   const p = placementAfter(buildIndex(rows), id)
-  const res = insertAt(rows, ctx, p, text, p.afterId === id && live(rows, id).numbered)
+  const res = insertAt(rows, ctx, p, text, p.afterId === id && live(rows, id).numbered, p.afterId === id && live(rows, id).checkbox)
   return p.afterId === id && live(rows, id).pinned ? pinNew(res) : res
 }
 
@@ -118,7 +118,7 @@ export function insertBefore(rows: Rows, ctx: OpCtx, id: string, text = ''): { r
   const parentId = index.parentOf.get(id) ?? null
   const sibs = childrenOf(index, parentId)
   const i = sibs.findIndex((s) => s.id === id)
-  const res = insertAt(rows, ctx, { parentId, afterId: i > 0 ? sibs[i - 1]!.id : null }, text, live(rows, id).numbered)
+  const res = insertAt(rows, ctx, { parentId, afterId: i > 0 ? sibs[i - 1]!.id : null }, text, live(rows, id).numbered, live(rows, id).checkbox)
   return live(rows, id).pinned ? pinNew(res) : res
 }
 
@@ -226,7 +226,7 @@ function listMates(rows: Rows, ids: Iterable<string>, from: NodeKind): string[] 
 export function setNumbered(rows: Rows, ctx: OpCtx, ids: Iterable<string>, numbered: boolean): Rows {
   let out = rows
   for (const id of listMates(rows, ids, numbered ? 'plain' : 'numbered')) {
-    if (out[id]!.numbered !== numbered) out = patch(out, ctx, id, { numbered, header: false, divider: false })
+    if (out[id]!.numbered !== numbered) out = patch(out, ctx, id, { numbered, header: false, divider: false, checkbox: false })
   }
   return out
 }
@@ -244,11 +244,44 @@ export function setKind(rows: Rows, ctx: OpCtx, ids: Iterable<string>, kind: Nod
   for (const id of spread) {
     if (!isLive(out[id]) || kindOf(out[id]!) === kind) continue
     out = patch(out, ctx, id, {
-      numbered: kind === 'numbered', header: kind === 'header', divider: kind === 'divider',
+      numbered: kind === 'numbered', header: kind === 'header', divider: kind === 'divider', checkbox: kind === 'checkbox',
       ...(kind === 'divider' ? { done: false, doneAt: null, doing: false, cancelled: false, collapsed: false } : {}),
     })
   }
   if (kind === 'divider') out = ungroup(out, ctx, list.filter((id) => isLive(out[id]) && out[id]!.divider))
+  return out
+}
+
+// A line's type typed in front of it (Kevin, 2026-12-23): "# " makes it a header, "- " a plain
+// bullet, "[ ] " a checkbox and "[x] " a ticked one, and the marker is taken out of the text.
+// The marker has to be followed by a space, so one still being typed is left alone, and it
+// has to be new: a line whose words started with one already (`before`) keeps them. Only the
+// line itself changes (a numbered run is not un-numbered with it, as the toolbar's switch
+// does). It reaches an archived line too, as any edit to its words does; a pad's own row is
+// left alone. Returns `rows` itself when nothing changes.
+const TYPED_KIND = /^(?:(#)|(-)|\[([ xX]?)\]) /
+export function typedKind(text: string): { kind: NodeKind; done: boolean | null; length: number } | null {
+  const m = TYPED_KIND.exec(text)
+  if (!m) return null
+  if (m[1]) return { kind: 'header', done: null, length: m[0].length }
+  if (m[2]) return { kind: 'plain', done: null, length: m[0].length }
+  return { kind: 'checkbox', done: m[3] === 'x' || m[3] === 'X', length: m[0].length }
+}
+export function kindByPrefix(rows: Rows, ctx: OpCtx, ids: Iterable<string>, before: Rows): Rows {
+  let out = rows
+  for (const id of ids) {
+    const r = out[id]
+    if (!r || r.pad || r.trashed) continue
+    const typed = typedKind(r.text)
+    if (!typed) continue
+    const was = before[id]
+    if (was && was.text.slice(0, typed.length) === r.text.slice(0, typed.length)) continue
+    out = patch(out, ctx, id, {
+      text: r.text.slice(typed.length),
+      numbered: false, header: typed.kind === 'header', divider: false, checkbox: typed.kind === 'checkbox',
+    })
+    if (typed.done !== null) out = setDone(out, ctx, [id], typed.done, true)
+  }
   return out
 }
 
@@ -437,7 +470,7 @@ export function splitOpen(rows: Rows, ctx: OpCtx, ids: Iterable<string>): { rows
     const open = kids.filter((k) => !k.done).map((k) => k.id)
     if (open.length === 0 || open.length === kids.length) continue
     const row = live(out, id)
-    const made = insertAt(out, ctx, { parentId: index.parentOf.get(id) ?? null, afterId: id }, row.text, row.numbered)
+    const made = insertAt(out, ctx, { parentId: index.parentOf.get(id) ?? null, afterId: id }, row.text, row.numbered, row.checkbox)
     out = patch(made.rows, ctx, made.newId, { header: row.header })
     out = moveNodes(out, ctx, open, { parentId: made.newId, afterId: null })
     newIds.unshift(made.newId)

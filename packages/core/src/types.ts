@@ -14,6 +14,7 @@ export interface NodeRow {
   numbered: boolean         // shown as "1." within its run of consecutive numbered siblings
   header: boolean           // bold, with a "#" for a bullet; never numbered at the same time
   divider: boolean          // a section divider: a rule across the pad with its text, if any, centered and gray; never has lines under it, never done
+  checkbox: boolean         // a bullet with a box beside it that one click ticks: ticked is `done` (2026-12-23); never numbered, a header or a divider at the same time
   pad: boolean              // a root-level node that is a pad of its own (pads.ts); its subtree is that pad
   slot: string | null       // the hour this line is assigned to in Hours, 'YYYY-MM-DDTHH' (a calendar day and hour, device local time; slot.ts)
   pinned: boolean           // kept at the top of its pad, above a divider (pins.ts); only ever true on a pad's top-level line
@@ -48,6 +49,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
     numbered: r.numbered === true,
     header: r.header === true && r.numbered !== true,
     divider: r.divider === true && r.numbered !== true && r.header !== true,
+    checkbox: r.checkbox === true && r.numbered !== true && r.header !== true && r.divider !== true,
     pad: r.pad === true,
     slot: r.slot ?? null,
     slotRank: (r.slot ?? null) === null ? null : (r.slotRank ?? null),
@@ -71,7 +73,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
 // new NodeRow field is added here too, which is what keeps sameRow honest.
 const ROW_FIELDS: Record<keyof NodeRow, true> = {
   id: true, parentId: true, rank: true, text: true, done: true, doneAt: true, doing: true, cancelled: true, collapsed: true,
-  numbered: true, header: true, divider: true, pad: true, slot: true, slotRank: true, pinned: true, countHidden: true, icon: true, color: true, hidden: true, due: true, laterRank: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true, trashed: true,
+  numbered: true, header: true, divider: true, checkbox: true, pad: true, slot: true, slotRank: true, pinned: true, countHidden: true, icon: true, color: true, hidden: true, due: true, laterRank: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true, trashed: true,
 }
 export const ROW_KEYS = Object.keys(ROW_FIELDS) as (keyof NodeRow)[]
 
@@ -80,9 +82,9 @@ export function sameRow(a: Partial<NodeRow>, b: Partial<NodeRow>): boolean {
   return ROW_KEYS.every((k) => a[k] === b[k])
 }
 
-// The four ways a line can look. Stored as three booleans (numbered, header, divider) so the column
+// The five ways a line can look. Stored as four booleans (numbered, header, divider, checkbox) so the column
 // set only ever grows; kindOf/setKind keep them exclusive.
-export type NodeKind = 'plain' | 'numbered' | 'header' | 'divider'
+export type NodeKind = 'plain' | 'numbered' | 'header' | 'divider' | 'checkbox'
 
 // The states a line goes through: open (•), doing (a dot in a ring), done (×), and cancelled
 // (−), a way of being done: dropped rather than finished. Stored as three booleans (done,
@@ -94,8 +96,8 @@ export function stateOf(r: Pick<NodeRow, 'done' | 'doing'> & { cancelled?: boole
   return r.done ? (r.cancelled ? 'cancelled' : 'done') : r.doing ? 'doing' : 'open'
 }
 
-export function kindOf(r: Pick<NodeRow, 'numbered' | 'header'> & { divider?: boolean }): NodeKind {
-  return r.numbered ? 'numbered' : r.header ? 'header' : r.divider ? 'divider' : 'plain'
+export function kindOf(r: Pick<NodeRow, 'numbered' | 'header'> & { divider?: boolean; checkbox?: boolean }): NodeKind {
+  return r.numbered ? 'numbered' : r.header ? 'header' : r.divider ? 'divider' : r.checkbox ? 'checkbox' : 'plain'
 }
 
 // The client's whole local copy, keyed by id. Ops take one and return a new one with

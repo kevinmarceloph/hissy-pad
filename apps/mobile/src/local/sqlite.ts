@@ -32,6 +32,7 @@ interface Row {
   hidden: number | null
   later_rank: string | null
   slot_rank: string | null
+  checkbox: number | null
   updated_at: string
   deleted_at: string | null
 }
@@ -59,6 +60,7 @@ const toRow = (r: Row): NodeRow => ({
   numbered: r.numbered === 1,
   header: r.header === 1,
   divider: r.divider === 1 && r.numbered !== 1 && r.header !== 1,
+  checkbox: r.checkbox === 1 && r.numbered !== 1 && r.header !== 1 && r.divider !== 1,
   pad: r.pad === 1,
   slot: r.slot ?? null,
   slotRank: (r.slot ?? null) === null ? null : (r.slot_rank ?? null),
@@ -72,7 +74,7 @@ const toRow = (r: Row): NodeRow => ({
 const NODE_COLUMNS = [
   'id', 'parent_id', 'rank', 'text', 'done', 'done_at', 'collapsed', 'numbered', 'header', 'pad', 'updated_at', 'deleted_at',
   'slot', 'doing', 'pinned', 'count_hidden', 'due', 'fresh', 'divider', 'repeat', 'origin', 'cancelled', 'trashed',
-  'icon', 'color', 'hidden', 'later_rank', 'slot_rank',
+  'icon', 'color', 'hidden', 'later_rank', 'slot_rank', 'checkbox',
 ] as const
 const UPSERT_NODE =
   `insert into nodes (${NODE_COLUMNS.join(', ')}) values (${NODE_COLUMNS.map(() => '?').join(', ')}) ` +
@@ -89,7 +91,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
           id text primary key, parent_id text, rank text not null, text text not null,
           done integer not null default 0, collapsed integer not null default 0, numbered integer not null default 0,
           header integer not null default 0, done_at text, pad integer not null default 0,
-          updated_at text not null, deleted_at text, slot text, category text, doing integer not null default 0, pinned integer not null default 0, count_hidden integer not null default 0, due text, fresh integer not null default 0, divider integer not null default 0, repeat text, origin text, cancelled integer not null default 0, trashed integer not null default 0, icon text, color text, hidden integer not null default 0, later_rank text, slot_rank text
+          updated_at text not null, deleted_at text, slot text, category text, doing integer not null default 0, pinned integer not null default 0, count_hidden integer not null default 0, due text, fresh integer not null default 0, divider integer not null default 0, repeat text, origin text, cancelled integer not null default 0, trashed integer not null default 0, icon text, color text, hidden integer not null default 0, later_rank text, slot_rank text, checkbox integer not null default 0
         );
         create table if not exists hours_rows (tbl text not null, key text not null, json text not null, dirty integer not null default 0, primary key (tbl, key));
         create table if not exists dirty (id text primary key);
@@ -117,6 +119,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
       if (!cols.some((c) => c.name === 'hidden')) await d.execAsync('alter table nodes add column hidden integer not null default 0')
       if (!cols.some((c) => c.name === 'later_rank')) await d.execAsync('alter table nodes add column later_rank text')
       if (!cols.some((c) => c.name === 'slot_rank')) await d.execAsync('alter table nodes add column slot_rank text')
+      if (!cols.some((c) => c.name === 'checkbox')) await d.execAsync('alter table nodes add column checkbox integer not null default 0')
       return d
     })())
 
@@ -179,7 +182,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
         for (const r of rows) {
           await d.runAsync(
             UPSERT_NODE,
-            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null, r.cancelled ? 1 : 0, r.trashed ? 1 : 0, r.icon ?? null, r.color ?? null, r.hidden ? 1 : 0, r.laterRank ?? null, r.slotRank ?? null,
+            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null, r.cancelled ? 1 : 0, r.trashed ? 1 : 0, r.icon ?? null, r.color ?? null, r.hidden ? 1 : 0, r.laterRank ?? null, r.slotRank ?? null, r.checkbox ? 1 : 0,
           )
           if (opts.dirty) await d.runAsync('insert or ignore into dirty (id) values (?)', r.id)
         }

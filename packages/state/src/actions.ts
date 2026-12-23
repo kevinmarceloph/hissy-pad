@@ -302,6 +302,7 @@ export const LINE_KINDS: readonly { kind: NodeKind; glyph: string; name: string;
   { kind: 'plain', glyph: '·', name: 'Bullet', hint: 'Plain bullet' },
   { kind: 'header', glyph: '#', name: 'Header', hint: 'Header: bold, with a # bullet' },
   { kind: 'numbered', glyph: '1.', name: 'Numbered list', hint: 'Numbered list', keys: '⌘⇧7' },
+  { kind: 'checkbox', glyph: '☐', name: 'Checkbox', hint: 'Checkbox: a bullet with a box beside it that one click ticks (done) or unticks' },
   { kind: 'divider', glyph: '—', name: 'Divider', hint: 'Section divider: a rule across the pad, its words centered and gray; its sub items come out beside it' },
 ]
 

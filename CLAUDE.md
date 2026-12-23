@@ -167,6 +167,15 @@ Since 2026-12-01 archive and delete are two things (Kevin: "treat the Archive as
 
 Since 2026-11-27 a line can be a section divider (`divider` on the row, the fourth type in `LINE_KINDS`): a rule with its text centered and gray. It never has lines under it and is never done or counted. `setKind` kicks the sub items out; `moveNodes`, `indent`, `resolveDrop` and `insertOutline` refuse to put a line under one, so a new op that gives a line a parent has to go through `moveNodes` or check `divider` itself. The watch does not know it yet. Details in `PLAN.md` under "Section dividers".
 
+## Typed types and checkboxes
+
+Since 2026-12-23 a line's type can be typed in front of it, and a line can be a checkbox (Kevin; details in `PLAN.md` under "Typed types and checkboxes"). The rules that bite:
+
+- "# " at the start of a line makes it a header, "- " a plain bullet, "[ ] " a checkbox and "[x] " a ticked one, and the marker is taken out of the words: `kindByPrefix` in core, run by `commit` on the rows whose words changed, before `keepUnread`. Only a marker that is new is read (a line whose words started with it already keeps them), and only that line changes. The web puts the caret back with the words (`Row.tsx`'s `onChange`); the phone's input gets the stored words from `cmdTextChanged`. A new marker goes in `typedKind`, and in the web's `Shortcuts.tsx`.
+- A checkbox is the fifth type (`checkbox` on the row, `LINE_KINDS`, `kindOf`): a bullet as any line has it, then a box. Ticked is `done`, nothing else is stored: the box calls `cmdTick(id)`, which is `setDone`, so every `done` check, count and "Archive N completed" already knows it. Its bullet stays a dot when it is done (the box carries the mark; a dash for cancelled). Enter in one starts another, unticked.
+- Copy writes it as a Markdown task ("- [ ] milk", "- [x] eggs") and paste reads that back (`paste.ts`).
+- Search, Share's picture, Deleted, the widgets, the watch and the Telegram bot draw it as an ordinary line; a recurring item's instance does not take its template's type (it never took a header's or a number either).
+
 ## The Mac app
 
 Since 2026-11-29 HissyPad is a Mac app too (`apps/mac`, details in its README and in `PLAN.md` under "The Mac app"): the web app in a WKWebView, served from disk under `app://hissypad/`. The rules that bite:

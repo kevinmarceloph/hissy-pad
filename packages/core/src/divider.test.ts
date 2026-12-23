@@ -26,10 +26,10 @@ describe('section dividers', () => {
     rows = setKind(rows, ctx, [b], 'divider')
     expect(rows[b]).toMatchObject({ divider: true, numbered: false, header: false, done: false, doneAt: null, collapsed: false })
     rows = setKind(rows, ctx, [b], 'header')
-    expect(rows[b]).toMatchObject({ divider: false, header: true })
+    expect(rows[b]).toMatchObject({ divider: false, checkbox: false, header: true })
     rows = setKind(rows, ctx, [b], 'divider')
     rows = toggleNumbered(rows, ctx, [b])
-    expect(rows[b]).toMatchObject({ divider: false, numbered: true })
+    expect(rows[b]).toMatchObject({ divider: false, checkbox: false, numbered: true })
   })
 
   it('is never done or doing', () => {
@@ -94,6 +94,6 @@ describe('section dividers', () => {
     const { divider: _left, ...older } = toWire(row)
     expect(fromWire(older).row.divider).toBe(false)
     expect(normalizeRow({ id: 'x' }).divider).toBe(false)
-    expect(normalizeRow({ id: 'x', divider: true, header: true })).toMatchObject({ header: true, divider: false })
+    expect(normalizeRow({ id: 'x', divider: true, header: true })).toMatchObject({ header: true, divider: false, checkbox: false })
   })
 })
