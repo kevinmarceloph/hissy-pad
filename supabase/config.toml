@@ -428,6 +428,10 @@ verify_jwt = false
 [functions.mcp]
 verify_jwt = false
 
+# The API (functions/api) takes the same connect token, and checks it itself.
+[functions.api]
+verify_jwt = false
+
 # The Telegram bot (functions/telegram) is called by Telegram, with a secret of its own
 # in a header, which the function checks.
 [functions.telegram]

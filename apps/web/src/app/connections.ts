@@ -38,6 +38,8 @@ export async function disconnect(client: Client, id: string): Promise<boolean> {
 export const connectorUrl = (supabaseUrl: string) => `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/mcp`
 // The address with the token in it, for an app that takes an address and nothing else.
 export const connectorLink = (supabaseUrl: string, token: string) => `${connectorUrl(supabaseUrl)}/${token}`
+// Where the API is (supabase/functions/api): the same token, for a site or a script.
+export const apiUrl = (supabaseUrl: string) => `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/api`
 export const claudeCodeLine = (supabaseUrl: string, token: string) =>
   `claude mcp add --transport http hissypad ${connectorUrl(supabaseUrl)} --header "Authorization: Bearer ${token}"`
 

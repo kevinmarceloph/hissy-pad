@@ -79,7 +79,7 @@ function listen() {
 
 // Called first thing by each page's script (main.tsx, capture/main.ts), which then says
 // whether an account is signed in, whenever it learns (`setReportsOn`).
-export function startReports(page: 'app' | 'capture' = 'app') {
+export function startReports(page: 'app' | 'capture' | 'connect' = 'app') {
   const dsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
   if (!dsn) return configureReports(null)
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)

@@ -1410,6 +1410,16 @@ body.capture-page { display: grid; place-items: center; min-height: 100vh; min-h
 .signin-page .signin-foot { margin-top: 1.5rem; text-align: center; font-size: 0.85rem; }
 .signin-page .signin-foot a { color: var(--ink-mute); }
 
+/* The connect page (connect.html): another site asks for a connection. It borrows the sign-in page's look. */
+.connect-page h1 { overflow-wrap: anywhere; }
+.connect-page p strong { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.connect-page fieldset { margin: 1rem 0; padding: 0; border: 0; min-width: 0; }
+.connect-page legend { padding: 0 0 0.3rem; color: var(--ink-soft); font-size: 0.9rem; }
+.connect-page .pick { display: flex; align-items: center; gap: 0.6rem; min-height: 40px; overflow-wrap: anywhere; }
+.connect-page .pick input { flex: none; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
+.connect-page .pads { max-height: 40vh; overflow-y: auto; border-block: 1px solid var(--rule); }
+.connect-page button.cancel { width: 100%; min-height: 40px; margin-top: 0.5rem; }
+
 /* The admin page (admin.html): the list of accounts, for whoever runs HissyPad. */
 .admin-page main { width: min(72rem, calc(100vw - 32px)); margin: 0 auto; padding: 2rem 0 4rem; }
 .admin-page h1 { margin: 0 0 0.5rem; font-weight: 400; font-size: 1.5rem; }
