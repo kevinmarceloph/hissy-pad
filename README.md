@@ -181,6 +181,10 @@ claude mcp add --transport http hissypad https://<project>.supabase.co/functions
 
 The tools: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `add_line`, `mark_done`, `mark_doing`, `archive_lines`. It needs two functions on the Supabase project: `supabase functions deploy mcp` and `supabase functions deploy capture`, which does the adding.
 
+## The API
+
+A site or a script can read the pads you pick, add a line, and cross out or archive one: `docs/API.md` has the requests and how a site connects (`supabase/functions/api`, and the page `/connect.html`). It needs `supabase functions deploy api`.
+
 ## Debugging
 
 Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top bar's menu with every op (label, before/after of each touched row, undo depth), undo and redo, selection and editing changes, drag begin/target/drop, and sync status. `window.hissypad.log()` returns the same text. Undo is per op: it restores only the rows that op touched, stamped fresh so the undo syncs, and never reverts rows that arrived from another device in between.

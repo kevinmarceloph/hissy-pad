@@ -59,6 +59,7 @@ export function ConnectDialog({ onClose, client = supabase, url = SUPABASE_URL }
         <h2 id="connect-title">Connect an AI</h2>
         <p>Let an AI app (Claude, Cursor, anything that takes an MCP connector) read your lines as context: "what is in my Projects pad?", "draft a plan from my notes on this". It reads the pads you pick and can add a line to your Inbox or to one of those pads, with a day, an hour or a reminder. When you ask it to, it can also cross out, mark as doing or archive lines of those pads. It cannot change a line's words, move it or delete it.</p>
         <p>The lines it reads are sent to that app, and kept as that app keeps a conversation.</p>
+        <p>A site you connected to HissyPad is listed here too, under its address. It can do the same things, and Disconnect ends it. A script can use a connection as well: see <a href="https://github.com/kevinmarceloph/hissy-pad/blob/main/docs/API.md" target="_blank" rel="noopener">the API</a>.</p>
 
         {list && list.length > 0 && (
           <ul className="connections" aria-label="Connections">

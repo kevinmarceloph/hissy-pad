@@ -236,6 +236,17 @@ Since 2026-12-23 an AI app (Claude, Cursor, anything that takes an MCP connector
 - The time zone is the bot's (`TELEGRAM_TZ`, Asia/Manila by default): an account has none of its own yet.
 - It ships with `supabase db push` and `supabase functions deploy mcp`. The privacy page has a paragraph on it: a change to what a connection reads or keeps is a change to that page.
 
+## The API
+
+Since 2026-12-24 a site or a script can use a pad's lines over plain HTTP (Kevin, for take-five): `supabase/functions/api`, with `docs/API.md` for whoever calls it. Details in `PLAN.md` under "The API"; the rules that bite:
+
+- It takes the connector's connect tokens, with the same reach: `scoped` says what is read and `change` what is changed, both in `mcp/shape.ts`. The API's three changes (done, open, archived) are all there is in `/v1`; the same token can also mark a line as doing and add one to a pad through the connector, so the connect page's words say that too. A new one is a decision for Kevin, and changes the words of the connect page, the Connect dialog and the privacy page.
+- Sites outside this repo call it, so `/v1` only grows: a field or an address there is never renamed or taken away. A change goes in `docs/API.md` in the same commit.
+- `_shared/connect.ts` (who is asking, the rows, the writes) is used by `mcp` and `api`: a change to it ships both functions.
+- The connect page (`apps/web/connect.html`, `src/connect`) hands a token to another site, so it names that site by its host alone, ticks no pad by itself, does not work in a frame, and sends a token only to https or to the person's own machine (`readAsk`). Its parameters and what it sends back are part of the API.
+- The rules are in `api/shape.ts`, tested from `apps/web/src/api.test.ts`; `index.ts` has no test of its own.
+- It ships with `supabase functions deploy api`, before the web build that has the connect page.
+
 ## Going public
 
 Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): export, account deletion, the privacy and terms pages, a row cap and Turnstile. The rules that bite:
