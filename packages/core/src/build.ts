@@ -28,3 +28,24 @@ export function buildLines(b: BuildInfo, when: (ms: number) => string): string[]
     : b.update === undefined ? 'Development build' : bundle
   return b.app ? [b.app, second] : [second]
 }
+
+// Is there a newer one (Kevin, 2026-12-23: "make the version/build line check")? Each
+// platform asks its own source (the site's build.json, expo-updates) and says one of these;
+// the words and the link under the build's lines are one set here.
+export type BuildCheck = 'checking' | 'current' | 'newer' | 'failed'
+
+/** The site's build.json beside what this page was built as: newer only when it is another commit, made later. */
+export function siteIsNewer(mine: { commit: string | null; built: number | null }, site: unknown): boolean | null {
+  if (typeof site !== 'object' || site === null) return null
+  const { commit, built } = site as { commit?: unknown; built?: unknown }
+  if (typeof commit !== 'string' || !commit || typeof built !== 'number') return null
+  return commit !== mine.commit && built > (mine.built ?? 0)
+}
+
+/** What the line says, and what its link does and is called. `how` is the way in: a page is refreshed, an app restarted. */
+export function checkWords(check: BuildCheck, how: 'refresh' | 'restart'): { says: string; link: string | null; does: 'update' | 'check' | null } {
+  if (check === 'checking') return { says: 'Checking for a newer build…', link: null, does: null }
+  if (check === 'newer') return { says: 'A newer build is ready.', link: how === 'refresh' ? 'Refresh to update' : 'Restart to update', does: 'update' }
+  if (check === 'current') return { says: 'This is the newest build.', link: 'Check again', does: 'check' }
+  return { says: 'Could not check for a newer build.', link: 'Check again', does: 'check' }
+}

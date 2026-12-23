@@ -16,7 +16,7 @@ function fileList(): Plugin {
     configResolved(config) { out = config.build.outDir.startsWith('/') ? config.build.outDir : join(config.root, config.build.outDir) },
     closeBundle() {
       // Nor the lander's pictures and robots.txt: the Mac app never shows the lander.
-      const skip = /^(files\.json|sw\.js|registerSW\.js|workbox-.*\.js|manifest\.webmanifest|drop-demo\.html|robots\.txt|sitemap\.xml|lander\/.*)$/
+      const skip = /^(files\.json|build\.json|sw\.js|registerSW\.js|workbox-.*\.js|manifest\.webmanifest|drop-demo\.html|robots\.txt|sitemap\.xml|lander\/.*)$/
       const files: string[] = []
       const walk = (dir: string, under: string) => {
         for (const name of readdirSync(dir).sort()) {
@@ -38,6 +38,17 @@ process.env.VITE_RELEASE ??= process.env.RENDER_GIT_COMMIT ?? process.env.GITHUB
 
 // What Settings says at its foot (src/platform/build.ts): the commit and when this was built.
 const BUILD = { commit: process.env.VITE_RELEASE || null, built: Date.now() }
+
+// build.json: the same two things as a file of the site, which a page asks for to learn
+// whether the site has a newer build than it is (Settings' foot). The service worker does
+// not keep it (it is no .js or .html), and render.yaml lets the Mac app's page read it.
+function buildFile(): Plugin {
+  return {
+    name: 'hissypad-build-file',
+    apply: 'build',
+    generateBundle() { this.emitFile({ type: 'asset', fileName: 'build.json', source: JSON.stringify(BUILD) }) },
+  }
+}
 
 export default defineConfig({
   define: { __BUILD__: JSON.stringify(BUILD) },
@@ -68,6 +79,7 @@ export default defineConfig({
       // The lander's pictures are not kept for offline: whoever has the app has left the lander.
       workbox: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], globIgnores: ['lander/**'], navigateFallbackDenylist: [/^\/capture\.html/, /^\/(privacy|terms|signin|admin)\.html/] },
     }),
+    buildFile(),
     fileList(),
   ],
   // The Hours screens (packages/ui) are React Native: on the web that is react-native-web.

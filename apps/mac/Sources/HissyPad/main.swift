@@ -284,6 +284,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
           replyHandler(nil, error.localizedDescription)
         }
       }
+    case "update":
+      // Settings' "Restart to update": fetch the site's build now and swap it in.
+      checkForUpdate(force: true)
+      replyHandler(true, nil)
     default:
       replyHandler(nil, "not understood")
     }
