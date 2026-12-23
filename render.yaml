@@ -15,6 +15,14 @@ services:
       - path: /manifest.webmanifest
         name: Cache-Control
         value: no-cache
+      # Which build the site has (the commit and when): a page asks, to say in Settings
+      # whether it is behind. The Mac app's page is not of this origin, so it needs the header.
+      - path: /build.json
+        name: Cache-Control
+        value: no-cache
+      - path: /build.json
+        name: Access-Control-Allow-Origin
+        value: "*"
     routes:
       - type: rewrite
         source: /*

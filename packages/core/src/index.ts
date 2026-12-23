@@ -138,7 +138,7 @@ export {
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
 export { SITE, OLD_HOSTS, movedUrl } from './site'
-export { buildLines, type BuildInfo } from './build'
+export { buildLines, checkWords, siteIsNewer, type BuildCheck, type BuildInfo } from './build'
 export { DATA_VERSION, DATA_HEADER, dataSaid, dataHeaders, versionBefore, readFloor, blockFor, blockSaid, type Floor, type FloorPlatform, type ClientBuild, type Block } from './version'
 export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
 export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'
