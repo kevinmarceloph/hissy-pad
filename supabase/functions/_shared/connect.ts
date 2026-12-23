@@ -59,8 +59,9 @@ export async function capture(bearer: string, input: unknown): Promise<{ status:
   return { status: res.status, body: await res.json().catch(() => null) }
 }
 
-// The one write these functions make themselves: a patch of done, of doing or of the
-// archive's columns, on rows `change` (mcp/shape.ts) took from what the token reads. A change from
+// The one write these functions make themselves: a patch of done, of doing of the
+// archive's columns or of a line's place, on rows `change` (mcp/shape.ts) or `move`
+// (api/shape.ts) took from what the token reads. A change from
 // outside is a write to the account, as a device's is, so a lapsed account is refused as
 // capture refuses it. The server's trigger keeps a row a device stamped later, so what
 // comes back with this stamp is what took.

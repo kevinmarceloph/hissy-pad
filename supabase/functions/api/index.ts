@@ -1,5 +1,6 @@
 // The HissyPad API: another site or a script reads the pads a person picked for it, adds a
-// line to the Inbox, and crosses out or archives a line. docs/API.md is how to use it.
+// line to the Inbox, and crosses out, archives or
+// moves a line. docs/API.md is how to use it.
 //
 //   GET    /functions/v1/api/v1/pads              Authorization: Bearer <a connect token>
 //   GET    /functions/v1/api/v1/pads/<id>/lines

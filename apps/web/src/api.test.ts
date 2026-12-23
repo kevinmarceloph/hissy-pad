@@ -131,9 +131,41 @@ describe('api: writes', () => {
     expect(c.write).not.toHaveBeenCalled()
   })
 
-  it('takes nothing but those three changes', async () => {
+  it('moves a line to the top of another pad, with a day and what is under it kept', async () => {
+    const c = ctx(null, [...ROWS, row('d2', 'pinned', 'diary', { pinned: true })].map((r) => (r.id === 'd2' ? { ...r, rank: 'a0' } : r.id === 'd1' ? { ...r, rank: 'a1' } : r)))
+    expect((await ask('PATCH', '/v1/lines/w2', c, { pad_id: 'diary' })).body.line).toMatchObject({ id: 'w2', pad_id: 'diary', parent_id: null, scheduled: '2026-12-24 14:00-16:00' })
+    const { ids: moved, patch } = c.write.mock.lastCall![0]
+    expect(moved).toEqual(['w2'])
+    expect(patch).toEqual({ parent_id: 'diary', rank: expect.any(String), updated_at: NOW })
+    expect('a0' < (patch.rank as string) && (patch.rank as string) < 'a1').toBe(true)
+    expect((await ask('PATCH', '/v1/lines/d2', c, { pad_id: INBOX })).body.line).toMatchObject({ pad_id: INBOX, parent_id: null, pinned: true })
+    expect(c.write.mock.lastCall![0].patch).toMatchObject({ parent_id: null })
+    // Under a line, for an undo: no pin there.
+    expect((await ask('PATCH', '/v1/lines/d2', c, { pad_id: 'watch', parent_id: 'w1' })).body.line).toMatchObject({ pad_id: 'watch', parent_id: 'w1', pinned: false })
+  })
+
+  it('does not move what is there already, or where it cannot go', async () => {
     const c = ctx()
-    for (const b of [null, {}, [], { text: 'new words' }, { state: 'doing' }, { archived: false }, { state: 'done', text: 'x' }, { state: 'done', archived: true }]) {
+    const to = async (id: string, body: unknown, x: Context = c) => (await ask('PATCH', `/v1/lines/${id}`, x, body)).status
+    expect(await to('w1', { pad_id: 'watch' })).toBe(200)
+    expect(await to('w2', { pad_id: 'watch', parent_id: 'w1' })).toBe(200)
+    expect(await to('w1', { pad_id: 'nope' })).toBe(404)
+    expect(await to('w1', { pad_id: 'later' })).toBe(404)                       // a pad row of before
+    expect(await to('w1', { pad_id: 'diary' }, ctx(['watch']))).toBe(404)       // a pad the token does not name
+    expect(await to('w1', { pad_id: INBOX }, ctx(['watch']))).toBe(404)
+    expect(await to('d1', { pad_id: 'watch' }, ctx(['watch']))).toBe(404)
+    expect(await to('i1', { pad_id: 'diary', parent_id: 'w1' })).toBe(404)      // not a line of that pad
+    expect(await to('w1', { pad_id: 'watch', parent_id: 'w4' })).toBe(409)      // under itself
+    expect(await to('i1', { pad_id: 'watch', parent_id: 'w6' })).toBe(409)      // under one put away
+    expect(await to('i1', { pad_id: 'watch', parent_id: 'w7' })).toBe(409)      // under a recurring item
+    expect(await to('w7', { pad_id: 'diary' })).toBe(409)
+    expect(await to('w5', { pad_id: 'diary' })).toBe(409)
+    expect(c.write).not.toHaveBeenCalled()
+  })
+
+  it('takes nothing but those changes', async () => {
+    const c = ctx()
+    for (const b of [null, {}, [], { text: 'new words' }, { state: 'doing' }, { archived: false }, { state: 'done', text: 'x' }, { state: 'done', archived: true }, { pad_id: 1 }, { parent_id: 'w1' }, { pad_id: 'diary', state: 'done' }, { pad_id: 'diary', parent_id: 1 }]) {
       expect((await ask('PATCH', '/v1/lines/w2', c, b)).status, JSON.stringify(b)).toBe(400)
     }
     expect((await ask('PATCH', '/v1/lines/watch', c, { archived: true })).status).toBe(404) // a pad is no line
