@@ -4,7 +4,7 @@
 // (app.config.js puts it in `extra`); the bundle a build came with does not say its own.
 import { Platform } from 'react-native'
 import * as Updates from 'expo-updates'
-import { buildLines, type BuildInfo } from '@hissypad/core'
+import { buildLines, type BuildCheck, type BuildInfo } from '@hissypad/core'
 
 type Extra = { expoClient?: { extra?: { commit?: unknown } } }
 
@@ -25,3 +25,26 @@ export const when = (ms: number): string =>
   new Date(ms).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 export const buildWords = (): string[] => buildLines(buildInfo(), when)
+
+// Is there a newer update on this build's channel? Not asked in a development build, which
+// takes its bundle from Metro.
+export const canCheck = (): boolean => !__DEV__ && Updates.isEnabled
+
+export async function checkBuild(): Promise<BuildCheck> {
+  try {
+    return (await Updates.checkForUpdateAsync()).isAvailable ? 'newer' : 'current'
+  } catch {
+    return 'failed'
+  }
+}
+
+// Fetch it and start the app again with it. False when it did not come through.
+export async function applyUpdate(): Promise<boolean> {
+  try {
+    await Updates.fetchUpdateAsync()
+    await Updates.reloadAsync()
+    return true
+  } catch {
+    return false
+  }
+}

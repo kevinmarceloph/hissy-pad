@@ -1682,3 +1682,12 @@ Kevin: "Check and fix the Sentry alerts since we started with Sentry." Five issu
 - `HISSYPAD-WEB-1` and `HISSYPAD-FUNCTIONS-1` (2026-12-14): the two test errors of the setup.
 
 The stacks of the phone and the functions are not read back to the source yet (no source maps uploaded, as "Crash reports and monitoring" says); the phone's was read from its function names.
+
+## The build line checks for a newer one, 2026-12-23
+
+Kevin: "Can we make the version/build line check and if there's a new version available, and a link to restart the app / refresh the page?" Under the build's lines at the foot of Settings is one more: "Checking for a newer build…", then "This is the newest build. Check again", "A newer build is ready. Refresh to update" (Restart on the phone and the Mac) or "Could not check for a newer build. Check again". It asks once when Settings opens. The words are `checkWords` in core's `build.ts`.
+
+- Web: the build writes `build.json` (the commit and the time, `buildFile` in `vite.config.ts`), and the page asks the site for it with no cache; it is newer when it is another commit made later (`siteIsNewer`). Refresh asks the service worker to look at the site, waits for the new one to take over and loads the page again (`applyUpdate` in `platform/build.ts`): a plain reload would be answered with the files the old worker keeps. A dev server and the tests have no commit and ask nothing.
+- Mac: the page asks the live site's `build.json` (`render.yaml` gives that one file `Access-Control-Allow-Origin: *`, since the page is `app://`). Restart asks the shell for the update (`update`, new in `main.swift`: `checkForUpdate(force: true)`). A shell from before does not know it, and the line then says to use HissyPad > Check for Updates…. The installed app needs `apps/mac/build.sh --install` for the link to work.
+- Phone: `Updates.checkForUpdateAsync()`; Restart fetches the update and starts the app again with it. Not asked in a development build.
+- Checked: unit tests for the words and the web's line; the web in a production build in the browser at both widths (newest, newer with a stand-in `build.json`, and Refresh reloads). The phone's half typechecks and was not run on a device; the shell's change is compiled by CI's `mac` job and was not run by hand; the header on `build.json` is not seen until Render deploys it.

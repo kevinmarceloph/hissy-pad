@@ -3,12 +3,13 @@
 // be read: the lists to look at, then what is set up once, then the account. A new item is
 // the nav's own + since 2026-12-09, and Search the app's name over every screen since
 // 2026-12-16 (a tile at the top here before).
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { serif, type Theme } from '../theme'
+import { checkWords, type BuildCheck } from '@hissypad/core'
 import { cmdClearWelcome, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
-import { buildWords } from '../build'
+import { applyUpdate, buildWords, canCheck, checkBuild } from '../build'
 import { Account } from './Account'
 import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
 
@@ -70,9 +71,43 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
       <Text style={[s.says, s.foot, { color: theme.inkMute }]}>
         <Text onPress={openPrivacy} accessibilityRole="link">Privacy</Text> · <Text onPress={openTerms} accessibilityRole="link">Terms</Text>
       </Text>
-      {/* Which build and update this is: selectable, to copy into a report. */}
-      <Text selectable accessibilityLabel="Version" style={[s.says, s.foot, s.build, { color: theme.inkMute }]}>{buildWords().join('\n')}</Text>
+      <BuildLine theme={theme} />
     </ScrollView>
+  )
+}
+
+// Which build and update this is (selectable, to copy into a report), and under it whether
+// the channel has a newer update, with a link that fetches it and starts the app again
+// (Kevin, 2026-12-23). It asks once when the screen opens.
+function BuildLine({ theme }: { theme: Theme }) {
+  const [check, setCheck] = useState<BuildCheck | null>(canCheck() ? 'checking' : null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!canCheck()) return
+    let on = true
+    void checkBuild().then((c) => { if (on) setCheck(c) })
+    return () => { on = false }
+  }, [])
+  const words = check ? checkWords(check, 'restart') : null
+  const act = () => {
+    if (words?.does === 'check') {
+      setCheck('checking')
+      void checkBuild().then(setCheck)
+    } else if (words?.does === 'update') {
+      setBusy(true)
+      void applyUpdate().then((ok) => { if (!ok) { setBusy(false); setCheck('failed') } })
+    }
+  }
+  return (
+    <View style={s.build}>
+      <Text selectable accessibilityLabel="Version" style={[s.says, s.foot, { color: theme.inkMute }]}>{buildWords().join('\n')}</Text>
+      {words && (
+        <Text accessibilityLiveRegion="polite" style={[s.says, s.foot, { color: theme.inkMute }]}>
+          {busy ? 'Fetching the update…' : words.says}
+          {words.link && !busy && <Text> <Text onPress={act} accessibilityRole="link" style={[s.buildLink, { color: theme.link }]}>{words.link}</Text></Text>}
+        </Text>
+      )}
+    </View>
   )
 }
 
@@ -88,5 +123,6 @@ const s = StyleSheet.create({
   says: { fontFamily: serif, fontSize: 13, lineHeight: 17 },
   foot: { textAlign: 'center' },
   build: { marginTop: -12 },
+  buildLink: { textDecorationLine: 'underline' },
   chevron: { width: 8, height: 8, borderRightWidth: 1.5, borderTopWidth: 1.5, transform: [{ rotate: '45deg' }] },
 })
