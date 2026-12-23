@@ -197,10 +197,10 @@ describe('mcp: the protocol', () => {
 
   it('lists the tools, each with a schema, and says which ones write', async () => {
     const { result } = await ask('tools/list')
-    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line', 'mark_done', 'archive_lines'])
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line', 'mark_done', 'mark_doing', 'archive_lines'])
     for (const t of TOOLS) {
       expect(t.inputSchema.type).toBe('object')
-      expect(t.annotations.readOnlyHint).toBe(!['add_line', 'mark_done', 'archive_lines'].includes(t.name))
+      expect(t.annotations.readOnlyHint).toBe(!['add_line', 'mark_done', 'mark_doing', 'archive_lines'].includes(t.name))
       expect('destructiveHint' in t.annotations && t.annotations.destructiveHint).toBe(t.name === 'archive_lines')
     }
   })
@@ -236,6 +236,38 @@ describe('mcp: the protocol', () => {
     const empty = await ask('tools/call', { name: 'add_line', arguments: {} }, ctx(ROWS, add))
     expect(empty.result.isError).toBe(true)
     expect(add).toHaveBeenCalledTimes(1)
+  })
+
+  it('add_line hands on a pad this connection reads, by its id, and a time', async () => {
+    const add = vi.fn(async () => ({ added: 'x', id: '9', where: 'Work' }))
+    await ask('tools/call', { name: 'add_line', arguments: { text: 'ship it', pad: 'work', hour: 'now', doing: true } }, ctx(ROWS, add))
+    expect(add).toHaveBeenLastCalledWith({ text: 'ship it', url: '', note: '', pad: 'work', hour: 'now', doing: true })
+    await ask('tools/call', { name: 'add_line', arguments: { text: 'call', pad: 'Inbox', day: 'tomorrow', hour: 9, hours: 2 } }, ctx(ROWS, add))
+    expect(add).toHaveBeenLastCalledWith({ text: 'call', url: '', note: '', day: 'tomorrow', hour: 9, hours: 2 })
+    await ask('tools/call', { name: 'add_line', arguments: { text: 'renew', later: '2027-01-05', night: false } }, ctx(ROWS, add))
+    expect(add).toHaveBeenLastCalledWith({ text: 'renew', url: '', note: '', later: '2027-01-05' })
+    // A pad the token does not read is no pad: nothing is added, and it is not named.
+    const only = ctx(scoped(ROWS, ['work']), add)
+    const other = await ask('tools/call', { name: 'add_line', arguments: { text: 'dear diary', pad: 'Diary' } }, only)
+    expect(other.result.isError).toBe(true)
+    expect(other.result.content[0].text).not.toContain('Diary,')
+    expect(other.result.content[0].text).toContain('Work')
+    expect(add).toHaveBeenCalledTimes(3)
+  })
+
+  it('mark_doing marks lines as being done, reopening a done one, and takes it off', async () => {
+    const rows = [...ROWS, row('g1', 'in hand', null, { doing: true }), row('g2', '', null, { divider: true })]
+    const c = change(table(rows), 'mark_doing', { ids: ['i1', 'i2', 'g1', 'g2', 'work', 'nope'] }, NOW)
+    if ('error' in c) throw new Error(c.error)
+    expect(c.write).toEqual({ ids: ['i1', 'i2'], patch: { doing: true, done: false, done_at: null, cancelled: false, updated_at: NOW } })
+    expect(c.skipped.map((s) => s.id)).toEqual(['g1', 'g2', 'work', 'nope'])
+    const off = change(table(rows), 'mark_doing', { ids: ['g1', 'i1'], doing: false }, NOW)
+    if ('error' in off) throw new Error(off.error)
+    expect(off.write).toEqual({ ids: ['g1'], patch: { doing: false, updated_at: NOW } })
+    const said = JSON.parse((await ask('tools/call', { name: 'mark_doing', arguments: { ids: ['i1'] } }, ctx(rows))).result.content[0].text)
+    expect(said.doing).toEqual([{ id: 'i1', text: 'buy milk' }])
+    const stopped = JSON.parse((await ask('tools/call', { name: 'mark_doing', arguments: { ids: ['g1'], doing: false } }, ctx(rows))).result.content[0].text)
+    expect(stopped.stopped).toEqual([{ id: 'g1', text: 'in hand' }])
   })
 
   it('answers ping and the empty lists, and refuses what it does not know', async () => {

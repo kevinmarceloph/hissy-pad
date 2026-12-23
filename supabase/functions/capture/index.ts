@@ -1,4 +1,4 @@
-// Capture: one line into the Inbox, from anywhere that can send a POST. Every capture tool
+// Capture: one line into the Inbox, or a pad, from anywhere that can send a POST. Every capture tool
 // (a bookmarklet, a share sheet, a shortcut, a script) is a thin client of this.
 //
 //   POST /functions/v1/capture
@@ -6,6 +6,18 @@
 //   { "text": "a thought, or a page's title", "url": "https://...", "note": "what was selected" }
 //
 // text or url, or both. The answer is { id, text, duplicate }.
+//
+// Where and when, all optional (2026-12-23; the rules are readPlace and when in shape.ts):
+//   "pad": "Work"            a pad, by name or id. Left out, or "Inbox": the Inbox.
+//   "day": "today"           the person's day: today, tomorrow or YYYY-MM-DD. No hour.
+//   "hour": "now" | 14       the hour it is now, or an hour of `day` (today when left out);
+//   "hours": 2               how many hours from there.
+//   "night": true            the day's night.
+//   "later": "2027-01-05"    a reminder: the line waits in Later until that day.
+//   "doing": true            the line is being done.
+// The answer then says them back: pad (its name), slot, later, doing, done. A time that is
+// over makes the line done as it is made. A link caught before that is still open is left
+// where it is.
 //
 // What it does (the rules are in shape.ts, tested from apps/web/src/capture.test.ts):
 //   - The line is its words, then its link: the pad already draws a bare URL as a link.
@@ -23,7 +35,8 @@
 // The rows are written with the service role, so every query here names the user.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { between } from '../../../packages/core/src/rank.ts'
-import { endRank, fetchable, lineText, linkId, readInput, titleFrom, tokenHash, topRank, type RootRow } from './shape.ts'
+import { clockIn, endRank, fetchable, findPad, laterRank, lineText, linkId, readInput, readPlace, titleFrom, tokenHash, topRank, when, type PadRow, type RootRow, type When } from './shape.ts'
+import { readStart } from '../telegram/shape.ts'
 import { watched } from '../_shared/report.ts'
 
 const CORS = {
@@ -35,16 +48,19 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-async function whoIs(admin: SupabaseClient, bearer: string): Promise<string | null> {
+// Who is asking, and for a connect token that names its pads, which ones: such a token
+// puts a line in the Inbox or in a pad it reads, never in another.
+interface Who { user: string; pads: string[] | null }
+async function whoIs(admin: SupabaseClient, bearer: string): Promise<Who | null> {
   if (bearer.startsWith('hp_')) {
-    const { data } = await admin.from('capture_tokens').select('id, user_id')
+    const { data } = await admin.from('capture_tokens').select('id, user_id, pads')
       .eq('token_hash', await tokenHash(bearer)).is('revoked_at', null).maybeSingle()
     if (!data) return null
     await admin.from('capture_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', data.id)
-    return data.user_id as string
+    return { user: data.user_id as string, pads: (data.pads as string[] | null) ?? null }
   }
   const { data, error } = await admin.auth.getUser(bearer)
-  return error || !data?.user ? null : data.user.id
+  return error || !data?.user ? null : { user: data.user.id, pads: null }
 }
 
 // The page's title, or '' when it cannot be had in a few seconds. Only the start of the
@@ -79,22 +95,30 @@ async function unfurl(url: string): Promise<string> {
 // Every live row at the root level: the Inbox's lines and the pad rows. A page at a time,
 // since the API hands out a thousand rows at most, and sorted in shape.ts, not by the
 // database, whose collation is not the plain one ranks are compared with.
-async function roots(admin: SupabaseClient, user: string): Promise<RootRow[]> {
-  const out: RootRow[] = []
+// `parent` is a pad's id for the live lines at that pad's top level, and `names` reads
+// the root's pad rows well enough to find one by name.
+async function roots(admin: SupabaseClient, user: string, parent: string | null = null, names = false): Promise<PadRow[]> {
+  const out: PadRow[] = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await admin.from('nodes').select('id, rank, pinned')
-      .eq('user_id', user).is('parent_id', null).is('deleted_at', null).order('id').range(from, from + 999)
+    const q = admin.from('nodes').select(names ? 'id, rank, pinned, pad, text' : 'id, rank, pinned').eq('user_id', user)
+    const { data, error } = await (parent === null ? q.is('parent_id', null) : q.eq('parent_id', parent))
+      .is('deleted_at', null).order('id').range(from, from + 999)
     if (error) throw error
-    out.push(...(data as RootRow[]))
+    out.push(...(data as unknown as PadRow[]))
     if (data.length < 1000) return out
   }
 }
 
+const TZ = Deno.env.get('TELEGRAM_TZ') || 'Asia/Manila' // the bot's: an account has no time zone of its own yet
+
 // A whole row, so a line that comes back keeps nothing of its old life.
-const line = (id: string, user: string, parent: string | null, rank: string, text: string, now: string) => ({
-  id, user_id: user, parent_id: parent, rank, text, done: false, done_at: null, doing: false, cancelled: false, collapsed: false,
-  numbered: false, header: false, divider: false, checkbox: false, pad: false, slot: null, pinned: false,
-  count_hidden: false, due: null, fresh: parent === null, repeat: null, origin: null, cancelled: false, trashed: false, icon: null, color: null, hidden: false, later_until: null, later_rank: null, slot_rank: null, repeat_plan: null, updated_at: now, deleted_at: null,
+// `at` is the time of a captured line (a note under one has none) and `fresh` the dot of a
+// line not touched yet.
+const NO_TIME: When = { slot: null, later: null, doing: false, done: false }
+const line = (id: string, user: string, parent: string | null, rank: string, text: string, now: string, fresh = false, at: When = NO_TIME, laterRank: string | null = null) => ({
+  id, user_id: user, parent_id: parent, rank, text, done: at.done, done_at: at.done ? now : null, doing: at.doing, collapsed: false,
+  numbered: false, header: false, divider: false, checkbox: false, pad: false, slot: at.slot, pinned: false,
+  count_hidden: false, due: null, fresh, repeat: null, origin: null, cancelled: false, trashed: false, icon: null, color: null, hidden: false, later_until: at.later, later_rank: laterRank, slot_rank: null, repeat_plan: null, updated_at: now, deleted_at: null,
 })
 
 Deno.serve(watched('capture', async (req) => {
@@ -106,15 +130,19 @@ Deno.serve(watched('capture', async (req) => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
-  const user = await whoIs(admin, bearer)
-  if (!user) return json({ error: 'Not signed in' }, 401)
+  const who = await whoIs(admin, bearer)
+  if (!who) return json({ error: 'Not signed in' }, 401)
+  const user = who.user
   // A line from outside is a write to the account, as a device's is: an account whose sync
   // is not paid for is refused here as the tables' policies refuse it (can_sync()).
   const { data: plan } = await admin.rpc('sync_state', { uid: user })
   if ((plan as { state?: string } | null)?.state === 'lapsed') return json({ error: 'Sync is paused: the free days are over. Subscribe in Settings > Sync.' }, 402)
 
-  const input = readInput(await req.json().catch(() => null))
+  const body = await req.json().catch(() => null)
+  const input = readInput(body)
   if ('error' in input) return json(input, 400)
+  const place = readPlace(body)
+  if ('error' in place) return json(place, 400)
 
   try {
     const now = new Date().toISOString()
@@ -136,10 +164,34 @@ Deno.serve(watched('capture', async (req) => {
       return json({ id, text: had.text, duplicate: true })
     }
 
+    // Where: the Inbox, or the pad that was named. A connect token that names its pads
+    // reaches no other.
+    const top = await roots(admin, user, null, true)
+    const pad = findPad(top, place.pad)
+    if (pad && 'error' in pad) return json(pad, 404)
+    if (pad && who.pads && !who.pads.includes(pad.id)) return json({ error: 'This connection does not reach that pad' }, 403)
+    // When: only a place with a time needs the account's clock.
+    let at = { ...NO_TIME, doing: place.doing }
+    let laterAt: string | null = null
+    if (place.day || place.hour !== null || place.night || place.later) {
+      const { data: set } = await admin.from('hour_settings').select('value').eq('user_id', user).eq('key', 'day.start').maybeSingle()
+      const clock = clockIn(new Date(), TZ, readStart(set?.value))
+      const got = when(place, clock)
+      if ('error' in got) return json(got, 400)
+      at = got
+      if (at.later) {
+        const { data: waiting, error } = await admin.from('nodes').select('later_until, later_rank').eq('user_id', user)
+          .is('deleted_at', null).eq('pad', false).not('later_until', 'is', null).not('later_rank', 'is', null).limit(5000)
+        if (error) throw error
+        laterAt = laterRank(waiting as { later_until: string; later_rank: string }[], at.later, clock.today, between)
+      }
+    }
+
     const title = input.bare ? await unfurl(input.url!) : input.text
     const text = lineText(title, input.url)
-    const rank = topRank(await roots(admin, user), between)
-    const row = line(id, user, null, rank, text, now)
+    const rank = topRank(pad ? await roots(admin, user, pad.id) : top, between)
+    // A line with a reminder has no dot, as the app's has none (core's boomerang).
+    const row = line(id, user, pad?.id ?? null, rank, text, now, !at.later, at, laterAt)
 
     let written = false
     if (had) {
@@ -158,7 +210,11 @@ Deno.serve(watched('capture', async (req) => {
       if (error) throw error
     }
     await addNote(row.id)
-    return json({ id: row.id, text, duplicate: false })
+    return json({
+      id: row.id, text, duplicate: false,
+      ...(pad ? { pad: pad.text } : {}), ...(at.slot ? { slot: at.slot } : {}), ...(at.later ? { later: at.later } : {}),
+      ...(at.doing ? { doing: true } : {}), ...(at.done ? { done: true } : {}),
+    })
   } catch (e) {
     console.error('capture failed', e)
     return json({ error: 'Could not save the line' }, 500)
