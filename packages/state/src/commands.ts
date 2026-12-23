@@ -126,6 +126,28 @@ export function cmdAddChildOf(id: string) {
   edit(newId, 0)
 }
 
+// Alt+Shift+Enter: a new line one level out, right after the line this one is under (a
+// sibling of its parent), ready to type into. A line at the top level of the view has no
+// level to go out to: the new line goes after it and what is under it.
+export function cmdAddAfterParent() {
+  const id = targets().at(-1)
+  if (id) cmdAddAfterParentOf(id)
+}
+
+export function cmdAddAfterParentOf(id: string) {
+  const row = usePad.getState().rows[id]
+  if (!row) return
+  let newId = ''
+  apply((rows, ctx) => {
+    const at = rows[id]!
+    const up = at.parentId !== null ? rows[at.parentId] : undefined
+    const res = insertAt(rows, ctx, up ? { parentId: up.parentId, afterId: up.id } : { parentId: at.parentId, afterId: id }, '')
+    newId = res.newId
+    return res.rows
+  }, { label: 'cmdAddAfterParent' })
+  edit(newId, 0)
+}
+
 // The floating +: a new blank line at the very top of the pad, ready to type into.
 // Returns its id.
 // In Later's Remind the top is the top of Now (Kevin, 2026-12-11: Later has the + too): the
