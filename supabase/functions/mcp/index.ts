@@ -1,5 +1,6 @@
 // The MCP connector: an AI app (Claude, ChatGPT, Cursor, anything that speaks MCP) reads
-// the account's lines as context, and can add a line to the Inbox.
+// the account's lines as context, can add a line to the Inbox, and can cross lines out or
+// archive them when asked to (mark_done, archive_lines: Kevin, 2026-12-23).
 //
 //   POST /functions/v1/mcp               Authorization: Bearer <a connect token (hp_...)>
 //   POST /functions/v1/mcp/<the token>   for an app that takes an address and no header
@@ -105,6 +106,24 @@ Deno.serve(watched('mcp', async (req) => {
       const body = await res.json().catch(() => null) as { id?: string; text?: string; duplicate?: boolean; error?: string } | null
       if (!res.ok || !body?.id) return { error: body?.error ?? 'Could not save the line' }
       return { added: body.text, id: body.id, where: 'Inbox', ...(body.duplicate ? { already_there: true } : {}) }
+    },
+    // The one write this function makes itself: a patch of done or of the archive's
+    // columns, on rows shape.ts took from what the token reads. A change from outside is a
+    // write to the account, as a device's is, so a lapsed account is refused as capture
+    // refuses it. The server's trigger keeps a row a device stamped later, so what comes
+    // back with this stamp is what took.
+    write: async ({ ids, patch }) => {
+      const { data: plan } = await admin.rpc('sync_state', { uid: who.user })
+      if ((plan as { state?: string } | null)?.state === 'lapsed') return { error: 'Sync is paused: the free days are over. Subscribe in Settings > Sync.' }
+      const stamp = Date.parse(patch.updated_at as string)
+      const took: string[] = []
+      for (let from = 0; from < ids.length; from += 100) {
+        const { data, error } = await admin.from('nodes').update(patch)
+          .eq('user_id', who.user).in('id', ids.slice(from, from + 100)).select('id, updated_at')
+        if (error) throw error
+        for (const r of data ?? []) if (Date.parse(r.updated_at as string) === stamp) took.push(r.id as string)
+      }
+      return took
     },
   })
   if (answer === null) return new Response(null, { status: 202, headers: CORS })
