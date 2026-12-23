@@ -1,0 +1,34 @@
+name: mac
+
+# The Mac shell's build and tests need a macOS runner, which is slow to start and counts ten
+# times a Linux one, and most changes never touch the shell. So this is run by hand (Actions >
+# mac > Run workflow, or `gh workflow run mac --ref <branch>`), and on its own only when what
+# `swift build` and `swift test` read has changed: the shell's sources, its tests or its package.
+# A change to the README, `build.sh` or `Info.plist` alone does not start it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/mac/Sources/**
+      - apps/mac/Tests/**
+      - apps/mac/Package.swift
+      - apps/mac/Package.resolved
+      - .github/workflows/mac.yml
+  pull_request:
+    paths:
+      - apps/mac/Sources/**
+      - apps/mac/Tests/**
+      - apps/mac/Package.swift
+      - apps/mac/Package.resolved
+      - .github/workflows/mac.yml
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+        working-directory: apps/mac
+      - run: swift test
+        working-directory: apps/mac
