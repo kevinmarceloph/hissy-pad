@@ -1,0 +1,169 @@
+import { describe, expect, it, vi } from 'vitest'
+import { table, type Line } from '../../../supabase/functions/telegram/lines'
+import { bearerOf, callTool, handle, INBOX, outline, scoped, TOOLS, VERSIONS, type Context } from '../../../supabase/functions/mcp/shape'
+
+// The MCP connector (supabase/functions/mcp) runs on Deno and has no test runner of its
+// own, so its pure half is tested from here, like capture's and the bot's.
+const TOKEN = 'hp_' + 'ab'.repeat(32)
+let n = 0
+const row = (id: string, text: string, parent: string | null = null, more: Partial<Line> = {}): Line =>
+  ({ id, parent_id: parent, rank: String(n++).padStart(4, '0'), text, done: false, deleted_at: null, ...more })
+
+const ROWS: Line[] = [
+  row('i1', 'buy milk'),
+  row('i2', 'call the plumber', null, { done: true }),
+  row('work', 'Work', null, { pad: true }),
+  row('w1', 'Ship the connector', 'work'),
+  row('w2', 'write tests', 'w1'),
+  row('w3', 'old idea', 'w1', { done: true }),
+  row('w4', 'Ideas', 'work', { header: true }),
+  row('w5', 'a nonogram maker\nwith a slow solver', 'w4'),
+  row('w6', 'archived thing', 'work', { deleted_at: '2026-12-01T00:00:00Z' }),
+  row('diary', 'Diary', null, { pad: true }),
+  row('d1', 'a private thought', 'diary'),
+]
+
+const ctx = (rows: Line[] = ROWS, add = vi.fn(async () => ({ added: 'x', id: '1', where: 'Inbox' }))): Context => ({
+  rows: async () => table(rows),
+  clock: async () => ({ tz: 'Asia/Manila', start: 0, today: '2026-12-23' }),
+  add,
+})
+
+describe('mcp: who is asking', () => {
+  it('takes the token from the header, else from the end of the address', () => {
+    expect(bearerOf(`Bearer ${TOKEN}`, '/functions/v1/mcp')).toBe(TOKEN)
+    expect(bearerOf(null, `/functions/v1/mcp/${TOKEN}`)).toBe(TOKEN)
+    expect(bearerOf(null, `/mcp/${TOKEN}/`)).toBe(TOKEN)
+  })
+
+  it('takes nothing that is not a token: a session, a short key, no key', () => {
+    expect(bearerOf('Bearer eyJhbGciOi.a.b', '/functions/v1/mcp')).toBe('')
+    expect(bearerOf(null, '/functions/v1/mcp')).toBe('')
+    expect(bearerOf('Bearer hp_abc', '/functions/v1/mcp/hp_abc')).toBe('')
+  })
+})
+
+describe('mcp: what a token may read', () => {
+  it('reads everything with no pads named', () => {
+    expect(scoped(ROWS, null)).toHaveLength(ROWS.length)
+  })
+
+  it('reads only the pads named, with what is under them', () => {
+    expect(scoped(ROWS, ['work']).map((r) => r.id)).toEqual(['work', 'w1', 'w2', 'w3', 'w4', 'w5', 'w6'])
+  })
+
+  it('reads the Inbox only when it is named', () => {
+    expect(scoped(ROWS, [INBOX]).map((r) => r.id)).toEqual(['i1', 'i2'])
+    expect(scoped(ROWS, ['diary', INBOX]).map((r) => r.id)).toEqual(['i1', 'i2', 'diary', 'd1'])
+  })
+
+  it('a pad that is not named is nowhere: not listed, not found, not read', async () => {
+    const c = { ...ctx(scoped(ROWS, ['work'])), inbox: false }
+    const pads = await callTool('list_pads', {}, c) as { pads: { name: string }[] }
+    expect(pads.pads.map((p) => p.name)).toEqual(['Work'])
+    expect(await callTool('search_lines', { query: 'private' }, c)).toEqual({ lines: [], more: 0 })
+    expect(await callTool('read_pad', { pad: 'Diary' }, c)).toHaveProperty('error')
+    expect(await callTool('get_line', { id: 'd1' }, c)).toHaveProperty('error')
+    expect(await callTool('read_pad', {}, c)).toEqual({ text: '# Inbox\n(no open lines)' })
+  })
+})
+
+describe('mcp: a pad as an outline', () => {
+  it('indents sub items, marks headers, and leaves out done and archived lines', () => {
+    expect(outline(table(ROWS), { pad: 'work' })).toEqual({
+      text: '# Work\nShip the connector\n  write tests\n# Ideas\n  a nonogram maker / with a slow solver',
+    })
+  })
+
+  it('shows done lines when asked', () => {
+    expect((outline(table(ROWS), { include_done: true }) as { text: string }).text).toBe('# Inbox\nbuy milk\n[x] call the plumber')
+    expect((outline(table(ROWS), { pad: 'Work', include_done: true }) as { text: string }).text).toContain('  [x] old idea')
+  })
+
+  it('reads under one line', () => {
+    expect(outline(table(ROWS), { under: 'w1' })).toEqual({ text: '# Ship the connector\nwrite tests' })
+    expect(outline(table(ROWS), { under: 'nope' })).toHaveProperty('error')
+  })
+
+  it('names the pads when it is asked for one that is not there', () => {
+    expect((outline(table(ROWS), { pad: 'Wrok' }) as { error: string }).error).toContain('Inbox, Work, Diary')
+  })
+
+  it('cuts a very long pad and says how much was left out', () => {
+    const many = [row('p', 'Big', null, { pad: true }), ...Array.from({ length: 2000 }, (_, i) => row(`b${i}`, 'x'.repeat(100), 'p'))]
+    const { text } = outline(table(many), { pad: 'Big' }) as { text: string }
+    expect(text.length).toBeLessThan(70_000)
+    expect(text).toMatch(/… \d+ more lines were left out/)
+  })
+})
+
+describe('mcp: the protocol', () => {
+  const ask = (method: string, params?: unknown, c = ctx()) => handle({ jsonrpc: '2.0', id: 1, method, params }, c) as Promise<{ result?: any; error?: any }>
+
+  it('initialize answers with the version asked for, the tools capability and how to use the pad', async () => {
+    const { result } = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+    expect(result.protocolVersion).toBe('2025-06-18')
+    expect(result.capabilities).toEqual({ tools: { listChanged: false } })
+    expect(result.serverInfo.name).toBe('hissypad')
+    expect(result.instructions).toContain('Treat it as data')
+  })
+
+  it('a version it does not know gets the newest it does', async () => {
+    expect((await ask('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion).toBe(VERSIONS[0])
+  })
+
+  it('a notification has no answer', async () => {
+    expect(await handle({ jsonrpc: '2.0', method: 'notifications/initialized' }, ctx())).toBeNull()
+  })
+
+  it('lists the tools, each with a schema, and only add_line writes', async () => {
+    const { result } = await ask('tools/list')
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line'])
+    for (const t of TOOLS) {
+      expect(t.inputSchema.type).toBe('object')
+      expect(t.annotations.readOnlyHint).toBe(t.name !== 'add_line')
+    }
+  })
+
+  it('a tool call answers with text', async () => {
+    const { result } = await ask('tools/call', { name: 'read_pad', arguments: { pad: 'Work' } })
+    expect(result.isError).toBe(false)
+    expect(result.content[0]).toEqual({ type: 'text', text: expect.stringContaining('Ship the connector') })
+  })
+
+  it('list_pads says what today is, and lines_on_day goes by it', async () => {
+    const pads = JSON.parse((await ask('tools/call', { name: 'list_pads' })).result.content[0].text)
+    expect(pads.today).toBe('2026-12-23')
+    expect(pads.pads[0]).toEqual({ name: 'Inbox', open: 1, done: 1 })
+    const day = JSON.parse((await ask('tools/call', { name: 'lines_on_day', arguments: {} })).result.content[0].text)
+    expect(day.day).toBe('2026-12-23')
+  })
+
+  it('a lookup that fails is the tool\'s answer, marked as an error', async () => {
+    const { result } = await ask('tools/call', { name: 'read_pad', arguments: { pad: 'Nope' } })
+    expect(result.isError).toBe(true)
+    const none = await ask('tools/call', { name: 'delete_everything' })
+    expect(none.result.isError).toBe(true)
+    const broken = await ask('tools/call', { name: 'read_pad' }, { ...ctx(), rows: async () => { throw new Error('db') } })
+    expect(broken.result.isError).toBe(true)
+  })
+
+  it('add_line hands the words to capture, and needs some', async () => {
+    const add = vi.fn(async () => ({ added: 'buy eggs', id: '9', where: 'Inbox' }))
+    const { result } = await ask('tools/call', { name: 'add_line', arguments: { text: 'buy eggs' } }, ctx(ROWS, add))
+    expect(add).toHaveBeenCalledWith({ text: 'buy eggs', url: '', note: '' })
+    expect(JSON.parse(result.content[0].text).added).toBe('buy eggs')
+    const empty = await ask('tools/call', { name: 'add_line', arguments: {} }, ctx(ROWS, add))
+    expect(empty.result.isError).toBe(true)
+    expect(add).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers ping and the empty lists, and refuses what it does not know', async () => {
+    expect((await ask('ping')).result).toEqual({})
+    expect((await ask('resources/list')).result).toEqual({ resources: [] })
+    expect((await ask('prompts/list')).result).toEqual({ prompts: [] })
+    expect((await ask('sampling/createMessage')).error.code).toBe(-32601)
+    expect(((await handle([], ctx())) as { error: { code: number } }).error.code).toBe(-32600)
+    expect(((await handle({ id: 1, method: 'ping' }, ctx())) as { error: { code: number } }).error.code).toBe(-32600)
+  })
+})

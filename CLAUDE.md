@@ -219,6 +219,19 @@ Since 2026-12-08 a Telegram bot answers questions about a pad's lines with Claud
 - `eval.ts` is the eval (`node scripts/telegram.mjs eval`): a demo line it names that is renamed fails a test. Run it after a change to `agent.ts`, the tools or the model.
 - It ships with `supabase functions deploy telegram` and its migrations with `supabase db push`.
 
+## The MCP connector
+
+Since 2026-12-23 an AI app (Claude, Cursor, anything that takes an MCP connector) can read a pad's lines as context: `POST /functions/v1/mcp` (`supabase/functions/mcp`), made and ended in Settings > Connect an AI on the web (`apps/web/src/app/Connect.tsx`, `connections.ts`). Details in `PLAN.md` under "The MCP connector"; the rules that bite:
+
+- A connection is a connect token: a row of `capture_tokens` with `scope` 'connect' and `pads` (null for every pad, else pad row ids, the nil uuid for the Inbox), made by `create_connect_token(label, pads)` and ended by `revoke_capture_token`. A capture token (scope 'capture') still only adds lines: the function turns it away, and it takes no session's token either.
+- What a token may read is decided once, in `scoped` (`shape.ts`): the rows of a pad it does not name are not in the table at all, so no tool can list, find or name them. A new tool reads the table it is handed and never the database.
+- The lookups are the Telegram bot's (`telegram/lines.ts`, `runTool`), plus `read_pad` (a pad as an indented outline) and `add_line`, which calls the capture function with the same token: one place writes a line. No tool changes, moves or deletes one. A change to `lines.ts` ships with both functions.
+- The function keeps no session and answers in plain JSON (MCP's Streamable HTTP, one JSON-RPC message a request). Its rules are in `shape.ts`, tested from `apps/web/src/mcp.test.ts`; `index.ts` has no test of its own and is checked with curl and the MCP SDK's client against `supabase functions serve`.
+- The token is taken from the `Authorization` header or, for an app that takes an address and nothing else, from the end of the path (`/mcp/hp_...`). The second is in the project's request logs.
+- The address is made in one place, `connectorUrl` in `connections.ts`, for the day the Supabase domain is hidden. A connection someone already pasted into an app keeps the old address: keep it answering.
+- The time zone is the bot's (`TELEGRAM_TZ`, Asia/Manila by default): an account has none of its own yet.
+- It ships with `supabase db push` and `supabase functions deploy mcp`. The privacy page has a paragraph on it: a change to what a connection reads or keeps is a change to that page.
+
 ## Going public
 
 Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): export, account deletion, the privacy and terms pages, a row cap and Turnstile. The rules that bite:

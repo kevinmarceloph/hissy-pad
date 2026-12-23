@@ -171,6 +171,16 @@ TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... SUPABASE_URL=... node scripts
 
 The bot token is BotFather's; the webhook secret is any long random string of letters and digits. After a change to `agent.ts` (the model, the prompt, a tool), run `agent` again with `TELEGRAM_AGENT_ID` and `TELEGRAM_ENVIRONMENT_ID` set, so it updates the agent it made. `node scripts/telegram.mjs eval` (same three variables) asks the agent the eval's questions about the demo pad, held in memory, and grades the answers. Once the bot has a name, put it in `TELEGRAM_BOT` (`packages/state/src/telegram.ts`): that shows Settings > Telegram in both apps.
 
+## Connect an AI (MCP)
+
+An AI app that takes an MCP connector (Claude, Cursor and others) can read your pads as context and add a line to the Inbox (`supabase/functions/mcp`; the design is in PLAN.md under "The MCP connector"). On the web, Settings > Connect an AI… makes a connection for every pad or the ones you pick and shows its address once. Paste the address where the app asks for a connector, or for Claude Code:
+
+```sh
+claude mcp add --transport http hissypad https://<project>.supabase.co/functions/v1/mcp --header "Authorization: Bearer hp_..."
+```
+
+The tools: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `add_line`. It needs the function on the Supabase project: `supabase functions deploy mcp`.
+
 ## Debugging
 
 Open the app with `?debug=1` (sticks until `?debug=0`). Log appears in the top bar's menu with every op (label, before/after of each touched row, undo depth), undo and redo, selection and editing changes, drag begin/target/drop, and sync status. `window.hissypad.log()` returns the same text. Undo is per op: it restores only the rows that op touched, stamped fresh so the undo syncs, and never reverts rows that arrived from another device in between.

@@ -424,6 +424,10 @@ verify_jwt = false
 [functions.capture]
 verify_jwt = false
 
+# The MCP connector (functions/mcp) takes a connect token of its own, and checks it itself.
+[functions.mcp]
+verify_jwt = false
+
 # The Telegram bot (functions/telegram) is called by Telegram, with a secret of its own
 # in a header, which the function checks.
 [functions.telegram]
