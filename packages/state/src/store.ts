@@ -112,8 +112,10 @@ export const inSortMode = () => sortMode
 // them"): each of the three tabs whole (the day; Future, the lines given to a later day;
 // Remind, a 'later' with no group), and one section alone: of the day (Hourly Items, Tonight,
 // Leftovers) or of the open pad (its Scheduled or its Later section at the bottom).
+// Since 2026-12-23 (Kevin: "Take 5") a few of the open pad's lines, picked at random: `take`
+// has their ids, in the order they are dealt (cmdTake in sort.ts).
 export type SortScope =
-  | { kind: 'pad'; section?: 'timed' | 'away' }
+  | { kind: 'pad'; section?: 'timed' | 'away'; take?: readonly string[] }
   | { kind: 'day'; section?: 'scheduled' | 'tonight' | 'stale' }
   | { kind: 'future' }
   | { kind: 'later'; group?: string }

@@ -118,3 +118,32 @@ test('swipe cards left, right and up; edit one first', async ({ page }, info) =>
   await expect(page.getByRole('button', { name: /^Tomorrow, / })).toBeVisible()
   await expect(page.locator('.row .text')).toHaveText(['call the dentistInbox'])
 })
+
+// Take 5: five of the pad's lines at random, the ones in a folder too, and five more after.
+test('Take 5 deals five lines at random, out of folders too', async ({ page }, info) => {
+  const shot = async (name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${info.project.name}-take-${name}.png` }) }
+  const links = ['soup', 'bread', 'salad', 'stew', 'curry', 'pie', 'tart']
+  await typeOutline(page, ['Recipes', ...links.slice(0, 4).map((l) => `\t${l}`), ...links.slice(4)])
+  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  await page.getByRole('button', { name: 'Take 5', exact: true }).click()
+  await expect(page.locator('#sort-title')).toHaveText('Sort Inbox, Take 5')
+  const text = page.getByRole('textbox', { name: 'Line text' })
+  const seen: string[] = []
+  for (let n = 1; n <= 5; n++) {
+    await expect(page.locator('.sort-count')).toContainText(`${n} of 5`)
+    const words = (await text.textContent())!
+    // The folder is no item; a line out of it says where it is from.
+    expect(links).toContain(words)
+    if (links.indexOf(words) < 4) await expect(page.locator('.sort-count')).toContainText('Recipes')
+    seen.push(words)
+    if (n === 1) await shot('1-card')
+    await page.keyboard.press('ArrowUp')
+  }
+  expect(new Set(seen).size).toBe(5)
+  await expect(page.getByText('All sorted.')).toBeVisible()
+  await shot('2-done')
+  // The two that are left, and the folder when every line in it is done: no more after them.
+  await page.getByRole('button', { name: 'Take 5 more' }).click()
+  await expect(page.locator('.sort-count')).toContainText(seen.filter((w) => links.indexOf(w) < 4).length === 4 ? '1 of 3' : '1 of 2')
+  expect(seen).not.toContain(await text.textContent())
+})

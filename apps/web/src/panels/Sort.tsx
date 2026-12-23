@@ -8,7 +8,7 @@
 // send is one undo step; Back takes the last card back. The pad icon on the card leaves Sort
 // for the pad, scrolled so the line is at the top.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { cmdPickSortSetting, sortRows, sortScope, sortScopeName, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
+import { cmdPickSortSetting, cmdTake, sortCanTake, sortCardUnder, sortTaking, TAKE, sortRows, sortScope, sortScopeName, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
 import { cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
 import { markClass } from '../pad/CatMark'
@@ -176,6 +176,15 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     leave(dir, sortSessionSend(session, dir), from)
   }
 
+  // Take 5 (Kevin, 2026-12-23): five of the pad's lines at random, dealt in place of what
+  // was being dealt. Again at the end for five more.
+  function take() {
+    cmdTake()
+    setSession(sortSessionStart())
+    setGhost(null)
+    setDrag(null)
+  }
+
   function back() {
     const next = sortSessionBack(session)
     if (next === session) return
@@ -285,6 +294,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
               Close is after the title: the right end is the card's round buttons'. */}
           <div className="sort-title">
             <h2 id="sort-title">Sort <span className="sort-pad">{sortScopeName(all, padId)}</span></h2>
+            {sortCanTake() && !sortTaking() && <button type="button" className="link sort-back" onClick={take} title={`Sort ${TAKE} lines of this pad, picked at random`}>Take {TAKE}</button>}
             <button type="button" className="link sort-back" onClick={onClose} title="Close Sort and go back to the pad (Esc)">Close</button>
           </div>
           <p>{id ? `${progress.left} to go. Swipe the card, or use the arrow keys.` : 'One line at a time: later, today, already done, or round again.'}</p>
@@ -295,7 +305,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             due={row.due}
             onHour={() => cmdPickSlot([id])}
             onBoomerang={() => cmdPickBoomerang([id])}
-            places={placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId)}
+            places={placeList(all).filter((p) => sortScope().kind !== 'pad' || sortTaking() || p.subId !== null || p.padId !== padId)}
             onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
             onFocus={() => showToast(cmdFocus([id]) ?? null)}
           />
@@ -330,7 +340,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             <span className="stamp stamp-up" style={{ opacity: pull('up') }} aria-hidden="true">Done</span>
             <span className="stamp stamp-down" style={{ opacity: pull('cycle') }} aria-hidden="true">Cycle</span>
             <div className="sort-top">
-              <p className="sort-count">{progress.at} of {progress.total}</p>
+              <p className="sort-count">{progress.at} of {progress.total}{sortCardUnder(id, all) && ` · ${sortCardUnder(id, all)}`}</p>
               {row.slot && <span className="slot" title="The hour this line is in">{slotWords(row.slot)}</span>}
               <button type="button" className="sort-hour" onClick={() => { if (cmdOpenHit(id)) onClose() }} title="See it in the pad" aria-label="See it in the pad"><PadIcon /></button>
             </div>
@@ -354,6 +364,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
                 <p className="tally">{sortSummary(session)}</p>
               </>
             )}
+            {sortTaking() && queue.length > 0 && <p className="tally"><button type="button" className="link" onClick={take}>Take {TAKE} more</button></p>}
           </div>
         )}
       </div>

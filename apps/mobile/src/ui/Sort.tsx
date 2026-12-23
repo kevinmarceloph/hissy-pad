@@ -14,7 +14,7 @@ import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, 
 import { categoryPrefix, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, sortRows, sortScope, sortScopeName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, cmdTake, sortCanTake, sortCardUnder, sortTaking, TAKE, loadSortTargets, sortRows, sortScope, sortScopeName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo,
   type SortSide, type SortDir, type SortSession,
 } from '@hissypad/state'
@@ -163,6 +163,12 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
     })
   }
 
+  // Take 5 (Kevin, 2026-12-23): five of the pad's lines at random, in place of what was dealt.
+  function take() {
+    cmdTake()
+    setSession(sortSessionStart())
+  }
+
   function back() {
     if (busy.current) return
     setSession(sortSessionBack(session))
@@ -202,6 +208,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
   const stampUp = pan.y.interpolate({ inputRange: [-SWIPE_DISTANCE, -SWIPE_DISTANCE / 3], outputRange: [1, 0], extrapolate: 'clamp' })
   const stampDown = pan.y.interpolate({ inputRange: [SWIPE_DISTANCE / 3, SWIPE_DISTANCE], outputRange: [0, 1], extrapolate: 'clamp' })
   const summary = sortSummary(session)
+  const under = id ? sortCardUnder(id, all) : ''
 
   const stamp = (label: string, opacity: Animated.AnimatedInterpolation<number>, style: object) => (
     <Animated.View pointerEvents="none" style={[s.stamp, style, { borderColor: theme.accent, backgroundColor: theme.paperRaised, opacity }]}>
@@ -233,7 +240,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
   )
   // Where Move to can send the card: with nowhere to go (the Inbox alone, sorted as itself)
   // the round button is left out, not a menu of Cancel alone.
-  const places = placeList(all).filter((p) => sortScope().kind !== 'pad' || p.subId !== null || p.padId !== padId)
+  const places = placeList(all).filter((p) => sortScope().kind !== 'pad' || sortTaking() || p.subId !== null || p.padId !== padId)
   // Each way's icon: a boomerang for Later, a clock for today, the pad icon for a pad.
   const sideIcon = (act: typeof left.act) =>
     act === 'boomerang' ? <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paperRaised} /> : act === 'today' ? <HoursIcon color={theme.inkSoft} /> : <PadIcon color={theme.inkSoft} />
@@ -267,6 +274,11 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
           <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]} numberOfLines={1}>
             Sort <Text style={{ fontStyle: 'italic' }}>{sortScopeName(all, padId)}</Text>
           </Text>
+          {sortCanTake() && !sortTaking() && (
+            <Pressable onPress={take} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take ${TAKE}`} accessibilityHint={`Sort ${TAKE} lines of this pad, picked at random`} style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
+              <Text style={[s.back, { color: theme.inkSoft }]}>Take {TAKE}</Text>
+            </Pressable>
+          )}
           {onClose && (
             <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close Sort" accessibilityHint="Back to the pad" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
               <Text style={[s.back, { color: theme.inkSoft }]}>Close</Text>
@@ -286,7 +298,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
               {stamp('Done', stampUp, s.stampUp)}
               {stamp('Cycle', stampDown, s.stampDown)}
               <View style={s.top}>
-                <Text style={[s.count, { color: theme.inkMute }]}>{progress.at} of {progress.total}</Text>
+                <Text style={[s.count, { color: theme.inkMute }]} numberOfLines={1}>{progress.at} of {progress.total}{under !== '' && ` · ${under}`}</Text>
                 {row.slot && <Text style={[s.slot, { color: theme.inkSoft, borderColor: theme.rule }]}>{slotWords(row.slot)}</Text>}
                 <Pressable
                   onPress={() => { if (cmdOpenHit(id)) onOpen?.() }}
@@ -314,6 +326,11 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
             <View style={s.empty} accessibilityRole="summary">
               <Text style={[s.emptyTitle, { color: theme.inkSoft }]}>{queue.length === 0 ? 'Nothing to sort in this pad.' : 'All sorted.'}</Text>
               {summary !== '' && <Text style={[s.lede, { color: theme.inkMute, marginTop: 4 }]}>{summary}</Text>}
+              {sortTaking() && queue.length > 0 && (
+                <Pressable onPress={take} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take ${TAKE} more`} style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
+                  <Text style={[s.back, { color: theme.inkSoft }]}>Take {TAKE} more</Text>
+                </Pressable>
+              )}
             </View>
           )}
         </View>
@@ -369,7 +386,7 @@ const s = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 4,
   },
   top: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 8, rowGap: 10, marginBottom: 6 },
-  count: { fontFamily: serif, fontSize: 13, marginRight: 'auto' },
+  count: { fontFamily: serif, fontSize: 13, marginRight: 'auto', flexShrink: 1 },
   slot: { fontFamily: serif, fontSize: 12, paddingHorizontal: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 3, overflow: 'hidden' },
   hour: { padding: 4, margin: -4 },
   text: { fontFamily: serif, fontSize: 21, lineHeight: 29, padding: 0 },
