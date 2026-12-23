@@ -10,7 +10,7 @@
 // No drag here: the toolbar's arrows move a line.
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, hourCard, listNumbers, slotArchived, slotShown } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, focusCards, homeNumbers, hourCard, listNumbers, slotArchived, slotShown } from '@hissypad/core'
 import { cmdFocus, cmdMoveLineTo, cmdPickBoomerang, dayHeads, focusShown, laterShown, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot } from '@hissypad/state/hours'
 import { menu } from './Menu'
@@ -53,7 +53,8 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
   // In Later: a heading before each group of reminders, Now and then each day ahead.
   // In an open hour: the current item (the first line not done) and what is under it, as a card.
   const table = usePad((st) => st.all)
-  const card = useMemo(() => (slot !== null && subs ? hourCard(visible, subs, slotArchived(table, slot)) : null), [slot, subs, visible, table])
+  // In a focus: every focused line and what is under it, a card each, with no round buttons over them.
+  const card = useMemo(() => (focus && subs ? focusCards(visible) : slot !== null && subs ? hourCard(visible, subs, slotArchived(table, slot)) : null), [focus, slot, subs, visible, table])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   const selectedChildSet = useMemo(() => {
     const out = new Set<string>()
@@ -69,7 +70,7 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
         {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
         {/* Away while a line is typed in: the toolbar's pill has the same three then, and the
             list scrolls for the keyboard, which left the row cut in half over the card. */}
-        {editing === null && (card?.get(sub) === 'first' || card?.get(sub) === 'only') && (
+        {editing === null && slot !== null && (card?.get(sub) === 'first' || card?.get(sub) === 'only') && (
           <CardButtons
             theme={theme}
             slot={subs[sub]!.slot}

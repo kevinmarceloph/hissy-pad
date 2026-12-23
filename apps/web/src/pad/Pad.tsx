@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { hourCard, slotArchived, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
+import { focusCards, hourCard, slotArchived, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
 import { archiveOnScreen, dayLabel, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   dayHeads, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
@@ -8,7 +8,7 @@ import {
 import { Row } from './Row'
 import { CardFab } from './CardFab'
 import { setAddHandle } from './addHandle'
-import { cmdAddChild, cmdFocus, cmdMoveLineTo, cmdPickBoomerang, moveList } from '@hissypad/state'
+import { cmdAddChild, cmdFocus, cmdMoveLineTo, focusShown, cmdPickBoomerang, moveList } from '@hissypad/state'
 import { cmdPickSlot } from '@hissypad/state/hours'
 import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
@@ -272,9 +272,14 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
   const table = usePad((s) => s.all)
+  // In a focus: every focused line and what is under it, a card each (no round buttons over them: the toolbar is there).
+  const focusing = usePad(focusShown)
   const card = useMemo(
-    () => (embedded && hourOpen !== null ? hourCard(displayed.filter((d) => d.id !== NEW_ROW), rows, slotArchived(table, hourOpen)) : null),
-    [embedded, hourOpen, displayed, rows, table],
+    () => {
+      const drawn = displayed.filter((d) => d.id !== NEW_ROW)
+      return embedded && focusing ? focusCards(drawn) : embedded && hourOpen !== null ? hourCard(drawn, rows, slotArchived(table, hourOpen)) : null
+    },
+    [embedded, focusing, hourOpen, displayed, rows, table],
   )
   // The rows are memoized: the hour and the day it is are handed to them, so their chips are
   // drawn again whenever the pad is and the clock has moved on.
@@ -289,7 +294,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {headsOver(id)?.map((h) => <SectionHead key={headKey(h)} head={h} />)}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
-          {(card?.get(id) === 'first' || card?.get(id) === 'only') && (
+          {hourOpen !== null && (card?.get(id) === 'first' || card?.get(id) === 'only') && (
             <div className="card-tools">
               <CardFab
                 slot={rows[id]!.slot}

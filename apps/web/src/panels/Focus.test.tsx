@@ -110,4 +110,16 @@ describe('focus', () => {
     expect(texts()).toBe('Essay')
     expect(tableShape()).toBe('Essay\nA')
   })
+
+  it('each focused line is drawn as a card, with what is under it, and a pad behind has none', async () => {
+    const user = userEvent.setup()
+    await mount('A\n  A1\n  A2\nB\nC')
+    expect(document.querySelector('.row.in-card')).toBeNull()
+    act(() => select([id('A'), id('B')], id('A')))
+    await user.click(screen.getByRole('button', { name: 'Focus' }))
+    const places = [...focus()!.querySelectorAll('.row')].map((r) => [...r.classList].find((c) => /^card-/.test(c)))
+    expect(places).toEqual(['card-first', 'card-mid', 'card-last', 'card-only'])
+    // The round buttons over an hour's card are not drawn here: the toolbar has them.
+    expect(focus()!.querySelector('.card-tools')).toBeNull()
+  })
 })
