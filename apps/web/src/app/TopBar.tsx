@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { archivedInView, archiveOnScreen, archiveShown, setArchiveOlder, setArchivedShown, usePad } from '@hissypad/state'
-import { cmdDeleteDone, laterNowCount, laterShown, navCounts, todayScreenShown } from '@hissypad/state'
+import { cmdDeleteDone, doingCount, laterNowCount, laterShown, navCounts, todayScreenShown } from '@hissypad/state'
 import { setSlotFinder } from '@hissypad/state/hours'
 import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
@@ -20,18 +20,19 @@ import { showToast, useToast } from './toast'
 import { applyTheme, useTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { CalendarIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
+import { CalendarIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard, useNow } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
 // 'future' and 'remind' (Later's two halves; one view, 'later', for a few hours before) are
 // views only with the sidebar (Kevin, 2026-12-11): without one they are tabs of the Today
 // screen, and App turns the view into Today's.
-export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'future' | 'remind' | 'deleted' | 'settings'
+// 'doing' is the Focus view (Kevin, 2026-12-23): the lines being done (panels/Doing.tsx).
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
 
 // Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
 // the pads' (PadTabs; the column's title in the Mac app, DeskHead).
-type Mode = { view: 'pad' | 'hours' | 'today' | 'future' | 'remind'; label: string; title: string; icon: () => ReactNode }
+type Mode = { view: 'pad' | 'hours' | 'today' | 'future' | 'remind' | 'doing'; label: string; title: string; icon: () => ReactNode }
 const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
@@ -42,6 +43,9 @@ const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; ic
 // sidebar item"; a tab of the Today screen where there is no sidebar).
 const FUTURE: Mode = { view: 'future', label: 'Future', title: 'Future: the lines given to a later day and the recurring items', icon: CalendarIcon }
 const REMIND: Mode = { view: 'remind', label: 'Remind', title: 'Remind: the lines with a reminder, the ones that came and each day ahead', icon: RemindIcon }
+// Focus, after them in the sidebar and after Today in the top bar (Kevin, 2026-12-23: "its own
+// top-level view"; web and Mac only for now).
+const DOING: Mode = { view: 'doing', label: 'Focus', title: 'Focus: every line that is being done, in any pad', icon: DoingIcon }
 const TODAY_ALONE = 'Today: the lines given to the day, the hourly schedule, tonight and the late ones'
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
@@ -175,7 +179,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     if (!side) return 0
     return laterNowCount(all)
   }, [all, now, side !== undefined])
+  const doing = useMemo(() => doingCount(all), [all])
   const said = (m: Mode['view']): { n: string; title: string } | null =>
+    m === 'doing' ? (doing > 0 ? { n: String(doing), title: `${doing} doing` } : null) :
     m === 'remind' ? (came > 0 ? { n: String(came), title: `${came} now` } : null)
     : m === 'today' ? (counts.waiting > 0 ? { n: String(counts.waiting), title: `${counts.waiting} to schedule` } : null)
     : m === 'hours' ? { n: `${counts.planned}/${counts.left}`, title: `${counts.planned} of ${counts.left} ${counts.left === 1 ? 'hour' : 'hours'} planned` }
@@ -306,6 +312,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
               {MODES.slice(0, 2).map(railItem)}
               {railItem(FUTURE)}
               {railItem(REMIND)}
+              {railItem(DOING)}
               <button type="button" className="icon" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
               {railItem(MODES[2]!)}
               <button type="button" className="icon" aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
@@ -340,6 +347,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
           {item(MODES[1]!)}
           {item(FUTURE)}
           {item(REMIND)}
+          {item(DOING)}
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
           <button type="button" className="side-item side-settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}>
@@ -354,7 +362,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     )
   }
 
-  const modeButton = (m: (typeof MODES)[number]) => (
+  const modeButton = (m: (typeof MODES)[number] | typeof DOING) => (
     <button key={m.view} type="button" aria-label={m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => (m.view === 'pad' && list ? list.pads() : onView(m.view))}>
       <m.icon />
     </button>
@@ -364,6 +372,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       {brand}
       <div className="modes" role="group" aria-label="Mode">
         {MODES.slice(0, 2).map(modeButton)}
+        {modeButton(DOING)}
         <button type="button" className="create" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
         {modeButton(MODES[2]!)}
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press stays there. */}

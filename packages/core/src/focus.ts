@@ -5,7 +5,7 @@
 // in its pad whatever moved it here, and a line made or brought up beside one goes right
 // after it in its pad, and is focused too.
 import { sameRow, type NodeRow, type Rows } from './types'
-import { buildIndex, childrenOf, compareSiblings, descendantIds, isLive, topmost } from './tree'
+import { buildIndex, byOutline, childrenOf, compareSiblings, descendantIds, isLive, topmost } from './tree'
 import { between, ranksBetween } from './rank'
 import type { CardPlace } from './slot'
 
@@ -47,6 +47,13 @@ function inOrder(all: Rows, ids: readonly string[]): string[] {
 export function focusRoots(all: Rows, ids: readonly string[]): string[] {
   const live = ids.filter((id) => isLive(all[id]))
   return inOrder(all, topmost(buildIndex(all), live))
+}
+
+// The Focus view (Kevin, 2026-12-23): every line that is being done, in any pad, as the lines
+// to focus on. The ones under another of them come along with it, so they are left out.
+// Marking one done or open again takes it out; a pad's row and a divider are never doing.
+export function doingRoots(all: Rows): string[] {
+  return byOutline(all, 'doing', () => focusRoots(all, Object.values(all).filter((r) => r.doing && !r.done && !r.pad && isLive(r)).map((r) => r.id)))
 }
 
 // What is over the focused lines, outermost first: the lines every one of them is under (a

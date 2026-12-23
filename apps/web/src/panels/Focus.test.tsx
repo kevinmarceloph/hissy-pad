@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useToast } from '../app/toast'
 import userEvent from '@testing-library/user-event'
 import { idOf, shape } from '@hissypad/core'
@@ -10,6 +10,12 @@ const st = () => usePad.getState()
 const id = (text: string) => idOf(st().all, text)
 const texts = () => shape(st().rows)
 const focus = () => screen.queryByRole('dialog', { name: 'Focus' })
+// The toolbar's or a card's Focus, not the nav's (the Focus view: Doing.test.tsx).
+const focusButton = () => {
+  const found = screen.getAllByRole('button', { name: 'Focus' }).find((b) => !b.closest('.modes, .top.side'))
+  if (!found) throw new Error('no Focus button')
+  return found
+}
 
 async function mount(outline: string, at = '/pad/inbox') {
   resetStore(outline)
@@ -32,7 +38,7 @@ describe('focus', () => {
     const user = userEvent.setup()
     await mount('A\n  A1\n    A1a\nB')
     act(() => select([id('A1')], id('A1')))
-    await user.click(screen.getByRole('button', { name: 'Focus' }))
+    await user.click(focusButton())
     const dialog = focus()!
     expect(dialog).toBeInTheDocument()
     expect(texts()).toBe('A1\n  A1a')
@@ -53,7 +59,7 @@ describe('focus', () => {
     const user = userEvent.setup()
     await mount('A\n  A1\nB')
     act(() => select([id('A')], id('A')))
-    await user.click(screen.getByRole('button', { name: 'Focus' }))
+    await user.click(focusButton())
     await user.click(within(focus()!).getByRole('button', { name: 'Add a sub item at the end' }))
     await user.keyboard('A2')
     expect(tableShape()).toBe('A\n  A1\n  A2\nB')
@@ -89,7 +95,7 @@ describe('focus', () => {
   it('Sort\'s card has the button, and leaving the focus is back on the card', async () => {
     const user = userEvent.setup()
     await mount('A\n  A1\nB', '/sort/inbox')
-    await user.click(await screen.findByRole('button', { name: 'Focus' }))
+    await user.click(await waitFor(focusButton))
     expect(focus()).toBeInTheDocument()
     expect(texts()).toBe('A\n  A1')
     await user.click(screen.getByRole('button', { name: 'Leave focus' }))
@@ -104,7 +110,7 @@ describe('focus', () => {
     await mount('A')
     await user.click(screen.getByRole('button', { name: 'New item' }))
     await user.keyboard('Essay')
-    await user.click(screen.getByRole('button', { name: 'Focus' }))
+    await user.click(focusButton())
     expect(screen.queryByRole('dialog', { name: 'New item' })).toBeNull()
     expect(focus()).toBeInTheDocument()
     expect(texts()).toBe('Essay')
@@ -116,7 +122,7 @@ describe('focus', () => {
     await mount('A\n  A1\n  A2\nB\nC')
     expect(document.querySelector('.row.in-card')).toBeNull()
     act(() => select([id('A'), id('B')], id('A')))
-    await user.click(screen.getByRole('button', { name: 'Focus' }))
+    await user.click(focusButton())
     const places = [...focus()!.querySelectorAll('.row')].map((r) => [...r.classList].find((c) => /^card-/.test(c)))
     expect(places).toEqual(['card-first', 'card-mid', 'card-last', 'card-only'])
     // The round buttons over an hour's card are not drawn here: the toolbar has them.

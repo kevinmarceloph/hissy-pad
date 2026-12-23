@@ -34,7 +34,7 @@ function afterHistoryMove(all: Rows, touched: string[]) {
   // Redoing a pad's deletion while it is open falls back to the main pad (setAll).
   // While a few lines are focused: a line the step put back beside one of them (it was under
   // it, or was made there) is focused with them, so what changed is on screen.
-  if (focusShown()) {
+  if (focusShown() && !get().doing) {
     const focused = get().focused!
     const homes = new Set(focusRoots(all, focused).map((id) => all[id]!.parentId))
     const more = touched.filter((id) => all[id]?.deletedAt === null && homes.has(all[id]!.parentId) && !focused.includes(id))
