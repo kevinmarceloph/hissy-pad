@@ -93,7 +93,7 @@ describe('the toolbar registry', () => {
     expect(new Set(groups).size).toBe(groups.length)
     expect(groups[0]).toBe('mark')
     for (const a of LINE_ACTIONS) expect(a.name && a.hint && a.label).toBeTruthy()
-    expect(LINE_KINDS.map((k) => k.kind)).toEqual(['plain', 'header', 'numbered', 'divider'])
+    expect(LINE_KINDS.map((k) => k.kind)).toEqual(['plain', 'header', 'numbered', 'checkbox', 'divider'])
   })
 
   it('the bar has one dropdown for Duplicate, Copy, Cut and Paste, where the first of them was, and Share after it', () => {

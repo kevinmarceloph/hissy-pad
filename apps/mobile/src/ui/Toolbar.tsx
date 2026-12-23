@@ -83,7 +83,7 @@ export function Toolbar({ theme }: { theme: Theme }) {
     return <Btn key={a.id} theme={theme} label={face.label} icon={face.icon} a11y={face.name} onPress={() => run(a)} disabled={a.enabled ? !a.enabled(can) : false} style={style} />
   }
   // Two rows, no sideways scrolling, every button the same width with the same gap. The top
-  // row is where the line sits and what kind it is: six arrows and four types. The second
+  // row is where the line sits and what kind it is: six arrows and five types. The second
   // is a new line beside it, then everything else in registry order, so a new action lands
   // there (and wraps if it ever runs out of room).
   const top = new Set<LineActionGroup>(['move'])
@@ -117,7 +117,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: GAP },
   second: { flexWrap: 'wrap', rowGap: 0 },
   btn: { minWidth: NARROW ? 32 : 36, minHeight: 40, paddingHorizontal: NARROW ? 4 : 6, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  // Each button an equal share of its row: ten on the first (six arrows and four types),
+  // Each button an equal share of its row: eleven on the first (six arrows and five types),
   // eight on the second.
   cell: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingHorizontal: 0 },
   // The types in one bordered group as wide as that many buttons and the gaps between.

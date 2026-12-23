@@ -29,7 +29,7 @@ export interface SearchHit {
   archived: boolean   // the line is archived; going to it opens the Archive at it
   done: boolean
   doing: boolean
-  kind: NodeKind      // plain, numbered, a header or a divider
+  kind: NodeKind      // plain, numbered, a header, a divider or a checkbox
   number: number | null // a numbered line's place in its run, as its pad shows it
   children: number    // the lines right under it (a pad's own lines), blank ones not counted
   category: string | null // its category's id (Hours' list), drawn as a mark in front of its text
@@ -238,7 +238,8 @@ export interface HitBullet {
 export function hitBullet(h: SearchHit): HitBullet | null {
   if (h.isPad) return null
   const label = h.kind === 'header' ? '#' : h.kind === 'numbered' ? `${h.number ?? 1}.` : null
-  return { kind: h.kind, state: stateOf(h), label }
+  // (A checkbox line is drawn as the bullet it has: its state says whether it is ticked.)
+  return { kind: h.kind === 'checkbox' ? 'plain' : h.kind, state: stateOf(h), label }
 }
 // What the bullet says, for a screen reader: '' for an open plain line.
 export function hitBulletSaid(h: SearchHit): string {

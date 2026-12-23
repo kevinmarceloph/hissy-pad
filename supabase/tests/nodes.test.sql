@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(70);
+select plan(72);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -200,6 +200,11 @@ select is(has_function_privilege('authenticated', 'public.nodes_move_later()', '
 select is((select slot_rank from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'slot_rank defaults to null');
 update public.nodes set slot = '2026-12-10N', slot_rank = 'a0', updated_at = '2026-12-10T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select slot || ' ' || slot_rank from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), '2026-12-10N a0', 'a line keeps a night and its place in the day');
+
+-- checkbox (2026-12-23): a bullet with a box to tick, false by default.
+select is((select checkbox from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'checkbox defaults to false');
+update public.nodes set checkbox = true, updated_at = '2026-12-23T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select checkbox from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'checkbox round-trips');
 
 select * from finish();
 rollback;

@@ -44,6 +44,8 @@ export {
   setNumbered,
   toggleNumbered,
   setKind,
+  kindByPrefix,
+  typedKind,
   setCollapsed,
   toggleCollapsed,
   remove,

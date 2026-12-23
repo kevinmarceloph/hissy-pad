@@ -30,7 +30,7 @@ export function shape(rows: Rows, visibleOnly = false): string {
   return flatten(index, visibleOnly)
     .map((r) => {
       const row = rows[r.id]!
-      const num = numbers.has(r.id) ? `${numbers.get(r.id)}.` : row.header ? '#' : row.divider ? '=' : row.pad ? '@' : ''
+      const num = numbers.has(r.id) ? `${numbers.get(r.id)}.` : row.header ? '#' : row.divider ? '=' : row.checkbox ? '[]' : row.pad ? '@' : ''
       return '  '.repeat(r.depth) + (row.due ? `>${row.due} ` : '') + (row.fresh ? '*' : '') + (row.pinned ? '^' : '') + num + (row.done ? '~' : '') + row.text
     })
     .join('\n')

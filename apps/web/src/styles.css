@@ -314,6 +314,26 @@ body.is-dragging-rows .row .bullet { cursor: grabbing; }
   line-height: 1;
   translate: -50% -52%;
 }
+/* Checkbox: the dot as any line has it, then a box that one click ticks. Ticked is done:
+   the box carries the mark (a check, or a dash when cancelled), so the dot stays a dot. */
+.row.is-checkbox { grid-template-columns: var(--gutter) auto 1fr; }
+.row.is-checkbox .text { grid-column: 3; }
+.row.is-checkbox.has-category { grid-template-columns: var(--gutter) auto auto 1fr; }
+.row.is-checkbox.has-category .tick { grid-column: 3; }
+.row.is-checkbox.has-category .text { grid-column: 4; }
+.row .tick {
+  grid-column: 2; grid-row: 1; align-self: start;
+  height: calc(var(--size) * var(--lh)); width: 1.05rem; margin-right: 0.4em;
+  display: grid; place-items: center;
+  padding: 0; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer;
+}
+.row .tick svg { width: 1.05rem; height: 1.05rem; }
+.row .tick:hover { color: var(--accent); }
+.row.is-done .tick { color: var(--ink-mute); }
+.row.is-checkbox.is-done:not(.is-cancelled, .is-pinned) .bullet::before {
+  content: ''; width: 0.38rem; height: 0.38rem; border-radius: 50%;
+  background: var(--ink-mute); translate: -50% -50%;
+}
 /* Header: bold text, same size, a "#" where the dot was. */
 .row.is-header .text { font-weight: 700; }
 .row.is-header .bullet::before {
@@ -373,6 +393,7 @@ body.is-dragging-rows .row .bullet { cursor: grabbing; }
 .row.has-category.is-doing .bullet::before { outline-color: var(--cat); }
 .row.has-category:is(.is-done, .is-header, .is-numbered) .bullet::before { background: transparent; color: var(--cat); }
 .row.has-category.is-empty .bullet::before { background: var(--cat); }
+.row.has-category.is-checkbox.is-done:not(.is-cancelled, .is-pinned) .bullet::before { background: var(--cat); }
 .row.has-category.is-pinned:not(.is-done) .bullet::before { background: transparent; }
 .row.has-category.is-pinned:not(.is-done) .bullet::after { background: var(--cat); }
 .row .text {

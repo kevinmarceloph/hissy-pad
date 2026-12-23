@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
-import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged } from '@hissypad/state'
+import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged, cmdTick } from '@hissypad/state'
 import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, slotArchived, slotPast, toggleCollapsed, unread } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
@@ -191,7 +191,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
       ) : row.cancelled ? (
         // Cancelled (More…, Cancelled): a slashed ring in place of the cross.
         <CancelledMark color={doneInk} size={13} />
-      ) : row.done ? (
+      ) : row.done && !row.checkbox ? (
         <Text style={[s.cross, { color: doneInk }]}>×</Text>
       ) : row.doing ? (
         // Doing: the dot inside a ring (a folded one fills the ring with the fold's grey).
@@ -202,7 +202,8 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
         <View
           style={[
             s.dot,
-            { backgroundColor: ink },
+            // (A ticked checkbox keeps its dot: the box beside it carries the mark.)
+            { backgroundColor: row.done ? doneInk : ink },
             // A blank line is a spacer with no dot, unless it has a category.
             row.text === '' && !catInk && { backgroundColor: isEditing ? theme.rule : 'transparent' },
             folded && { borderWidth: 5, borderColor: theme.rule, width: 16, height: 16, borderRadius: 8 },
@@ -232,6 +233,22 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
           style={[s.category, row.done && { opacity: 0.55 }]}
         >
           <CategoryBadge category={category} wordWhenBare />
+        </Pressable>
+      )}
+      {row.checkbox && number === null && (
+        // A checkbox line: the bullet as any line has it, then a box that one tap ticks (the
+        // line is done) or unticks.
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: row.done }}
+          accessibilityLabel={row.cancelled ? 'Cancelled. Tap to untick.' : row.done ? 'Ticked. Tap to untick.' : 'Not ticked. Tap to tick.'}
+          hitSlop={{ top: 0, bottom: 0, left: 4, right: 4 }}
+          onPress={() => cmdTick(row.id)}
+          style={[s.tick, big && s.bigBullet]}
+        >
+          <View style={[s.tickBox, { borderColor: row.done ? theme.inkMute : theme.inkSoft }]}>
+            {row.done && <Text style={[s.tickMark, { color: theme.inkMute }]}>{row.cancelled ? '–' : '✓'}</Text>}
+          </View>
         </Pressable>
       )}
       {isEditing ? (
@@ -444,6 +461,9 @@ const s = StyleSheet.create({
   bullet: { width: GUTTER, minHeight: LINE, alignItems: 'center', justifyContent: 'center' },
   archived: { width: 28, height: LINE, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3 },
+  tick: { minHeight: LINE, justifyContent: 'center', marginRight: 7 },
+  tickBox: { width: 16, height: 16, borderRadius: 3, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  tickMark: { fontSize: 11, lineHeight: 13, fontWeight: '700' },
   pinBox: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   pin: { width: 12, height: 14, alignItems: 'center', transform: [{ rotate: '40deg' }] },
   pinCap: { width: 7, height: 2.5, borderRadius: 1 },
