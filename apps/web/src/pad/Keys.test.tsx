@@ -62,6 +62,19 @@ describe('keys while editing a line', () => {
     expect(texts()).toBe('a\nb\n  b1\n  b2\nc\n  ~c1')
   })
 
+  it('Alt+Shift+Enter starts a line one level out, after the line this one is under', async () => {
+    const user = userEvent.setup()
+    await mount('a\nb\n  b1\n    b1a\n  b2\nc')
+    await editLine('b1a')
+    await user.keyboard('{Alt>}{Shift>}{Enter}{/Shift}{/Alt}')
+    await user.keyboard('x')
+    expect(texts()).toBe('a\nb\n  b1\n    b1a\n  x\n  b2\nc')
+    expect(usePad.getState().editing?.id).toBe(id('x'))
+    // Shift+Enter is still a line break inside the line.
+    await user.keyboard('{Shift>}{Enter}{/Shift}y')
+    expect(usePad.getState().rows[id('x\ny')]).toBeTruthy()
+  })
+
   it('Tab nests, Shift+Tab unnests, Alt+arrows and Cmd+Shift+arrows move, Cmd+. folds, Cmd+Shift+7 numbers', async () => {
     const user = userEvent.setup()
     await mount('a\nb\n  b1\nc')
@@ -128,6 +141,15 @@ describe('keys while editing a line', () => {
 describe('keys with lines selected', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = () => {}
+  })
+
+  it('Alt+Shift+Enter starts a line after the one the selected line is under', async () => {
+    const user = userEvent.setup()
+    await mount('a\nb\n  b1\n  b2\nc')
+    pick('b1')
+    await user.keyboard('{Alt>}{Shift>}{Enter}{/Shift}{/Alt}')
+    await user.keyboard('x')
+    expect(texts()).toBe('a\nb\n  b1\n  b2\nx\nc')
   })
 
   it('Alt+Enter starts a sub item under the selected line', async () => {

@@ -75,6 +75,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 |---|---|
 | Enter / Shift+Enter | new line / newline inside the line |
 | Alt+Enter (Option on a Mac) | new sub item under the line, after its last one |
+| Alt+Shift+Enter | new line one level out, after the line this one is under |
 | Tab / Shift+Tab | nest / unnest |
 | Alt+Up / Alt+Down, Cmd+Shift+Up / Cmd+Shift+Down | move among siblings |
 | Cmd+Enter (or Ctrl) | cross out |
@@ -93,7 +94,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 |---|---|
 | Up / Down, Shift+Up / Shift+Down | move / extend the selection |
 | Enter | edit |
-| Tab, Alt+Enter, Alt+arrows, Cmd+Enter, Cmd+., Cmd+Shift+7 | as above, on the whole selection |
+| Tab, Alt+Enter, Alt+Shift+Enter, Alt+arrows, Cmd+Enter, Cmd+., Cmd+Shift+7 | as above, on the whole selection |
 | Backspace / Delete | archive (to the Archive panel) |
 | Cmd+C / Cmd+X / Cmd+V | copy as outline / cut / paste after |
 | Cmd+A | select all |

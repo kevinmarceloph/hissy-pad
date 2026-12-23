@@ -4,7 +4,7 @@ import { loadPad, usePad } from './store'
 import { undo } from './history'
 import { edit, select, stopEditing } from './selection'
 import {
-  cmdAddAbove, cmdAddAt, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopyLink, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
+  cmdAddAbove, cmdAddAfterParentOf, cmdAddAt, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopyLink, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
   cmdEnter, cmdSetText, cmdIndent, cmdMove, cmdPasteAfterSelection, cmdPasteInto, cmdSetKind, cmdTextChanged, cmdToggleCollapsed, cmdToggleNumbered,
   cmdUngroup, copyPayload, setClipboard,
 } from './commands'
@@ -20,6 +20,18 @@ describe('commands', () => {
   beforeEach(async () => {
     resetStore('A\nB\n  B1\n  B2\nC')
     await loadPad()
+  })
+
+  it('adds a line one level out, after the line a given one is under, and edits it', () => {
+    cmdAddAfterParentOf(id('B1'))
+    expect(shown()).toBe('A\nB\n  B1\n  B2\n\nC')
+    expect(editing()).toMatchObject({ id: id(''), caret: 0 })
+    expect(rows()[id('')]!.parentId).toBeNull()
+    // At the top level: after the line and what is under it.
+    cmdSetText(id(''), 'X')
+    cmdAddAfterParentOf(id('B'))
+    cmdSetText(id(''), 'Y')
+    expect(shown()).toBe('A\nB\n  B1\n  B2\nY\nX\nC')
   })
 
   it('adds a sub item under a given line, after its last one, and edits it', () => {
