@@ -43,6 +43,25 @@ describe('keys while editing a line', () => {
     expect(picked()).toEqual(['A', 'B'])
   })
 
+  it('Alt+Enter starts a sub item under the line, after its last one, and unfolds it', async () => {
+    const user = userEvent.setup()
+    await mount('a\nb\n  b1\nc')
+    await editLine('b')
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    await user.keyboard('b2')
+    expect(texts()).toBe('a\nb\n  b1\n  b2\nc')
+    expect(usePad.getState().editing?.id).toBe(id('b2'))
+    // On a line with nothing under it, with the caret in the middle: the words stay whole.
+    const ta = await editLine('c')
+    ta.setSelectionRange(0, 0)
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    await user.keyboard('c1')
+    expect(texts()).toBe('a\nb\n  b1\n  b2\nc\n  c1')
+    // Cmd+Enter still crosses the line out.
+    await user.keyboard('{Meta>}{Enter}{/Meta}')
+    expect(texts()).toBe('a\nb\n  b1\n  b2\nc\n  ~c1')
+  })
+
   it('Tab nests, Shift+Tab unnests, Alt+arrows and Cmd+Shift+arrows move, Cmd+. folds, Cmd+Shift+7 numbers', async () => {
     const user = userEvent.setup()
     await mount('a\nb\n  b1\nc')
@@ -109,6 +128,17 @@ describe('keys while editing a line', () => {
 describe('keys with lines selected', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = () => {}
+  })
+
+  it('Alt+Enter starts a sub item under the selected line', async () => {
+    const user = userEvent.setup()
+    await mount('a\nb\n  b1\nc')
+    pick('b')
+    await user.keyboard('{Control>}.{/Control}')
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    expect(usePad.getState().rows[id('b')]!.collapsed).toBe(false)
+    await user.keyboard('b2')
+    expect(texts()).toBe('a\nb\n  b1\n  b2\nc')
   })
 
   it('arrows step and Shift extends; Tab, Alt+arrows, Cmd+Enter, Cmd+. and Cmd+Shift+7 act on the selection', async () => {
