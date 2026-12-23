@@ -133,7 +133,7 @@ describe('top bar', () => {
     expect(button('Pads')).toHaveAttribute('aria-pressed', 'true')
     // The nav, in its order (Kevin, 2026-12-09): Search is no part of it.
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Today', 'New item', 'Pads', 'Settings'])
+    expect(modes).toEqual(['Hours', 'Today', 'Focus', 'New item', 'Pads', 'Settings'])
     // Search is no part of it: it is the app's name before the nav, on every screen.
     const name = screen.getByRole('button', { name: 'Search' })
     expect(name.textContent).toBe('HissyPad')

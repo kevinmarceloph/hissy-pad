@@ -63,6 +63,8 @@ export const PadIcon = () => <Icon d="M7.5 5h9M7.5 10h9M7.5 15h9M3.5 5h.01M3.5 1
 export const HoursIcon = () => <LineIcon icon="hour" />
 // Today: a calendar page with the day marked on it.
 export const TodayIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /><circle cx="10" cy="12.2" r="1.7" fill="currentColor" stroke="none" /></Icon>
+// Focus: a dot in a ring, the mark of a line that is being done.
+export const DoingIcon = () => <Icon><circle cx="10" cy="10" r="6.5" /><circle cx="10" cy="10" r="2.3" fill="currentColor" stroke="none" /></Icon>
 // A cross: crossed out, done. Sort's up.
 export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
 // Sort: a card with an arrow at each side, the two ways it is swiped (Kevin, 2026-12-18; a

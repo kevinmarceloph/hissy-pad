@@ -13,6 +13,7 @@
 //   #sort/inbox  #sort/<id>   Sort over a pad (#sort alone: the open pad; #sort/today: today's lines)
 //   #search                   Search, over whatever was open
 //   #focus/<id>,<id>          those lines alone on the screen, each with what is under it
+//   #focus                    the Focus view: every line that is being done
 //   #deleted  #settings
 //
 // In a browser the same words are the address's path since 2026-12-15 (/pad/inbox: `spotPath`,
@@ -24,7 +25,7 @@
 // `pad`: null is the Inbox, undefined the pad the device had open.
 export type Spot =
   | { to: 'hours'; at: { day: string; hour: number } | null }
-  | { to: 'today' | 'future' | 'remind' | 'pads' | 'archive' | 'deleted' | 'settings' | 'search' }
+  | { to: 'today' | 'future' | 'remind' | 'pads' | 'archive' | 'deleted' | 'settings' | 'search' | 'doing' }
   | { to: 'pad'; pad?: string | null }
   | { to: 'line'; id: string }
   | { to: 'sort'; pad?: string | null; day?: boolean }
@@ -85,7 +86,9 @@ export function parseSpot(hash: string): Spot | null {
     return pad === undefined ? { to: 'sort' } : { to: 'sort', pad }
   }
   if (head === 'focus') {
-    const ids = rest === undefined ? [] : rest.split(',')
+    // Alone, it is the Focus view (the code's `doing`): the lines being done.
+    if (rest === undefined) return { to: 'doing' }
+    const ids = rest.split(',')
     return ids.length > 0 && ids.length <= FOCUS_MAX && ids.every((id) => ID.test(id)) ? { to: 'focus', ids } : null
   }
   if (head === 'line') return rest !== undefined && ID.test(rest) ? { to: 'line', id: rest } : null
@@ -99,6 +102,7 @@ export function spotHash(place: Spot): string {
   if (place.to === 'pad') return place.pad === undefined ? '#pad' : `#pad/${place.pad ?? INBOX_WORD}`
   if (place.to === 'line') return `#line/${place.id}`
   if (place.to === 'focus') return `#focus/${place.ids.join(',')}`
+  if (place.to === 'doing') return '#focus'
   if (place.to === 'sort') return place.day ? `#sort/${TODAY_WORD}` : place.pad === undefined ? '#sort' : `#sort/${place.pad ?? INBOX_WORD}`
   return `#${place.to}`
 }
