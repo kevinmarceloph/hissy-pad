@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { table, type Line } from '../../../supabase/functions/telegram/lines'
-import { bearerOf, callTool, handle, INBOX, outline, scoped, TOOLS, VERSIONS, type Context } from '../../../supabase/functions/mcp/shape'
+import { bearerOf, callTool, change, handle, INBOX, MAX_CHANGE, outline, scoped, TOOLS, VERSIONS, type Context, type Write } from '../../../supabase/functions/mcp/shape'
 
 // The MCP connector (supabase/functions/mcp) runs on Deno and has no test runner of its
 // own, so its pure half is tested from here, like capture's and the bot's.
@@ -27,7 +27,10 @@ const ctx = (rows: Line[] = ROWS, add = vi.fn(async () => ({ added: 'x', id: '1'
   rows: async () => table(rows),
   clock: async () => ({ tz: 'Asia/Manila', start: 0, today: '2026-12-23' }),
   add,
+  write: async (w: Write) => w.ids,
+  now: () => NOW,
 })
+const NOW = '2026-12-23T10:00:00.000Z'
 
 describe('mcp: who is asking', () => {
   it('takes the token from the header, else from the end of the address', () => {
@@ -97,6 +100,82 @@ describe('mcp: a pad as an outline', () => {
   })
 })
 
+describe('mcp: crossing out and archiving', () => {
+  const MORE: Line[] = [
+    ...ROWS,
+    row('w7', 'every Monday', 'work', { repeat_rule: '{"every":1}', out_until: '9999-12-31' }),
+    row('w8', 'a rule', 'work', { divider: true }),
+    row('w9', 'Routines', 'work', { header: true }),
+    row('w10', 'water the plants', 'w9', { repeat_rule: '{"every":1}' }),
+    row('gone', 'deleted for good', 'work', { deleted_at: '2026-12-01T00:00:00Z', trashed: true }),
+  ]
+
+  it('crosses out the open lines asked for, stamped once, and leaves their sub items', () => {
+    const c = change(table(MORE), 'mark_done', { ids: ['w1', 'i1', 'w1'] }, NOW)
+    expect(c).toEqual({
+      write: { ids: ['w1', 'i1'], patch: { done: true, done_at: NOW, doing: false, cancelled: false, updated_at: NOW } },
+      lines: [{ id: 'w1', text: 'Ship the connector' }, { id: 'i1', text: 'buy milk' }],
+      skipped: [],
+    })
+  })
+
+  it('reopens with done false', () => {
+    const c = change(table(MORE), 'mark_done', { ids: ['i2', 'i1'], done: false }, NOW) as { write: Write; skipped: unknown[] }
+    expect(c.write).toEqual({ ids: ['i2'], patch: { done: false, done_at: null, doing: false, cancelled: false, updated_at: NOW } })
+    expect(c.skipped).toEqual([{ id: 'i1', why: 'It is open already' }])
+  })
+
+  it('archives a line with what is under it, never as a delete', () => {
+    const c = change(table(MORE), 'archive_lines', { ids: ['w1'] }, NOW)
+    expect(c).toEqual({
+      write: { ids: ['w1', 'w2', 'w3'], patch: { deleted_at: NOW, trashed: false, updated_at: NOW } },
+      lines: [{ id: 'w1', text: 'Ship the connector', sub_items: 2 }],
+      skipped: [],
+    })
+  })
+
+  it('leaves alone a pad, a recurring item, an archived or deleted line, a line it does not know and a done one', () => {
+    for (const name of ['mark_done', 'archive_lines'] as const) {
+      const c = change(table(MORE), name, { ids: ['work', 'w7', 'w6', 'gone', 'nope'] }, NOW) as { write: Write | null; skipped: { id: string }[] }
+      expect(c.write).toBeNull()
+      expect(c.skipped.map((s) => s.id)).toEqual(['work', 'w7', 'w6', 'gone', 'nope'])
+    }
+    expect((change(table(MORE), 'mark_done', { ids: ['w8', 'i2'] }, NOW) as { write: unknown }).write).toBeNull()
+    expect((change(table(MORE), 'archive_lines', { ids: ['w9'] }, NOW) as { skipped: { why: string }[] }).skipped[0]!.why).toContain('recurring')
+    expect((change(table(MORE), 'archive_lines', { ids: ['w8', 'i2'] }, NOW) as { write: Write }).write.ids).toEqual(['w8', 'i2'])
+  })
+
+  it('needs ids, and not too many', () => {
+    expect(change(table(MORE), 'mark_done', { ids: [] }, NOW)).toHaveProperty('error')
+    expect(change(table(MORE), 'archive_lines', { ids: Array.from({ length: MAX_CHANGE + 1 }, (_, i) => `x${i}`) }, NOW)).toHaveProperty('error')
+  })
+
+  it('a line of a pad the token does not read cannot be changed', async () => {
+    const write = vi.fn(async (w: Write) => w.ids)
+    const c = { ...ctx(scoped(MORE, ['work'])), inbox: false, write }
+    expect(await callTool('archive_lines', { ids: ['d1', 'i1'] }, c)).toEqual({
+      archived: [], skipped: [{ id: 'd1', why: 'No line has that id' }, { id: 'i1', why: 'No line has that id' }],
+    })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('the tool writes one patch and says what took and what did not', async () => {
+    const write = vi.fn(async (_: Write) => ['i1'])
+    const said = await callTool('mark_done', { ids: ['i1', 'w1', 'i2'] }, { ...ctx(MORE), write })
+    expect(write).toHaveBeenCalledWith({ ids: ['i1', 'w1'], patch: expect.objectContaining({ done: true, updated_at: NOW }) })
+    expect(said).toEqual({
+      done: [{ id: 'i1', text: 'buy milk' }],
+      skipped: [{ id: 'i2', why: 'It is done already' }, { id: 'w1', why: 'A device changed it just now. Try again.' }],
+    })
+    expect(await callTool('mark_done', { ids: ['i2'], done: false }, ctx(MORE))).toEqual({ reopened: [{ id: 'i2', text: 'call the plumber' }] })
+  })
+
+  it('an account that cannot write is told so', async () => {
+    const said = await callTool('archive_lines', { ids: ['i1'] }, { ...ctx(MORE), write: async () => ({ error: 'Sync is paused' }) })
+    expect(said).toEqual({ error: 'Sync is paused' })
+  })
+})
+
 describe('mcp: the protocol', () => {
   const ask = (method: string, params?: unknown, c = ctx()) => handle({ jsonrpc: '2.0', id: 1, method, params }, c) as Promise<{ result?: any; error?: any }>
 
@@ -116,12 +195,13 @@ describe('mcp: the protocol', () => {
     expect(await handle({ jsonrpc: '2.0', method: 'notifications/initialized' }, ctx())).toBeNull()
   })
 
-  it('lists the tools, each with a schema, and only add_line writes', async () => {
+  it('lists the tools, each with a schema, and says which ones write', async () => {
     const { result } = await ask('tools/list')
-    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line'])
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line', 'mark_done', 'archive_lines'])
     for (const t of TOOLS) {
       expect(t.inputSchema.type).toBe('object')
-      expect(t.annotations.readOnlyHint).toBe(t.name !== 'add_line')
+      expect(t.annotations.readOnlyHint).toBe(!['add_line', 'mark_done', 'archive_lines'].includes(t.name))
+      expect('destructiveHint' in t.annotations && t.annotations.destructiveHint).toBe(t.name === 'archive_lines')
     }
   })
 

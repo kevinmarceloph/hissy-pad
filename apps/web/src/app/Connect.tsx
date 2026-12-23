@@ -57,7 +57,7 @@ export function ConnectDialog({ onClose, client = supabase, url = SUPABASE_URL }
     <dialog ref={dialog} className="import connect" aria-labelledby="connect-title" onClose={onClose}>
       <form method="dialog">
         <h2 id="connect-title">Connect an AI</h2>
-        <p>Let an AI app (Claude, Cursor, anything that takes an MCP connector) read your lines as context: "what is in my Projects pad?", "draft a plan from my notes on this". It reads the pads you pick and can add a line to your Inbox. It cannot change, move or delete anything.</p>
+        <p>Let an AI app (Claude, Cursor, anything that takes an MCP connector) read your lines as context: "what is in my Projects pad?", "draft a plan from my notes on this". It reads the pads you pick and can add a line to your Inbox. When you ask it to, it can also cross out or archive lines of those pads. It cannot change a line's words, move it or delete it.</p>
         <p>The lines it reads are sent to that app, and kept as that app keeps a conversation.</p>
 
         {list && list.length > 0 && (

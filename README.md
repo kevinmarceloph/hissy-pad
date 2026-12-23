@@ -173,7 +173,7 @@ The bot token is BotFather's; the webhook secret is any long random string of le
 
 ## Connect an AI (MCP)
 
-An AI app that takes an MCP connector (Claude, Cursor and others) can read your pads as context and add a line to the Inbox (`supabase/functions/mcp`; the design is in PLAN.md under "The MCP connector"). On the web, Settings > Connect an AI… makes a connection for every pad or the ones you pick and shows its address once. Paste the address where the app asks for a connector, or for Claude Code:
+An AI app that takes an MCP connector (Claude, Cursor and others) can read your pads as context, add a line to the Inbox, and cross out or archive lines when asked (`supabase/functions/mcp`; the design is in PLAN.md under "The MCP connector"). On the web, Settings > Connect an AI… makes a connection for every pad or the ones you pick and shows its address once. Paste the address where the app asks for a connector, or for Claude Code:
 
 ```sh
 claude mcp add --transport http hissypad https://<project>.supabase.co/functions/v1/mcp --header "Authorization: Bearer hp_..."
