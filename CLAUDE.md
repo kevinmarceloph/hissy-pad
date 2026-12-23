@@ -142,6 +142,7 @@ Since 2026-12-16 a few lines can be shown alone on the screen, each with what is
 
 - It is a view of the store (`focused`, `openFocus`, `closeFocus`; `scopeFocus` and `unscopeFocus` in `core/focus.ts`) that stands where a zoom does: `zoomId` is its first line while it is on. Ask `focusShown()`, never `focused` alone, and check it wherever `zoomId` is read as the id of a card's line (`SubRows`, Sort's unmount). Whatever ends a zoom ends it.
 - A focused line keeps its place in its pad: a move among the focused lines is the view's alone. A line left at the top level of the view goes after the focused line before it, in that line's pad, and is focused too (`applyFocused`). Nothing is made when the last one goes: the focus is over.
+- Each focused top-level line is drawn as a card with what is under it since 2026-12-23 (Kevin; `focusCards` in `core/focus.ts`, the places an open hour's card has from `hourCard`), by each app's `Row` through the same `card` prop, so a change to how the hour's card looks changes these too. The round buttons over an hour's card are not drawn over these: the toolbar has them.
 - Each app keeps what was on screen mounted under it and draws no second set of pad rows: on the web it is a dialog (`panels/Focus.tsx`; the pad's keys read `dialog:not(.create):not(.focus)`), on the phone Hours and Sort are hidden, not unmounted, since their lines give the view back to the store when they go.
 - Its address is `/focus/<id>,<id>`; lines added while it is on are no step of the browser's history.
 

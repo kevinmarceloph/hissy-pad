@@ -7,6 +7,7 @@
 import { sameRow, type NodeRow, type Rows } from './types'
 import { buildIndex, childrenOf, compareSiblings, descendantIds, isLive, topmost } from './tree'
 import { between, ranksBetween } from './rank'
+import type { CardPlace } from './slot'
 
 export interface FocusView {
   rows: Rows
@@ -142,4 +143,18 @@ export function unscopeFocus(all: Rows, before: FocusView, viewed: readonly Node
 // The focus after an op: the lines at the top of the view it answered with.
 export function focusAfter(next: Rows): string[] {
   return Object.values(next).filter((r) => r.parentId === null && r.deletedAt === null).sort(compareSiblings).map((r) => r.id)
+}
+
+// The focused lines are drawn as cards (Kevin, 2026-12-23): every top-level line of the view,
+// done or not, with what is shown under it, as an open hour draws its current item
+// (hourCard). Given the lines as drawn, top down, with their depths: where each sits in its card.
+export function focusCards(visible: readonly { id: string; depth: number }[]): Map<string, CardPlace> {
+  const out = new Map<string, CardPlace>()
+  for (let at = 0; at < visible.length; ) {
+    let end = at + 1
+    while (end < visible.length && visible[end]!.depth > 0) end++
+    for (let i = at; i < end; i++) out.set(visible[i]!.id, end === at + 1 ? 'only' : i === at ? 'first' : i === end - 1 ? 'last' : 'mid')
+    at = end
+  }
+  return out
 }

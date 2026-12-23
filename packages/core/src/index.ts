@@ -105,7 +105,7 @@ export {
   scopeNode,
 } from './pads'
 export { settlePins, togglePinned, pinDivider } from './pins'
-export { scopeFocus, unscopeFocus, focusRoots, focusTrail, focusAfter, type FocusView } from './focus'
+export { scopeFocus, unscopeFocus, focusRoots, focusTrail, focusAfter, focusCards, type FocusView } from './focus'
 export { FOREVER, NOW, isBoomeranged, isAway, isBack, laterGroup, laterOrder, laterRankFor, boomerang, clearLater, hideAway, boomerangGroups, dayStartAt, clearFresh, dueLabel, dueHeads, type BoomerangGroup } from './boomerang'
 export { scopeLater, unscopeLater, type LaterView, type LaterExtra, type LaterPart } from './later'
 export { scheduleHead, staleHead, recurringHead, overdueHours, upcomingHead, isScheduled, hideScheduled, shelveTimed, shelfSections, laterSections, laterFolded, INBOX_SECTIONS, type InboxSection, unscheduledCount, scheduledCount, daySection, daySections, hoursPlanned, parseFolded, formatFolded, DAY_SECTIONS, SECTION_TITLE, FOLDED_DEFAULT, type TodayPart, type DaySection, type SectionHead } from './schedule'
@@ -140,7 +140,7 @@ export {
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
 export { SITE, OLD_HOSTS, movedUrl } from './site'
-export { buildLines, type BuildInfo } from './build'
+export { buildLines, checkWords, siteIsNewer, type BuildCheck, type BuildInfo } from './build'
 export { DATA_VERSION, DATA_HEADER, dataSaid, dataHeaders, versionBefore, readFloor, blockFor, blockSaid, type Floor, type FloorPlatform, type ClientBuild, type Block } from './version'
 export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
 export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { focusAfter, focusRoots, focusTrail, scopeFocus, unscopeFocus } from './focus'
+import { focusAfter, focusRoots, focusCards, focusTrail, scopeFocus, unscopeFocus } from './focus'
 import { insertAfter, moveSibling } from './ops'
 import { changedRows } from './sync/store'
 import { createPad, moveToPlace } from './pads'
@@ -49,5 +49,11 @@ describe('focus', () => {
     const next = moveSibling(view.rows, ctx, [idOf(all, 'C')], 'up')
     expect(next).not.toBe(view.rows)
     expect(unscopeFocus(all, view, changedRows(view.rows, next), next)).toEqual([])
+  })
+
+  it('every focused line is a card, with what is under it', () => {
+    const drawn = [{ id: 'a', depth: 0 }, { id: 'a1', depth: 1 }, { id: 'a1a', depth: 2 }, { id: 'a2', depth: 1 }, { id: 'b', depth: 0 }, { id: 'c', depth: 0 }, { id: 'c1', depth: 1 }]
+    expect([...focusCards(drawn)].map(([id, place]) => `${id}:${place}`)).toEqual(['a:first', 'a1:mid', 'a1a:mid', 'a2:last', 'b:only', 'c:first', 'c1:last'])
+    expect(focusCards([]).size).toBe(0)
   })
 })

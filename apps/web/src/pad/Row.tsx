@@ -6,7 +6,7 @@ import {
   cmdTick, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo, UNREAD_TITLE } from '@hissypad/state'
-import { apply, cmdAddChildOf } from '@hissypad/state'
+import { apply, cmdAddAfterParentOf, cmdAddChildOf } from '@hissypad/state'
 import { LineIcon } from '../app/icons'
 import { dueLabel, FOREVER, NOW, daySlot, slotArchived, slotChip, slotPast, inlineSpans, linkHost, toggleCollapsed, unread, URL_RE } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
@@ -142,7 +142,15 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     const ta = e.currentTarget
     const { selectionStart, selectionEnd, value } = ta
-    if (e.key === 'Enter' && !e.shiftKey && !mod(e)) {
+    if (e.key === 'Enter' && e.altKey && e.shiftKey && !mod(e)) {
+      // Alt+Shift+Enter: a new line one level out, after the line this one is under.
+      e.preventDefault()
+      cmdAddAfterParentOf(row.id)
+    } else if (e.key === 'Enter' && e.altKey && !e.shiftKey && !mod(e)) {
+      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one.
+      e.preventDefault()
+      cmdAddChildOf(row.id)
+    } else if (e.key === 'Enter' && !e.shiftKey && !mod(e)) {
       e.preventDefault()
       if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
       cmdEnter(row.id, selectionStart)
