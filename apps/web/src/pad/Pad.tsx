@@ -8,7 +8,7 @@ import {
 import { Row } from './Row'
 import { CardFab } from './CardFab'
 import { setAddHandle } from './addHandle'
-import { cmdFocus, cmdMoveLineTo, cmdPickBoomerang, moveList } from '@hissypad/state'
+import { cmdAddChild, cmdFocus, cmdMoveLineTo, cmdPickBoomerang, moveList } from '@hissypad/state'
 import { cmdPickSlot } from '@hissypad/state/hours'
 import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
@@ -186,6 +186,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         case 'Enter':
           e.preventDefault()
           if (mod) cmdToggleDone()
+          else if (e.altKey) cmdAddChild()
           else edit(focusId ?? selection[0]!, 'end')
           break
         case 'Escape':

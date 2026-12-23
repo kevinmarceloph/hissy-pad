@@ -142,7 +142,11 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     const ta = e.currentTarget
     const { selectionStart, selectionEnd, value } = ta
-    if (e.key === 'Enter' && !e.shiftKey && !mod(e)) {
+    if (e.key === 'Enter' && e.altKey && !e.shiftKey && !mod(e)) {
+      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one.
+      e.preventDefault()
+      cmdAddChildOf(row.id)
+    } else if (e.key === 'Enter' && !e.shiftKey && !mod(e)) {
       e.preventDefault()
       if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
       cmdEnter(row.id, selectionStart)
