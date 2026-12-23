@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import { nightKey, nightSlot,
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
-  isLegacyName, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeSlot, dayPlace, daySection, parseDayKey, shelveTimed, SECTION_TITLE, between, unscopeSlot, unscopeLater, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
+  isLegacyName, isAway, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeSlot, dayPlace, daySection, parseDayKey, shelveTimed, SECTION_TITLE, between, unscopeSlot, unscopeLater, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
 } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { cmdPickSlotSetting } from './hours/slots'
@@ -203,6 +203,7 @@ export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = 
   if (scope.kind === 'future') return 'Future'
   if (scope.kind === 'later') return scope.group === undefined ? 'Remind' : `Remind, ${dueLabel(scope.group, dayNow().day)}`
   const name = placeName(all, { padId, subId: null })
+  if (scope.take) return `${name}, Take ${TAKE}`
   return scope.section ? `${name}, ${SECTION_TITLE[scope.section]}` : name
 }
 
@@ -250,6 +251,8 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
   const tops = childrenOf(index, null)
   const { day: today, start } = dayNow()
   const open = (r: Rows[string]) => !r.done && !r.divider && !r.repeat && (!isBlank(r) || childrenOf(index, r.id).length > 0)
+  // Take 5: the lines that were taken, in the order they came out, while each is still open.
+  if (scope.kind === 'pad' && scope.take) return scope.take.filter((id) => isLive(rows[id]) && !rows[id]!.done)
   if (scope.kind === 'pad' && scope.section) {
     const { shelved } = shelveTimed(rows, dayKey(today, start), today)
     return [...tops].sort(compareSiblings).filter((r) => open(r) && shelved.get(r.id) === scope.section).map((r) => r.id)
@@ -266,6 +269,77 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
     return true
   }
   return [...tops].sort(compareSiblings).filter((r) => open(r) && mine(r)).map((r) => r.id)
+}
+
+// ---- Take 5 ---------------------------------------------------------------------------------
+// A few of a pad's lines, picked at random, to sort (Kevin, 2026-12-23: a pad of bookmarks or
+// of videos to watch, five of them at a time). What can be taken is not what Sort deals: a
+// folder of bookmarks is a line with the bookmarks under it, so a line that has open lines
+// under it is passed for those, however deep, and is an item again once they are all done. Left out with all that is under them: a line
+// that is crossed out, pinned, a divider, a recurring item, or has a day or an hour, or a
+// reminder whose day is still ahead. A header with nothing to take under it is no item either.
+export const TAKE = 5
+export function takeable(rows: Rows = sortRows()): string[] {
+  const index = buildIndex(rows)
+  const today = dayNow().day
+  const out: string[] = []
+  const walk = (parentId: string | null) => {
+    for (const r of childrenOf(index, parentId)) {
+      if (!isLive(r) || r.pad || r.done || r.pinned || r.divider || r.repeat || r.slot || isAway(r, today)) continue
+      // A line with open lines under it is passed for them, even when none can be taken
+      // (a folder whose bookmarks all have a day); one with none left is an item itself.
+      const kids = childrenOf(index, r.id).filter((k) => isLive(k) && !k.done && !k.divider && !isBlank(k))
+      if (kids.length > 0) walk(r.id)
+      else if (!r.header && !isBlank(r)) out.push(r.id)
+    }
+  }
+  walk(null)
+  return out
+}
+// `n` of them, each as likely as any other, in the order they are drawn.
+export function takeSome(ids: readonly string[], n: number = TAKE, random: () => number = Math.random): string[] {
+  const pool = [...ids]
+  const out: string[] = []
+  while (out.length < n && pool.length > 0) out.push(pool.splice(Math.min(pool.length - 1, Math.floor(random() * pool.length)), 1)[0]!)
+  return out
+}
+// Whether Sort is dealing lines taken at random.
+export const sortTaking = (): boolean => {
+  const scope = sortScope()
+  return scope.kind === 'pad' && scope.take !== undefined
+}
+// Whether Take 5 is offered: Sort is dealing the open pad, whole or a few of it.
+export const sortCanTake = (): boolean => {
+  const scope = sortScope()
+  return scope.kind === 'pad' && scope.section === undefined
+}
+// What a taken card is under, for its first line ("Recipes › Soups"): a line taken out of a
+// folder says which. Nothing for a top-level line, or for a card that was not taken.
+export function sortCardUnder(id: string, all: Rows = usePad.getState().all): string {
+  if (!sortTaking()) return ''
+  const out: string[] = []
+  let cur = all[id]?.parentId ?? null
+  for (let n = 0; cur !== null && n < 1000; n++) {
+    const r = all[cur]
+    if (!r || r.pad) break
+    out.unshift(r.text.trim() || '…')
+    cur = r.parentId
+  }
+  return out.join(' › ')
+}
+// Take 5 of the open pad: Sort comes up dealing them, or deals them next when it is up
+// already (its screen starts a new session then). Returns how many were taken; with none
+// to take Sort says so.
+export function cmdTake(random: () => number = Math.random): number {
+  stopEditing()
+  if (usePad.getState().zoomId !== null) zoomTo(null)
+  // The pad whole, whatever Sort was dealing: the scope is the pad's before the lines are read.
+  setSortScope({ kind: 'pad' })
+  const take = takeSome(takeable(), TAKE, random)
+  setSortScope({ kind: 'pad', take })
+  log('sort:take', { n: take.length })
+  openSort?.()
+  return take.length
 }
 
 export interface SortResult {
@@ -378,7 +452,8 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
   // (Today's lines and Later's are lines of every pad: the whole table has them. A pad's
   // bottom section is dealt the same way: its lines are out of the pad's own order.)
   const scope = sortScope()
-  const scoped = scope.kind !== 'pad' || scope.section !== undefined
+  // (And lines taken at random, which can be under other lines.)
+  const scoped = scope.kind !== 'pad' || scope.section !== undefined || scope.take !== undefined
   if (!isLive(scoped ? state.all[id] : state.rows[id])) return null
   const undoDepth = state.past.length
   const here = state.padId
@@ -503,9 +578,12 @@ export function sortSessionStart(rows: Rows = sortRows()): SortSession {
 // is queue.length when nothing is left.
 export function sortSessionCard(session: SortSession, rows: Rows = sortRows()): { id: string | null; index: number } {
   let i = session.pos
+  const scope = sortScope()
+  const taken = scope.kind === 'pad' && scope.take !== undefined
   while (i < session.queue.length) {
     const r = rows[session.queue[i]!]
-    if (isLive(r) && r.parentId === null) return { id: r.id, index: i }
+    // (A line taken at random can be under another: Take 5.)
+    if (isLive(r) && (r.parentId === null || taken)) return { id: r.id, index: i }
     i++
   }
   return { id: null, index: session.queue.length }

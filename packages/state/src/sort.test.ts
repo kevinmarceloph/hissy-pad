@@ -653,3 +653,96 @@ describe('Cycle where Sort deals a view', () => {
     expect(names(sortQueue())).toEqual(['B', 'C', 'D', 'E', 'F', 'G', 'A'])
   })
 })
+
+describe('Take 5', () => {
+  const names = (ids: readonly string[]) => ids.map((i) => all()[i]!.text)
+  // A random source that always draws the first line left.
+  const first = () => 0
+  beforeEach(async () => {
+    resetStore('A\nFolder\n  B\n  Deeper\n    C\n    D\n  E\n# Head\nF\n  F1\nG\n\nH')
+    await loadPad()
+    await loadBoomerangDistance()
+  })
+  afterEach(() => {
+    setSortMode(false)
+    stopBoomerangTimer()
+  })
+
+  it('what can be taken is the open lines with nothing left to take under them, however deep', async () => {
+    const { takeable } = await import('./sort')
+    expect(names(takeable())).toEqual(['A', 'B', 'C', 'D', 'E', 'F1', 'G', 'H'])
+    // A line whose sub items are all done is an item itself; a done line's are not taken.
+    const { applyAll } = await import('./store')
+    const { setDone, setSlot } = await import('@hissypad/core')
+    applyAll((rows, ctx) => setDone(rows, ctx, [idOf(rows, 'F1'), idOf(rows, 'Deeper')], true))
+    expect(names(takeable())).toEqual(['A', 'B', 'E', 'F', 'G', 'H'])
+    // A line with a day is sorted already, with what is under it; a pinned one stays put.
+    applyAll((rows, ctx) => setSlot(rows, ctx, [idOf(rows, 'Folder')], dayNow().day))
+    usePad.setState({ all: { ...all(), [id('G')]: { ...all()[id('G')]!, pinned: true } } })
+    openPad(null)
+    expect(names(takeable())).toEqual(['A', 'F', 'H'])
+  })
+
+  it('draws without repeats, and all of them when there are fewer', async () => {
+    const { takeSome } = await import('./sort')
+    expect(takeSome(['a', 'b', 'c'], 5, first)).toEqual(['a', 'b', 'c'])
+    expect(takeSome(['a', 'b', 'c', 'd'], 2, () => 0.99)).toEqual(['d', 'c'])
+    const drawn = takeSome(['a', 'b', 'c', 'd', 'e', 'f', 'g'], 5)
+    expect(new Set(drawn).size).toBe(5)
+  })
+
+  it('Sort deals the five taken, a line under another included, and Back takes one back', async () => {
+    const { cmdTake, setSortOpener, sortScopeName } = await import('./sort')
+    let opened = 0
+    setSortOpener(() => { opened++; setSortMode(true) })
+    expect(cmdTake(first)).toBe(5)
+    expect(opened).toBe(1)
+    expect(sortScopeName()).toBe('Inbox, Take 5')
+    let session = sortSessionStart()
+    expect(names(session.queue)).toEqual(['A', 'B', 'C', 'D', 'E'])
+    session = sortSessionSend(session, 'skip')
+    // B is under Folder: it is the card, and right gives it to today where it is.
+    expect(sortSessionCard(session).id).toBe(id('B'))
+    session = sortSessionSend(session, 'right')
+    expect(all()[id('B')]!.slot).toBe(dayNow().day)
+    expect(all()[id('B')]!.parentId).toBe(id('Folder'))
+    // Up crosses C out, Archive takes D out of the pad.
+    session = sortSessionSend(session, 'up')
+    expect(all()[id('C')]!.done).toBe(true)
+    const d = id('D')
+    session = sortSessionSend(session, 'archive')
+    expect(all()[d]!.deletedAt).not.toBeNull()
+    session = sortSessionBack(session)
+    expect(all()[d]!.deletedAt).toBeNull()
+    expect(sortSessionCard(session).id).toBe(d)
+    session = sortSessionSend(session, 'skip')
+    expect(sortSessionCard(session).id).toBe(id('E'))
+    expect(sortSessionProgress(session)).toEqual({ at: 5, total: 5, left: 1 })
+    setSortOpener(null)
+  })
+
+  it('cycles a taken line to the bottom of the lines it is under', async () => {
+    const { cmdTake, setSortOpener } = await import('./sort')
+    setSortOpener(() => setSortMode(true))
+    cmdTake(() => 0.2) // B first: the second of eight
+    const session = sortSessionStart()
+    expect(sortSessionCard(session).id).toBe(id('B'))
+    sortSessionSend(session, 'cycle')
+    const kids = Object.values(all()).filter((r) => r.parentId === id('Folder')).sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((r) => r.text)
+    expect(kids).toEqual(['Deeper', 'E', 'B'])
+    setSortOpener(null)
+  })
+
+  it('taking again while Sort is up deals another five, and closing Sort forgets them', async () => {
+    const { cmdTake, cmdSortClose, setSortOpener, sortScopeName } = await import('./sort')
+    setSortOpener(() => setSortMode(true))
+    cmdTake(first)
+    cmdSortSend(id('A'), 'up')
+    expect(cmdTake(first)).toBe(5)
+    expect(names(sortSessionStart().queue)).toEqual(['B', 'C', 'D', 'E', 'F1'])
+    cmdSortClose()
+    expect(sortScopeName()).toBe('Inbox')
+    expect(names(sortQueue())).toEqual(['Folder', 'Head', 'F', 'G', 'H'])
+    setSortOpener(null)
+  })
+})
