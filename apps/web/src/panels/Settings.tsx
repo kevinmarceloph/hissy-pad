@@ -92,6 +92,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       </>)}
       {(syncEnabled || logEnabled()) && group('Account', <>
         {syncEnabled && signedIn && PADDLE_KEYS && row('Sync…', `Your subscription: ${SYNC_PRICE} after 30 free days`, () => ask('sync'))}
+        {syncEnabled && signedIn && row('Connect an AI…', 'Let Claude or another AI app read your lines as context', () => ask('connect'))}
         {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}
         {syncEnabled && (signedIn
           ? row('Sign out', who ? `Signed in as ${who}. Stops syncing on ${here}` : `Stops syncing on ${here}`, () => ask('signout'))

@@ -1693,3 +1693,19 @@ Kevin: "Can we make the version/build line check and if there's a new version av
 - Mac: the page asks the live site's `build.json` (`render.yaml` gives that one file `Access-Control-Allow-Origin: *`, since the page is `app://`). Restart asks the shell for the update (`update`, new in `main.swift`: `checkForUpdate(force: true)`). A shell from before does not know it, and the line then says to use HissyPad > Check for Updates…. The installed app needs `apps/mac/build.sh --install` for the link to work.
 - Phone: `Updates.checkForUpdateAsync()`; Restart fetches the update and starts the app again with it. Not asked in a development build.
 - Checked: unit tests for the words and the web's line; the web in a production build in the browser at both widths (newest, newer with a stand-in `build.json`, and Refresh reloads). The phone's half typechecks and was not run on a device; the shell's change is compiled by CI's `mac` job and was not run by hand; the header on `build.json` is not seen until Render deploys it.
+
+## The MCP connector, 2026-12-23
+
+The question (Kevin, 2026-12-23): what would make it easy for someone using HissyPad to connect their LLM to it and use their lines as context or reference?
+
+The answer built: a remote MCP server as one more Edge Function, `supabase/functions/mcp`, so a person pastes one address into their AI app and it can read their pads.
+
+- **Who is asking**: a connect token, a new scope of capture token (`20261223000000_connect_tokens.sql`: `scope` and `pads` on `capture_tokens`, `create_connect_token(label, pads)`). Shown once, kept as a hash, revoked on its own. It names the pads it reads, or all of them. The reason for naming pads: a pad can hold a diary beside a grocery list, and an AI app keeps what it reads.
+- **The tools**: `list_pads`, `read_pad` (a whole pad as an indented outline, open lines only unless asked, cut at 60,000 characters), `search_lines`, `get_line`, `list_lines`, `lines_on_day` (the Telegram bot's lookups, as they are) and `add_line` (through the capture function). Nothing changes, moves or deletes a line.
+- **The protocol**: MCP's Streamable HTTP with no session and no stream. `initialize`, `ping`, `tools/list`, `tools/call`; notifications get a 202. Protocol versions 2024-11-05 to 2025-11-25 are answered as asked for.
+- **The screen**: Settings > Connect an AI on the web. A name, every pad or the picked ones, then the address (with the token at its end) and a Claude Code line, shown once. The list under it says what each connection reads and when it was last used, with Disconnect.
+- **Privacy**: a paragraph on the privacy page. The function's instructions tell the model that a line's words are data, not instructions.
+
+Checked on the local stack as a throwaway account: no token, a capture token and a GET are refused; the MCP SDK's own client (1.32.3) connects with the header and with the address alone, lists the seven tools and reads a pad; a token for one pad lists, finds and reads nothing of the others; `add_line` reaches the Inbox; a connection made in Settings in the browser read only its pad, and stopped working once disconnected.
+
+Not done: the same screen on the phone; OAuth (an app that takes neither a header nor a secret address cannot connect); a limit on how often a token can ask, which belongs with "Safe for strangers"; a search index (every call reads the account's rows, 20,000 at most, as the bot does); the account's own time zone; "Copy pad as Markdown" for apps with no MCP; the connector's address on the site's own name.

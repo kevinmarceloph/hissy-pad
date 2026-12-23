@@ -12,6 +12,7 @@ import { Account, SignInDialog, signOut } from './Account'
 import { ShortcutsDialog } from './Shortcuts'
 import { CaptureDialog } from './Capture'
 import { TelegramDialog } from './Telegram'
+import { ConnectDialog } from './Connect'
 import { BillingDialog } from './Billing'
 import { ImportDialog } from './Import'
 import { DeleteAccountDialog, ExportDialog } from './Data'
@@ -95,6 +96,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const [logText, setLogText] = useState('')
   const [hoursSettings, setHoursSettings] = useState(false)
   const [telegram, setTelegram] = useState(false)
+  const [connectAi, setConnectAi] = useState(false)
   const [billing, setBilling] = useState(false)
   const account = usePad((s) => s.session?.user ?? null)
 
@@ -122,6 +124,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       else if (what === 'export') exportDialog.current?.showModal()
       else if (what === 'delete-account') deleteAccountDialog.current?.showModal()
       else if (what === 'telegram') setTelegram(true)
+      else if (what === 'connect') setConnectAi(true)
       else if (what === 'sync') setBilling(true)
       else if (what === 'signin') signInDialog.current?.showModal()
       else if (what === 'signout') void signOut()
@@ -231,6 +234,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
       <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => setAssign(null)} />
       {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}
+      {connectAi && <ConnectDialog onClose={() => setConnectAi(false)} />}
       {billing && account && <BillingDialog onClose={() => setBilling(false)} user={{ id: account.id, email: account.email ?? null }} />}
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
         <form method="dialog">
