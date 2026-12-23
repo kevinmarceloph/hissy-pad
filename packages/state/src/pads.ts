@@ -2,7 +2,7 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, byOutline, countLines, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
@@ -53,6 +53,11 @@ export function navCounts(all: Rows, now: Date = new Date()): { waiting: number;
 // Today's number: how many of the day's lines wait for an hour.
 export function waitingCount(all: Rows, day: string, start: number): number {
   return byOutline(all, `waiting ${day} ${start}`, () => unscheduledCount(all, dayKey(day, start)))
+}
+
+// Focus's number: how many lines are being done (one under another counts with it).
+export function doingCount(all: Rows): number {
+  return doingRoots(all).length
 }
 
 // Later's Now: how many open lines have a reminder whose day has come.

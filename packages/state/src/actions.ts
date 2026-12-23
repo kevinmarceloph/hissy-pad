@@ -51,7 +51,7 @@ export interface LineAbilities {
 // Pinned lines move only among the pins, and the others only under them (core's pins.ts).
 export function lineAbilities(
   rows: Rows, ids: readonly string[], hour: boolean = usePad.getState().slotId !== null, zoomed: boolean = usePad.getState().zoomId !== null,
-  paste: boolean = useClipboard.getState().hasText, archive: boolean = archiveShown(), focused: boolean = focusShown(),
+  paste: boolean = useClipboard.getState().hasText, archive: boolean = archiveShown(), focused: boolean = focusShown() && !usePad.getState().doing,
 ): LineAbilities {
   const index = buildIndex(rows)
   // A target can be gone from the rows for a moment: an hour's last line, just archived, is

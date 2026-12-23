@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { between, URL_RE } from '@hissypad/core'
-import { cleanUrl, endRank, fetchable, lineText, linkId, readInput, titleFrom, tokenHash, topRank, urlKey } from '../../../supabase/functions/capture/shape'
+import { between, laterRankFor, slotHours, slotPast, nightSlot, daySlot, type NodeRow, type Rows } from '@hissypad/core'
+import { URL_RE } from '@hissypad/core'
+import { cleanUrl, clockIn, endRank, fetchable, findPad, laterRank, lineText, linkId, readInput, readPlace, titleFrom, tokenHash, topRank, urlKey, when, type Place } from '../../../supabase/functions/capture/shape'
 
 // The capture Edge Function's rules (supabase/functions/capture/shape.ts). The function
 // runs on Deno and has no test runner of its own, so its pure half is tested from here,
@@ -121,5 +122,91 @@ describe('capture: where the line goes', () => {
   it('puts a note under the notes already there', () => {
     expect(endRank([], between)).toBe('a0')
     expect(endRank(['a0', 'a3', 'a1'], between) > 'a3').toBe(true)
+  })
+})
+
+// A pad and a time (2026-12-23): the slot is held to core's own reading of one.
+describe('capture: a pad and a time', () => {
+  const place = (body: Record<string, unknown>) => readPlace(body) as Place
+  // 02:43 on the 24th in Manila, with days that start at 6: today is still the 23rd.
+  const clock = clockIn(new Date('2026-12-23T18:43:00Z'), 'Asia/Manila', 6)
+
+  it('reads the clock as Hours has the day', () => {
+    expect(clock).toEqual({ today: '2026-12-23', day: '2026-12-24', hour: 2, start: 6 })
+    expect(clockIn(new Date('2026-12-23T23:10:00Z'), 'Asia/Manila', 6)).toMatchObject({ today: '2026-12-24', day: '2026-12-24', hour: 7 })
+  })
+
+  it('has no place and no time unless asked', () => {
+    expect(place({ text: 'x' })).toEqual({ pad: '', day: '', hour: null, hours: 1, night: false, later: '', doing: false })
+    expect(when(place({}), clock)).toEqual({ slot: null, later: null, doing: false, done: false })
+  })
+
+  it('refuses what does not read, and a time with a reminder', () => {
+    for (const body of [{ day: 'someday' }, { day: '2026-02-30' }, { hour: 24 }, { hour: 'noon' }, { hours: 2 }, { hour: 3, hours: 30 },
+      { night: true, hour: 3 }, { later: 'tomorrow', day: 'today' }, { later: 'tomorrow', hour: 'now' }, { later: 'next week' }]) {
+      expect(readPlace(body), JSON.stringify(body)).toHaveProperty('error')
+    }
+    expect(when(place({ later: '2026-12-01' }), clock)).toHaveProperty('error')
+  })
+
+  it('gives a day alone, its night, and tomorrow', () => {
+    expect(when(place({ day: 'today' }), clock)).toMatchObject({ slot: '2026-12-23', done: false })
+    expect(daySlot('2026-12-23')).toBe('2026-12-23')
+    expect(when(place({ day: 'Tomorrow' }), clock)).toMatchObject({ slot: '2026-12-24' })
+    const night = when(place({ night: true }), clock) as { slot: string }
+    expect(nightSlot(night.slot)).toBe('2026-12-23')
+    expect(when(place({ day: '2026-12-20' }), clock)).toMatchObject({ slot: '2026-12-20', done: true, doing: false })
+  })
+
+  it('gives this hour as the calendar has it', () => {
+    expect(when(place({ hour: 'now' }), clock)).toEqual({ slot: '2026-12-24T02', later: null, doing: false, done: false })
+    expect(when(place({ hour: 'now', day: 'today', doing: true }), clock)).toMatchObject({ slot: '2026-12-24T02', doing: true })
+  })
+
+  it('puts an hour before the day start on the next calendar day', () => {
+    expect(when(place({ hour: 3 }), clock)).toMatchObject({ slot: '2026-12-24T03', done: false })
+    expect(when(place({ hour: 14 }), clock)).toMatchObject({ slot: '2026-12-23T14', done: true })
+    expect(when(place({ hour: '9', day: 'tomorrow', hours: 2 }), clock)).toMatchObject({ slot: '2026-12-24T09+2', done: false })
+    expect(slotHours('2026-12-24T09+2')).toEqual(['2026-12-24T09', '2026-12-24T10'])
+  })
+
+  it('makes a line in a time that is over done, as core reads the past', () => {
+    const now = new Date(2026, 11, 24, 2, 43)
+    for (const body of [{ hour: 1 }, { hour: 2 }, { hour: 0, hours: 3 }, { hour: 0, hours: 2 }, { hour: 14 }, { hour: 22, hours: 6 }, { day: '2026-12-22' }, { day: 'today' }, { night: true, day: '2026-12-22' }]) {
+      const got = when(place({ ...body, doing: true }), clock) as { slot: string; done: boolean; doing: boolean }
+      expect(got.done, JSON.stringify(body)).toBe(slotPast(got.slot, now, 6))
+      expect(got.doing).toBe(!got.done)
+    }
+  })
+
+  it('gives a reminder and no slot', () => {
+    expect(when(place({ later: 'tomorrow', doing: true }), clock)).toEqual({ slot: null, later: '2026-12-24', doing: true, done: false })
+    expect(when(place({ later: 'today' }), clock)).toMatchObject({ later: '2026-12-23' })
+  })
+
+  it('ranks a reminder as core does', () => {
+    const waiting = [['a', '2026-12-30', 'a0'], ['b', '2026-12-25', 'a1'], ['c', '2026-12-25', 'a2'], ['d', '2026-12-20', 'a3'], ['t', '9999-12-31', 'a4']] as const
+    const all: Rows = Object.fromEntries(waiting.map(([id, due, laterRank]) => [id, { id, due, laterRank, deletedAt: null, pad: false } as unknown as NodeRow]))
+    const rows = waiting.map(([, later_until, later_rank]) => ({ later_until, later_rank }))
+    for (const due of ['2026-12-23', '2026-12-25', '2026-12-27', '2027-01-05']) {
+      expect(laterRank(rows, due, '2026-12-23', between), due).toBe(laterRankFor(all, due, '2026-12-23'))
+    }
+    expect(laterRank([], '2026-12-25', '2026-12-23', between)).toBe('a0')
+  })
+
+  it('finds a pad by its name or id, and the Inbox with none', () => {
+    const roots = [
+      { id: 'l1', rank: 'a0', pinned: false, pad: false, text: 'Work' },
+      { id: 'p2', rank: 'a2', pinned: false, pad: true, text: 'work' },
+      { id: 'p1', rank: 'a1', pinned: false, pad: true, text: 'Work' },
+      { id: 'old', rank: 'a3', pinned: false, pad: true, text: 'Today' },
+    ]
+    expect(findPad(roots, '')).toBeNull()
+    expect(findPad(roots, ' inbox ')).toBeNull()
+    expect(findPad(roots, 'WORK')).toMatchObject({ id: 'p1' })
+    expect(findPad(roots, 'p2')).toMatchObject({ id: 'p2' })
+    expect(findPad(roots, 'l1')).toHaveProperty('error')
+    expect(findPad(roots, 'Today')).toHaveProperty('error')
+    expect(findPad(roots, 'Nope')).toHaveProperty('error')
   })
 })

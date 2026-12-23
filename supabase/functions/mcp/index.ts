@@ -1,6 +1,7 @@
 // The MCP connector: an AI app (Claude, ChatGPT, Cursor, anything that speaks MCP) reads
-// the account's lines as context, can add a line to the Inbox, and can cross lines out or
-// archive them when asked to (mark_done, archive_lines: Kevin, 2026-12-23).
+// the account's lines as context, can add a line to the Inbox or to a pad it reads, with a
+// time, and can cross lines out, mark them as doing or archive them when asked to
+// (mark_done, mark_doing, archive_lines: Kevin, 2026-12-23).
 //
 //   POST /functions/v1/mcp               Authorization: Bearer <a connect token (hp_...)>
 //   POST /functions/v1/mcp/<the token>   for an app that takes an address and no header
@@ -21,7 +22,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { tokenHash } from '../capture/shape.ts'
 import { readStart, todayIn } from '../telegram/shape.ts'
-import type { Line, Table } from '../telegram/lines.ts'
+import { slotWords, type Line, type Table } from '../telegram/lines.ts'
 import { bearerOf, handle, INBOX, scoped, table } from './shape.ts'
 import { watched } from '../_shared/report.ts'
 
@@ -103,12 +104,18 @@ Deno.serve(watched('mcp', async (req) => {
         headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       })
-      const body = await res.json().catch(() => null) as { id?: string; text?: string; duplicate?: boolean; error?: string } | null
+      const body = await res.json().catch(() => null) as { id?: string; text?: string; duplicate?: boolean; error?: string; pad?: string; slot?: string; later?: string; doing?: boolean; done?: boolean } | null
       if (!res.ok || !body?.id) return { error: body?.error ?? 'Could not save the line' }
-      return { added: body.text, id: body.id, where: 'Inbox', ...(body.duplicate ? { already_there: true } : {}) }
+      // A link caught before and still open is left where it is, as it is.
+      if (body.duplicate) return { added: body.text, id: body.id, already_there: true }
+      return {
+        added: body.text, id: body.id, where: body.pad ?? 'Inbox',
+        ...(body.slot ? { scheduled: slotWords(body.slot) ?? body.slot } : {}), ...(body.later ? { later_until: body.later } : {}),
+        ...(body.doing ? { state: 'doing' } : {}), ...(body.done ? { state: 'done' } : {}),
+      }
     },
-    // The one write this function makes itself: a patch of done or of the archive's
-    // columns, on rows shape.ts took from what the token reads. A change from outside is a
+    // The one write this function makes itself: a patch of done, of doing or of the
+    // archive's columns, on rows shape.ts took from what the token reads. A change from outside is a
     // write to the account, as a device's is, so a lapsed account is refused as capture
     // refuses it. The server's trigger keeps a row a device stamped later, so what comes
     // back with this stamp is what took.

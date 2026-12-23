@@ -13,7 +13,8 @@ export function cmdFocus(ids: readonly string[] = targets()): string | void {
 
 // The toolbar's button: into the focus, and out of it while it is on.
 export function cmdToggleFocus(ids: readonly string[] = targets()): string | void {
-  if (focusShown()) return closeFocus()
+  // (In the Focus view the button narrows it to the targets: leaving that comes back to the view.)
+  if (focusShown() && !usePad.getState().doing) return closeFocus()
   return cmdFocus(ids)
 }
 
