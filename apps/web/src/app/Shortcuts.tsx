@@ -17,6 +17,8 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
       [['Esc'], 'Stop typing and select the line. Again: let go of it'],
       [[MOD, '.'], 'Fold or unfold what is under the line'],
       [[MOD, 'Shift', '7'], 'Number the line, or take the number off'],
+      [[['#', 'Space'], ['-', 'Space']], 'At the start of a line: make it a header, or a plain bullet again'],
+      [[['[ ]', 'Space'], ['[x]', 'Space']], 'At the start of a line: make it a checkbox, or a ticked one'],
     ],
   },
   {

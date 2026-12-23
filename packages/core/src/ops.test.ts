@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   dedent, indent, insertAfter, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop,
   remove, removeDone, setCollapsed, setDone, setKind, setNumbered, setText, splitNode, sweepDone, toggleDone, toggleNumbered, ungroup, splitOpen, duplicate,
-  setState, sharedState, toggleCancelled,
+  setState, sharedState, toggleCancelled, kindByPrefix, typedKind,
 } from './ops'
 import { idOf, pad, shape, testCtx } from './testing'
-import type { Rows } from './types'
+import { kindOf, type Rows } from './types'
 import { insertOutline, parseOutline } from './paste'
 
 const OUTLINE = `
@@ -469,7 +469,7 @@ describe('colliding ranks', () => {
   // Two devices created "the first line" offline: both picked rank a0. Inserting between
   // them must re-rank instead of throwing, and keep their id order.
   function twins(): Rows {
-    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null, trashed: false }
+    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, checkbox: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null, trashed: false }
     return {
       a: { ...base, id: 'a', rank: 'a0', text: 'A' },
       b: { ...base, id: 'b', rank: 'a0', text: 'B' },
@@ -565,5 +565,73 @@ describe('splitOpen', () => {
   it('leaves a line alone without both done and open sub items', () => {
     const { ctx, r } = rows()
     expect(splitOpen(r, ctx, [idOf(r, 'A'), idOf(r, 'B1'), idOf(r, 'B3')]).rows).toBe(r)
+  })
+})
+
+describe('a type typed in front of a line', () => {
+  const none: Rows = {}
+  const typed = (outline: string, was: string, now: string) => {
+    const before = pad(outline)
+    const id = idOf(before, was)
+    const after = { ...before, [id]: { ...before[id]!, text: now } }
+    return { id, before, out: kindByPrefix(after, testCtx(), [id], before) }
+  }
+
+  it('reads the four markers and nothing else', () => {
+    expect(typedKind('# a')).toEqual({ kind: 'header', done: null, length: 2 })
+    expect(typedKind('- a')).toEqual({ kind: 'plain', done: null, length: 2 })
+    expect(typedKind('[ ] a')).toEqual({ kind: 'checkbox', done: false, length: 4 })
+    expect(typedKind('[] ')).toEqual({ kind: 'checkbox', done: false, length: 3 })
+    expect(typedKind('[x] a')).toEqual({ kind: 'checkbox', done: true, length: 4 })
+    for (const t of ['#a', '-', '-5', '[ ]', '[y] a', ' # a', '## a', 'a # b']) expect(typedKind(t)).toBeNull()
+  })
+
+  it('"# " makes a header and "- " a plain bullet again, and the marker is out of the words', () => {
+    const h = typed('A\nB', 'B', '# B')
+    expect(shape(h.out)).toBe('A\n#B')
+    const p = typed('A\n# B', 'B', '- B')
+    expect(shape(p.out)).toBe('A\nB')
+  })
+
+  it('"- " takes one line out of a numbered run and leaves the others numbered', () => {
+    const { out } = typed('1. A\n2. B\n3. C', 'B', '- B')
+    expect(shape(out)).toBe('1.A\nB\n1.C')
+  })
+
+  it('"[ ] " makes a checkbox and "[x] " a ticked one, which is done', () => {
+    const open = typed('A\nB', 'B', '[ ] B')
+    expect(open.out[open.id]).toMatchObject({ text: 'B', checkbox: true, done: false })
+    const done = typed('A\nB', 'B', '[x] B')
+    expect(done.out[done.id]).toMatchObject({ text: 'B', checkbox: true, done: true })
+    expect(done.out[done.id]!.doneAt).not.toBeNull()
+    expect(kindOf(done.out[done.id]!)).toBe('checkbox')
+    // "[ ] " in front of a ticked one unticks it.
+    const again = { ...done.out, [done.id]: { ...done.out[done.id]!, text: '[ ] B' } }
+    expect(kindByPrefix(again, testCtx(), [done.id], done.out)[done.id]).toMatchObject({ text: 'B', checkbox: true, done: false, doneAt: null })
+  })
+
+  it('leaves alone words that started with the marker already, a pad row, and a marker with no space yet', () => {
+    const kept = pad('A\nB')
+    const id = idOf(kept, 'B')
+    const was = { ...kept, [id]: { ...kept[id]!, text: '- B' } }
+    const now = { ...was, [id]: { ...was[id]!, text: '- Bee' } }
+    expect(kindByPrefix(now, testCtx(), [id], was)).toBe(now)
+    const padRow = { ...kept, [id]: { ...kept[id]!, pad: true, text: '# B' } }
+    expect(kindByPrefix(padRow, testCtx(), [id], kept)).toBe(padRow)
+    const half = { ...kept, [id]: { ...kept[id]!, text: '#' } }
+    expect(kindByPrefix(half, testCtx(), [id], kept)).toBe(half)
+    // A line made with the marker already in it (no row before) is read too.
+    const fresh = { ...kept, [id]: { ...kept[id]!, text: '[ ] B' } }
+    expect(kindByPrefix(fresh, testCtx(), [id], none)[id]).toMatchObject({ text: 'B', checkbox: true })
+  })
+
+  it('setKind keeps the checkbox apart from the other types', () => {
+    const rows = pad('A\nB')
+    const id = idOf(rows, 'B')
+    const box = setKind(rows, testCtx(), [id], 'checkbox')
+    expect(kindOf(box[id]!)).toBe('checkbox')
+    expect(kindOf(setKind(box, testCtx(), [id], 'header')[id]!)).toBe('header')
+    expect(setKind(box, testCtx(), [id], 'header')[id]!.checkbox).toBe(false)
+    expect(setKind(setKind(rows, testCtx(), [id], 'divider'), testCtx(), [id], 'checkbox')[id]).toMatchObject({ divider: false, checkbox: true })
   })
 })

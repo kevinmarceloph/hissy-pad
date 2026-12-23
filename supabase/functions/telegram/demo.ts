@@ -108,7 +108,7 @@ export function addDays(day: string, n: number): string {
 export interface DemoRow {
   id: string; user_id: string; parent_id: string | null; rank: string; text: string
   done: boolean; done_at: string | null; doing: boolean; cancelled: boolean; collapsed: boolean
-  numbered: boolean; header: boolean; divider: boolean; pad: boolean; slot: string | null
+  numbered: boolean; header: boolean; divider: boolean; checkbox: boolean; pad: boolean; slot: string | null
   pinned: boolean; count_hidden: boolean; due: null; out_until: string | null
   fresh: boolean; repeat: null; repeat_rule: string | null; origin: string | null; trashed: boolean
   icon: string | null; color: string | null; hidden: boolean
@@ -137,7 +137,7 @@ export async function demoRows(
         id, user_id: user, parent_id: parent, rank: rs[i]!, text: s.text,
         done: s.done !== undefined, done_at: s.done !== undefined ? ago(s.done) : null,
         doing: s.doing === true, cancelled: s.cancelled === true, collapsed: false, numbered: false,
-        header: s.header === true, divider: s.divider === true, pad: s.pad === true, slot,
+        header: s.header === true, divider: s.divider === true, checkbox: false, pad: s.pad === true, slot,
         pinned: s.pinned === true, count_hidden: false, due: null,
         out_until: rule ? '9999-12-31' : s.later !== undefined ? addDays(today, s.later) : null,
         fresh: false, repeat: null, repeat_rule: rule,

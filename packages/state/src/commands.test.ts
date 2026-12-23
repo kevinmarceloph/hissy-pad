@@ -5,7 +5,7 @@ import { undo } from './history'
 import { edit, select, stopEditing } from './selection'
 import {
   cmdAddAbove, cmdAddAt, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopyLink, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
-  cmdEnter, cmdSetText, cmdIndent, cmdMove, cmdPasteAfterSelection, cmdPasteInto, cmdSetKind, cmdTextChanged, cmdToggleCollapsed, cmdToggleNumbered,
+  cmdEnter, cmdSetText, cmdIndent, cmdMove, cmdPasteAfterSelection, cmdPasteInto, cmdSetKind, cmdTextChanged, cmdTick, cmdToggleCollapsed, cmdToggleNumbered,
   cmdUngroup, copyPayload, setClipboard,
 } from './commands'
 import { resetStore } from './testing'
@@ -319,5 +319,73 @@ describe('cmdCopyLink', () => {
     expect(cmdCopyLink()).toBe(true)
     expect(copied).toEqual([`https://hissypad.com/line/${id('b')}`])
     setClipboard(async () => false)
+  })
+})
+
+describe('a type typed in front of a line', () => {
+  beforeEach(async () => {
+    resetStore('A\nB\n  B1\nC')
+    await loadPad()
+  })
+
+  it('"# " and "- " set the type as they are typed, and the stored words lose the marker', () => {
+    edit(id('B'), 0)
+    cmdSetText(id('B'), '#B')
+    expect(shown()).toBe('A\n#B\n  B1\nC')
+    cmdSetText(id('#B'), '# B')
+    expect(shown()).toBe('A\n#B\n  B1\nC')
+    expect(rows()[id('B')]).toMatchObject({ text: 'B', header: true })
+    cmdSetText(id('B'), '- B')
+    expect(rows()[id('B')]).toMatchObject({ text: 'B', header: false, checkbox: false })
+    // The phone's input gets the stored words back.
+    expect(cmdTextChanged(id('C'), '# C')).toBe('C')
+  })
+
+  it('"[ ] " makes a checkbox, "[x] " a ticked one, and the box ticks and unticks with undo', () => {
+    cmdSetText(id('C'), '[ ] C')
+    expect(rows()[id('C')]).toMatchObject({ text: 'C', checkbox: true, done: false })
+    cmdTick(id('C'))
+    expect(rows()[id('C')]).toMatchObject({ checkbox: true, done: true })
+    cmdTick(id('C'))
+    expect(rows()[id('C')]).toMatchObject({ checkbox: true, done: false })
+    undo()
+    expect(rows()[id('C')]!.done).toBe(true)
+    cmdSetText(id('A'), '[x] A')
+    expect(rows()[id('A')]).toMatchObject({ text: 'A', checkbox: true, done: true })
+    // The toolbar's switch knows the type and takes it off.
+    select([id('A')], id('A'))
+    cmdSetKind('plain')
+    expect(rows()[id('A')]).toMatchObject({ checkbox: false, done: true })
+    // A line that started with a dash before is left with it.
+    cmdSetText(id('B1'), '-B1')
+    cmdSetText(id('-B1'), '-B1 more')
+    expect(rows()[id('-B1 more')]!.text).toBe('-B1 more')
+  })
+
+  it('a marker typed on a new line after Enter is read too', () => {
+    edit(id('C'), 'end')
+    cmdEnter(id('C'), 1)
+    const fresh = editing()!.id
+    cmdSetText(fresh, '[')
+    cmdSetText(fresh, '[ ')
+    cmdSetText(fresh, '[ ]')
+    cmdSetText(fresh, '[ ] ')
+    expect(rows()[fresh]).toMatchObject({ text: '', checkbox: true })
+    cmdSetText(fresh, 'milk')
+    expect(shown()).toBe('A\nB\n  B1\nC\n[]milk')
+  })
+})
+
+describe('Enter in a checkbox line', () => {
+  beforeEach(async () => {
+    resetStore('A\n[x] B\nC')
+    await loadPad()
+  })
+
+  it('starts another checkbox, not ticked', () => {
+    edit(id('B'), 'end')
+    cmdEnter(id('B'), 1)
+    expect(rows()[editing()!.id]).toMatchObject({ text: '', checkbox: true, done: false })
+    expect(shown()).toBe('A\n[]~B\n[]\nC')
   })
 })

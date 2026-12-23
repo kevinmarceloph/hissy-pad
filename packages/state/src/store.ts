@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
   buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, keepUnread, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins,
-  sameOutline, wordsOnly, slotArchived, keepSlotView,
+  sameOutline, wordsOnly, slotArchived, keepSlotView, kindByPrefix, typedKind,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopeFocus, unscopeFocus, focusRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
   slotPast,
@@ -641,6 +641,16 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
   }
   // A line that carries a rule from a later build is shown and never changed (core's
   // keepUnread): whatever the op did to one is taken back before anything is made of it.
+  // A line's type typed in front of its words ("# ", "- ", "[ ] ", "[x] ") is its type, and
+  // out of its words, in the same step (core's kindByPrefix).
+  const retyped = diff(edited).filter((r) => r.text !== all[r.id]?.text && typedKind(r.text) !== null).map((r) => r.id)
+  if (retyped.length) {
+    const kinded = kindByPrefix(edited, ctx, retyped, all)
+    if (kinded !== edited) {
+      edited = kinded
+      from = undefined
+    }
+  }
   const kept = keepUnread(all, edited, diff(edited))
   if (kept !== edited) {
     edited = kept

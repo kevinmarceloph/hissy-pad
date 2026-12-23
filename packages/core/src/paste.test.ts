@@ -154,3 +154,22 @@ describe('numbered lines', () => {
     expect(shape(pad(text, testCtx()))).toBe(shape(rows))
   })
 })
+
+describe('checkbox lines', () => {
+  it('reads "[ ] " and "[x] " as checkboxes, after a bullet or alone, and round-trips them', () => {
+    const lines = parseOutline('- [ ] milk\n[x] eggs\n- [] tea\n- plain')
+    expect(lines.map((l) => [l.text, l.checkbox === true, l.done === true])).toEqual([
+      ['milk', true, false], ['eggs', true, true], ['tea', true, false], ['plain', false, false],
+    ])
+    const { rows, ids } = insertOutline({}, testCtx(), lines, { parentId: null, afterId: null })
+    expect(ids.map((id) => [rows[id]!.checkbox, rows[id]!.done, rows[id]!.doneAt !== null])).toEqual([
+      [true, false, false], [true, true, true], [true, false, false], [false, false, false],
+    ])
+    expect(toOutline(rows, ids)).toBe('- [ ] milk\n- [x] eggs\n- [ ] tea\n- plain')
+  })
+
+  it('leaves a numbered line or a header that starts with a box as it is', () => {
+    const lines = parseOutline('1. [ ] one\n# [x] two')
+    expect(lines.map((l) => [l.text, l.checkbox === true])).toEqual([['[ ] one', false], ['[x] two', false]])
+  })
+})

@@ -98,7 +98,8 @@ export const CURSOR_KEY = 'sync.cursor'
 // 14: 2026-12-09. The day and the rule moved again, to `later_until` and `repeat_plan`, with
 // `later_rank` beside them (a reminder stays in its pad): the same as 10.
 // 15: 2026-12-10. The `slot_rank` column (an hour and Today keep their own order), the same as 3-9.
-export const PULL_EPOCH = '15'
+// 16: 2026-12-23. The `checkbox` column (a bullet with a box to tick), the same again.
+export const PULL_EPOCH = '16'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {

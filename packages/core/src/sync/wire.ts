@@ -43,6 +43,7 @@ export interface WireNode {
   origin?: string | null // same: added 2026-11-27
   cancelled?: boolean // same: added 2026-12-01
   trashed?: boolean // same: added 2026-12-01
+  checkbox?: boolean // same: added 2026-12-23
   updated_at: string
   deleted_at: string | null
   synced_at?: string
@@ -62,6 +63,7 @@ export function toWire(raw: NodeRow): WireNode {
     numbered: r.numbered,
     header: r.header,
     divider: r.divider,
+    checkbox: r.checkbox,
     pad: r.pad,
     slot: r.slot,
     slot_rank: r.slotRank,
@@ -97,6 +99,7 @@ export function fromWire(w: WireNode): { row: NodeRow; syncedAt: string } {
       numbered: w.numbered,
       header: w.header === true && !w.numbered,
       divider: w.divider === true && !w.numbered && w.header !== true,
+      checkbox: w.checkbox === true && !w.numbered && w.header !== true && w.divider !== true,
       pad: w.pad === true,
       slot: w.slot ?? null,
       slotRank: (w.slot ?? null) === null ? null : (w.slot_rank ?? null),

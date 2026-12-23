@@ -3,7 +3,7 @@ import type { CardPlace, NodeRow } from '@hissypad/core'
 import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
-  cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
+  cmdTick, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { cmdClearFresh, dayNow, redo, repeatMark, shownSlot, undo, UNREAD_TITLE } from '@hissypad/state'
 import { apply, cmdAddChildOf } from '@hissypad/state'
@@ -227,7 +227,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
   const laterPad = usePad((s) => (laterShown(s) && row.parentId === null ? padName(s.all, padOf(s.all, row.id)) : null))
-  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
+  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', row.checkbox && number === null && 'is-checkbox', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
     .filter(Boolean)
     .join(' ')
 
@@ -258,6 +258,25 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
           {category.icon || category.label}
         </button>
       )}
+      {row.checkbox && number === null && (
+        // A checkbox line: the bullet as any line has it, then a box that one click ticks
+        // (the line is done) or unticks. The press never takes the caret out of the line.
+        <button
+          type="button"
+          className="tick"
+          role="checkbox"
+          aria-checked={row.done}
+          aria-label={row.cancelled ? 'Cancelled. Press to untick.' : row.done ? 'Ticked. Press to untick.' : 'Not ticked. Press to tick.'}
+          tabIndex={-1}
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation() }}
+          onClick={() => cmdTick(row.id)}
+        >
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2.5" />
+            {row.cancelled ? <path d="M5 8h6" /> : row.done ? <path d="M4.6 8.3 7 10.7l4.4-5.2" /> : null}
+          </svg>
+        </button>
+      )}
       {isEditing ? (
         <textarea
           ref={ref}
@@ -266,7 +285,15 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
           value={row.text}
           readOnly={locked}
           aria-label="Line text"
-          onChange={(e) => cmdSetText(row.id, e.target.value)}
+          onChange={(e) => {
+            const typed = e.target.value
+            const at = e.target.selectionStart
+            cmdSetText(row.id, typed)
+            // A marker typed in front and taken out of the words ("# ", "[ ] ", a pad's emoji):
+            // the caret stays with the words it was in, not at the end the new value puts it.
+            const kept = usePad.getState().all[row.id]?.text
+            if (kept !== undefined && kept !== typed && typed.endsWith(kept)) edit(row.id, Math.max(0, at - (typed.length - kept.length)))
+          }}
           onKeyDown={onKeyDown}
           onPaste={(e) => {
             const text = e.clipboardData.getData('text/plain')
