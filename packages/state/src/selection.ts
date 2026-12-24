@@ -1,9 +1,9 @@
 // What is selected and what is being edited, in the pad shown. Selection is a list of
 // row ids in visible order with an anchor (where a shift-range starts) and a focus (where
 // it ends); editing is one row id with a caret.
-import { buildIndex, childrenOf, isLive } from '@hissypad/core'
+import { buildIndex, childrenOf, isLive, setCollapsed, type SectionHead } from '@hissypad/core'
 import { log } from './log'
-import { inSortMode, unfoldedIds, usePad, type Caret, type PadState } from './store'
+import { apply, cmdFoldLater, cmdFoldSection, dayHeads, headKey, inSortMode, unfoldedIds, usePad, type Caret, type PadState } from './store'
 
 const get = () => usePad.getState()
 const set = usePad.setState
@@ -160,7 +160,8 @@ export function cursorTo(id: string | null) {
 // line it started on. With the cursor nowhere (or folded away) it lands on the first or last line.
 export function moveCursor(dir: -1 | 1, extend = false) {
   const { cursorId, anchorId, selection } = get()
-  const vis = visibleIds()
+  // With Shift only lines are passed: a heading is nothing to select.
+  const vis = extend ? visibleIds() : cursorStops()
   if (vis.length === 0) return
   const i = cursorId ? vis.indexOf(cursorId) : -1
   const next = i < 0 ? vis[dir > 0 ? 0 : vis.length - 1]! : vis[Math.min(vis.length - 1, Math.max(0, i + dir))]!
@@ -171,8 +172,71 @@ export function moveCursor(dir: -1 | 1, extend = false) {
 
 // Home and End.
 export function cursorToEdge(dir: -1 | 1) {
-  const vis = visibleIds()
+  const vis = cursorStops()
   if (vis.length > 0) set({ cursorId: vis[dir > 0 ? vis.length - 1 : 0]! })
+}
+
+// The cursor also stops on a section's heading (Today's sections, Remind's days, a pad's two
+// bottom sections), so a folded section can be opened with no mouse. A heading's stop is
+// `head:` and its key; it is in no table, so `targets()` and Space have nothing there.
+const HEAD = 'head:'
+export const headStop = (h: Pick<SectionHead, 'section' | 'group'>): string => HEAD + headKey(h)
+export const isHeadStop = (id: string | null): boolean => id !== null && id.startsWith(HEAD)
+// Every place the cursor can be, in the order the screen draws them: each line, and each
+// heading before the line it is drawn over (the ones after the last line at the end).
+export function cursorStops(s: PadState = get()): string[] {
+  const vis = visibleIds(s)
+  const heads = dayHeads(s)
+  if (!heads || heads.size === 0) return vis
+  const out: string[] = []
+  for (const id of vis) {
+    for (const h of heads.get(id) ?? []) out.push(headStop(h))
+    out.push(id)
+  }
+  for (const h of heads.get(null) ?? []) out.push(headStop(h))
+  return out
+}
+// The heading the cursor is on, if it is on one.
+export function cursorHead(s: PadState = get()): SectionHead | null {
+  if (!isHeadStop(s.cursorId)) return null
+  for (const list of dayHeads(s)?.values() ?? []) for (const h of list) if (headStop(h) === s.cursorId) return h
+  return null
+}
+function foldHead(h: SectionHead, on: boolean) {
+  if (h.group !== undefined) cmdFoldLater(h.group, on)
+  else cmdFoldSection(h.section, on)
+}
+
+// Left and Right, as a tree has them. Left folds what the cursor is on (a heading's section,
+// a line's sub items), and on a line with nothing to fold goes to the line it is under.
+// Right opens it, and on an open line goes to its first sub item. Enter and Space on a
+// heading turn it (`on` left out).
+export function cursorFold(on?: boolean) {
+  const h = cursorHead()
+  if (h) foldHead(h, on ?? !h.folded)
+}
+export function cursorSide(dir: -1 | 1) {
+  const s = get()
+  const h = cursorHead(s)
+  if (h) {
+    if (dir < 0 && !h.folded) foldHead(h, true)
+    else if (dir > 0 && h.folded) foldHead(h, false)
+    else if (dir > 0) moveCursor(1)
+    return
+  }
+  const id = s.cursorId
+  const row = id !== null ? s.rows[id] : undefined
+  if (!id || !row) return
+  const kids = childrenOf(buildIndex(s.rows), id)
+  if (dir < 0) {
+    if (kids.length > 0 && !row.collapsed) return apply((rows, ctx) => setCollapsed(rows, ctx, id, true), { label: 'cursorFold' })
+    if (row.parentId !== null && visibleIds(s).includes(row.parentId)) set({ cursorId: row.parentId })
+    return
+  }
+  if (kids.length === 0) return
+  if (row.collapsed) return apply((rows, ctx) => setCollapsed(rows, ctx, id, false), { label: 'cursorUnfold' })
+  const first = kids[0]!.id
+  if (visibleIds(s).includes(first)) set({ cursorId: first })
 }
 
 // Space: the line under the cursor joins the selection, or leaves it.
@@ -221,7 +285,28 @@ function settleCursor(s: PadState, prev: PadState | null) {
   if (!cursorOn || s.load !== 'ready') return
   const key = viewKey(s)
   const moved = prev !== null && viewKey(prev) !== key
-  if (!moved && s.cursorId !== null && s.cursorId in s.rows) return
+  if (!moved && s.cursorId !== null && s.cursorId in s.rows) {
+    // Still there, but perhaps off the screen: under a line that was folded (the cursor goes
+    // to that line), or in a section that was (to the same place in the list, below).
+    if (prev === null || s.editing) return
+    if (prev.rows !== s.rows) {
+      let up = s.rows[s.cursorId]!.parentId
+      let hidden: string | null = null
+      for (let n = 0; up !== null && s.rows[up] && n < 100; n++) {
+        if (s.rows[up]!.collapsed) hidden = up
+        up = s.rows[up]!.parentId
+      }
+      if (hidden !== null) set({ cursorId: hidden })
+      return
+    }
+    if (prev.folded === s.folded && prev.laterTurned === s.laterTurned) return
+    if (visibleIds(s).includes(s.cursorId)) return
+  }
+  // On a heading: it stays while nothing that could take the heading away has changed.
+  if (!moved && isHeadStop(s.cursorId)) {
+    if (prev !== null && prev.rows === s.rows && prev.folded === s.folded && prev.laterTurned === s.laterTurned) return
+    if (cursorStops(s).includes(s.cursorId!)) return
+  }
   if (!moved && s.cursorId === null && prev !== null && prev.rows === s.rows && prev.load === s.load) return
   let next: string | null = null
   if (moved) {

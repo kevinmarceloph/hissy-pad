@@ -168,3 +168,23 @@ test('"/" finds a line on the screen: Enter stays, Esc goes back, Cmd+G goes on'
   await expect(page.locator('.pad .row textarea.text')).toBeFocused()
   await expect(page.locator('.pad .row textarea.text')).toHaveValue(two)
 })
+
+// Left and Right, as a tree has them (phase 5).
+test('Left folds a line or goes to the line it is under, Right opens it or goes in', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  await expect(cursor).toHaveCount(1)
+  await page.keyboard.press('/')
+  await page.keyboard.type('eggs')
+  await page.keyboard.press('Enter')
+  await expect(cursor).toHaveText('Eggs')
+  await page.keyboard.press('ArrowLeft')
+  await expect(cursor).toHaveText('Groceries')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('.pad .row', { hasText: 'Eggs' })).toHaveCount(0)
+  await expect(cursor).toHaveText(/Groceries/)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.pad .row', { hasText: 'Eggs' })).toHaveCount(1)
+  await page.keyboard.press('ArrowRight')
+  await expect(cursor).toHaveText('Oat milk')
+})

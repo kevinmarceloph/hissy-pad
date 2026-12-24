@@ -37,7 +37,9 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
     title: 'Selecting and moving',
     rows: [
       [[['↑'], ['↓']], 'Move the cursor to the line above or below'],
-      [[['Home'], ['End']], 'The cursor to the first or last line'],
+      [[['Home'], ['End']], 'The cursor to the first or last line or heading'],
+      [[['←'], ['→']], 'Fold what is under the line, or go to the line it is under; open it, or go to its first sub item'],
+      [[['Enter'], ['←'], ['→']], 'On a section\'s heading: fold it or open it'],
       [['Space'], 'Select the line under the cursor, or let go of it'],
       [[['Shift', '↑'], ['Shift', '↓']], 'Select lines as the cursor moves'],
       [[MOD, 'A'], 'Select every line on screen'],

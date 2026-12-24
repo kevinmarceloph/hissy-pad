@@ -1,7 +1,7 @@
 import { FindBar, findAgain } from './Find'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { focusCards, hourCard, slotArchived, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
-import { archiveOnScreen, dayLabel, clearSelection, cursorMode, cursorToEdge, edit, moveCursor, redo, selectAll, stepSelection, targets, toggleCursor, undo, usePad, visibleIds } from '@hissypad/state'
+import { archiveOnScreen, archiveShown, dayLabel, clearSelection, cursorFold, cursorMode, cursorSide, cursorStops, cursorToEdge, edit, isHeadStop, moveCursor, redo, selectAll, stepSelection, targets, toggleCursor, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   dayHeads, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -153,7 +153,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // The cursor is kept in view as the keys move it.
   useEffect(() => {
     if (cursorId === null || !document.documentElement.classList.contains('has-keys')) return
-    rowsRef.current?.querySelector(`.row[data-id="${CSS.escape(cursorId)}"]`)?.scrollIntoView?.({ block: 'nearest' })
+    const at = isHeadStop(cursorId) ? `[data-head="${CSS.escape(cursorId.slice(5))}"]` : `.row[data-id="${CSS.escape(cursorId)}"]`
+    rowsRef.current?.querySelector(at)?.scrollIntoView?.({ block: 'nearest' })
   }, [cursorId])
 
   // Selection-mode keys live on the window; they bail whenever a text field has focus.
@@ -216,14 +217,35 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           e.preventDefault()
           cursorToEdge(e.key === 'Home' ? -1 : 1)
           break
+        case 'ArrowLeft':
+        case 'ArrowRight':
+          // As a tree has them: Left folds (or goes to the line this one is under), Right
+          // opens (or goes to the first sub item). On a heading they fold and open its section.
+          if (onControl || mod || e.altKey || e.shiftKey || !normal) break
+          e.preventDefault()
+          cursorSide(e.key === 'ArrowLeft' ? -1 : 1)
+          break
         case ' ':
-          // Space: the line under the cursor joins the selection, or leaves it.
+          // Space: the line under the cursor joins the selection, or leaves it. A heading
+          // has nothing to select: Space folds or opens it, as Enter does.
           if (onControl || mod || e.altKey || !normal) break
           e.preventDefault()
-          toggleCursor()
+          if (isHeadStop(cursorId)) cursorFold()
+          else toggleCursor()
           break
         case 'Enter':
           if (onControl && !mod && !e.altKey) break
+          if (normal && !mod && !e.altKey && isHeadStop(cursorId)) {
+            e.preventDefault()
+            cursorFold()
+            break
+          }
+          // A screen with no line on it (a new pad, an hour's empty card): Enter starts one.
+          if (normal && !mod && !e.altKey && !acts && !archiveShown() && cursorStops().length === 0 && !document.querySelector('[aria-modal="true"]')) {
+            e.preventDefault()
+            cmdAppendAtEnd()
+            break
+          }
           if (!acts) break
           e.preventDefault()
           if (mod) cmdToggleDone()
@@ -316,6 +338,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     const cut = heads.findIndex((h) => headKey(h) === drag!.into) + 1
     return cut > 0 ? { nextId, over: heads.slice(0, cut), under: heads.slice(cut) } : null
   }, [drag?.add, drag?.target, drag?.into, displayed, sections])
+  const onHead = (h: { section: string; group?: string }) => cursorId === `head:${headKey(h as Parameters<typeof headKey>[0])}` && cursorMode()
   const headsOver = (id: string | null) => (carried && id === NEW_ROW ? carried.over : carried && id === carried.nextId ? carried.under : sections?.get(id))
   const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, displayed, rows])
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
@@ -340,7 +363,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
       <div className="rows" role="tree" aria-multiselectable="true" ref={rowsRef}>
         {displayed.map(({ id, depth, preview }) => (
           <Fragment key={id}>
-          {headsOver(id)?.map((h) => <SectionHead key={headKey(h)} head={h} />)}
+          {headsOver(id)?.map((h) => <SectionHead key={headKey(h)} head={h} cursor={onHead(h)} />)}
           {arch?.heads.has(id) && <ArchiveHead label={dayLabel(arch.heads.get(id)!)} first={arch.tops[0] === id} />}
           {/* Over the hour's card, at its right: the round buttons Sort's and the new item's have. */}
           {hourOpen !== null && (card?.get(id) === 'first' || card?.get(id) === 'only') && (
@@ -380,7 +403,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           {id === pinEnd && <div className="pin-divider" role="separator" aria-label="Pinned lines end here" />}
           </Fragment>
         ))}
-        {headsOver(null)?.map((h) => <SectionHead key={headKey(h)} head={h} />)}
+        {headsOver(null)?.map((h) => <SectionHead key={headKey(h)} head={h} cursor={onHead(h)} />)}
       </div>
       {finding && <FindBar onClose={() => setFinding(false)} />}
       {drag && (

@@ -8,7 +8,7 @@ import { resetStore } from './testing'
 import { adoptFolded, apply, applyAll, cmdFoldSection, cmdFoldLater, closeLater, closeToday, laterShown, openLater, todayScreenShown, dayHeads, dayNow, lastOwn, loadPad, openPad, openToday, setArchivedShown, setFoldSaver, todayShown, unfoldFor, usePad } from './store'
 import { cmdAppendAtEnd, cmdMove } from './commands'
 import { cmdSetSlot } from './hours'
-import { clearSelection, edit, select, stopEditing, visibleIds } from './selection'
+import { clearSelection, cursorFold, cursorHead, cursorSide, cursorStops, cursorTo, cursorToEdge, edit, moveCursor, select, setCursorMode, stopEditing, targets, toggleCursor, visibleIds } from './selection'
 import { cmdOpenHit } from './search'
 import { undo } from './history'
 
@@ -244,3 +244,49 @@ describe('folding a section of Today', () => {
     expect(usePad.getState().folded).toEqual([])
   })
 })
+
+// The keyboard's cursor stops on a heading too (the keyboard plan, phase 5).
+it('the cursor stops on a heading: Left folds its section, Right opens it, and nothing is selected there', () => {
+  setCursorMode(true)
+  try {
+    openPad(null)
+    const stop = () => { const c = usePad.getState().cursorId; return c === null ? null : c.startsWith('head:') ? c : usePad.getState().rows[c]!.text }
+    expect(cursorStops().map((c) => (c.startsWith('head:') ? c : usePad.getState().rows[c]!.text)).join(' ')).toBe('E head:timed A B C C1 D')
+    cursorTo(id('E'))
+    moveCursor(1)
+    expect(stop()).toBe('head:timed')
+    expect(cursorHead()).toMatchObject({ section: 'timed', folded: false })
+    // Nothing to act on or select on a heading.
+    expect(targets()).toEqual([])
+    toggleCursor()
+    expect(usePad.getState().selection).toEqual([])
+    cursorSide(-1)
+    expect(usePad.getState().folded).toContain('timed')
+    expect(stop()).toBe('head:timed')
+    expect(seen()).toBe('E')
+    // Folded, the heading is the last stop; End reaches it.
+    cursorTo(id('E'))
+    cursorToEdge(1)
+    expect(stop()).toBe('head:timed')
+    cursorSide(1)
+    expect(usePad.getState().folded).not.toContain('timed')
+    // Right on an open heading goes on to its first line.
+    cursorSide(1)
+    expect(stop()).toBe('A')
+    // With Shift the heading is passed over: only lines are selected.
+    cursorTo(id('E'))
+    moveCursor(1, true)
+    expect(usePad.getState().selection.map((i) => usePad.getState().rows[i]!.text)).toEqual(['E', 'A'])
+    clearSelection()
+    // A section folded with the cursor on one of its lines leaves the cursor on screen.
+    cursorTo(id('B'))
+    cmdFoldSection('timed', true)
+    expect(cursorStops()).toContain(usePad.getState().cursorId)
+    cursorTo('head:timed')
+    cursorFold()
+    expect(usePad.getState().folded).not.toContain('timed')
+  } finally {
+    setCursorMode(false)
+  }
+})
+

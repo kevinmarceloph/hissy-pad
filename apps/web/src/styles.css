@@ -225,6 +225,7 @@ kbd {
 .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .find-said { color: var(--ink-soft); font-size: 0.85rem; white-space: nowrap; }
 .has-keys .row.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
+.has-keys .section-head.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
 .row .bullet {
   grid-column: 1;
   grid-row: 1;

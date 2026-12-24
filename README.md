@@ -94,6 +94,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 |---|---|
 | Up / Down, Home / End | move the cursor; the selection stays |
 | Space | select the line under the cursor, or let go of it |
+| Left / Right | fold what is under the line or go to the line it is under; open it or go to its first sub item (on a section's heading: fold it, open it) |
 | / | find a line on this screen (Enter stays on it, Esc goes back) |
 | Cmd+G / Cmd+Shift+G | the next or the last line found |
 | Shift+Up / Shift+Down | select lines as the cursor moves |

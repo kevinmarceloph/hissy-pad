@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { idOf } from '@hissypad/core'
 import { loadPad, usePad } from './store'
-import { clearSelection, clickSelect, findOnScreen, findStep, cursorTo, cursorToEdge, edit, moveCursor, setCursorMode, toggleCursor, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
+import { clearSelection, clickSelect, findOnScreen, findStep, cursorSide, cursorTo, cursorToEdge, edit, moveCursor, setCursorMode, toggleCursor, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
 import { cmdDeleteSelection, cmdToggleCollapsed, cmdToggleDone } from './commands'
 import { resetStore } from './testing'
 
@@ -131,6 +131,31 @@ describe('selection and editing', () => {
       expect(at()).toBe('C')
       cursorToEdge(-1)
       expect(at()).toBe('A')
+    })
+
+    it('Left and Right, as a tree has them: fold and go up, open and go in', () => {
+      cursorTo(id('B1'))
+      cursorSide(-1) // nothing to fold: to the line it is under
+      expect(at()).toBe('B')
+      cursorSide(-1)
+      expect(usePad.getState().rows[id('B')]!.collapsed).toBe(true)
+      expect(at()).toBe('B')
+      cursorSide(-1) // a top-level line, folded: nowhere to go
+      expect(at()).toBe('B')
+      cursorSide(1)
+      expect(usePad.getState().rows[id('B')]!.collapsed).toBe(false)
+      cursorSide(1)
+      expect(at()).toBe('B1')
+      cursorSide(1) // no sub items: stays
+      expect(at()).toBe('B1')
+      // A line folded from elsewhere with the cursor under it: the cursor goes to that line.
+      select([id('B')], id('B'))
+      clearSelection()
+      cursorTo(id('B2'))
+      select([id('B')], id('B'))
+      cursorTo(id('B2'))
+      cmdToggleCollapsed()
+      expect(at()).toBe('B')
     })
 
     it('Space selects the line under it or lets go of it, and plain arrows keep the selection', () => {
