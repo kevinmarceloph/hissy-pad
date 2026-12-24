@@ -76,6 +76,12 @@
       #lander .lede { font-size: 1.25rem; line-height: 1.5; color: var(--soft); margin: 0 0 2.25rem; text-wrap: pretty; }
       #lander .start { display: inline-block; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 1.15rem; text-decoration: none; padding: 0.8rem 1.5rem; border-radius: 999px; }
       #lander .start:hover { filter: brightness(1.08); }
+      /* The two ways in, side by side: the page itself, and the Mac app's download (Kevin,
+         2026-12-24: no Mac App Store for now, so the download is said up here). */
+      #lander .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+      #lander .mac { display: inline-flex; align-items: center; gap: 0.55rem; border: 1px solid var(--ink); color: var(--ink); font-size: 1.15rem; text-decoration: none; padding: calc(0.8rem - 1px) 1.4rem; border-radius: 999px; }
+      #lander .mac:hover { background: var(--raised); }
+      #lander .mac svg { flex: none; }
       #lander .start-note { color: var(--mute); font-size: 0.95rem; margin: 0.9rem 0 0; }
       #lander figure { margin: 3.5rem 0 0; }
       #lander figure img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 18px 40px -24px rgba(31, 28, 23, 0.35); }
@@ -101,6 +107,7 @@
       #lander .fine { color: var(--mute); font-size: 0.95rem; margin-top: 1.25rem; max-width: 46rem; }
       #lander .again { text-align: center; padding-bottom: 1rem; }
       #lander .again h2 { margin-bottom: 1.75rem; }
+      #lander .again .ways { justify-content: center; }
       #lander footer { margin-top: 5.5rem; border-top: 1px solid var(--rule); padding: 1.5rem 0 3rem; color: var(--mute); font-size: 0.92rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; justify-content: space-between; }
       #lander footer span { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
       @media (max-width: 760px) {
@@ -124,6 +131,7 @@
           <nav>
             <a class="wide" href="#pricing">Pricing</a>
             <a class="wide" href="https://github.com/kevinmarceloph/hissy-pad">Source</a>
+            <a class="wide" href="https://github.com/kevinmarceloph/hissy-pad/releases/latest/download/HissyPad.zip">Mac app</a>
             <a href="/pad" data-start>Open the app</a>
           </nav>
         </header>
@@ -132,8 +140,11 @@
           <div class="hero">
             <h1>Get it out of your head. Decide what is today. <em>Give it an hour.</em></h1>
             <p class="lede text">HissyPad is an outline that stays open. Type whatever is on your mind, sort it a card at a time, and put the lines that matter in the hours of your day.</p>
-            <a class="start" href="/pad" data-start>Start typing, no account needed</a>
-            <p class="start-note">Free on one device. Your lines stay in this browser until you choose to sync.</p>
+            <div class="ways">
+              <a class="start" href="/pad" data-start>Start typing, no account needed</a>
+              <a class="mac" href="https://github.com/kevinmarceloph/hissy-pad/releases/latest/download/HissyPad.zip"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>Download for Mac</a>
+            </div>
+            <p class="start-note">Free on one device. Your lines stay in this browser until you choose to sync. The Mac app needs macOS 13 or later.</p>
             <figure>
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="/lander/pad-dark.webp" />
@@ -216,12 +227,15 @@
               </div>
             </div>
             <p class="fine">If you stop paying, your devices stop sending changes to each other and nothing else stops: your lines stay on each device, and export still works. Cancel any time; the first payment is refunded in full if you ask within 14 days (<a href="/terms.html">terms</a>). Billing is not open yet. Until it is, sync is free, and you will be asked before anything is charged.</p>
-            <p class="fine">HissyPad runs in the browser and installs to a phone's home screen from there. There is an app for the Mac too: <a href="https://github.com/kevinmarceloph/hissy-pad/releases/latest/download/HissyPad.zip">download HissyPad for the Mac</a> (macOS 13 or later). Apps for the iPhone, Android and Apple Watch come next.</p>
+            <p class="fine">HissyPad runs in the browser and installs to a phone's home screen from there. There is an app for the Mac too, <a href="https://github.com/kevinmarceloph/hissy-pad/releases/latest/download/HissyPad.zip">a download from this page</a> (macOS 13 or later), not from the Mac App Store. Apps for the iPhone, Android and Apple Watch come next.</p>
           </section>
 
           <section class="again">
             <h2>The page is already open.</h2>
-            <a class="start" href="/pad" data-start>Start typing, no account needed</a>
+            <div class="ways">
+              <a class="start" href="/pad" data-start>Start typing, no account needed</a>
+              <a class="mac" href="https://github.com/kevinmarceloph/hissy-pad/releases/latest/download/HissyPad.zip"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>Download for Mac</a>
+            </div>
           </section>
         </main>
 
