@@ -10,7 +10,7 @@ import {
   sameOutline, wordsOnly, slotArchived, keepSlotView, kindByPrefix, typedKind,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopeFocus, unscopeFocus, focusRoots, doingRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
-  slotPast,
+  slotPast, settleLoops,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -471,6 +471,16 @@ export function dropHolds() {
   holds = new Map()
 }
 
+// A table as the store may hold it: with no line under itself (core's loops.ts; two devices'
+// moves, merged, can leave one). Whatever takes rows that no op of this device made (a load, a
+// sync merge, an undo or a redo over rows another device has moved since) passes them through
+// here before they are set, and writes what comes back: the row that was cut is an edit.
+export function unlooped(all: Rows): Rows {
+  const next = settleLoops(all, ctx)
+  if (next !== all) log('pad:loop', { cut: changedRows(all, next).map((r) => rowBrief(r)) })
+  return next
+}
+
 // Write whatever differs between two versions of the table to local storage as dirty.
 // `known`: the rows that differ, from a caller that has them and whose `next` has every row
 // of `prev` (commit); the two tables are not read then.
@@ -815,7 +825,9 @@ async function loadPadOnce() {
     }
     // Rows from an older build get their missing columns written back (and pushed).
     if (upgraded.length) await local.upsertMany(upgraded, { dirty: true })
-    let state: Rows = rows
+    // A device that stored a loop before it could be told (it froze there) opens without it.
+    let state: Rows = unlooped(rows)
+    if (state !== rows) await local.upsertMany(changedRows(rows, state), { dirty: true })
     const live = Object.values(rows).some((r) => r.deletedAt === null)
     if (!live) {
       // First visit on this device: a welcome pad. Its rows are remembered with their
