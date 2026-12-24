@@ -52,6 +52,8 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
   {
     title: 'Anywhere',
     rows: [
+      [[['F6'], ['Shift', 'F6']], 'Go to the next area of the window, or the one before: the lines, the toolbar, the sidebar, the screen\'s own buttons'],
+      [[['↑'], ['↓'], ['Esc']], 'In the sidebar or a row of buttons: go through them, or back to the lines'],
       [['/'], 'Find a line on this screen. Enter stays on it, Esc goes back'],
       [[[MOD, 'G'], [MOD, 'Shift', 'G']], 'The next line that holds the words, or the one before'],
       [[MOD, 'K'], 'Search every pad. Esc goes back to the line you were typing in'],

@@ -7,6 +7,7 @@ import {
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
 } from '@hissypad/state'
 import { Row } from './Row'
+import { byKeys } from '../app/areas'
 import { CardFab } from './CardFab'
 import { setAddHandle } from './addHandle'
 import { cmdAddAfterParent, cmdAddChild, cmdFocus, cmdMoveLineTo, focusShown, cmdPickBoomerang, moveList } from '@hissypad/state'
@@ -176,6 +177,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         return
       }
       if (inField) return
+      // A control of the nav or the toolbar that the keyboard went to (F6) has the keys.
+      if (!mod && byKeys(t)) return
       const { selection, cursorId } = usePad.getState()
       // Where there is no Normal mode (Sort, whose arrows deal the card) the keys are the
       // selection's alone, as they were.
