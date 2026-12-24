@@ -66,6 +66,19 @@ title: 'Selecting and moving',
     ],
   },
   {
+    title: 'Going places',
+    rows: [
+      [['N'], 'A new item, on its card'],
+      [[['G', 'H'], ['G', 'T']], 'Go to Hours, or Today'],
+      [[['G', 'U'], ['G', 'R'], ['G', 'F']], 'Go to Future, Remind, or Focus'],
+      [[['G', 'P'], ['G', 'I'], ['G', 'A']], 'Go to Pads, the Inbox, or the Archive'],
+      [['G', ','], 'Go to Settings'],
+      [['Shift', 'S'], 'Sort what is on screen, or the section whose heading the cursor is on'],
+      [[['['], [']']], 'In Hours: an hour back, an hour on'],
+      [[['{'], ['}']], 'In Hours: a day back, a day on'],
+    ],
+  },
+  {
     title: 'Anywhere',
     rows: [
       [[['F6'], ['Shift', 'F6']], 'Go to the next area of the window, or the one before: the lines, the toolbar, the sidebar, the screen\'s own buttons'],

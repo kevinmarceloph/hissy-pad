@@ -295,3 +295,44 @@ test('letters act on the line under the cursor: D, T, O, M, H and Shift+Backspac
   await expect(cursor).toHaveCount(1)
   await expect(page.locator('.pad .row.is-selected')).toHaveCount(0)
 })
+
+// Going places (phase 8).
+test('G and a letter goes to a screen, N opens the new item\'s card, Shift+S is Sort, [ and ] step the hour', async ({ page }) => {
+  await page.goto('/#pad')
+  await expect(page.locator('.pad .row.is-cursor')).toHaveCount(1)
+  const at = () => page.evaluate(() => location.pathname)
+
+  await page.keyboard.press('g')
+  await page.keyboard.press('h')
+  await expect.poll(at).toBe('/hours')
+  await expect(page.getByRole('navigation', { name: 'Hours and days' })).toBeVisible()
+  await page.keyboard.press(']')
+  await expect.poll(at).toMatch(/^\/hours\/\d{4}-\d\d-\d\dT\d\d$/)
+  await page.keyboard.press('[')
+  await expect.poll(at).toBe('/hours')
+
+  await page.keyboard.press('g')
+  await page.keyboard.press('t')
+  await expect.poll(at).toBe('/today')
+  await page.keyboard.press('g')
+  await page.keyboard.press(',')
+  await expect.poll(at).toBe('/settings')
+  await page.keyboard.press('g')
+  await page.keyboard.press('i')
+  await expect.poll(at).toMatch(/^\/pad\//)
+  await expect(page.locator('.pad .row.is-cursor')).toHaveCount(1)
+
+  // A letter after G is no line action: H did not open the hour picker.
+  await expect(page.getByRole('dialog', { name: 'Pick an hour' })).toHaveCount(0)
+
+  // Shift+S is Sort for the pad; Esc comes back.
+  await page.keyboard.press('Shift+S')
+  await expect.poll(at).toMatch(/^\/sort\//)
+  await page.keyboard.press('Escape')
+  await expect.poll(at).toMatch(/^\/pad\//)
+
+  // N: the new item's card, typed in at once.
+  await page.keyboard.press('n')
+  await expect(page.locator('dialog.create')).toBeVisible()
+  await expect(page.locator('dialog.create textarea, dialog.create input').first()).toBeFocused()
+})
