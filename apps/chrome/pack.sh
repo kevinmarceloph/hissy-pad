@@ -8,6 +8,6 @@ version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' manifest.json)
 out="build/hissypad-chrome-$version.zip"
 mkdir -p build
 rm -f "$out"
-zip -q -X "$out" manifest.json background.js popup.html popup.js done.js link.js icons/icon-16.png icons/icon-32.png icons/icon-48.png icons/icon-128.png
+zip -q -X "$out" manifest.json background.js popup.html popup.js options.html options.js done.js link.js icons/icon-16.png icons/icon-32.png icons/icon-48.png icons/icon-128.png
 echo "$PWD/$out"
 unzip -l "$out"

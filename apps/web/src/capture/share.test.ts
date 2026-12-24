@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bookmarklet, captureBody, ownWindow, readShare } from './share'
-import { captureUrl, SITE } from '../../../chrome/link.js'
+import { captureUrl, linkKey as extensionKey, readLinks, SITE } from '../../../chrome/link.js'
+import { linkKey } from '../platform/links'
+import { cleanUrl, urlKey } from '../../../../supabase/functions/capture/shape'
 
 describe('the capture page: what it was handed', () => {
   it('reads the bookmarklet\'s fragment', () => {
@@ -75,5 +77,38 @@ describe('the Chrome extension', () => {
 
   it('the bookmarklet\'s fragment is not the extension\'s window', () => {
     expect(ownWindow('#url=https%3A%2F%2Fexample.com')).toBe(false)
+  })
+})
+
+describe('what makes two addresses the same page', () => {
+  const pages = [
+    'https://example.com', 'https://www.example.com/', 'https://example.com/a/?y=2&x=1#top',
+    'https://example.com/a?utm_source=x&x=1&fbclid=abc', 'http://Example.com:8080/A%20b/?q=a+b&si=1',
+    'https://example.com/?', 'https://example.com/a/b/#/route', 'https://xn--bcher-kva.example/ü?ö=1',
+  ]
+
+  it('is the same in the app, in the extension and in the capture function', () => {
+    for (const page of pages) {
+      const key = urlKey(cleanUrl(page)!)
+      expect(linkKey(page)).toBe(key)
+      expect(extensionKey(page)).toBe(key)
+    }
+  })
+
+  it('is nothing for a page that is no web page, in both', () => {
+    for (const page of ['chrome://extensions', 'file:///a.html', 'about:blank', '', 'words']) {
+      expect(linkKey(page)).toBeNull()
+      expect(extensionKey(page)).toBeNull()
+    }
+    expect(extensionKey(undefined)).toBeNull()
+  })
+
+  it('the extension reads the app\'s list and nothing else', () => {
+    expect(readLinks(JSON.stringify({ v: 1, keys: ['https://example.com/a'] }))).toEqual(['https://example.com/a'])
+    expect(readLinks(JSON.stringify({ v: 1, keys: [] }))).toEqual([])
+    expect(readLinks(JSON.stringify({ v: 2, keys: [] }))).toBeNull()
+    expect(readLinks(JSON.stringify({ v: 1, keys: [1] }))).toBeNull()
+    expect(readLinks('not json')).toBeNull()
+    expect(readLinks(undefined)).toBeNull()
   })
 })
