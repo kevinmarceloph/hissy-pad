@@ -4,7 +4,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { createSyncEngine, CURSOR_KEY, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
 import { createSupabaseRemote } from './remote'
-import { clock, forgetSeed, getLocalStore, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, usePad } from './store'
+import { clock, forgetSeed, getLocalStore, persist, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, unlooped, usePad } from './store'
 import { log, rowBrief } from './log'
 import { SAMPLE_TEXTS } from './sample'
 import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hours'
@@ -77,7 +77,11 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
     // clean local copy had wrong. Only a row edited here since is kept.
     if (!cur || r.updatedAt >= cur.updatedAt) all[r.id] = r
   }
-  setAll(all)
+  // Another device's move and one of this device's can leave a line under itself; such a
+  // table is never set (core's loops.ts). The row that is cut is this device's edit, and is sent.
+  const merged = unlooped(all)
+  setAll(merged)
+  if (merged !== all) persist(all, merged)
   const dropped = await dropUntouchedSeed(seed, incoming)
   settleFixed()
   // Keep the selection and the editing line only if they are still in the pad shown

@@ -1822,6 +1822,16 @@ Kevin: "add a button to the sort screen to jump into a line with sub-items and s
 - The session keeps the one it came from (`outer` on `SortSession`; `sortSessionInto`, `sortSessionOut`), so the way out is back on the same card with what was sent before it. Back there takes that session's last card back, and with it whatever was done to the sub items since: every send is a step of one undo stack.
 - Not built: a key for it, the address (a reload inside a card is Sort over the pad), and a count on the card of sub items already sorted.
 
+## No line under itself, 2026-12-24
+
+Found by the offline pass of the web app (two browsers on one account against the local stack; the scripts are in the project's files under `offline-pass/`). Two devices apart: Y is put under X on one, X under Y on the other. Neither move is wrong by itself, and the merge holds both rows, so X is under Y and Y under X. The tree index has always cut such a loop for what it draws (`makeIndex`), but a dozen places follow a row's own `parentId` upward (`padOf` in state's `lists.ts` was the first one reached, from `setAll` in `mergeRemote`) and never come out of it: the browser that merged the second move stopped answering, and again every time it was opened, since the loop was in its stored rows by then. With both rows on the server (each device's push landing between the other's pull and push), every device of the account would, a new sign-in included.
+
+What was built: `settleLoops` in `packages/core/src/loops.ts`. One row of each loop is put at the root (the Inbox) with a new stamp, so it is an edit and is sent, and every device ends with the same outline. The row is the same whichever device finds the loop: the one written last, whose move closed the loop (the greater id of two written in the same instant); a row this build cannot read (`unread`) is passed over while the loop has another. Tombstones count, since a walk upward does not stop at one. The store never holds a table that has not been through it (`unlooped` in `store.ts`): the rows read at load (a device that froze opens again), a sync merge before `setAll`, and what undo and redo put back. The walks themselves are as they were.
+
+Checked: unit tests in core (`loops.test.ts`) and state (`sync.test.ts`: the merge, a stored loop at load, a redo over another device's move); in two browsers against the local stack, the run that froze the second device no longer does, and with the loop written on the server by hand both a device that was open and a new sign-in stay up and the server's rows end with no loop.
+
+Not done: the watch (`Rows.swift` has its own tree and was not checked against a loop), and the server, which still takes both rows.
+
 ## Full keyboard navigation, 2026-12-24
 
 Kevin: on a desktop the whole app is to work by keyboard, and the keyboard never loses its place. The plan he agreed to (the project's doc "Full keyboard navigation plan"), all of it before launch:
