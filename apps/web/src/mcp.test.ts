@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { between, ranksBetween } from '@hissypad/core'
 import { table, type Line } from '../../../supabase/functions/telegram/lines'
-import { bearerOf, callTool, change, handle, INBOX, MAX_CHANGE, outline, scoped, TOOLS, VERSIONS, type Context, type Write } from '../../../supabase/functions/mcp/shape'
+import { bearerOf, callTool, cancel, change, edit, handle, moveLines, under, INBOX, MAX_CHANGE, outline, scoped, TOOLS, VERSIONS, type Context, type Write } from '../../../supabase/functions/mcp/shape'
 
 // The MCP connector (supabase/functions/mcp) runs on Deno and has no test runner of its
 // own, so its pure half is tested from here, like capture's and the bot's.
@@ -28,6 +29,7 @@ const ctx = (rows: Line[] = ROWS, add = vi.fn(async () => ({ added: 'x', id: '1'
   clock: async () => ({ tz: 'Asia/Manila', start: 0, today: '2026-12-23' }),
   add,
   write: async (w: Write) => w.ids,
+  writes: async (w: Write[]) => w.flatMap((x) => x.ids),
   now: () => NOW,
 })
 const NOW = '2026-12-23T10:00:00.000Z'
@@ -176,6 +178,142 @@ describe('mcp: crossing out and archiving', () => {
   })
 })
 
+describe('mcp: cancelling, moving and changing words', () => {
+  const MORE: Line[] = [
+    ...ROWS,
+    row('w7', 'every Monday', 'work', { repeat_rule: '{"every":1}', out_until: '9999-12-31' }),
+    row('w8', 'a rule', 'work', { divider: true }),
+    row('w9', 'pinned', 'work', { pinned: true }),
+    row('w10', 'under the template', 'w7'),
+  ].map((r, i, all) => ({ ...r, rank: r.id === 'w9' ? between(null, ranksBetween(null, null, all.length)[0]!) : ranksBetween(null, null, all.length)[i]! })) // core's ranks, in this order, the pin first
+  const sorted = (rows: Line[], parent: string | null) =>
+    rows.filter((r) => r.parent_id === parent && r.deleted_at === null).sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((r) => r.id)
+  const after = (rows: Line[], writes: Write[]) =>
+    rows.map((r) => ({ ...r, ...(writes.find((w) => w.ids.includes(r.id))?.patch ?? {}) }) as Line)
+
+  it('cancels an open line as done now, and only switches over a line crossed out already', () => {
+    expect(cancel(table(MORE), ['i1', 'i2', 'w8', 'w7', 'work', 'w6'], NOW)).toEqual({
+      writes: [
+        { ids: ['i1'], patch: { done: true, done_at: NOW, doing: false, cancelled: true, updated_at: NOW } },
+        { ids: ['i2'], patch: { cancelled: true, updated_at: NOW } },
+      ],
+      lines: [{ id: 'i1', text: 'buy milk' }, { id: 'i2', text: 'call the plumber' }],
+      skipped: [
+        { id: 'w8', why: 'A divider is never done' }, { id: 'w7', why: 'It is a recurring item: change it in the app' },
+        { id: 'work', why: 'That is a pad, not a line' }, { id: 'w6', why: 'It is archived' },
+      ],
+    })
+    const twice = cancel(table([row('c', 'dropped', null, { done: true, cancelled: true })]), ['c'], NOW) as { writes: Write[] }
+    expect(twice.writes).toEqual([])
+  })
+
+  it('moves lines to the top of a pad, under its pins, in the order asked for', () => {
+    const c = moveLines(table(MORE), { ids: ['i1', 'd1'], pad: 'work' }, NOW) as { writes: Write[] }
+    expect(c.writes.map((w) => w.ids)).toEqual([['i1'], ['d1']])
+    expect(c.writes[0]!.patch).toEqual({ parent_id: 'work', rank: expect.any(String), updated_at: NOW })
+    expect(sorted(after(MORE, c.writes), 'work').slice(0, 4)).toEqual(['w9', 'i1', 'd1', 'w1'])
+  })
+
+  it('moves lines to the Inbox, or last with end', () => {
+    const c = moveLines(table(MORE), { ids: ['w1'], pad: INBOX }, NOW) as { writes: Write[] }
+    expect(c.writes[0]!.patch).toMatchObject({ parent_id: null })
+    expect(sorted(after(MORE, c.writes), null)[0]).toBe('w1')
+    const e = moveLines(table(MORE), { ids: ['w1', 'w4'], pad: INBOX, end: true }, NOW) as { writes: Write[] }
+    expect(sorted(after(MORE, e.writes), null).slice(-2)).toEqual(['w1', 'w4'])
+  })
+
+  it('groups lines under another line, and a pinned one is no longer pinned there', () => {
+    const c = moveLines(table(MORE), { ids: ['w9', 'i1'], under: 'w4' }, NOW) as { writes: Write[]; lines: unknown[] }
+    expect(c.writes[0]!.patch).toMatchObject({ parent_id: 'w4', pinned: false })
+    expect(c.writes[1]!.patch).not.toHaveProperty('pinned')
+    expect(sorted(after(MORE, c.writes), 'w4')).toEqual(['w9', 'i1', 'w5'])
+  })
+
+  it('never puts a line under itself, in one call or across the lines of one', () => {
+    expect((moveLines(table(MORE), { ids: ['w1'], under: 'w2' }, NOW) as { skipped: unknown[] }).skipped).toEqual([{ id: 'w1', why: 'A line cannot go under itself' }])
+    // w4 goes under w1, and then w1 cannot go under w5, which is under w4.
+    const c = moveLines(table(MORE), { ids: ['w4', 'w1'], under: 'w1' }, NOW) as { writes: Write[]; skipped: { id: string }[] }
+    expect(c.writes.map((w) => w.ids[0])).toEqual(['w4'])
+    const d = moveLines(table(MORE), { ids: ['w1'], under: 'w1' }, NOW) as { skipped: { why: string }[] }
+    expect(d.skipped[0]!.why).toBe('A line cannot go under itself')
+  })
+
+  it('leaves alone a pad, a recurring item and what is under one, an archived line and a line that is there already', () => {
+    const c = moveLines(table(MORE), { ids: ['diary', 'w7', 'w10', 'w6', 'w1', 'nope'], pad: 'work' }, NOW) as { writes: Write[]; skipped: { id: string; why: string }[] }
+    expect(c.writes).toEqual([])
+    expect(c.skipped.map((s) => s.id)).toEqual(['diary', 'w7', 'w10', 'w6', 'w1', 'nope'])
+    expect(c.skipped[4]!.why).toBe('It is there already')
+  })
+
+  it('nothing goes under a divider, a recurring item, an archived line or a pad given as a line', () => {
+    for (const id of ['w8', 'w7', 'w10', 'w6', 'work', 'nope']) expect(moveLines(table(MORE), { ids: ['i1'], under: id }, NOW)).toHaveProperty('error')
+    expect(moveLines(table(MORE), { ids: ['i1'] }, NOW)).toHaveProperty('error')
+    expect(moveLines(table(MORE), { ids: ['i1'], pad: 'i2' }, NOW)).toHaveProperty('error')
+  })
+
+  it('changes a line\'s words whole, and says what they were', () => {
+    expect(edit(table(MORE), { id: 'i1', text: '  buy oat milk\r\n' }, NOW)).toEqual({
+      writes: [{ ids: ['i1'], patch: { text: 'buy oat milk', updated_at: NOW } }],
+      lines: [{ id: 'i1', text: 'buy oat milk', was: 'buy milk' }],
+      skipped: [],
+    })
+    expect((edit(table(MORE), { id: 'i1', text: 'buy milk' }, NOW) as { writes: Write[] }).writes).toEqual([])
+    for (const [id, text] of [['i1', '  '], ['i1', 'x'.repeat(2001)], ['work', 'Play'], ['w7', 'x'], ['w6', 'x'], ['nope', 'x']] as const) {
+      expect(edit(table(MORE), { id, text }, NOW)).toHaveProperty('error')
+    }
+  })
+
+  it('the tools find the pad by name among the pads the token reads, and say where the lines went', async () => {
+    const writes = vi.fn(async (w: Write[]) => w.flatMap((x) => x.ids))
+    expect(await callTool('move_lines', { ids: ['i1'], pad: 'work' }, { ...ctx(MORE), writes })).toEqual({ moved: [{ id: 'i1', text: 'buy milk' }], to: 'Work' })
+    expect(await callTool('move_lines', { ids: ['i1'], under: 'w4' }, ctx(MORE))).toEqual({ moved: [{ id: 'i1', text: 'buy milk' }], under: 'Ideas' })
+    expect(await callTool('move_lines', { ids: ['w1'], pad: 'inbox' }, ctx(MORE))).toMatchObject({ to: 'Inbox' })
+    expect(await callTool('mark_cancelled', { ids: ['i1'] }, ctx(MORE))).toEqual({ cancelled: [{ id: 'i1', text: 'buy milk' }] })
+    expect(await callTool('edit_line', { id: 'i1', text: 'buy oat milk' }, ctx(MORE))).toEqual({ edited: [{ id: 'i1', text: 'buy oat milk', was: 'buy milk' }] })
+    const c = { ...ctx(scoped(MORE, ['work'])), inbox: false, writes }
+    writes.mockClear()
+    expect(await callTool('move_lines', { ids: ['w1'], pad: 'Diary' }, c)).toHaveProperty('error')
+    expect(await callTool('move_lines', { ids: ['w1'], pad: 'Inbox' }, c)).toHaveProperty('error')
+    expect(await callTool('move_lines', { ids: ['w1'], under: 'd1' }, c)).toHaveProperty('error')
+    expect(await callTool('move_lines', { ids: ['d1'], under: 'w1' }, c)).toEqual({ moved: [], skipped: [{ id: 'd1', why: 'No line has that id' }] })
+    expect(await callTool('edit_line', { id: 'd1', text: 'x' }, c)).toHaveProperty('error')
+    expect(await callTool('move_lines', { ids: ['w1'], pad: 'Work', under: 'w4' }, c)).toHaveProperty('error')
+    expect(writes).not.toHaveBeenCalled()
+  })
+
+  it('a line a device changed just now, or an account that cannot write, is said', async () => {
+    expect(await callTool('move_lines', { ids: ['i1', 'd1'], pad: 'work' }, { ...ctx(MORE), writes: async () => ['i1'] })).toEqual({
+      moved: [{ id: 'i1', text: 'buy milk' }], to: 'Work', skipped: [{ id: 'd1', why: 'A device changed it just now. Try again.' }],
+    })
+    expect(await callTool('edit_line', { id: 'i1', text: 'x' }, { ...ctx(MORE), writes: async () => ({ error: 'Sync is paused' }) })).toEqual({ error: 'Sync is paused' })
+  })
+
+  it('add_line with under asks capture for the parent\'s pad, then puts the line under the parent', async () => {
+    const add = vi.fn(async () => ({ added: 'x', id: 'new', where: 'Work' }))
+    const writes = vi.fn(async (w: Write[]) => w.flatMap((x) => x.ids))
+    expect(await callTool('add_line', { text: 'x', under: 'w4' }, { ...ctx(MORE, add), writes })).toEqual({ added: 'x', id: 'new', where: 'Work', under: 'Ideas' })
+    expect(add).toHaveBeenCalledWith({ text: 'x', url: '', note: '', pad: 'work' })
+    const [[sent]] = writes.mock.calls as unknown as [[Write[]]]
+    expect(sent).toEqual([{ ids: ['new'], patch: { parent_id: 'w4', rank: expect.any(String), updated_at: NOW } }])
+    expect(sent[0]!.patch.rank as string < MORE.find((r) => r.id === 'w5')!.rank).toBe(true)
+    const last = (under(table(MORE), 'w1', true) as { pad: string | null; place: (id: string, now: string) => Write }).place('new', NOW)
+    expect(last.patch.rank as string > MORE.find((r) => r.id === 'w3')!.rank).toBe(true)
+    expect((under(table(MORE), 'i1', false) as { pad: string | null }).pad).toBeNull()
+  })
+
+  it('add_line with under adds nothing under a line that takes none, and says when the line stayed at the top', async () => {
+    const add = vi.fn(async () => ({ added: 'x', id: 'new', where: 'Work' }))
+    for (const id of ['w8', 'w7', 'w6', 'work', 'nope']) expect(await callTool('add_line', { text: 'x', under: id }, ctx(MORE, add))).toHaveProperty('error')
+    expect(await callTool('add_line', { text: 'x', under: 'w4', pad: 'Work' }, ctx(MORE, add))).toHaveProperty('error')
+    expect(add).not.toHaveBeenCalled()
+    expect(await callTool('add_line', { text: 'x', under: 'w4' }, { ...ctx(MORE, add), writes: async () => ({ error: 'no' }) })).toHaveProperty('note')
+    const dup = vi.fn(async () => ({ added: 'x', id: 'i1', already_there: true }))
+    const writes = vi.fn(async (w: Write[]) => w.flatMap((x) => x.ids))
+    expect(await callTool('add_line', { url: 'https://a.b', under: 'w4' }, { ...ctx(MORE, dup as never), writes })).toEqual({ added: 'x', id: 'i1', already_there: true })
+    expect(writes).not.toHaveBeenCalled()
+  })
+})
+
 describe('mcp: the protocol', () => {
   const ask = (method: string, params?: unknown, c = ctx()) => handle({ jsonrpc: '2.0', id: 1, method, params }, c) as Promise<{ result?: any; error?: any }>
 
@@ -197,11 +335,11 @@ describe('mcp: the protocol', () => {
 
   it('lists the tools, each with a schema, and says which ones write', async () => {
     const { result } = await ask('tools/list')
-    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line', 'mark_done', 'mark_doing', 'archive_lines'])
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line', 'mark_done', 'mark_doing', 'archive_lines', 'mark_cancelled', 'move_lines', 'edit_line'])
     for (const t of TOOLS) {
       expect(t.inputSchema.type).toBe('object')
-      expect(t.annotations.readOnlyHint).toBe(!['add_line', 'mark_done', 'mark_doing', 'archive_lines'].includes(t.name))
-      expect('destructiveHint' in t.annotations && t.annotations.destructiveHint).toBe(t.name === 'archive_lines')
+      expect(t.annotations.readOnlyHint).toBe(!['add_line', 'mark_done', 'mark_doing', 'archive_lines', 'mark_cancelled', 'move_lines', 'edit_line'].includes(t.name))
+      expect('destructiveHint' in t.annotations && t.annotations.destructiveHint).toBe(t.name === 'archive_lines' || t.name === 'edit_line')
     }
   })
 
