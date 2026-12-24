@@ -137,12 +137,29 @@ struct Remote {
     }
   }
 
+  // Whether `id` is a pad that is alive: a row at the root level with `pad` set. For a
+  // sender that keeps no rows of its own (Siri) and was told a pad from a list that may be
+  // days old.
+  func isPad(_ id: String, access: String) async throws -> Bool {
+    struct Found: Decodable { let id: String }
+    guard UUID(uuidString: id) != nil else { return false }
+    let data = try await send("GET", "/rest/v1/nodes?select=id&id=eq.\(id.lowercased())&pad=is.true&parent_id=is.null&deleted_at=is.null", access: access)
+    return ((try? JSONDecoder().decode([Found].self, from: data)) ?? []).count == 1
+  }
+
   // A line typed here. Sent as it was when made; if it was crossed out since, that goes
   // after it as a Done of its own. A second send of the same line (the answer to the
   // first was lost) is ignored by the server instead of refused.
-  func add(_ patch: AddPatch, access: String) async throws {
+  // `slot` and `done` are for a line Siri was told a time for (native/SiriSync.swift): the
+  // watch sends neither.
+  func add(_ patch: AddPatch, slot: String? = nil, done: Bool = false, access: String) async throws {
     var body: [String: Any] = ["id": patch.id, "rank": patch.rank, "text": patch.text, "updated_at": Stamp.iso(patch.at)]
     if let parent = patch.parent { body["parent_id"] = parent }
+    if let slot { body["slot"] = slot }
+    if done {
+      body["done"] = true
+      body["done_at"] = Stamp.iso(patch.at)
+    }
     _ = try await send("POST", "/rest/v1/nodes?on_conflict=id", access: access, body: body, prefer: "resolution=ignore-duplicates,return=minimal")
   }
 

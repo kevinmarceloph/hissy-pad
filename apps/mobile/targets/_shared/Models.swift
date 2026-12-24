@@ -48,6 +48,7 @@ struct Snapshot: Codable {
   let left: String  // where "Later" sends a line, by name
   let right: String // where "Today" and "Done" send it
   var hours: [String: WidgetHour]? // the coming hours that have lines, by "YYYY-MM-DDTHH" (local time)
+  var start: Int? // the hour the day starts at; nil from an app from before it was written (2026-12-24)
 
   static func decode(_ json: String) -> Snapshot? {
     guard let data = json.data(using: .utf8) else { return nil }
@@ -126,4 +127,9 @@ struct QueuedAction: Codable {
   // server (its updated_at in ms, its rank), so the app makes that same row and not a newer one.
   var at: Double?
   var rank: String?
+  // For an "add" Siri was told a time for: the slot as it was worked out when the line was
+  // said (a day, a night or an hour, native/SiriWhen.swift), and whether that time was over
+  // by then, which makes the line done as it is made.
+  var slot: String?
+  var done: Bool?
 }
