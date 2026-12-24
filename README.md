@@ -96,6 +96,10 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | Space | select the line under the cursor, or let go of it |
 | D, C, H, L, M, T, F, S | with no caret in a line: done, cancelled, Hour…, Later…, Move to…, type, focus, share, for the line under the cursor or the selected lines |
 | O / Shift+O | a new line below, or above |
+| N | a new item, on its card |
+| G then H, T, U, R, F, P, I, A or , | go to Hours, Today, Future, Remind, Focus, Pads, the Inbox, the Archive or Settings |
+| Shift+S | Sort what is on screen |
+| [ ] and { } | in Hours: an hour back or on, a day back or on |
 | Shift+Backspace | delete (Backspace alone archives) |
 | F6 / Shift+F6 | the next area of the window, or the one before (lines, toolbar, sidebar, the screen's buttons); there the arrows go through the buttons and Esc goes back to the lines |
 | Left / Right | fold what is under the line or go to the line it is under; open it or go to its first sub item (on a section's heading: fold it, open it) |
