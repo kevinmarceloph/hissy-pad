@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { idOf } from '@hissypad/core'
 import { loadPad, usePad } from './store'
-import { clearSelection, clickSelect, cursorTo, cursorToEdge, edit, moveCursor, setCursorMode, toggleCursor, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
+import { clearSelection, clickSelect, findOnScreen, findStep, cursorTo, cursorToEdge, edit, moveCursor, setCursorMode, toggleCursor, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
 import { cmdDeleteSelection, cmdToggleCollapsed, cmdToggleDone } from './commands'
 import { resetStore } from './testing'
 
@@ -169,6 +169,26 @@ describe('selection and editing', () => {
       expect(at()).toBe('C')
       stopEditing()
       expect(at()).toBe('C')
+    })
+
+    it('find on this screen: the lines whose words hold the query, from the cursor on, and round', () => {
+      const m = findOnScreen('b')
+      expect(m.map((i) => usePad.getState().rows[i]!.text)).toEqual(['B', 'B1', 'B2'])
+      expect(findOnScreen('  ')).toEqual([])
+      // From B1 the first match is B1 itself, not B before it.
+      cursorTo(findStep(m, id('B1'), 0))
+      expect(at()).toBe('B1')
+      cursorTo(findStep(m, null, 1))
+      expect(at()).toBe('B2')
+      cursorTo(findStep(m, null, 1))
+      expect(at()).toBe('B')
+      cursorTo(findStep(m, null, -1))
+      expect(at()).toBe('B2')
+      // A folded line's sub items are not looked in.
+      cursorTo(id('B'))
+      cmdToggleCollapsed()
+      expect(findOnScreen('b').map((i) => usePad.getState().rows[i]!.text)).toEqual(['B'])
+      expect(findStep([], id('A'), 0)).toBeNull()
     })
 
     it('a platform with no cursor (the phone) has no target without a selection', () => {

@@ -184,6 +184,34 @@ export function toggleCursor() {
   select(next, cursorId, cursorId)
 }
 
+// "/" in Normal mode: find a line on this screen. The lines on screen whose words hold the
+// query, any case, in the order they are drawn. Folded lines are not looked in: Search
+// (every pad) unfolds what it goes to, and this never writes a row.
+export function findOnScreen(query: string): string[] {
+  const q = query.trim().toLowerCase()
+  if (q === '') return []
+  const { rows } = get()
+  return visibleIds().filter((id) => rows[id]?.text.toLowerCase().includes(q))
+}
+
+// The match to go to: the first at or after the line `from` (where the cursor was when the
+// find began), so typing more never jumps back over lines already passed; `step` goes on
+// from the cursor, round the ends.
+export function findStep(matches: readonly string[], from: string | null, step: -1 | 0 | 1): string | null {
+  if (matches.length === 0) return null
+  const vis = visibleIds()
+  const order = new Map(vis.map((id, i) => [id, i]))
+  if (step === 0) {
+    const at = from !== null ? (order.get(from) ?? 0) : 0
+    return matches.find((id) => (order.get(id) ?? 0) >= at) ?? matches[0]!
+  }
+  const cur = get().cursorId
+  const i = cur !== null ? matches.indexOf(cur) : -1
+  if (i >= 0) return matches[(i + step + matches.length) % matches.length]!
+  const at = cur !== null ? (order.get(cur) ?? 0) : 0
+  return step > 0 ? (matches.find((id) => (order.get(id) ?? 0) > at) ?? matches[0]!) : ([...matches].reverse().find((id) => (order.get(id) ?? 0) < at) ?? matches.at(-1)!)
+}
+
 // The cursor is always on a line that is on screen. A screen that is opened puts it on the
 // line it was on when that screen was last up, else on its first; a line that goes from under
 // it (archived, moved away, gone to Today) leaves it on the line that takes its place.

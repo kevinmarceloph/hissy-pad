@@ -50,6 +50,8 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
   {
     title: 'Anywhere',
     rows: [
+      [['/'], 'Find a line on this screen. Enter stays on it, Esc goes back'],
+      [[[MOD, 'G'], [MOD, 'Shift', 'G']], 'The next line that holds the words, or the one before'],
       [[MOD, 'K'], 'Search every pad. Esc goes back to the line you were typing in'],
       [['?'], 'This list'],
     ],
