@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater } from '@hissypad/state'
+import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater, setCaretReader } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
@@ -15,6 +15,7 @@ import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
 import { watchMove } from './platform/moved'
 import { setReportsOn, startReports } from './platform/report'
+import { caretNow, watchCaret } from './pad/caretNow'
 import './styles.css'
 
 // First, so that what breaks while the app starts is heard of.
@@ -36,6 +37,8 @@ setSampleTouch(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 setSamplePlain(localStorage.getItem('hissypad.sample') === 'plain')
 setClipboard(copyText)
 setClipboardReader(readClipboard)
+setCaretReader(caretNow)
+watchCaret()
 setImageSharer(shareImage)
 setSyncTriggers((kick) => {
   window.addEventListener('online', kick)

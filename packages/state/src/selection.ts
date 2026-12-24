@@ -14,19 +14,27 @@ export function edit(id: string, caret: Caret = 'end') {
   set({ editing: { id, caret, rev: (cur?.rev ?? 0) + 1 }, selection: [], anchorId: null, focusId: null })
 }
 
-// A picker (Hour…, Category…) takes focus, and that ends the edit. holdEditing notes the
-// line being edited as the picker opens; resumeEditing, called when the picker has closed,
-// puts the caret back in it, unless something else got edited or selected meanwhile.
-let held: string | null = null
+// A picker (Hour…), Search or any other dialog takes focus, and that ends the edit.
+// holdEditing notes the line being edited as it opens, with where the caret is in it;
+// resumeEditing, called when it has closed, puts the caret back there, unless something else
+// got edited or selected meanwhile, or the line is no longer on screen (Search went to a line).
+// Where the caret is, is the platform's to say (`setCaretReader`: the web reads its
+// textarea); with no reader the caret comes back at the line's end.
+let held: { id: string; caret: Caret } | null = null
+let caretReader: (() => number | null) | null = null
+export function setCaretReader(read: (() => number | null) | null) {
+  caretReader = read
+}
 export function holdEditing() {
-  held = get().editing?.id ?? null
+  const id = get().editing?.id ?? null
+  held = id === null ? null : { id, caret: caretReader?.() ?? 'end' }
 }
 export function resumeEditing() {
-  const id = held
+  const was = held
   held = null
   const s = get()
-  if (!id || s.editing || s.selection.length > 0 || !isLive(s.rows[id])) return
-  edit(id, 'end')
+  if (!was || s.editing || s.selection.length > 0 || !isLive(s.rows[was.id])) return
+  edit(was.id, was.caret)
 }
 
 export function stopEditing() {

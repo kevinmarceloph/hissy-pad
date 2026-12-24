@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { idOf } from '@hissypad/core'
 import { loadPad, usePad } from './store'
-import { clearSelection, clickSelect, edit, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
+import { clearSelection, clickSelect, edit, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
 import { cmdToggleCollapsed } from './commands'
 import { resetStore } from './testing'
 
@@ -27,6 +27,33 @@ describe('selection and editing', () => {
     clearSelection()
     clickSelect(id('B1'), { shift: false, meta: true })
     expect(picked()).toEqual(['B1'])
+  })
+
+  it('a dialog gives the caret back where it was, unless something else was gone to meanwhile', () => {
+    setCaretReader(() => 1)
+    edit(id('B1'), 2)
+    holdEditing()
+    stopEditing() // the dialog took the focus
+    resumeEditing()
+    expect(usePad.getState().editing).toMatchObject({ id: id('B1'), caret: 1 })
+    // A line selected while it was open (Search went to it) stays selected.
+    holdEditing()
+    stopEditing()
+    select([id('C')], id('C'))
+    resumeEditing()
+    expect(usePad.getState().editing).toBeNull()
+    expect(picked()).toEqual(['C'])
+    // Held once: a second close puts nothing back.
+    clearSelection()
+    resumeEditing()
+    expect(usePad.getState().editing).toBeNull()
+    // With no reader (the phone) the caret comes back at the line's end.
+    setCaretReader(null)
+    edit(id('A'), 0)
+    holdEditing()
+    stopEditing()
+    resumeEditing()
+    expect(usePad.getState().editing).toMatchObject({ id: id('A'), caret: 'end' })
   })
 
   it('a swipe down the bullets adds the lines it passes to what was selected, and drawn back takes them off', () => {

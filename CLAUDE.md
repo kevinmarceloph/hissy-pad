@@ -124,6 +124,13 @@ Since 2026-12-10 the Pads mode is two screens where there is no sidebar (Kevin: 
 - Which of the two screens is up is each shell's own state (`listing` in the web's `App.tsx`, read only when `useDesk()` is false, and in the phone's `Pad.tsx`, where the list is the screen `'pads'` and a pad `'pad'`). It starts on the list. The nav's Pads goes back to whichever screen the mode was on, and from a pad to the list. Anything else that goes to the Pads mode goes to a pad (the web's `setView('pad')` without `keep`, the phone's `setMode('pad')`), and both shells leave the list when the store opens a pad, the Archive or a line (`padId`, `archiveShown`, `reveal`). So a new command that opens a pad needs nothing more.
 - The web's address says which: `/pads` is the list and `/pad/<id>` a pad (with the sidebar both are the pad; see "The address"). The unit tests start on `#pad` (`test/setup.ts`) and find a pad through `test/pads.ts`; the e2e tests through `e2e/nav.ts` (`openPad`, `toList`, `newPad`).
 
+## The keyboard
+
+Since 2026-12-24 the web and the Mac app are being made to work by keyboard alone (Kevin; the plan and its eleven phases in `PLAN.md` under "Full keyboard navigation"; phase 1 is built). The rules that bite:
+
+- Whatever opens over the lines (a dialog, a picker, a menu) calls `holdEditing()` before it takes the focus and `resumeEditing()` when it has closed: the caret goes back in the line, where it was (`setCaretReader`, the web's `pad/caretNow.ts`), unless something was gone to meanwhile.
+- A key added anywhere is a row in `apps/web/src/app/Shortcuts.tsx` and a step of `e2e/keyboard.spec.ts`, which never uses the mouse after its first click.
+
 ## Sort is a screen of the pad
 
 Since 2026-12-04 Sort is not a mode (Kevin: "put the sort button on the top right beside the Archive and the Pad dropdown"; a mode with a pad of its own from 2026-11-27 until then). Details in `PLAN.md` under "Sort is a screen of the pad"; the rules that bite:
