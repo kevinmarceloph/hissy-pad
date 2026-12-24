@@ -54,7 +54,7 @@ function form(ask: Ask, pads: Pad[], email: string) {
   }
   const f = el('form', { onchange: ready },
     el('h1', {}, `Connect ${ask.site}`),
-    el('p', {}, strong(ask.site), ' asks to use your HissyPad', ...(email ? [' (', email, ')'] : []), '. It can read, cross out, reopen, mark as doing and archive the lines of the pads you pick, move a line from one of them to another, and add a line to them or to your Inbox. It cannot change a line\'s words or delete it.'),
+    el('p', {}, strong(ask.site), ' asks to use your HissyPad', ...(email ? [' (', email, ')'] : []), '. It can read, cross out, cancel, reopen, mark as doing and archive the lines of the pads you pick, move a line from one of them to another or under another line, change a line\'s words, and add a line to them or to your Inbox. It cannot delete a line.'),
     el('fieldset', {},
       el('legend', { textContent: 'The pads it can use' }),
       el('div', { className: 'pads' }, ...pads.map((p, i) => el('label', { className: 'pick' }, boxes[i]!, p.name))),

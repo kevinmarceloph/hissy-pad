@@ -1,6 +1,6 @@
 # The HissyPad API
 
-A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen, archive or move a line. It cannot change a line's words or delete it.
+A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen, archive or move a line. It cannot change a line's words or delete it through this API; the same token, used as an MCP connector, can also cancel a line, put it under another line and change its words, which is why the connect page says so.
 
 JSON in, JSON out, over HTTPS. Any origin may call it. There are no cookies.
 

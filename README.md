@@ -173,13 +173,13 @@ The bot token is BotFather's; the webhook secret is any long random string of le
 
 ## Connect an AI (MCP)
 
-An AI app that takes an MCP connector (Claude, Cursor and others) can read your pads as context, add a line to the Inbox or a pad (with a day, an hour or a reminder), and cross out, mark as doing or archive lines when asked (`supabase/functions/mcp`; the design is in PLAN.md under "The MCP connector"). On the web, Settings > Connect an AI… makes a connection for every pad or the ones you pick and shows its address once. Paste the address where the app asks for a connector, or for Claude Code:
+An AI app that takes an MCP connector (Claude, Cursor and others) can read your pads as context, add a line to the Inbox or a pad (with a day, an hour or a reminder), and cross out, cancel, mark as doing, archive, move or reword lines when asked (`supabase/functions/mcp`; the design is in PLAN.md under "The MCP connector"). On the web, Settings > Connect an AI… makes a connection for every pad or the ones you pick and shows its address once. Paste the address where the app asks for a connector, or for Claude Code:
 
 ```sh
 claude mcp add --transport http hissypad https://<project>.supabase.co/functions/v1/mcp --header "Authorization: Bearer hp_..."
 ```
 
-The tools: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `add_line`, `mark_done`, `mark_doing`, `archive_lines`. It needs two functions on the Supabase project: `supabase functions deploy mcp` and `supabase functions deploy capture`, which does the adding.
+The tools: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `add_line`, `mark_done`, `mark_doing`, `archive_lines`, `mark_cancelled`, `move_lines`, `edit_line`. It needs two functions on the Supabase project: `supabase functions deploy mcp` and `supabase functions deploy capture`, which does the adding.
 
 ## The API
 

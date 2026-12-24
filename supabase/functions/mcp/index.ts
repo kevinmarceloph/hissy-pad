@@ -1,7 +1,9 @@
 // The MCP connector: an AI app (Claude, ChatGPT, Cursor, anything that speaks MCP) reads
 // the account's lines as context, can add a line to the Inbox or to a pad it reads, with a
 // time, and can cross lines out, mark them as doing or archive them when asked to
-// (mark_done, mark_doing, archive_lines: Kevin, 2026-12-23).
+// (mark_done, mark_doing, archive_lines: Kevin, 2026-12-23), cancel them, move them to
+// another pad or under another line, and change a line's words (mark_cancelled, move_lines,
+// edit_line: Kevin, 2026-12-24).
 //
 //   POST /functions/v1/mcp               Authorization: Bearer <a connect token (hp_...)>
 //   POST /functions/v1/mcp/<the token>   for an app that takes an address and no header
@@ -21,7 +23,7 @@
 // only the project's owner reads; the header keeps it out of them.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { slotWords, type Table } from '../telegram/lines.ts'
-import { capture, clock, load, whoIs, write } from '../_shared/connect.ts'
+import { capture, clock, load, whoIs, write, writes } from '../_shared/connect.ts'
 import { bearerOf, handle, INBOX } from './shape.ts'
 import { watched } from '../_shared/report.ts'
 
@@ -76,6 +78,7 @@ Deno.serve(watched('mcp', async (req) => {
       }
     },
     write: (w) => write(admin, who, w),
+    writes: (w) => writes(admin, who, w),
   })
   if (answer === null) return new Response(null, { status: 202, headers: CORS })
   return json(answer)
