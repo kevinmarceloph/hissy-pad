@@ -147,3 +147,38 @@ test('Take 5 deals five lines at random, out of folders too', async ({ page }, i
   await expect(page.locator('.sort-count')).toContainText(seen.filter((w) => links.indexOf(w) < 4).length === 4 ? '1 of 3' : '1 of 2')
   expect(seen).not.toContain(await text.textContent())
 })
+
+test("Sort steps into a card's sub items and comes back up to the card", async ({ page }, info) => {
+  // (The wait lets the card that left fade out of the picture.)
+  const shot = async (name: string) => { if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${info.project.name}-into-${name}.png` }) } }
+  await typeOutline(page, ['call the dentist', 'plan the trip', '\tbook flights', '\trenew passport', '\tfind a cat sitter', 'water the plants'])
+  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  const text = page.getByRole('textbox', { name: 'Line text' })
+  const into = page.getByRole('button', { name: /^Sort its/ })
+  // A card with nothing under it has no way in.
+  await expect(text).toHaveText('call the dentist')
+  await expect(into).toHaveCount(0)
+  await page.getByRole('button', { name: /^Skip/ }).click()
+  await expect(text).toHaveText('plan the trip')
+  await expect(into).toHaveText('Sort its 3 sub items')
+  await shot('1-card')
+  await into.click()
+  await expect(text).toHaveText('book flights')
+  await expect(page.getByRole('heading', { name: 'Sort plan the trip' })).toBeVisible()
+  await shot('2-sub-items')
+  // Done, then archived: both where they are, under the card's line.
+  await page.getByRole('button', { name: /^Up: / }).click()
+  await expect(text).toHaveText('renew passport')
+  await page.locator('.sort-minor').getByRole('button', { name: /^Archive/ }).click()
+  await expect(text).toHaveText('find a cat sitter')
+  await page.getByRole('button', { name: /^Skip/ }).click()
+  await expect(page.getByText('All sorted.')).toBeVisible()
+  await shot('3-sorted')
+  await page.getByRole('button', { name: 'Up to Inbox' }).last().click()
+  // Back on the card it stepped in from, in the pad's own session.
+  await expect(text).toHaveText('plan the trip')
+  await expect(page.getByRole('heading', { name: 'Sort Inbox' })).toBeVisible()
+  await expect(into).toHaveText('Sort its sub item')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  expect(await padLines(page, 'Inbox')).toBe(['call the dentist', 'plan the trip', '  ~book flights', '  find a cat sitter', 'water the plants'].join('\n'))
+})

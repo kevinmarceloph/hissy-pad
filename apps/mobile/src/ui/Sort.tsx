@@ -14,7 +14,7 @@ import { cmdPickSortSetting, slotWords, sortSettingLabel, useBoomerangDistance, 
 import { categoryPrefix, cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CategoryBadge } from '@hissypad/ui'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, cmdTake, sortCanTake, sortCardUnder, sortTaking, TAKE, loadSortTargets, sortRows, sortScope, sortScopeName, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, cmdTake, sortCanTake, sortCardUnder, sortTaking, TAKE, loadSortTargets, sortRows, sortScope, sortScopeName, placeList, sortSessionBack, sortSessionCard, sortSessionInto, sortSessionOut, sortSubCount, sortOuterName, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo,
   type SortSide, type SortDir, type SortSession,
 } from '@hissypad/state'
@@ -169,6 +169,21 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
     setSession(sortSessionStart())
   }
 
+  // The card's sub items (Kevin, 2026-12-24): Sort deals the lines under the card, then
+  // comes back to it. `outer` names what it comes back to, null when it is in no card.
+  const subs = sortSubCount(id, all)
+  const outer = sortOuterName(all, padId)
+  function into() {
+    if (busy.current) return
+    Keyboard.dismiss()
+    setSession(sortSessionInto(session))
+  }
+  function out() {
+    if (busy.current) return
+    Keyboard.dismiss()
+    setSession(sortSessionOut(session))
+  }
+
   function back() {
     if (busy.current) return
     setSession(sortSessionBack(session))
@@ -279,6 +294,11 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
               <Text style={[s.back, { color: theme.inkSoft }]}>Take {TAKE}</Text>
             </Pressable>
           )}
+          {outer !== null && (
+            <Pressable onPress={out} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Up to ${outer}`} accessibilityHint="Leaves this card's sub items and goes on where Sort was" style={({ pressed }) => [s.backBtn, s.upBtn, { opacity: pressed ? 0.5 : 1 }]}>
+              <Text style={[s.back, { color: theme.inkSoft }]} numberOfLines={1}>Up to {outer}</Text>
+            </Pressable>
+          )}
           {onClose && (
             <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close Sort" accessibilityHint="Back to the pad" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
               <Text style={[s.back, { color: theme.inkSoft }]}>Close</Text>
@@ -321,14 +341,25 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
                   </ScrollView>
                 </View>
               )}
+              {/* Step into the card: its sub items one card at a time, then back to it. */}
+              {!paused && subs > 0 && (
+                <Pressable onPress={into} hitSlop={8} accessibilityRole="button" accessibilityHint="Sorts the lines under this card one at a time, then comes back to it" style={({ pressed }) => [s.into, { opacity: pressed ? 0.5 : 1 }]}>
+                  <Text style={[s.back, { color: theme.inkSoft }]}>Sort {subs === 1 ? 'its sub item' : `its ${subs} sub items`}</Text>
+                </Pressable>
+              )}
             </Animated.View>
           ) : (
             <View style={s.empty} accessibilityRole="summary">
-              <Text style={[s.emptyTitle, { color: theme.inkSoft }]}>{queue.length === 0 ? 'Nothing to sort in this pad.' : 'All sorted.'}</Text>
+              <Text style={[s.emptyTitle, { color: theme.inkSoft }]}>{queue.length === 0 ? (outer !== null ? 'Nothing to sort under this line.' : 'Nothing to sort in this pad.') : 'All sorted.'}</Text>
               {summary !== '' && <Text style={[s.lede, { color: theme.inkMute, marginTop: 4 }]}>{summary}</Text>}
               {sortTaking() && queue.length > 0 && (
                 <Pressable onPress={take} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take ${TAKE} more`} style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
                   <Text style={[s.back, { color: theme.inkSoft }]}>Take {TAKE} more</Text>
+                </Pressable>
+              )}
+              {outer !== null && (
+                <Pressable onPress={out} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Up to ${outer}`} style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
+                  <Text style={[s.back, { color: theme.inkSoft }]}>Up to {outer}</Text>
                 </Pressable>
               )}
             </View>
@@ -378,6 +409,8 @@ const s = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 44, paddingHorizontal: 4, marginBottom: 8 },
   title: { flexShrink: 1, fontFamily: serif, fontSize: 19 },
   backBtn: { minHeight: 44, justifyContent: 'center' },
+  upBtn: { flexShrink: 1 },
+  into: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginTop: 4, marginBottom: -10 },
   back: { fontFamily: serif, fontSize: 16, textDecorationLine: 'underline' },
   lede: { fontFamily: serif, fontSize: 15, marginTop: 2 }, // the summary under "All sorted."
   stage: { flex: 1 },
