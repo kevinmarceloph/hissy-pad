@@ -30,7 +30,8 @@ test('Esc from Search gives the caret back where it was', async ({ page }) => {
   await expect(page.locator('.pad .row textarea.text')).toHaveValue('one and two')
 
   // A line gone to from Search is selected, and the caret is not put back in the old one.
-  await page.keyboard.press('End')
+  // (On a Mac End scrolls and leaves the caret: Cmd+Right is the end of the line there.)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
   await page.keyboard.press('Enter')
   await page.keyboard.type('somewhere else')
   await page.keyboard.press('ControlOrMeta+k')

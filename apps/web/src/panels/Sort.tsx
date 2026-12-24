@@ -214,7 +214,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null
-      if (t?.closest?.('dialog')) return // the hour picker has its own keys
+      if (t?.closest?.('dialog[open]')) return // the hour picker has its own keys
       // The card's sub items are the pad's rows: a key they took (Escape out of a selection,
       // the arrows through one) is not a key for the cards.
       if (e.defaultPrevented) return
