@@ -3,6 +3,10 @@ import { afterEach, beforeEach } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { createMemoryBackend } from '@hissypad/core/hours'
 import { configureHoursBackend } from '@hissypad/state/hours'
+import { setCursorMode } from '@hissypad/state'
+
+// The web has a cursor among the lines (Normal mode), as main.tsx turns it on.
+setCursorMode(true)
 
 // Hours waits for the app to say where its rows are kept. Under test: in memory.
 configureHoursBackend(createMemoryBackend())

@@ -23,6 +23,7 @@ async function hour(page: Page, text: string, act: (picker: ReturnType<Page['get
   const row = page.locator('.pad .row').filter({ hasText: text })
   await row.locator('.text').click()
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
   await page.getByRole('button', { name: 'Put in an hour', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Pick an hour' })
   await act(picker)
@@ -94,6 +95,7 @@ test('the + carried onto Later opens a reminder for the day of the group it is d
   for (const [text, days] of [['in three', 3], ['in five', 5]] as const) {
     await page.locator('.pad .row').filter({ hasText: text }).locator('.text').click()
     await page.keyboard.press('Escape')
+    await page.keyboard.press('Space')
     await page.getByRole('button', { name: 'Later: remind me now or on a later day' }).click()
     await pickLater(page, days)
     await page.keyboard.press('Escape')

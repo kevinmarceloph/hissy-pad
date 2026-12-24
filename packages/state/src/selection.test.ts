@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { idOf } from '@hissypad/core'
 import { loadPad, usePad } from './store'
-import { clearSelection, clickSelect, edit, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
-import { cmdToggleCollapsed } from './commands'
+import { clearSelection, clickSelect, cursorTo, cursorToEdge, edit, moveCursor, setCursorMode, toggleCursor, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
+import { cmdDeleteSelection, cmdToggleCollapsed, cmdToggleDone } from './commands'
 import { resetStore } from './testing'
 
 const id = (text: string) => idOf(usePad.getState().rows, text)
@@ -111,5 +111,69 @@ describe('selection and editing', () => {
     expect(neighbor(id('A'), 1)).toBe(id('B'))
     expect(neighbor(id('A'), -1)).toBeNull()
     expect(neighbor('missing', 1)).toBeNull()
+  })
+
+  describe('Normal mode: the cursor', () => {
+    const at = () => { const c = usePad.getState().cursorId; return c ? usePad.getState().rows[c]!.text : null }
+    beforeEach(() => setCursorMode(true))
+    afterEach(() => setCursorMode(false))
+
+    it('is on the first line of a screen, and the arrows move it without selecting', () => {
+      expect(at()).toBe('A')
+      moveCursor(1)
+      moveCursor(1)
+      expect(at()).toBe('B1')
+      expect(picked()).toEqual([])
+      moveCursor(-1)
+      cursorToEdge(1)
+      expect(at()).toBe('C')
+      moveCursor(1)
+      expect(at()).toBe('C')
+      cursorToEdge(-1)
+      expect(at()).toBe('A')
+    })
+
+    it('Space selects the line under it or lets go of it, and plain arrows keep the selection', () => {
+      toggleCursor()
+      expect(picked()).toEqual(['A'])
+      moveCursor(1)
+      moveCursor(1)
+      expect(picked()).toEqual(['A'])
+      toggleCursor()
+      expect(picked()).toEqual(['A', 'B1'])
+      toggleCursor()
+      expect(picked()).toEqual(['A'])
+      clearSelection()
+      expect(at()).toBe('B1')
+      // Shift selects as it goes, from the line the cursor was on.
+      moveCursor(1, true)
+      expect(picked()).toEqual(['B1', 'B2'])
+      expect(at()).toBe('B2')
+    })
+
+    it('a command acts on the line under it with nothing selected, and on the selection with some', () => {
+      cursorTo(id('B1'))
+      expect(targets()).toEqual([id('B1')])
+      cmdToggleDone()
+      expect(usePad.getState().rows[id('B1')]!.done).toBe(true)
+      select([id('A')], id('A'))
+      cursorTo(id('C'))
+      expect(targets()).toEqual([id('A')])
+    })
+
+    it('stays where a line was when that line goes, and is on the line typed in', () => {
+      cursorTo(id('B1'))
+      cmdDeleteSelection()
+      expect(at()).toBe('B2')
+      edit(id('C'), 0)
+      expect(at()).toBe('C')
+      stopEditing()
+      expect(at()).toBe('C')
+    })
+
+    it('a platform with no cursor (the phone) has no target without a selection', () => {
+      setCursorMode(false)
+      expect(targets()).toEqual([])
+    })
   })
 })

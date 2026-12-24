@@ -87,18 +87,20 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | toolbar · / # / 1. | line type: bullet, header (bold, # bullet) or numbered |
 | Backspace at the start | join with the line above |
 | Cmd+Shift+Backspace | delete the line (children too) |
-| Esc | select the line |
+| Esc | stop typing: Normal mode, the cursor on the line (not selected) |
 | paste multi-line text | becomes nested lines (indentation kept) |
 
-| with lines selected | |
+| not typing: the cursor on a line (Normal mode), or lines selected (Select mode) | |
 |---|---|
-| Up / Down, Shift+Up / Shift+Down | move / extend the selection |
-| Enter | edit |
-| Tab, Alt+Enter, Alt+Shift+Enter, Alt+arrows, Cmd+Enter, Cmd+., Cmd+Shift+7 | as above, on the whole selection |
+| Up / Down, Home / End | move the cursor; the selection stays |
+| Space | select the line under the cursor, or let go of it |
+| Shift+Up / Shift+Down | select lines as the cursor moves |
+| Enter | type in the line under the cursor |
+| Tab, Alt+Enter, Alt+Shift+Enter, Alt+arrows, Cmd+Enter, Cmd+., Cmd+Shift+7 | as above, on the selection, or on the line under the cursor with none |
 | Backspace / Delete | archive (to the Archive panel) |
 | Cmd+C / Cmd+X / Cmd+V | copy as outline / cut / paste after |
 | Cmd+A | select all |
-| Esc | clear |
+| Esc | let go of the selection; the cursor stays |
 
 | top bar | |
 |---|---|

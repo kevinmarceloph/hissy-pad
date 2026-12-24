@@ -204,6 +204,10 @@ kbd {
 .row.card-last, .row.card-only { border-bottom-width: 1px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 0.7rem; margin-bottom: 0.7rem; box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.4); }
 .row.is-selected { background: var(--accent-soft); }
 .row.is-selected-child { background: var(--accent-faint); }
+/* The cursor (Normal mode): the keyboard's place, a bar at the line's left edge. A shape of
+   its own, so it reads apart from a selected line's ground without resting on color, and
+   both can be on one line. Drawn once a key has been pressed (html.has-keys, main.tsx). */
+.has-keys .row.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
 .row .bullet {
   grid-column: 1;
   grid-row: 1;

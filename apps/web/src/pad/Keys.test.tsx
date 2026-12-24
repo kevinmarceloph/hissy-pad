@@ -113,7 +113,7 @@ describe('keys while editing a line', () => {
     expect(texts()).toBe('~a')
   })
 
-  it('Enter with text selected replaces it with the split; Esc selects the line; arrows cross lines', async () => {
+  it('Enter with text selected replaces it with the split; Esc leaves the cursor on the line; arrows cross lines', async () => {
     const user = userEvent.setup()
     await mount('hello\nb')
     const ta = await editLine('hello')
@@ -124,8 +124,10 @@ describe('keys while editing a line', () => {
     expect(usePad.getState().editing?.id).toBe(id('b'))
     await user.keyboard('{ArrowUp}')
     expect(usePad.getState().editing?.id).toBe(id('lo'))
+    // Insert mode back to Normal: the cursor is on the line and nothing is selected.
     await user.keyboard('{Escape}')
-    expect(picked()).toEqual(['lo'])
+    expect(picked()).toEqual([])
+    expect(usePad.getState().cursorId).toBe(id('lo'))
     expect(usePad.getState().editing).toBeNull()
   })
 
@@ -166,13 +168,26 @@ describe('keys with lines selected', () => {
   it('arrows step and Shift extends; Tab, Alt+arrows, Cmd+Enter, Cmd+. and Cmd+Shift+7 act on the selection', async () => {
     const user = userEvent.setup()
     await mount('a\nb\n  b1\nc')
+    // A plain arrow moves the cursor and leaves the selection; Space selects under it.
     pick('a')
     await user.keyboard('{ArrowDown}')
-    expect(picked()).toEqual(['b'])
-    await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+    expect(picked()).toEqual(['a'])
+    expect(usePad.getState().cursorId).toBe(id('b'))
+    await user.keyboard('{ArrowDown}')
+    await user.keyboard(' ')
+    expect(picked()).toEqual(['a', 'b1'])
+    await user.keyboard(' ')
+    expect(picked()).toEqual(['a'])
+    // Esc: back to Normal mode, the cursor where it was.
+    await user.keyboard('{Escape}')
+    expect(picked()).toEqual([])
+    expect(usePad.getState().cursorId).toBe(id('b1'))
+    // Shift selects as the cursor goes, from the line it was on.
+    await user.keyboard('{ArrowUp}{Shift>}{ArrowDown}{/Shift}')
     expect(picked()).toEqual(['b', 'b1'])
-    await user.keyboard('{ArrowUp}')
-    expect(picked()).toEqual(['b'])
+    await user.keyboard('{Escape}{ArrowUp}')
+    expect(usePad.getState().cursorId).toBe(id('b'))
+    // In Normal mode a command acts on the line under the cursor.
     await user.keyboard('{Control>}.{/Control}')
     expect(usePad.getState().rows[id('b')]!.collapsed).toBe(true)
     await user.keyboard('{Control>}.{/Control}')
@@ -223,8 +238,8 @@ describe('keys with lines selected', () => {
     pick('b')
     await user.keyboard('{Control>}x{/Control}')
     expect(texts()).toBe('a\n  a1\np\n  q')
-    usePad.setState({ selection: [] })
+    usePad.setState({ selection: [], cursorId: null })
     fireEvent.paste(window, { clipboardData: { getData: () => 'ignored' } })
-    expect(texts()).toBe('a\n  a1\np\n  q') // nothing selected: the paste is left alone
+    expect(texts()).toBe('a\n  a1\np\n  q') // nothing selected, no cursor: the paste is left alone
   })
 })

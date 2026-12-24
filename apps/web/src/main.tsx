@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater, setCaretReader } from '@hissypad/state'
+import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater, setCaretReader, setCursorMode } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
@@ -42,6 +42,11 @@ setClipboardReader(readClipboard)
 setCaretReader(caretNow)
 watchCaret()
 watchDialogs()
+// Normal mode: the keyboard has a cursor among the lines. It is drawn once a key is pressed
+// and put away again by a touch, so a phone's browser never shows it.
+setCursorMode(true)
+window.addEventListener('keydown', () => document.documentElement.classList.add('has-keys'), true)
+window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') document.documentElement.classList.remove('has-keys') }, true)
 setImageSharer(shareImage)
 setSyncTriggers((kick) => {
   window.addEventListener('online', kick)
