@@ -17,7 +17,7 @@ import { cmdPickSlot } from '@hissypad/state/hours'
 import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
 import { useDrag } from './useDrag'
-import { dayNow, forceSync, headKey, laterShown } from '@hissypad/state'
+import { dayNow, everythingShown, forceSync, headKey, laterShown } from '@hissypad/state'
 import { MOD } from '../platform/os'
 
 // The placeholder row of a + drag, in the displayed list.
@@ -31,7 +31,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // In an hour the lines are lifted out of their lists: their numbers are the ones they have at home.
   // (The table as the hour reads it: its archived lines alive, so they keep their numbers too.)
   // The same in Later, whose lines are lifted out of their pads.
-  const home = usePad((s) => { const slot = shownSlot(s); return slot !== null ? slotShown(s.all, slot).table : laterShown(s) ? s.all : null })
+  const home = usePad((s) => { const slot = shownSlot(s); return slot !== null ? slotShown(s.all, slot).table : laterShown(s) || everythingShown(s) ? s.all : null })
   // The Archive in place of the pad: a heading where the day of archiving changes, no way
   // to add a line from nothing, and no drag (its order is the order things were archived in).
   const arch = usePad(archiveOnScreen)
@@ -49,7 +49,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // (The Inbox's bottom section folds the same way.)
   // (Later's groups fold too, each by itself: a day ahead starts folded.)
   const turned = usePad((s) => (s.later ? s.laterTurned : null))
-  const held = (folded.length > 0 || turned !== null) ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
+  // (All Items' pads fold too, each by itself.)
+  const everyFolded = usePad((s) => (s.everything ? s.everythingFolded : null))
+  const held = (folded.length > 0 || turned !== null || everyFolded !== null) ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
 
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(rows)
@@ -65,7 +67,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     return { index, visible: ids.map((id) => ({ id, depth: depth.get(id) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
     // (A day's view leaves out the rows of its folded sections: visibleIds.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, home, folded, turned, dayShown, held])
+  }, [rows, home, folded, turned, everyFolded, dayShown, held])
 
   const selectedSet = useMemo(() => new Set(selection), [selection])
   // Descendants of a selected line come along with it (move, cut, delete), so they get a
@@ -354,7 +356,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   // In a day's view (Today, in Hours): its headings, each before the row it goes over, or
   // after the last row (a folded section with nothing shown under it). A press folds or opens.
   // In the Inbox as itself: the heading of its bottom section, the lines with a time.
-  const sections = useMemo(() => dayHeads({ ...usePad.getState(), rows }), [dayShown, rows, folded, turned, held])
+  const sections = useMemo(() => dayHeads({ ...usePad.getState(), rows }), [dayShown, rows, folded, turned, everyFolded, held])
   // (In Later the same list has its groups' headings, Now and each day ahead, and Recurring.)
   const laterOn = usePad((s) => laterShown(s))
   // The + carried under a heading (the top of a section of Today or Later): the headings of
@@ -369,7 +371,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   }, [drag?.add, drag?.target, drag?.into, displayed, sections])
   const onHead = (h: { section: string; group?: string }) => cursorId === `head:${headKey(h as Parameters<typeof headKey>[0])}` && cursorMode()
   const headsOver = (id: string | null) => (carried && id === NEW_ROW ? carried.over : carried && id === carried.nextId ? carried.under : sections?.get(id))
-  const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, displayed, rows])
+  const everyOn = usePad((s) => everythingShown(s))
+  const pinEnd = useMemo(() => ((embedded && !sections) || arch || laterOn || everyOn ? null : pinDivider(displayed, rows)), [embedded, sections, arch, laterOn, everyOn, displayed, rows])
   // In an open hour (Hours' one-hour screen): the current item (the first line not done) and what is under it, as a card.
   const hourOpen = usePad((s) => (s.zoomId === null ? s.slotId : null))
   const table = usePad((s) => s.all)

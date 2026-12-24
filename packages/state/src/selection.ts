@@ -1,9 +1,9 @@
 // What is selected and what is being edited, in the pad shown. Selection is a list of
 // row ids in visible order with an anchor (where a shift-range starts) and a focus (where
 // it ends); editing is one row id with a caret.
-import { buildIndex, childrenOf, isLive, setCollapsed, type SectionHead } from '@hissypad/core'
+import { buildIndex, childrenOf, groupPad, isLive, setCollapsed, type SectionHead } from '@hissypad/core'
 import { log } from './log'
-import { apply, cmdFoldLater, cmdFoldSection, dayHeads, headKey, inSortMode, unfoldedIds, usePad, type Caret, type PadState } from './store'
+import { apply, cmdFoldEverything, cmdFoldLater, cmdFoldSection, dayHeads, headKey, inSortMode, unfoldedIds, usePad, type Caret, type PadState } from './store'
 
 const get = () => usePad.getState()
 const set = usePad.setState
@@ -203,7 +203,8 @@ export function cursorHead(s: PadState = get()): SectionHead | null {
   return null
 }
 function foldHead(h: SectionHead, on: boolean) {
-  if (h.group !== undefined) cmdFoldLater(h.group, on)
+  if (h.group !== undefined && groupPad(h.group) !== undefined) cmdFoldEverything(h.group, on)
+  else if (h.group !== undefined) cmdFoldLater(h.group, on)
   else cmdFoldSection(h.section, on)
 }
 

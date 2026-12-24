@@ -17,7 +17,7 @@ import {
 import { cmdLineToPad } from './pads'
 import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
 import { clearSelection, stopEditing, targets } from './selection'
-import { archiveShown, focusShown, usePad } from './store'
+import { archiveShown, everythingShown, focusShown, usePad } from './store'
 import { cmdToggleFocus } from './focus'
 import { cmdClearLater, cmdPickBoomerang } from './boomerang'
 import { cmdShareImage } from './shareImage'
@@ -58,7 +58,7 @@ export function lineAbilities(
   // still the selection while the hour's view no longer holds it.
   const tops = topmost(index, ids).filter((id) => rows[id] !== undefined)
   const set = new Set(tops)
-  const pads = !hour && !zoomed && !archive
+  const pads = !hour && !zoomed && !archive && !everythingShown()
   const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused }
   let open = false
   let unpinned = false

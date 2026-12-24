@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, sortRootScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
+import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -30,7 +30,7 @@ import { CARD_EVENT } from '../platform/mac'
 
 // The address says where the app is (core/spot.ts): the mode, the pad, the hour. A link, a
 // bookmark and a reload open the same screen, and the browser's Back goes through them.
-const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', search: 'pad', focus: 'pad', doing: 'doing', sort: 'sort', deleted: 'deleted', settings: 'settings' }
+const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', all: 'pad', search: 'pad', focus: 'pad', doing: 'doing', sort: 'sort', deleted: 'deleted', settings: 'settings' }
 // In a browser a place is the address's path (/pad/inbox) since 2026-12-15 (Kevin: "No more
 // fragments"); after the # it was for two days, and such a link still opens: the # is read
 // first, then written away. The Mac app keeps the #: its page is a file the shell serves
@@ -43,14 +43,14 @@ const addressIs = (spot: Spot): boolean => (inPath() ? location.pathname === spo
 const spotAtStart = spotInAddress
 // With no sidebar the Pads mode is two screens (Kevin, 2026-12-10): the list of pads (#pads),
 // then a pad (#pad/…). With the sidebar the list is the sidebar, and both addresses are the pad.
-const listFor = (place: Spot | null): boolean => !(place && (place.to === 'pad' || place.to === 'archive' || place.to === 'line' || place.to === 'focus'))
+const listFor = (place: Spot | null): boolean => !(place && (place.to === 'pad' || place.to === 'archive' || place.to === 'all' || place.to === 'line' || place.to === 'focus'))
 // What the address changes without a step of the browser's history, for this long after the
 // app took a place from it (a link, Back): whatever settles then is still that same step.
 const SETTLE_MS = 300
 // How long after G its letter is still a place to go.
 const GO_MS = 1500
 type Hour = { day: string; hour: number }
-const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', deleted: 'Deleted', settings: 'Settings', doing: 'Focus' }
+const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus' }
 
 // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12): the
 // shell is not mounted, so no key, address or timer of it runs on rows that are about to change.
@@ -128,10 +128,10 @@ function Shell() {
     if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'settings') return { to: v }
     if (v === 'sort') {
       const scope = sortRootScope()
-      return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
+      return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
     }
     if (!wide.current && listed.current) return { to: 'pads' }
-    return archiveShown(s) ? { to: 'archive' } : { to: 'pad', pad: s.padId }
+    return archiveShown(s) ? { to: 'archive' } : everythingShown(s) ? { to: 'all' } : { to: 'pad', pad: s.padId }
   }
   // The address follows the app: written after every render that moved it. A step of the
   // browser's history for each place, so Back goes to the screen before; none for the hours
@@ -143,6 +143,7 @@ function Shell() {
   usePad((s) => s.later)
   usePad((s) => s.laterPart)
   usePad(archiveShown)
+  usePad(everythingShown)
   // A few lines alone on the screen, as a dialog: not the Focus view's own, which are the page.
   const focusing = usePad((s) => focusShown(s) && !s.doing)
   usePad(doingShown)
@@ -183,7 +184,7 @@ function Shell() {
       shown.current = next
       setViewState(next)
     }
-    const asItself = s.dayId === null && s.slotId === null && !s.later && !s.archive && s.zoomId === null
+    const asItself = s.dayId === null && s.slotId === null && !s.later && !s.archive && !s.everything && s.zoomId === null
     const pad = (id: PadId): boolean => (s.padId === id && asItself) || openPad(id)
     switch (place.to) {
       case 'hours':
@@ -205,12 +206,16 @@ function Shell() {
           showToast('That pad is not on this device.')
           setListing(true)
         } else {
-          if (place.pad === undefined && s.archive) openPad(s.padId)
+          if (place.pad === undefined && (s.archive || s.everything)) openPad(s.padId)
           setListing(false)
         }
         return mode('pad')
       case 'archive':
         openArchive()
+        setListing(false)
+        return mode('pad')
+      case 'all':
+        openEverything()
         setListing(false)
         return mode('pad')
       case 'line':
@@ -220,6 +225,7 @@ function Shell() {
         return mode(home())
       case 'sort':
         if (place.day) return cmdSortBegin({ kind: 'day' })
+        if (place.all) return cmdSortBegin({ kind: 'everything' })
         if (place.pad !== undefined && !pad(place.pad)) {
           showToast('That pad is not on this device.')
           setListing(true)
@@ -341,7 +347,7 @@ function Shell() {
     // Whatever opens a pad, the Archive or a line of one (a new pad, an import, a jump to a
     // line) leaves the list of pads for it.
     // Not while the rows load: that is the pad the device was on, not a pad asked for.
-    if (was.load === 'ready' && (s.padId !== was.padId || archiveShown(s) !== archiveShown(was) || (s.reveal?.n !== was.reveal?.n && !s.reveal?.soft))) setListing(false)
+    if (was.load === 'ready' && (s.padId !== was.padId || archiveShown(s) !== archiveShown(was) || everythingShown(s) !== everythingShown(was) || (s.reveal?.n !== was.reveal?.n && !s.reveal?.soft))) setListing(false)
   }), [])
 
   // Future and Remind are views only with the sidebar. A window made narrow on one, or a
