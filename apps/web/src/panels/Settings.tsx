@@ -3,9 +3,9 @@
 // MenuScreen.tsx): groups of rows, each a name and what it is for. A row that opens a
 // dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
 // event, app/TopBar.tsx), since the dialogs live there.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SITE as SITE_URL } from '@hissypad/core'
-import { cmdClearWelcome, logEnabled, SYNC_PRICE, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
+import { cmdClearWelcome, cmdFullRefresh, logEnabled, SYNC_PRICE, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
@@ -24,6 +24,7 @@ const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, {
 // opened from.
 export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => void; onFresh: () => void; onClose: () => void }) {
   const theme = useTheme((s) => s.theme)
+  const here = isMacApp() ? 'this Mac' : 'this browser'
   const who = usePad((s) => s.session?.user.email ?? null)
   const signedIn = usePad((s) => s.session !== null)
   // Fresh start needs something in the open pad to pick from.
@@ -35,6 +36,16 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
   const clearWelcome = () => {
     const n = cmdClearWelcome()
     showToast(`Cleared the welcome: ${n} ${n === 1 ? 'line' : 'lines'}. They are under Deleted.`)
+  }
+
+  // Refresh from the server: the whole account read again (state's cmdFullRefresh). It can
+  // take a while on a large account, so the row says it is at work and takes no second press.
+  const [refreshing, setRefreshing] = useState(false)
+  const fullRefresh = () => {
+    setRefreshing(true)
+    void cmdFullRefresh()
+      .then((how) => showToast(how === 'failed' ? 'Could not read everything from the server. Try again when you are online.' : `Refreshed: ${here} has the server's copy of everything.`))
+      .finally(() => setRefreshing(false))
   }
 
   const row = (label: string, says: string, onClick: () => void, disabled = false) => (
@@ -52,8 +63,6 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       <div className="settings-card">{children}</div>
     </section>
   )
-  const here = isMacApp() ? 'this Mac' : 'this browser'
-
   return (
     <section className="settings" aria-labelledby="settings-title">
       <div className="archive-top">
@@ -93,6 +102,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       </>)}
       {(syncEnabled || logEnabled()) && group('Account', <>
         {syncEnabled && signedIn && PADDLE_KEYS && row('Sync…', `Your subscription: ${SYNC_PRICE} after 30 free days`, () => ask('sync'))}
+        {syncEnabled && signedIn && row(refreshing ? 'Refreshing…' : 'Refresh from the server', `Reads your whole account again, for when ${here} and another device disagree. Nothing you typed is lost`, fullRefresh, refreshing)}
         {syncEnabled && signedIn && row('Connect an AI…', 'Let Claude or another AI app read your lines as context, and see the sites you connected', () => ask('connect'))}
         {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}
         {syncEnabled && signedIn && row('Devices…', 'Where this account is signed in. Sign a lost or old device out, which also empties it', () => ask('devices'))}

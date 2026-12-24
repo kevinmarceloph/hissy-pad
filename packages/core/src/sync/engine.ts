@@ -68,6 +68,10 @@ const host = globalThis as unknown as {
 
 export interface SyncEngine {
   sync(): Promise<void>
+  // Read every row of the account again, as a new PULL_EPOCH would have this device do, and
+  // take the server's copy of whatever this device holds differently under the same stamp.
+  // Nothing made here is lost: a row changed here since has a later stamp and is pushed.
+  reread(): Promise<void>
   requestSync(): void
   start(): void
   stop(): void
@@ -99,7 +103,13 @@ export const CURSOR_KEY = 'sync.cursor'
 // `later_rank` beside them (a reminder stays in its pad): the same as 10.
 // 15: 2026-12-10. The `slot_rank` column (an hour and Today keep their own order), the same as 3-9.
 // 16: 2026-12-23. The `checkbox` column (a bullet with a box to tick), the same again.
-export const PULL_EPOCH = '16'
+// 17: 2026-12-24. No column: the re-reads of 13 to 16 repaired nothing in a browser or the
+// Mac app. A build that learned a column wrote every stored row back as dirty when it loaded
+// (the store's loadPad), in the very sync that read everything again, and a dirty row of the
+// server's stamp is left alone here: two Macs kept pads without the icons a script gave them
+// on 2026-12-09. The load no longer marks those rows dirty, so this re-read is the first that
+// can repair them.
+export const PULL_EPOCH = '17'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
@@ -116,6 +126,9 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   let debounce: unknown = null
   let interval: unknown = null
   let stopped = true
+  // Asked for by reread(): the next pull reads everything, as under a new epoch. Kept until
+  // a pull has gone through, so one that fails is read whole again.
+  let whole = false
 
   // A periodic sync as a safety net for a missed realtime event or a long sleep.
   function schedulePeriodic() {
@@ -150,7 +163,8 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   }
 
   async function pullNew(): Promise<void> {
-    const repull = (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH
+    const asked = whole
+    const repull = asked || (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH
     const stored = repull ? null : await o.local.getMeta(CURSOR_KEY)
     let since = stored === null ? null : new Date(Date.parse(stored) - slack).toISOString()
     let newest = stored
@@ -194,6 +208,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
     }
     if (newest !== null && newest !== stored) await o.local.setMeta(CURSOR_KEY, newest)
     if (repull) await o.local.setMeta(EPOCH_KEY, PULL_EPOCH)
+    if (asked) whole = false
   }
 
   async function runOnce(): Promise<void> {
@@ -237,6 +252,10 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
 
   return {
     sync,
+    reread() {
+      whole = true
+      return sync()
+    },
     requestSync,
     start() {
       stopped = false

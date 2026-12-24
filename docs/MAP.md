@@ -100,7 +100,7 @@ The app without a screen. Zustand for the store, plain functions for everything 
 | `watch.ts` | when the phone should hand the Apple Watch a sign-in, and how long to wait before trying again |
 | `floor.ts` | what the server requires of a build, the apps' side: `checkFloor` (the floor read and kept), `blocked()` and `useGate` (a build under it), the platform's updater (`setUpdater`, `bootUpdate`, `bringUpdate`), `configureBuild` |
 | `moved.ts` | when a page at the site's old address may send its visitor on: `moveAnswer` (signed in and synced, or signed out with only the welcome sample), `MOVED_NOTE` |
-| `sync.ts` | wires the engine to the store and to Supabase auth; `refresh`, `forceSync`, the status line (`syncLine`); the welcome sample forgotten on a sign-in (`dropUntouchedSeed`) and `joining`, the wait for a sign-in's first sync (drawn by the web's `app/Joining.tsx` and the phone's `ui/Joining.tsx`) |
+| `sync.ts` | wires the engine to the store and to Supabase auth; `refresh`, `forceSync`, `cmdFullRefresh` (Settings > Refresh from the server: the whole account read again), the status line (`syncLine`); the welcome sample forgotten on a sign-in (`dropUntouchedSeed`) and `joining`, the wait for a sign-in's first sync (drawn by the web's `app/Joining.tsx` and the phone's `ui/Joining.tsx`) |
 | `remote.ts` | the `Remote` the engine talks to, over Supabase |
 | `log.ts` | the debug log (`?debug=1`) |
 | `report.ts` | crash reports' gate: `configureReports`, `setReportsOn` (only a signed-in device sends), `reportError` |

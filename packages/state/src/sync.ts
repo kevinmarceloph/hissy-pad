@@ -7,7 +7,7 @@ import { createSupabaseRemote } from './remote'
 import { clock, forgetSeed, getLocalStore, persist, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, unlooped, usePad } from './store'
 import { log, rowBrief } from './log'
 import { SAMPLE_TEXTS } from './sample'
-import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hours'
+import { hoursSynced, refreshHours, rereadHours, startHoursSync, stopHoursSync } from './hours'
 import { deliverBoomerangs } from './boomerang'
 import { setSyncPlan, syncPaused, syncStatus, type SyncStatus as Plan } from './billing'
 import { blocked, bootUpdate, bringUpdate, checkFloor, clearBlock } from './floor'
@@ -278,6 +278,21 @@ export function refresh(): Promise<void> {
   // The hours tables sync beside the pad's rows; one pull refreshes both. Then whatever is
   // due on a boomerang comes back, the day start being one of the settings just pulled.
   return Promise.all([engine?.sync() ?? Promise.resolve(), refreshHours()]).then(() => deliverBoomerangs().catch(() => 0)).then(() => undefined)
+}
+
+// Settings > Refresh from the server: read the whole account again and take the server's copy
+// of whatever this device holds differently without knowing it (Kevin, 2026-12-24: "a full
+// refresh button so future users have a remedy", after two Macs kept pads without their icons
+// for two weeks). What a new PULL_EPOCH does once for every device, asked for by hand.
+// Nothing made here is lost: a change that has not been sent has a later stamp, stays and is
+// pushed in the same round. Answers how it went, for the row to say: 'local' with no account.
+export async function cmdFullRefresh(): Promise<'done' | 'failed' | 'local'> {
+  log('sync:reread', { engine: engine !== null })
+  const mine = engine
+  if (!mine) return 'local'
+  await Promise.all([mine.reread(), rereadHours()])
+  await deliverBoomerangs().catch(() => 0)
+  return mine.status().state === 'error' ? 'failed' : 'done'
 }
 
 // Follow auth: a session starts the engine for that user, sign-out stops it.
