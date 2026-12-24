@@ -1831,7 +1831,7 @@ Not done: the watch's Siri (it only knows the Inbox; a change to the watch); a r
 
 Kevin: on a desktop the whole app is to work by keyboard, and the keyboard never loses its place. The plan he agreed to (the project's doc "Full keyboard navigation plan"), all of it before launch:
 
-- **Three modes** wherever lines are shown. Normal is the default: a cursor on a line (a bar at its left edge), nothing selected; letters are commands on that line. Select: lines selected, the cursor still there; Space selects the line under the cursor or lets go of it, plain arrows move the cursor and keep the selection (into sub items too), Esc goes back to Normal. Insert: a caret in a line; Esc goes to Normal on that line, not selected.
+- **Three modes** wherever lines are shown. Normal is the default: a cursor on a line (a chevron pointing at it from the left, since 2026-12-25; a bar at its left edge before), nothing selected; letters are commands on that line. Select: lines selected, the cursor still there; Space selects the line under the cursor or lets go of it, plain arrows move the cursor and keep the selection (into sub items too), Esc goes back to Normal. Insert: a caret in a line; Esc goes to Normal on that line, not selected.
 - A screen opens in Normal mode, on the line last used there. Whatever opens over the lines gives the mode back when it closes. Esc always steps toward Normal and does nothing there.
 - Tab stays the outline's key in the lines; F6 moves between the areas of the window.
 - A command acts on the selected lines, or on the line under the cursor with none selected. Every key is a row of the shortcuts sheet.
