@@ -2,9 +2,11 @@
 // account signed in to this browser through admin_accounts(), which answers only an
 // account in the server's `admins` table. A page of its own, no React and no store: the
 // app carries none of it, and nothing in the app links here. What it shows is in
-// accounts.ts and on the privacy page; it never shows what is in an account.
+// accounts.ts and on the privacy page; it never shows what is in an account. Under the
+// accounts is the feedback people sent from Settings (admin_feedback(), feedback.ts).
 import { supabase } from '../platform/supabase'
 import { ago, billingSaid, day, matching, providerSaid, readAccounts, syncSaid, totals, totalsSaid, type Account, type Accounts } from './accounts'
+import { feedbackHead, readFeedback, replyTo, type Feedback } from './feedback'
 import '../styles.css'
 
 try {
@@ -85,7 +87,36 @@ function row(a: Account, now: number): HTMLTableRowElement[] {
   return [tr, more]
 }
 
-function draw(list: Accounts) {
+// What people wrote in Settings > Feedback…, the newest first: who, when, the words and
+// which build they were typed in. `notes` is null where the server has no such list yet.
+function drawFeedback(notes: Feedback[] | null, now: number): HTMLElement {
+  const box = el('section', '', 'admin-feedback')
+  box.append(el('h2', feedbackHead(notes?.length ?? 0)))
+  if (notes === null) box.append(el('p', 'Could not read the feedback.', 'admin-billing'))
+  else if (notes.length === 0) box.append(el('p', 'None yet. It comes from Settings > Feedback….', 'admin-billing'))
+  else {
+    for (const f of notes) {
+      const item = el('article')
+      const who = el('p', '', 'admin-who')
+      const to = replyTo(f)
+      if (to) {
+        const a = el('a', f.email)
+        a.href = to
+        who.append(a)
+      } else who.append(el('span', '(no email)'))
+      const at = el('time', ago(f.createdAt, now))
+      at.dateTime = f.createdAt
+      at.title = new Date(f.createdAt).toLocaleString('en-US')
+      who.append(at)
+      item.append(who, el('p', f.message, 'admin-said'))
+      if (f.app) item.append(el('p', f.app, 'admin-app'))
+      box.append(item)
+    }
+  }
+  return box
+}
+
+function draw(list: Accounts, notes: Feedback[] | null) {
   const head = el('header', '', 'admin-head')
   head.append(el('h1', 'Accounts'))
   const sums = el('p', '', 'admin-totals')
@@ -123,11 +154,11 @@ function draw(list: Accounts) {
   filter.addEventListener('input', fill)
   fill()
 
-  const foot = el('p', 'Accounts only, never what is in one: no lines, no pads, no hours. A device with no account is not here, since the server never hears of one. ', 'admin-foot')
+  const foot = el('p', 'Accounts and the feedback they sent, never what is in one: no lines, no pads, no hours. A device with no account is not here, since the server never hears of one. ', 'admin-foot')
   const privacy = el('a', 'Privacy')
   privacy.href = '/privacy.html'
   foot.append(privacy)
-  root.replaceChildren(head, tools, table, foot)
+  root.replaceChildren(head, tools, table, drawFeedback(notes, list.now), foot)
 }
 
 async function load() {
@@ -135,7 +166,7 @@ async function load() {
   const { data: auth } = await supabase.auth.getSession()
   if (!auth.session) return say('Sign in first', 'This page reads as the account signed in to HissyPad in this browser.', { label: 'Open HissyPad', href: '/settings' })
   if (!root.hasChildNodes()) say('Accounts', 'Reading…')
-  const { data, error } = await supabase.rpc('admin_accounts')
+  const [{ data, error }, said] = await Promise.all([supabase.rpc('admin_accounts'), supabase.rpc('admin_feedback')])
   if (error) {
     // 42501: the server's word for "not yours to read".
     if (error.code === '42501') return say('Not for this account', 'This page is for whoever runs HissyPad.', { label: 'Open HissyPad', href: '/pad' })
@@ -143,7 +174,7 @@ async function load() {
   }
   const list = readAccounts(data)
   if (!list) return say('Could not read the accounts', 'The server answered with something else.')
-  draw(list)
+  draw(list, said.error ? null : readFeedback(said.data))
 }
 
 void load()

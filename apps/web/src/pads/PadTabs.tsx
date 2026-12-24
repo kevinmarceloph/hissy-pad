@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
-import { AllPadsIcon, HoursIcon, LineIcon, SortIcon } from '../app/icons'
+import { AllItemsIcon, AllPadsIcon, HoursIcon, LineIcon, SortIcon } from '../app/icons'
 
 // The fixed pads' icons: Today is the day (Hours' clock), Inbox is what is still to sort,
 // Later the lines with a reminder.
@@ -36,7 +36,9 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   // The Archive stands where the pad does: no pad's tab is the open one then.
   const inArchive = usePad(archiveShown)
   const later = usePad((s) => s.later)
-  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId, later })
+  // All Items stands there too.
+  const inEverything = usePad(everythingShown)
+  const isOpen = (p: PadItem) => !inArchive && !inEverything && isPadItemOpen(p, { padId, dayId, later })
   // The day's key is in the list's count, so the list follows the day too.
   // The hidden pads are left out until the list's "Hidden pads" entry shows them.
   const hiddenShown = useHiddenPads((h) => h.shown)
@@ -207,6 +209,10 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
             <span className="name">{hiddenLabel}</span>
           </button>
         )}
+        <button type="button" className="side-item" aria-current={side.active && inEverything ? 'page' : undefined} title="All Items: every pad's lines on one screen, pad after pad" onClick={() => side.go(openEverything)}>
+          <span className="glyph"><AllItemsIcon /></span>
+          <span className="name">{ALL_ITEMS}</span>
+        </button>
         <button type="button" className="side-item" aria-current={side.active && inArchive ? 'page' : undefined} title="The Archive: every archived line, the newest first" onClick={() => side.go(openArchive)}>
           <span className="glyph"><LineIcon icon="archive" /></span>
           <span className="name">Archive</span>
@@ -221,17 +227,17 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   }
 
   // The pad's first row, where there is no sidebar.
-  const open = inArchive ? null : pads.find(isOpen)
+  const open = inArchive || inEverything ? null : pads.find(isOpen)
   return (
     <div className="pad-head">
-      <h2>{!inArchive && <CatMark id={open?.category ?? null} />}<span className="name">{inArchive ? 'Archive' : (open?.name ?? 'Pad')}</span></h2>
+      <h2>{!inArchive && !inEverything && <CatMark id={open?.category ?? null} />}<span className="name">{inArchive ? 'Archive' : inEverything ? ALL_ITEMS : (open?.name ?? 'Pad')}</span></h2>
       {open && open.id !== null && !open.fixed && (
         <button type="button" className="tool edit" aria-label={`Rename, fold in or delete ${open.name}`} title="Rename, fold in or delete this pad" onClick={() => setSheet({ mode: 'edit', padId: open.id! })}>…</button>
       )}
       <span className="grow" />
       {/* The Archive has nothing to deal. */}
       {!inArchive && (
-        <button type="button" className="tool" aria-label="Sort" title="Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={head?.onSort}>
+        <button type="button" className="tool" aria-label="Sort" title={inEverything ? "Sort every pad's lines: one line at a time. Left for later, right for today, up for done, down to come round again" : 'Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again'} onClick={inEverything ? () => cmdSortBegin({ kind: 'everything' }) : head?.onSort}>
           <SortIcon />
         </button>
       )}

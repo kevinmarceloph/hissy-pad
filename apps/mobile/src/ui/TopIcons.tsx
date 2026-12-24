@@ -89,6 +89,20 @@ export function AllPadsIcon({ color }: { color: string }) {
   )
 }
 
+// All Items: a page with every line on it (the list's entry over the Archive's). The web's
+// AllItemsIcon, drawn with Views.
+export function AllItemsIcon({ color }: { color: string }) {
+  const line = { position: 'absolute' as const, left: 5.5, right: 5.5, height: W, borderRadius: 1, backgroundColor: color }
+  return (
+    <View style={i.box}>
+      <View style={{ position: 'absolute', left: 2, right: 2, top: 2.5, bottom: 2.5, borderRadius: 2, borderWidth: W, borderColor: color }} />
+      <View style={[line, { top: 6.5 }]} />
+      <View style={[line, { top: 9.25 }]} />
+      <View style={[line, { top: 12 }]} />
+    </View>
+  )
+}
+
 // New item: a plus.
 export function PlusIcon({ color, size = 14, stroke = W }: { color: string; size?: number; stroke?: number }) {
   return (

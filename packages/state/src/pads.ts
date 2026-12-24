@@ -4,7 +4,7 @@
 import { create } from 'zustand'
 import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
-import { apply, applyAll, archiveShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
+import { apply, applyAll, archiveShown, everythingShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -122,7 +122,8 @@ export function padKey(p: Pick<PadItem, 'id' | 'fixed'>): string {
 export function isPadItemOpen(p: Pick<PadItem, 'id' | 'fixed'>, s: Pick<ReturnType<typeof usePad.getState>, 'padId' | 'dayId'> & { later?: boolean } = usePad.getState()): boolean {
   const later = s.later ?? usePad.getState().later
   if (p.fixed === 'Later') return later && s.dayId === null
-  return p.fixed === 'Today' ? s.dayId !== null : s.dayId === null && !later && p.id === s.padId
+  // (All Items stands where the pad does: no pad is the one on screen then.)
+  return p.fixed === 'Today' ? s.dayId !== null : s.dayId === null && !later && !usePad.getState().everything && p.id === s.padId
 }
 export function openPadItem(p: Pick<PadItem, 'id' | 'fixed'>) {
   if (p.fixed === 'Today') openToday()
@@ -189,7 +190,7 @@ setOnEmptied(() => void ensureLine())
 export function ensureLine(): string | null {
   // An open hour may be empty: a line made for it would land in Today, in the hour.
   // (Nor is the Archive given one: nothing is made there from nothing.)
-  if (usePad.getState().slotId !== null || usePad.getState().archive || usePad.getState().later || focusShown()) return null
+  if (usePad.getState().slotId !== null || usePad.getState().archive || usePad.getState().later || usePad.getState().everything || focusShown()) return null
   if (Object.keys(usePad.getState().rows).length > 0) return null
   let id = ''
   apply((rows, ctx) => {
@@ -299,7 +300,7 @@ export function cmdMoveToPad(padId: PadId): number {
 // then the list started with Today and had an "Also remind me" box).
 export function moveList(s: Pick<ReturnType<typeof usePad.getState>, 'all' | 'padId' | 'slotId' | 'zoomId' | 'dayId' | 'partId' | 'archive'> & { later?: boolean } = usePad.getState()): PlaceItem[] {
   // (The focused lines too: they are of any pad, and the one that is open is not on screen.)
-  const any = shownSlot(s) !== null || s.archive || (s.later ?? usePad.getState().later) || (s.zoomId !== null && focusShown())
+  const any = shownSlot(s) !== null || s.archive || (s.later ?? usePad.getState().later) || usePad.getState().everything || (s.zoomId !== null && focusShown())
   return placeList(s.all).filter((p) => any || p.subId !== null || p.padId !== s.padId)
 }
 
@@ -310,13 +311,13 @@ export function cmdMoveTo(place: Place): number {
   // In an open hour, a day or a category's view the lines come from any pad, the open one included.
   // In the Archive a move is the way out: the lines come back alive, at the top of the place.
   const archived = archiveShown()
-  if (!isPlace(all, place) || (shownSlot() === null && !archived && !laterShown() && !focusShown() && place.subId === null && place.padId === current)) return 0
+  if (!isPlace(all, place) || (shownSlot() === null && !archived && !laterShown() && !everythingShown() && !focusShown() && place.subId === null && place.padId === current)) return 0
   const index = buildIndex(rows)
   const ids = topmost(index, targets()).filter((id) => place.subId === null || (id !== place.subId && rows[id]?.parentId !== place.subId))
   if (ids.length === 0) return 0
   // In a pad as itself the move waits for the focus to leave: the lines stay under the hand,
   // drawn where they were with a chip that says where they went (the store's `holds`).
-  const waits = shownSlot() === null && !archived && !laterShown() && usePad.getState().zoomId === null
+  const waits = shownSlot() === null && !archived && !laterShown() && !everythingShown() && usePad.getState().zoomId === null
   if (!waits) stopEditing()
   const n = countOf(ids.flatMap((id) => [id, ...descendantIds(index, id)]), rows)
   // Time and pad are two things (Kevin, 2026-12-10): a move to a place changes where the

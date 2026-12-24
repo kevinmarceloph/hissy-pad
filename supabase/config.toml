@@ -441,3 +441,8 @@ verify_jwt = false
 # and by the app with a session's token. The function checks either itself.
 [functions.paddle]
 verify_jwt = false
+
+# Feedback's email (functions/feedback) is called by the app with a session's token, which
+# the function checks itself.
+[functions.feedback]
+verify_jwt = false

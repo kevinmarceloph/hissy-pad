@@ -3,11 +3,11 @@
 // is the heading drawn before the first row of each group; the first one also carries the
 // section's name. The same as the web's (apps/web/src/pad/Boomerangs.tsx).
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
-import { cmdFoldLater, cmdFoldSection, cmdSortBegin, sectionSortScope } from '@hissypad/state'
-import { SortMark } from '@hissypad/ui'
+import { dueLabel, FOREVER, groupPad, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
+import { cmdFoldEverything, cmdFoldLater, cmdFoldSection, cmdSortBegin, padName, sectionSortScope, usePad } from '@hissypad/state'
+import { CategoryBadge, SortMark } from '@hissypad/ui'
 import { dayOf } from '@hissypad/core/hours'
-import { hoursIfOpen } from '@hissypad/state/hours'
+import { hoursIfOpen, useLineCategory } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { GUTTER, LINE, serif, type Theme } from '../theme'
 
@@ -17,6 +17,8 @@ import { GUTTER, LINE, serif, type Theme } from '../theme'
 // as the web's. Sort at its right deals the section's lines one card at a time (Kevin,
 // 2026-12-16; Recurring has none).
 export function SectionHead({ head, theme }: { head: Head; theme: Theme }) {
+  const pad = head.group === undefined ? undefined : groupPad(head.group)
+  if (pad !== undefined) return <PadGroupHead head={head} group={head.group!} padId={pad} theme={theme} />
   if (head.group !== undefined) return <GroupHead head={head} group={head.group} theme={theme} />
   const title = SECTION_TITLE[head.section]
   const scope = sectionSortScope(head)
@@ -66,6 +68,29 @@ function GroupHead({ head, group, theme }: { head: Head; group: string; theme: T
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Sort ${title}`} onPress={() => cmdSortBegin({ kind: 'later', group })} hitSlop={10} style={({ pressed }) => [s.sort, { opacity: pressed ? 0.5 : 1 }]}>
         <SortMark color={theme.inkMute} />
+      </Pressable>
+    </View>
+  )
+}
+
+// One pad's lines in All Items (Kevin, 2026-12-24): the pad's name with its icon and how many
+// lines it has there. A tap folds it away or opens it. The same as the web's.
+function PadGroupHead({ head, group, padId, theme }: { head: Head; group: string; padId: PadId; theme: Theme }) {
+  const title = usePad((st) => padName(st.all, padId))
+  const look = useLineCategory(padId)
+  return (
+    <View style={[s.wrap, s.first, s.group, { borderTopColor: theme.rule }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`}
+        accessibilityState={{ expanded: !head.folded }}
+        onPress={() => cmdFoldEverything(group)}
+        hitSlop={{ top: 8, bottom: 8 }}
+        style={[s.head, s.grow]}>
+        <Text style={[s.fold, { color: theme.inkSoft }]}>{head.folded ? '▸' : '▾'}</Text>
+        {look && <CategoryBadge category={look} size={18} />}
+        <Text style={[s.title, { color: theme.inkSoft }]}>{title}</Text>
+        <Text style={[s.count, { color: theme.inkMute }]}>{head.count}</Text>
       </Pressable>
     </View>
   )
