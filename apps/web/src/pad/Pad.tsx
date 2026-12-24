@@ -168,7 +168,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement
-      const inField = t.closest?.('textarea, input, [contenteditable="true"], dialog:not(.create):not(.focus)')
+      // An open dialog has its own keys. A closed one still has the focus for a moment after
+      // Esc, until it is taken off the page: a key pressed then is the lines' (2026-12-25).
+      const inField = t.closest?.('textarea, input, [contenteditable="true"], dialog[open]:not(.create):not(.focus)')
       const mod = e.metaKey || e.ctrlKey
       // Cmd+S: swallow the browser's save dialog and sync now instead.
       if (mod && e.key.toLowerCase() === 's') {
@@ -337,16 +339,29 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     }
     function onPaste(e: ClipboardEvent) {
       const t = e.target as HTMLElement
-      if (t.closest?.('textarea, input, dialog:not(.create):not(.focus)')) return
+      if (t.closest?.('textarea, input, dialog[open]:not(.create):not(.focus)')) return
       if (targets().length === 0) return
       const text = e.clipboardData?.getData('text/plain') ?? ''
       if (!text) return
       e.preventDefault()
       cmdPasteAfterSelection(text)
     }
+    // The Mac app's Line and Go menus (apps/mac) arrive as the event its File menu sends:
+    // `line:` and an action's id, `line:move`, `line:type`, and `find`.
+    function onMenu(e: Event) {
+      if (document.querySelector('dialog[open]')) return
+      const what = (e as CustomEvent<string>).detail
+      if (what === 'find') return setFinding(true)
+      if (typeof what !== 'string' || !what.startsWith('line:') || targets().length === 0) return
+      const id = what.slice(5)
+      if (id === 'move' || id === 'type') setMenu(id)
+      else runLineAction(id)
+    }
+    window.addEventListener('hissypad:menu', onMenu)
     window.addEventListener('keydown', onKey)
     window.addEventListener('paste', onPaste)
     return () => {
+      window.removeEventListener('hissypad:menu', onMenu)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('paste', onPaste)
     }

@@ -224,6 +224,22 @@ describe('keys with lines selected', () => {
     expect(usePad.getState().editing).toMatchObject({ id: id('c'), caret: 'end' })
   })
 
+  // After Esc a closed dialog still has the focus until it is taken off the page (seen in
+  // Chrome on a Mac, 2026-12-25): a key pressed then is the lines', as an open dialog's is not.
+  it('a key that lands on a closed dialog acts on the lines; on an open one it does not', async () => {
+    await mount('a\nb\nc')
+    const dialog = document.createElement('dialog')
+    document.body.append(dialog)
+    pick('b')
+    dialog.setAttribute('open', '')
+    fireEvent.keyDown(dialog, { key: 'Delete' })
+    expect(texts()).toBe('a\nb\nc')
+    dialog.removeAttribute('open')
+    fireEvent.keyDown(dialog, { key: 'Delete' })
+    expect(texts()).toBe('a\nc')
+    dialog.remove()
+  })
+
   it('Cmd+C copies the outline, Cmd+X cuts it, and a paste lands after the selection', async () => {
     const user = userEvent.setup()
     setClipboard(copyText) // main.tsx does this in the real app

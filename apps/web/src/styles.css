@@ -204,9 +204,10 @@ kbd {
 .row.card-last, .row.card-only { border-bottom-width: 1px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 0.7rem; margin-bottom: 0.7rem; box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.4); }
 .row.is-selected { background: var(--accent-soft); }
 .row.is-selected-child { background: var(--accent-faint); }
-/* The cursor (Normal mode): the keyboard's place, a bar at the line's left edge. A shape of
-   its own, so it reads apart from a selected line's ground without resting on color, and
-   both can be on one line. Drawn once a key has been pressed (html.has-keys, main.tsx). */
+/* The cursor (Normal mode): the keyboard's place, a chevron pointing at the line from its
+   left, before the bullet (a bar at the left edge until 2026-12-25). A shape of its own, so
+   it reads apart from a selected line's ground without resting on color, and both can be on
+   one line. Drawn once a key has been pressed (html.has-keys, main.tsx). */
 /* "/": the field that finds a line on this screen, at the foot of the window. */
 .find {
   position: fixed; z-index: 6;
@@ -232,8 +233,21 @@ dialog.import.keymenu .keymenu-none { cursor: default; }
 .find-mark { color: var(--accent); font-weight: 600; }
 .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .find-said { color: var(--ink-soft); font-size: 0.85rem; white-space: nowrap; }
-.has-keys .row.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
-.has-keys .section-head.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
+.has-keys .row.is-cursor::before, .has-keys .section-head.is-cursor h2::before {
+  content: ''; position: absolute; width: 8px; height: 12px; pointer-events: none;
+  background: var(--accent);
+  -webkit-mask: var(--cursor-mask) center / contain no-repeat; mask: var(--cursor-mask) center / contain no-repeat;
+  --cursor-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1.5 1.5 6 6l-4.5 4.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* On the line's first line of text, in the page's margin at the left of the bullet. */
+.has-keys .row.is-cursor::before { left: calc(var(--depth) * var(--indent) - 11px); top: calc(var(--cursor-pad, 0px) + (var(--size) * var(--lh) - 12px) / 2); }
+/* In a card there is no margin to draw in: just inside the card's edge. */
+.has-keys .row.in-card.is-cursor::before { left: calc(3px + var(--depth) * var(--indent)); }
+/* A card's lines with space over them: the chevron goes down with the text. */
+.row.card-first, .row.card-only { --cursor-pad: 0.7rem; }
+.row.card-first + .row.in-card { --cursor-pad: 0.5rem; }
+.has-keys .section-head.is-cursor h2 { position: relative; }
+.has-keys .section-head.is-cursor h2::before { left: -14px; top: calc(50% - 6px); }
 .row .bullet {
   grid-column: 1;
   grid-row: 1;
@@ -863,6 +877,34 @@ dialog.import .actions a.button { display: inline-flex; align-items: center; min
 dialog.import .actions a.button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 dialog.feedback textarea { font: inherit; resize: vertical; }
 dialog.feedback .settings-says { margin-top: 0.5rem; white-space: normal; overflow: visible; }
+/* Suggestions (app/Suggest.tsx): Claude's note, a card for each suggestion, the chat under them. */
+dialog.suggest { max-height: calc(100dvh - 32px); overflow-y: auto; }
+dialog.suggest h2 .sort-pad { color: var(--ink-soft); }
+dialog.suggest .suggest-note { color: var(--ink); font-size: 1rem; }
+dialog.suggest .suggest-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.6rem; }
+dialog.suggest .suggest-card { border: 1px solid var(--rule); border-radius: 6px; padding: 0.7rem 0.8rem; background: var(--paper-raised); }
+dialog.suggest .suggest-card p { margin: 0 0 0.35rem; }
+dialog.suggest .suggest-kind { font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-mute); }
+dialog.suggest .suggest-title { color: var(--ink); font-size: 1rem; }
+dialog.suggest .suggest-lines, dialog.suggest ul.suggest-new { margin: 0 0 0.35rem; padding-left: 1.1rem; font-size: 0.92rem; color: var(--ink-soft); }
+dialog.suggest .suggest-new { color: var(--ink); }
+dialog.suggest ul.suggest-new { list-style: '+  '; }
+dialog.suggest p.suggest-new { padding-left: 0.6rem; border-left: 2px solid var(--accent); font-size: 0.95rem; }
+dialog.suggest .suggest-more { list-style: none; color: var(--ink-mute); }
+dialog.suggest .suggest-why { font-style: italic; }
+dialog.suggest .suggest-acts { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+dialog.suggest .suggest-acts button, dialog.suggest .suggest-say button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
+dialog.suggest .suggest-acts .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+dialog.suggest button:disabled { opacity: 0.5; cursor: default; }
+dialog.suggest .suggest-settled { margin: 0.35rem 0 0; text-align: right; font-size: 0.85rem; color: var(--ink-mute); }
+dialog.suggest .suggest-card:not(.is-open) > :not(.suggest-settled) { opacity: 0.55; }
+dialog.suggest .suggest-chat { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.4rem; font-size: 0.95rem; }
+dialog.suggest .suggest-chat b { font-weight: 400; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-mute); margin-right: 0.35rem; }
+dialog.suggest .suggest-chat .is-me { padding-left: 0.6rem; border-left: 2px solid var(--accent); }
+dialog.suggest .suggest-say { display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.75rem; }
+dialog.suggest .suggest-say textarea { font: inherit; resize: vertical; flex: 1; min-width: 0; }
+dialog.suggest .suggest-daily { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.92rem; margin-bottom: 0.5rem; }
+dialog.suggest .settings-says { white-space: normal; overflow: visible; }
 /* Share as an image, where there is no share sheet (platform/shareImage.ts): the picture,
    scrolled in a box when it is long, and what can be done with it. */
 dialog.share-image { width: min(32rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }

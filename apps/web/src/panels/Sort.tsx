@@ -7,6 +7,7 @@
 // line (the store's zoom): the same rows, keys and toolbar as in the pad. Every
 // send is one undo step; Back takes the last card back. The pad icon on the card leaves Sort
 // for the pad, scrolled so the line is at the top.
+import { syncEnabled } from '../app/Account'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { cmdPickSortSetting, cmdTake, sortCanTake, sortCardUnder, sortTaking, TAKE, sortRows, sortScope, sortScopeName, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
 import { cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
@@ -189,6 +190,8 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   // comes back to it. `outer` names what it comes back to, null when it is in no card.
   const subs = sortSubCount(id, all)
   const outer = sortOuterName(all, padId)
+  // Suggestions (app/Suggest.tsx) are an account's: Claude is asked through the server.
+  const canSuggest = usePad((s) => s.session !== null) && syncEnabled
   function into() {
     const next = sortSessionInto(session)
     if (next === session) return
@@ -214,7 +217,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null
-      if (t?.closest?.('dialog')) return // the hour picker has its own keys
+      if (t?.closest?.('dialog[open]')) return // the hour picker has its own keys
       // The card's sub items are the pad's rows: a key they took (Escape out of a selection,
       // the arrows through one) is not a key for the cards.
       if (e.defaultPrevented) return
@@ -316,6 +319,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
           <div className="sort-title">
             <h2 id="sort-title">Sort <span className="sort-pad">{sortScopeName(all, padId)}</span></h2>
             {sortCanTake() && !sortTaking() && <button type="button" className="link sort-back" onClick={take} title={`Sort ${TAKE} lines of this pad, picked at random`}>Take {TAKE}</button>}
+            {canSuggest && <button type="button" className="link sort-back" onClick={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'suggest-sort' }))} title="Claude reads these lines and suggests what to do with them">Suggest</button>}
             {outer !== null && <button type="button" className="link sort-back" onClick={out} title="Leave this card's sub items and go on where Sort was (Esc)">Up to {outer}</button>}
             <button type="button" className="link sort-back" onClick={onClose} title={outer !== null ? 'Close Sort and go back to the pad' : 'Close Sort and go back to the pad (Esc)'}>Close</button>
           </div>

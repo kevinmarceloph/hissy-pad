@@ -5,7 +5,7 @@
 // event, app/TopBar.tsx), since the dialogs live there.
 import { useState, type ReactNode } from 'react'
 import { SITE as SITE_URL } from '@hissypad/core'
-import { cmdClearWelcome, cmdFullRefresh, logEnabled, SYNC_PRICE, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
+import { cmdClearWelcome, cmdFullRefresh, logEnabled, suggestOpen, SYNC_PRICE, telegramReady, usePad, useSuggest, useWelcome, welcomeLeft } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
@@ -48,6 +48,9 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       .finally(() => setRefreshing(false))
   }
 
+  // The day's own suggestions, while they have not been looked at.
+  const suggested = useSuggest((s) => (s.fresh ? suggestOpen(s) : 0))
+
   const row = (label: string, says: string, onClick: () => void, disabled = false) => (
     <button type="button" className="settings-row" onClick={onClick} disabled={disabled} aria-label={label} title={says}>
       <span className="settings-text">
@@ -72,6 +75,9 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', () => ask('done'))}
         {row('Deleted', 'Lines you deleted: restore one from here', onDeleted)}
+      </>)}
+      {syncEnabled && signedIn && group('Sort it out', <>
+        {row('Suggestions…', `${suggested > 0 ? `${suggested} new. ` : ''}Claude reads the loose lines of your Inbox and suggests where they go, what comes next and what to let go of`, () => ask('suggest'))}
       </>)}
       {group('Set up', <>
         {welcome > 0 && row('Clear the welcome', 'Removes the sample lines you have not changed, and the Someday pad. What you typed stays', clearWelcome)}

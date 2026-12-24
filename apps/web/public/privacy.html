@@ -9,6 +9,7 @@
     <title>Privacy · HissyPad</title>
   </head>
   <body>
+    <main>
     <!-- Written 2026-12-08 from what the code stores; blanks filled by Kevin 2026-12-10. Keep it true: a new place data goes is a change here (CLAUDE.md, "Going public"). -->
     <h1>Privacy</h1>
     <p class="when">Last changed December 24, 2026</p>
@@ -38,6 +39,7 @@
       <li>The site's files are served by <a href="https://render.com">Render</a>. Like any web host, it sees your IP address when you load the page.</li>
       <li>When you capture a link with no title, our server fetches that page once to read its title. The page's site sees our server, not you.</li>
       <li>If you use the Telegram bot, your question and the lines it needs to answer are sent to <a href="https://www.anthropic.com">Anthropic</a> (Claude) to write the answer, and pass through <a href="https://telegram.org">Telegram</a>. Anthropic does not train on them. If you don't use the bot, nothing goes to either.</li>
+      <li>If you ask for suggestions (Sort's Suggest, or Settings, Suggestions), the lines you asked about, with what is under them and the names of your pads, are sent to <a href="https://www.anthropic.com">Anthropic</a> (Claude) to be read, and so is what you type back to it. Anthropic does not train on them and may keep them for up to 30 days. Our server passes them on and keeps none of it: it keeps only how many times your account asked today. What was suggested is kept on your device. With the daily setting on, your device asks once a day about your Inbox; it is off unless you turn it on. If you never ask, nothing is sent.</li>
       <li>If you connect an AI app (Settings, Connect an AI), the lines it asks for from the pads you picked are sent to that app, and what it does with them is under that app's own terms. A connection can also add a line to your Inbox or to a pad you picked, with a day, an hour or a reminder, and, when you ask the app to, cross out, cancel, mark as doing or archive lines of the pads you picked, move a line to another of those pads or under another line, and change a line's words; it cannot delete a line. A connection is kept here as a name, the pads it reads and when it was last used; its key is kept only as a hash. If you make no connection, nothing is sent.</li>
       <li>If you connect another site to HissyPad (it sends you to our Connect page, and you pick the pads), that site can ask for the lines of those pads and do the same few things: add a line to them or to your Inbox, cross out, reopen, mark as doing or archive a line. It can also move a line from one of those pads to another and change a line's words. What it does with them is under that site's own terms. The connection is kept here under the site's address, and Settings, Connect an AI ends it.</li>
       <li>If you are signed in and the app breaks, a crash report is sent to <a href="https://sentry.io">Sentry</a>, in the United States: where in the code it broke, which version of the app, and the kind of browser or phone. It never holds your lines, your pads' names, your email or your account, and Sentry is set not to keep your IP address. Our server reports its own errors the same way. Without an account, no report is sent.</li>
@@ -62,6 +64,7 @@
     <h2>Changes and questions</h2>
     <p>If this page changes in a way that matters, the date at the top changes and the app says so. Questions, or a request about your data: <a href="mailto:kevin@marcelo.ph">kevin@marcelo.ph</a>.</p>
 
+    </main>
     <footer><a href="/">HissyPad</a> · <a href="/terms.html">Terms</a></footer>
   </body>
 </html>
