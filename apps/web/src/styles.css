@@ -877,6 +877,34 @@ dialog.import .actions a.button { display: inline-flex; align-items: center; min
 dialog.import .actions a.button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 dialog.feedback textarea { font: inherit; resize: vertical; }
 dialog.feedback .settings-says { margin-top: 0.5rem; white-space: normal; overflow: visible; }
+/* Suggestions (app/Suggest.tsx): Claude's note, a card for each suggestion, the chat under them. */
+dialog.suggest { max-height: calc(100dvh - 32px); overflow-y: auto; }
+dialog.suggest h2 .sort-pad { color: var(--ink-soft); }
+dialog.suggest .suggest-note { color: var(--ink); font-size: 1rem; }
+dialog.suggest .suggest-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.6rem; }
+dialog.suggest .suggest-card { border: 1px solid var(--rule); border-radius: 6px; padding: 0.7rem 0.8rem; background: var(--paper-raised); }
+dialog.suggest .suggest-card p { margin: 0 0 0.35rem; }
+dialog.suggest .suggest-kind { font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-mute); }
+dialog.suggest .suggest-title { color: var(--ink); font-size: 1rem; }
+dialog.suggest .suggest-lines, dialog.suggest ul.suggest-new { margin: 0 0 0.35rem; padding-left: 1.1rem; font-size: 0.92rem; color: var(--ink-soft); }
+dialog.suggest .suggest-new { color: var(--ink); }
+dialog.suggest ul.suggest-new { list-style: '+  '; }
+dialog.suggest p.suggest-new { padding-left: 0.6rem; border-left: 2px solid var(--accent); font-size: 0.95rem; }
+dialog.suggest .suggest-more { list-style: none; color: var(--ink-mute); }
+dialog.suggest .suggest-why { font-style: italic; }
+dialog.suggest .suggest-acts { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+dialog.suggest .suggest-acts button, dialog.suggest .suggest-say button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
+dialog.suggest .suggest-acts .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+dialog.suggest button:disabled { opacity: 0.5; cursor: default; }
+dialog.suggest .suggest-settled { margin: 0.35rem 0 0; text-align: right; font-size: 0.85rem; color: var(--ink-mute); }
+dialog.suggest .suggest-card:not(.is-open) > :not(.suggest-settled) { opacity: 0.55; }
+dialog.suggest .suggest-chat { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 0.4rem; font-size: 0.95rem; }
+dialog.suggest .suggest-chat b { font-weight: 400; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-mute); margin-right: 0.35rem; }
+dialog.suggest .suggest-chat .is-me { padding-left: 0.6rem; border-left: 2px solid var(--accent); }
+dialog.suggest .suggest-say { display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.75rem; }
+dialog.suggest .suggest-say textarea { font: inherit; resize: vertical; flex: 1; min-width: 0; }
+dialog.suggest .suggest-daily { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.92rem; margin-bottom: 0.5rem; }
+dialog.suggest .settings-says { white-space: normal; overflow: visible; }
 /* Share as an image, where there is no share sheet (platform/shareImage.ts): the picture,
    scrolled in a box when it is long, and what can be done with it. */
 dialog.share-image { width: min(32rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }

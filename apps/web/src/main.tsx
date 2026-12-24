@@ -1,3 +1,4 @@
+import { bindSuggest } from './platform/suggest'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
@@ -83,6 +84,8 @@ configureBuild({ platform: isMacApp() ? 'mac' : 'web', native: macShell()?.versi
 setUpdater(webUpdater)
 // A sign-in's way back carries its tokens in the address: nothing is drawn while they are read.
 bindAuth(supabase, /[#&?](access_token|code)=/.test(location.hash + location.search))
+// The day's own suggestions, when this device's setting is on (platform/suggest.ts).
+bindSuggest(supabase)
 // Crash reports go only from a device that is signed in.
 setReportsOn(usePad.getState().session !== null)
 usePad.subscribe((st, was) => { if (st.session !== was.session) setReportsOn(st.session !== null) })
