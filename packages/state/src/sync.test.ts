@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, remove, setDone, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
+import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, EPOCH_KEY, PULL_EPOCH, remove, setDone, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
 import { apply, configureLocalStore, dayNow, getLocalStore, loadPad, openToday, SEED_KEY, todayShown, usePad } from './store'
-import { hasJoined, JOINED_KEY, joiningCount, planRead, refresh, startSync, stopSync, syncLine } from './sync'
+import { fullRefresh, fullRefreshSaid, hasJoined, JOINED_KEY, joiningCount, planRead, refresh, startSync, stopSync, syncLine } from './sync'
 import { setSyncPlan } from './billing'
 import { redo, undo } from './history'
 import { tableShape } from './testing'
@@ -336,6 +336,31 @@ describe('sync wiring', () => {
     await refresh()
     expect(remote.rows.get(mine)!.row.text).toBe('pulled down')
     expect(usePad.getState().sync).toMatchObject({ state: 'idle', pending: 0 })
+    stopSync()
+  })
+
+  // 2026-12-24: a Mac held sixteen pads with no icon, each of the same age as the server's
+  // row, which had one. Its cursor was past them, so no sync would read them again.
+  it('a full refresh takes the server`s copy of a row this device has wrong, and says so', async () => {
+    expect(await fullRefresh()).toBe('off')
+    const remote = createFakeRemote()
+    const made = createPad({}, testCtx(), 'Reminders')
+    const id = idOf(made.rows, 'Reminders')
+    const theirs = { ...made.rows[id]!, icon: '😴', color: 'rose' }
+    await remote.push([theirs])
+    const store = createMemoryStore([made.rows[id]!])
+    await store.setMeta(CURSOR_KEY, '2999-01-01T00:00:00.000Z')
+    await store.setMeta(EPOCH_KEY, PULL_EPOCH)
+    configureLocalStore(store)
+    await loadPad()
+    startSync(remote)
+    await flush()
+    expect(usePad.getState().all[id]!.icon).toBeNull()
+
+    expect(await fullRefresh()).toBe('done')
+    expect(usePad.getState().all[id]).toMatchObject({ icon: '😴', color: 'rose' })
+    expect((await store.getAll()).find((r) => r.id === id)).toMatchObject({ icon: '😴' })
+    expect(fullRefreshSaid('done')).toMatch(/Refreshed/)
     stopSync()
   })
 

@@ -4,10 +4,10 @@
 // the nav's own + since 2026-12-09, and Search the app's name over every screen since
 // 2026-12-16 (a tile at the top here before).
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { serif, type Theme } from '../theme'
 import { checkWords, type BuildCheck } from '@hissypad/core'
-import { cmdClearWelcome, syncBrief, syncRowShown, usePad, useSyncPlan, useWelcome, welcomeLeft } from '@hissypad/state'
+import { cmdClearWelcome, FULL_REFRESH, FULL_REFRESH_SAYS, fullRefresh, fullRefreshSaid, syncBrief, syncRowShown, usePad, useSyncPlan, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { applyUpdate, buildWords, canCheck, checkBuild } from '../build'
 import { Account } from './Account'
@@ -30,6 +30,13 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
   const welcome = usePad((st) => welcomeLeft(st.all))
   // The account's plan as it was last heard: a row once billing is open, none before.
   const plan = useSyncPlan((st) => st.status)
+  // Every row of the account read again (state's fullRefresh), for a copy that has gone wrong.
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshAll = () => {
+    if (refreshing) return
+    setRefreshing(true)
+    void fullRefresh().then((result) => Alert.alert(FULL_REFRESH, fullRefreshSaid(result))).finally(() => setRefreshing(false))
+  }
   const row = (label: string, says: string, onPress: () => void, last = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={says} onPress={onPress} style={({ pressed }) => [s.row, !last && { borderBottomColor: theme.rule, borderBottomWidth: StyleSheet.hairlineWidth }, pressed && { backgroundColor: theme.accentFaint }]}>
       <View style={s.rowText}>
@@ -72,6 +79,7 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {supabase && session && (
           <View style={[s.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
             {syncRowShown(plan) && row('Sync…', syncBrief(plan), () => void openSync())}
+            {row(refreshing ? 'Refreshing…' : FULL_REFRESH, FULL_REFRESH_SAYS, refreshAll)}
             {row('Delete account…', 'Removes your account and everything in it from the server', () => deleteAccountMenu(session.user.email ?? null), true)}
           </View>
         )}

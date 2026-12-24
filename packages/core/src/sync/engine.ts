@@ -68,6 +68,10 @@ const host = globalThis as unknown as {
 
 export interface SyncEngine {
   sync(): Promise<void>
+  // A full refresh: the next pull forgets the cursor and reads every row again, as under a
+  // new pull epoch. Asked for by hand (Settings), for a device whose copy has gone wrong in
+  // a way no epoch knows of. Over when that sync is; a pull that fails is whole again next time.
+  refetch(): Promise<void>
   requestSync(): void
   start(): void
   stop(): void
@@ -113,6 +117,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   let status: SyncStatus = { state: 'idle', pending: 0, lastSyncAt: null, error: null }
   let running: Promise<void> | null = null
   let again = false
+  let whole = false // a full refresh was asked for and has not gone through yet
   let debounce: unknown = null
   let interval: unknown = null
   let stopped = true
@@ -150,7 +155,8 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   }
 
   async function pullNew(): Promise<void> {
-    const repull = (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH
+    const asked = whole
+    const repull = asked || (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH
     const stored = repull ? null : await o.local.getMeta(CURSOR_KEY)
     let since = stored === null ? null : new Date(Date.parse(stored) - slack).toISOString()
     let newest = stored
@@ -183,8 +189,10 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
         // timestamp that differs gives way: it claims to be the server's row, and the
         // server's is what the other devices have (a build that did not know a column
         // stored the row without it). A local row that is newer is dirty and will be
-        // pushed on the next pass.
-        const stale = local !== undefined && row.updatedAt === local.updatedAt && !dirty.has(row.id) && !sameRow(row, local)
+        // pushed on the next pass. In a full refresh a row of the same age that still waits
+        // gives way too: the server keeps its own row of that age, so the one here would be
+        // marked clean by the push and stay wrong for good.
+        const stale = local !== undefined && row.updatedAt === local.updatedAt && (asked || !dirty.has(row.id)) && !sameRow(row, local)
         if (!local || row.updatedAt > local.updatedAt || stale) accepted.push(row)
       }
       if (accepted.length) {
@@ -194,6 +202,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
     }
     if (newest !== null && newest !== stored) await o.local.setMeta(CURSOR_KEY, newest)
     if (repull) await o.local.setMeta(EPOCH_KEY, PULL_EPOCH)
+    if (asked) whole = false
   }
 
   async function runOnce(): Promise<void> {
@@ -237,6 +246,10 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
 
   return {
     sync,
+    refetch() {
+      whole = true
+      return sync()
+    },
     requestSync,
     start() {
       stopped = false

@@ -328,6 +328,11 @@ export function refreshHours(): Promise<void> {
   return engine?.sync() ?? Promise.resolve();
 }
 
+// A full refresh of the Hours rows (state's fullRefresh): every row is read again.
+export function refetchHours(): Promise<void> {
+  return engine?.refetch() ?? Promise.resolve();
+}
+
 // The sync that is running now, or one more: over once the Hours rows of the account are
 // here (the day start among them). Never rejects.
 export function hoursSynced(): Promise<void> {

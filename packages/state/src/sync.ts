@@ -7,7 +7,7 @@ import { createSupabaseRemote } from './remote'
 import { clock, forgetSeed, getLocalStore, persist, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, unlooped, usePad } from './store'
 import { log, rowBrief } from './log'
 import { SAMPLE_TEXTS } from './sample'
-import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hours'
+import { hoursSynced, refetchHours, refreshHours, startHoursSync, stopHoursSync } from './hours'
 import { deliverBoomerangs } from './boomerang'
 import { setSyncPlan, syncPaused, syncStatus, type SyncStatus as Plan } from './billing'
 import { blocked, bootUpdate, bringUpdate, checkFloor, clearBlock } from './floor'
@@ -250,6 +250,31 @@ export function refresh(): Promise<void> {
   // The hours tables sync beside the pad's rows; one pull refreshes both. Then whatever is
   // due on a boomerang comes back, the day start being one of the settings just pulled.
   return Promise.all([engine?.sync() ?? Promise.resolve(), refreshHours()]).then(() => deliverBoomerangs().catch(() => 0)).then(() => undefined)
+}
+
+// Settings > Refresh from the server (Kevin, 2026-12-24: "a full refresh button so future
+// users have a remedy"; a Mac held sixteen pads with no icon, each of the same age as the
+// server's row that had one, and no ordinary pull would ever read them again). Every row
+// of the account is read once more, the pad's and Hours', and the server's copy is taken
+// wherever this device's is not newer. What was changed here and not sent yet is newer, so
+// it stays and is sent. Answers 'off' with no account to read, 'failed' when the server
+// could not be read whole (nothing is half done: the next try starts over), else 'done'.
+export const FULL_REFRESH = 'Refresh from the server'
+export const FULL_REFRESH_SAYS = 'Reads your account again to fix what is wrong here. Unsent changes are kept'
+export type FullRefresh = 'done' | 'failed' | 'off'
+export async function fullRefresh(): Promise<FullRefresh> {
+  const mine = engine
+  log('sync:refetch', { engine: mine !== null })
+  if (!mine || blocked()) return 'off'
+  await Promise.all([mine.refetch(), refetchHours()])
+  if (mine.status().state === 'error') return 'failed'
+  await deliverBoomerangs().catch(() => 0)
+  return 'done'
+}
+export function fullRefreshSaid(result: FullRefresh): string {
+  if (result === 'done') return 'Refreshed: this device has what the server has.'
+  if (result === 'failed') return 'Could not read the server. Try again when you are online.'
+  return 'Sign in to refresh from the server.'
 }
 
 // Follow auth: a session starts the engine for that user, sign-out stops it.

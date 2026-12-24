@@ -3,9 +3,9 @@
 // MenuScreen.tsx): groups of rows, each a name and what it is for. A row that opens a
 // dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
 // event, app/TopBar.tsx), since the dialogs live there.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SITE as SITE_URL } from '@hissypad/core'
-import { cmdClearWelcome, logEnabled, SYNC_PRICE, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
+import { cmdClearWelcome, FULL_REFRESH, FULL_REFRESH_SAYS, fullRefresh, fullRefreshSaid, logEnabled, SYNC_PRICE, telegramReady, usePad, useWelcome, welcomeLeft } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
 import { setTheme, useTheme, type Theme } from '../app/theme'
@@ -35,6 +35,13 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
   const clearWelcome = () => {
     const n = cmdClearWelcome()
     showToast(`Cleared the welcome: ${n} ${n === 1 ? 'line' : 'lines'}. They are under Deleted.`)
+  }
+
+  // Every row of the account read again (state's fullRefresh), for a copy that has gone wrong.
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshAll = () => {
+    setRefreshing(true)
+    void fullRefresh().then((result) => showToast(fullRefreshSaid(result))).finally(() => setRefreshing(false))
   }
 
   const row = (label: string, says: string, onClick: () => void, disabled = false) => (
@@ -93,6 +100,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       </>)}
       {(syncEnabled || logEnabled()) && group('Account', <>
         {syncEnabled && signedIn && PADDLE_KEYS && row('Sync…', `Your subscription: ${SYNC_PRICE} after 30 free days`, () => ask('sync'))}
+        {syncEnabled && signedIn && row(refreshing ? 'Refreshing…' : FULL_REFRESH, FULL_REFRESH_SAYS, refreshAll, refreshing)}
         {syncEnabled && signedIn && row('Connect an AI…', 'Let Claude or another AI app read your lines as context, and see the sites you connected', () => ask('connect'))}
         {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}
         {syncEnabled && (signedIn

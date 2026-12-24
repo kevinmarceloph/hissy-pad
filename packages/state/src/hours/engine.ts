@@ -57,6 +57,9 @@ export type SyncEngineOptions = {
 export interface SyncEngine {
   sync(): Promise<void>;
   requestSync(): void;
+  // A full refresh: the next round forgets the cursors and reads every row again, as under
+  // a new pull epoch (the pad's engine has the same).
+  refetch(): Promise<void>;
   start(): void;
   stop(): void;
   status(): SyncStatus;
@@ -87,6 +90,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   let status: SyncStatus = { state: 'idle', pending: 0, lastSyncAt: null, error: null };
   let running: Promise<void> | null = null;
   let again = false;
+  let whole = false; // a full refresh was asked for and has not gone through yet
   let debounce: ReturnType<typeof setTimeout> | null = null;
   let interval: ReturnType<typeof setTimeout> | null = null;
   let unsubscribe: (() => void) | null = null;
@@ -146,11 +150,13 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
         await attempt(push(flags));
         await attempt(push(entries));
       }
-      const repull = (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH;
+      const asked = whole;
+      const repull = asked || (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH;
       if (repull) for (const name of TABLES) await o.local.setMeta(cursorKey(name), null);
       const landed = (await pull(settings)) + (await pull(flags)) + (await pull(entries));
       // Only once every table has been read through: a pull that failed half way starts over.
       if (repull) await o.local.setMeta(EPOCH_KEY, PULL_EPOCH);
+      if (asked) whole = false;
       if (landed > 0) o.onPulled?.();
       if (failures.length > 0) throw failures[0];
       emit({ state: 'idle', pending: await pending(), lastSyncAt: now(), error: null });
@@ -200,6 +206,10 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
 
   return {
     sync,
+    refetch() {
+      whole = true;
+      return sync();
+    },
     requestSync,
     start() {
       stopped = false;

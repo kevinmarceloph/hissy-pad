@@ -1911,3 +1911,15 @@ Kevin's line on the launch list: a feedback form. Where it lands was asked as th
 - **Deleting an account** deletes its feedback (the cascade `delete_my_account()` relies on).
 - **The privacy page** says what a feedback holds, that whoever runs the service reads it, and that it passes through Resend.
 - **Not done:** no way to mark one as read or answered, no screenshot or attachment, the phone's form is the system's one-line prompt, and a feedback whose email failed is not sent again by itself (the admin page has it). It ships with `supabase db push` first, then `supabase secrets set` for the three secrets and `supabase functions deploy feedback`.
+
+## Refresh from the server, 2026-12-24
+
+Kevin's other Mac drew sixteen pads and sub-pads with no icon. The server had an icon and a color for each. That Mac's export showed why: its copy of those rows had the server's `updated_at` (2026-12-09 09:01:17.689, one batch) and no icon. A pull only takes a row that is newer, or one of the same age over a clean copy when the cursor is thrown away (a new `PULL_EPOCH`). The cursor was past those rows and the epoch was current, so nothing would ever read them again.
+
+How the copy went wrong is not proven. The likely way: the rows were waiting to be pushed when a re-pull ran. The engine pulls before it pushes, the merge leaves a waiting row alone, the push is then refused by the server (it keeps its own row of the same age) and the row is marked clean with the wrong contents.
+
+What was built: Settings > Refresh from the server (web and Mac, in Account), and the same row in the phone's menu. Both call `fullRefresh()` in `packages/state/src/sync.ts`, which asks both engines to `refetch()`: the cursor is forgotten for one pull, every row of the account is read, and the server's row is taken wherever this device's is not newer. In that pull a row of the same age that differs gives way even while it waits, since the server would never take it. A row changed here since is newer, so it stays and is sent. Nothing is removed: a row only this device has is still pushed. A pull that fails leaves nothing half done and the refresh is still owed on the next sync.
+
+Not built: the ordinary re-pull under a new epoch still leaves a waiting row of the same age alone (a test from 2026-11-23 holds it to that). Making it give way there too would stop this from happening again without anyone pressing a button. It is a change to the merge every device runs, so it waits for Kevin's go. The watch has no refresh.
+
+Checked: unit tests in core (`engine.test.ts`, "a full refresh"), state (`sync.test.ts`, the Mac's case with a pad's icon) and Hours' engine; the web row pressed in a browser against the local stack. The phone's row was typechecked, not run.

@@ -186,6 +186,25 @@ describe('sync engine', () => {
     expect(b.pulledCount()).toBe(before);
   });
 
+  it('reads everything again when a full refresh is asked for, under the same epoch', async () => {
+    const remote = createFakeRemote();
+    const a = device(remote, [{ ...entry(10, '', 5), flags: ['halts'] }]);
+    await a.engine.sync();
+    const b = device(remote);
+    await b.engine.sync();
+    await b.store.put(entry(10, '', 5));
+    await b.store.sync.entries.markClean([entry(10, '', 5)]);
+    await b.engine.sync();
+    expect((await b.store.listDay(DAY))[0].flags).toEqual([]);
+
+    await b.engine.refetch();
+    expect((await b.store.listDay(DAY))[0]).toMatchObject({ flags: ['halts'] });
+    // Once: the next sync starts from the cursor again and lands nothing.
+    const before = b.pulledCount();
+    await b.engine.sync();
+    expect(b.pulledCount()).toBe(before);
+  });
+
   it('says the server cannot be reached in the same words on every platform', async () => {
     for (const message of ['TypeError: Failed to fetch', 'Network request failed', 'fetch failed']) {
       const remote = createFakeRemote();

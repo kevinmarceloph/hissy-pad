@@ -333,6 +333,75 @@ describe('normalizeRow / toWire', () => {
   })
 })
 
+describe('a full refresh', () => {
+  // A device whose copy of a row is wrong, of the server's age, with its cursor past it and
+  // its epoch current: what a Mac held on 2026-12-24 (pads with no icon).
+  async function wrongCopy(dirty: boolean) { // `dirty`: the copy still waits when it is first synced
+    const remote = createFakeRemote()
+    const wall = { ms: 1_000_000 }
+    const a = device('a', remote, wall)
+    const b = device('b', remote, wall)
+    await a.edit((r, c) => insertAt(r, c, { parentId: null, afterId: null }, 'call the bank').rows)
+    await a.edit((r, c) => setSlot(r, c, Object.keys(r), '2026-11-23T15'))
+    await a.engine.sync()
+    await b.engine.sync()
+    const id = Object.keys(b.rows)[0]!
+    const old = { ...b.rows[id]!, slot: null }
+    await b.local.upsertMany([old], { dirty })
+    b.set({ [id]: old })
+    await b.engine.sync()
+    return { remote, a, b, id, wall }
+  }
+
+  it('reads every row again and takes the server`s row over a copy of the same age', async () => {
+    const { b, id } = await wrongCopy(false)
+    expect(b.rows[id]!.slot).toBeNull()
+    await b.engine.refetch()
+    expect(b.rows[id]!.slot).toBe('2026-11-23T15')
+    expect(b.engine.status()).toMatchObject({ state: 'idle', pending: 0 })
+  })
+
+  it('takes it over one that was still waiting too: the server would never have it', async () => {
+    const { b, id } = await wrongCopy(false)
+    await b.local.upsertMany([b.rows[id]!], { dirty: true })
+    await b.engine.refetch()
+    expect(b.rows[id]!.slot).toBe('2026-11-23T15')
+    expect(await b.local.dirtyIds()).toEqual([])
+  })
+
+  it('keeps what was changed here since, and sends it', async () => {
+    const { a, b, id, wall } = await wrongCopy(false)
+    wall.ms += 1000
+    await b.edit((r, c) => setText(r, c, id, 'call the bank today'))
+    await b.engine.refetch()
+    expect(b.rows[id]!.text).toBe('call the bank today')
+    expect(await b.local.dirtyIds()).toEqual([])
+    await a.engine.sync()
+    expect(a.rows[id]!.text).toBe('call the bank today')
+  })
+
+  it('is still owed after a pull that failed, and done once after one that went through', async () => {
+    const { remote, b, id } = await wrongCopy(false)
+    const pull = remote.pull
+    let calls = 0
+    remote.pull = async (since, limit) => {
+      calls++
+      if (calls === 1) throw new Error('offline')
+      return pull(since, limit)
+    }
+    await b.engine.refetch()
+    expect(b.engine.status().state).toBe('error')
+    expect(b.rows[id]!.slot).toBeNull()
+    await b.engine.sync()
+    expect(b.rows[id]!.slot).toBe('2026-11-23T15')
+    // The sync after that starts from the cursor again.
+    const sinces: (string | null)[] = []
+    remote.pull = async (since, limit) => { sinces.push(since); return pull(since, limit) }
+    await b.engine.sync()
+    expect(sinces[0]).not.toBeNull()
+  })
+})
+
 describe('an engine that may not push', () => {
   it('reads the account and sends nothing, and sends what waited once it may', async () => {
     const remote = createFakeRemote()
