@@ -6,7 +6,7 @@ import XCTest
 final class CopyTests: XCTestCase {
   let now = Slot.Now(day: "2026-12-24", start: 6, hour: "2026-12-24T14")
 
-  func copy() -> PadCopy {
+  func twoLines() -> PadCopy {
     var c = PadCopy(user: "u")
     c.rows["a"] = Row(id: "a", rank: "a1", text: "One", updated: 100)
     c.rows["b"] = Row(id: "b", rank: "a2", text: "Two", updated: 100)
@@ -15,7 +15,7 @@ final class CopyTests: XCTestCase {
   }
 
   func testADoneIsTakenBack() {
-    var c = copy()
+    var c = twoLines()
     XCTAssertTrue(c.done("a", now: 200))
     XCTAssertFalse(c.reopen("b", now: 250), "a line that is not crossed out")
     XCTAssertTrue(c.reopen("a", now: 300))
@@ -27,7 +27,7 @@ final class CopyTests: XCTestCase {
   }
 
   func testALineCrossedOutStaysListedUntilItIsLetGoOf() {
-    var c = copy()
+    var c = twoLines()
     _ = c.done("a", now: 200)
     let tree = Outline.tree(c.rows)
     XCTAssertEqual(Outline.pad(Outline.Drawing(tree, now: now), nil, name: "Inbox").items.map(\.id), ["b"])
@@ -38,7 +38,7 @@ final class CopyTests: XCTestCase {
   }
 
   func testAnOlderRowFromTheServerDoesNotUndoWhatIsHeldHere() {
-    var c = copy()
+    var c = twoLines()
     _ = c.done("a", now: 200)
     _ = c.reopen("a", now: 300)
     let wire = try! JSONDecoder().decode([WireRow].self, from: Data(#"[{"id":"a","parent_id":null,"rank":"a1","text":"One","done":true,"pad":false,"updated_at":"1970-01-01T00:00:00.250Z","deleted_at":null,"synced_at":"2026-12-24T00:00:00Z"}]"#.utf8))
@@ -47,7 +47,7 @@ final class CopyTests: XCTestCase {
   }
 
   func testALineMadeInTodayOrTheHourIsAnInboxLineWithItsTime() {
-    var c = copy()
+    var c = twoLines()
     let id = c.add("Call the bank", pad: nil, slot: now.day, now: 400)!
     XCTAssertEqual(c.rows[id]?.slot, "2026-12-24")
     XCTAssertNil(c.rows[id]?.parent)
