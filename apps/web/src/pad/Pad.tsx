@@ -1,4 +1,6 @@
 import { FindBar, findAgain } from './Find'
+import { KeyMenu } from './KeyMenu'
+import { moveChoices, runLineAction, runLineKey, typeChoices } from './lineKeys'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { focusCards, hourCard, slotArchived, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
 import { archiveOnScreen, archiveShown, dayLabel, clearSelection, cursorFold, cursorMode, cursorSide, cursorStops, cursorToEdge, edit, isHeadStop, moveCursor, redo, selectAll, stepSelection, targets, toggleCursor, undo, usePad, visibleIds } from '@hissypad/state'
@@ -38,6 +40,8 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const cursorId = usePad((s) => s.cursorId)
   // "/": the field that finds a line on this screen (Find.tsx).
   const [finding, setFinding] = useState(false)
+  // M and T: a list to pick from, for the lines the keys act on.
+  const [menu, setMenu] = useState<'move' | 'type' | null>(null)
   // A day in place of the pad (Hours' Today): its sections are folded away one by one.
   const folded = usePad((s) => s.folded)
   const dayShown = usePad((s) => (s.zoomId === null && s.slotId === null ? s.dayId : null))
@@ -204,6 +208,21 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
       const onControl = !!t.closest?.('button, a, select, summary, [role="button"], [role="tab"]') && !t.closest?.('.row')
       // Normal mode: nothing selected, the cursor on a line. A command acts on that line.
       const acts = targets().length > 0
+      // A letter acts on the selected lines, or on the line under the cursor (phase 7):
+      // the toolbar's actions by their letters, M for Move to… and T for the line's type.
+      if (normal && acts && !mod && !e.altKey && !onControl && e.key.length === 1) {
+        // (Caps Lock is no Shift: O is the letter with Shift held.)
+        const k = e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()
+        if (k === 'm' || k === 't') {
+          e.preventDefault()
+          setMenu(k === 'm' ? 'move' : 'type')
+          return
+        }
+        if (runLineKey(k)) {
+          e.preventDefault()
+          return
+        }
+      }
       switch (e.key) {
         case 'ArrowUp':
         case 'ArrowDown': {
@@ -274,7 +293,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         case 'Delete':
           if (!acts) break
           e.preventDefault()
-          cmdDeleteSelection()
+          // With Shift: Delete, not Archive.
+          if (e.shiftKey && normal) runLineAction('trash')
+          else cmdDeleteSelection()
           break
         case '.':
           if (mod) {
@@ -291,6 +312,11 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           break
         case 'c':
         case 'C':
+          if (mod && e.shiftKey && normal && acts) {
+            e.preventDefault()
+            runLineAction('copyLink')
+            break
+          }
           // In Normal mode the line under the cursor, unless words of the page are marked.
           if (mod && acts && (selection.length > 0 || (window.getSelection()?.isCollapsed ?? true))) {
             e.preventDefault()
@@ -409,6 +435,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         {headsOver(null)?.map((h) => <SectionHead key={headKey(h)} head={h} cursor={onHead(h)} />)}
       </div>
       {finding && <FindBar onClose={() => setFinding(false)} />}
+      {menu && <KeyMenu title={menu === 'move' ? 'Move to…' : 'Line type'} choices={menu === 'move' ? moveChoices() : typeChoices()} onClose={() => setMenu(null)} />}
       {drag && (
         <div className="drag-ghost" style={{ left: drag.x + 12, top: drag.y - 10 }} aria-hidden="true">
           {drag.count > 1 ? `${drag.count} lines` : drag.label}

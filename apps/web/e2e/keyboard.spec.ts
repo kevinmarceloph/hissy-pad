@@ -238,3 +238,60 @@ test('F6 goes to the nav and back: arrows go through it, Esc and F6 come back to
   await expect(page.locator('.bar.selbar :focus')).toHaveCount(0)
   await expect(page.locator('.pad .row.is-selected')).toHaveCount(1)
 })
+
+// Letters act on the line under the cursor, or on the selected lines (phase 7).
+test('letters act on the line under the cursor: D, T, O, M, H and Shift+Backspace', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  const rows = page.locator('.pad .row')
+  await expect(cursor).toHaveCount(1)
+  await page.keyboard.press('/')
+  await page.keyboard.type('eggs')
+  await page.keyboard.press('Enter')
+  await expect(cursor).toHaveText('Eggs')
+
+  // D crosses it out and opens it again; nothing is selected by it.
+  await page.keyboard.press('d')
+  await expect(cursor).toHaveClass(/is-done/)
+  await page.keyboard.press('d')
+  await expect(cursor).not.toHaveClass(/is-done/)
+  await expect(page.locator('.pad .row.is-selected')).toHaveCount(0)
+
+  // T: the line's type, from a list. Type to narrow it, Enter picks.
+  await page.keyboard.press('t')
+  const types = page.getByRole('dialog', { name: 'Line type' })
+  await expect(types.getByRole('combobox')).toBeFocused()
+  await page.keyboard.type('check')
+  await page.keyboard.press('Enter')
+  await expect(types).toHaveCount(0)
+  await expect(cursor).toHaveClass(/is-checkbox/)
+  // Esc closes the list and changes nothing.
+  await page.keyboard.press('t')
+  await expect(types.getByRole('combobox')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(types).toHaveCount(0)
+  await expect(cursor).toHaveClass(/is-checkbox/)
+
+  // O: a new line below, typed in at once. Esc is back in Normal mode on it.
+  const n = await rows.count()
+  await page.keyboard.press('o')
+  await expect(page.locator('.pad .row textarea.text')).toBeFocused()
+  await page.keyboard.type('Butter')
+  await page.keyboard.press('Escape')
+  await expect(rows).toHaveCount(n + 1)
+  await expect(cursor).toHaveText('Butter')
+
+  // H opens the hour picker for it; Esc closes it with the cursor where it was.
+  await page.keyboard.press('h')
+  await expect(page.getByRole('dialog', { name: 'Pick an hour' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Pick an hour' })).toHaveCount(0)
+  await expect(cursor).toHaveText('Butter')
+
+  // Shift+Backspace deletes it: the cursor is on the next line, and nothing is selected.
+  await page.keyboard.press('Shift+Backspace')
+  await expect(rows).toHaveCount(n)
+  await expect(page.locator('.pad .row', { hasText: 'Butter' })).toHaveCount(0)
+  await expect(cursor).toHaveCount(1)
+  await expect(page.locator('.pad .row.is-selected')).toHaveCount(0)
+})

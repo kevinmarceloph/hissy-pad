@@ -46,7 +46,7 @@ import { SITE, spotUrl } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { apply, archiveShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
-import { edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
+import { cursorMode, cursorTo, edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
 export function cmdSplit(id: string, caret: number) {
   let newId = ''
@@ -371,6 +371,9 @@ export function cmdToggleCollapsed() {
 export function cmdDeleteSelection(trashed = false, held?: readonly string[]) {
   const selection = held && held.length ? held.filter((id) => id in usePad.getState().rows) : targets()
   if (selection.length === 0) return
+  // In Normal mode (the web: nothing selected, the cursor on the line) the cursor lands on
+  // the line that takes its place, and nothing is selected.
+  const byCursor = cursorMode() && !(held && held.length) && usePad.getState().selection.length === 0 && usePad.getState().editing === null
   const vis = visibleIds()
   const from = vis.indexOf(selection.at(-1)!)
   const to = vis.indexOf(selection[0]!)
@@ -384,7 +387,8 @@ export function cmdDeleteSelection(trashed = false, held?: readonly string[]) {
   }, { label: trashed ? 'cmdTrashSelection' : 'cmdDeleteSelection' })
   const left = new Set(visibleIds())
   const landing = vis.slice(from + 1).find((id) => left.has(id)) ?? vis.slice(0, Math.max(0, to)).reverse().find((id) => left.has(id)) ?? visibleIds()[0]
-  if (landing) select([landing], landing)
+  if (landing && byCursor) cursorTo(landing)
+  else if (landing) select([landing], landing)
 }
 
 export function cmdTrashSelection(held?: readonly string[]) {
