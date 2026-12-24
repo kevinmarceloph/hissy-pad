@@ -119,9 +119,18 @@ export type SortScope =
   | { kind: 'day'; section?: 'scheduled' | 'tonight' | 'stale' }
   | { kind: 'future' }
   | { kind: 'later'; group?: string }
+  // Since 2026-12-24 (Kevin: "jump into a line with sub-items"): the lines under one card,
+  // stepped into from the scope it was dealt in (`from`), which the way out goes back to.
+  | { kind: 'under'; id: string; from: SortScope }
 const SORT_PAD: SortScope = { kind: 'pad' }
 let scopeOfSort: SortScope = SORT_PAD
 export const sortScope = () => scopeOfSort
+// What Sort was opened on, whatever card it has stepped into since.
+export function sortRootScope(): Exclude<SortScope, { kind: 'under' }> {
+  let scope = scopeOfSort
+  while (scope.kind === 'under') scope = scope.from
+  return scope
+}
 export function setSortScope(scope: SortScope) {
   scopeOfSort = scope
 }
