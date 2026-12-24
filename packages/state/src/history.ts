@@ -4,7 +4,7 @@
 import type { NodeRow, Rows } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { focusRoots } from '@hissypad/core'
-import { breakCoalesce, ctx, focusShown, persist, setAll, unfoldedIds, usePad } from './store'
+import { breakCoalesce, ctx, focusShown, persist, setAll, unfoldedIds, unlooped, usePad } from './store'
 
 const get = () => usePad.getState()
 const set = usePad.setState
@@ -25,7 +25,8 @@ function restore(side: Record<string, NodeRow | undefined>, ids: string[]): { ro
     else continue
     touched.push(id)
   }
-  return { rows: out, touched }
+  // A row put back under a line that another device has since moved under it: no loop is set.
+  return { rows: unlooped(out), touched }
 }
 
 function afterHistoryMove(all: Rows, touched: string[]) {
