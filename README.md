@@ -183,7 +183,7 @@ The tools: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `l
 
 ## The API
 
-A site or a script can read the pads you pick, add a line, and cross out or archive one: `docs/API.md` has the requests and how a site connects (`supabase/functions/api`, and the page `/connect.html`). It needs `supabase functions deploy api`.
+A site or a script can read the pads you pick, add a line, and cross out, archive or move one: `docs/API.md` has the requests and how a site connects (`supabase/functions/api`, and the page `/connect.html`). It needs `supabase functions deploy api`.
 
 ## Debugging
 

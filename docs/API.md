@@ -1,6 +1,6 @@
 # The HissyPad API
 
-A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen or archive a line. It cannot change a line's words, move it or delete it.
+A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen, archive or move a line. It cannot change a line's words or delete it.
 
 JSON in, JSON out, over HTTPS. Any origin may call it. There are no cookies.
 
@@ -42,7 +42,7 @@ The person can end a connection at any time in Settings > Connect an AI, where a
 | `GET /v1/lines?q=words` | `{ lines, more }`, the best 40. Each also has `pad` and `under`, where it is in words |
 | `GET /v1/lines/{id}` | `{ line }` |
 | `POST /v1/lines` | adds a line at the top of the Inbox: `{ text, url, note }`, text or url or both. `{ id, text, duplicate }` |
-| `PATCH /v1/lines/{id}` | one of `{ "state": "done" }`, `{ "state": "open" }`, `{ "archived": true }`. `{ line }` as it is now |
+| `PATCH /v1/lines/{id}` | one of `{ "state": "done" }`, `{ "state": "open" }`, `{ "archived": true }`, `{ "pad_id": "..." }`. `{ line }` as it is now |
 
 - The Inbox is a pad with the id `00000000-0000-0000-0000-000000000000`.
 - `today` is the person's day. It starts at their day start, so 1am can still be the day before.
@@ -51,6 +51,7 @@ The person can end a connection at any time in Settings > Connect an AI, where a
 - An open line under a done one is sent while its parent is not.
 - Archived lines are only in `?ids=`, `/v1/lines/{id}`, and a search with `&archived=true`.
 - Archiving a line takes what is under it along. Nothing here brings it back: the person does that in the app.
+- `pad_id` moves the line, with what is under it, to the top of that pad, under its pinned lines. Add `parent_id` to put it at the top of what is under that line of that pad instead. It keeps its state, its day and its reminder. Both pads have to be ones the token names. An archived line, a recurring item and what is under one do not move.
 - Asking for what is so already is a yes, so a retry is safe.
 
 ## A line
@@ -88,7 +89,7 @@ A failure is `{ "error": "a sentence" }`.
 | 400 | The request is not one of the above |
 | 401 | No token, or its connection has ended: connect again |
 | 402 | Sync is paused: the account can be read and not changed |
-| 404 | No such pad or line for this token |
+| 404 | No such pad or line for this token, or no such `parent_id` in that pad |
 | 409 | The line cannot be changed from here, or a device changed it just now. `error` says which |
 
 ## Try it

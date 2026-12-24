@@ -3,7 +3,10 @@
 // The API as its users read it is docs/API.md: change the two together.
 //
 // It reads and changes what the MCP connector does (../mcp/shape.ts: `scoped`, `change`),
-// but for a program and not a model: whole texts, whole pads, ids to follow, statuses.
+// but for a program and not a model: whole texts, whole pads, ids to follow, statuses. One
+// thing is its own: `move`, a line to another pad (Kevin, 2026-12-24, for take-five).
+import { between } from '../../../packages/core/src/rank.ts'
+import { topRank } from '../capture/shape.ts'
 import { change, INBOX, type Write } from '../mcp/shape.ts'
 import { FOREVER, placeOf, search, slotWords, stateOf, type Line, type State, type Table } from '../telegram/lines.ts'
 
@@ -82,6 +85,40 @@ export function padLines(t: Table, pad: string, want: Want): ApiLine[] {
   }
   walk(t.kids.get(pad === INBOX ? null : pad) ?? [])
   return out
+}
+
+// ---- A line to another pad --------------------------------------------------------------
+
+// What a move writes, or why there is none. The line goes to the top of the pad, under its
+// pins, or to the top of what is under `parent`; what is under the line goes with it, and
+// its day, its reminder and its state stay (core's moveToPlace: time and pad are two
+// things). Refused where the app would have more to settle than one row: a recurring item's
+// template, and anything into one or out from under one. Null: it is there already.
+export function move(t: Table, r: Line, pad: string, parent: string | null, now: string): Write | null | { status: number; error: string } {
+  const up = (x: Line) => (x.parent_id === null ? undefined : t.byId.get(x.parent_id))
+  const chain = (x: Line): Line[] => {
+    const out: Line[] = []
+    for (let y: Line | undefined = x; y && !out.includes(y); y = up(y)) out.push(y)
+    return out
+  }
+  const template = (x: Line) => !!x.repeat_rule || x.out_until === FOREVER
+  if (!live(r)) return { status: 409, error: 'It is archived' }
+  if (chain(r).some(template)) return { status: 409, error: 'It is a recurring item: change it in the app' }
+  let to: string | null = pad === INBOX ? null : pad
+  if (parent !== null) {
+    const p = t.byId.get(parent)
+    if (!p || isPad(t, p) || lineOf(t, p).pad_id !== pad) return { status: 404, error: 'No line of that pad has that parent_id' }
+    const above = chain(p)
+    if (above.some((x) => x.id === r.id)) return { status: 409, error: 'A line cannot go under itself' }
+    if (above.some((x) => !live(x))) return { status: 409, error: 'The line at parent_id is archived' }
+    if (p.divider) return { status: 409, error: 'Nothing goes under a divider' }
+    if (above.some(template)) return { status: 409, error: 'The line at parent_id is a recurring item' }
+    to = p.id
+  }
+  if (r.parent_id === to) return null
+  const beside = (t.kids.get(to) ?? []).filter((x) => live(x) && x.id !== r.id).map((x) => ({ id: x.id, rank: x.rank, pinned: x.pinned === true }))
+  // Only a line at the top level of a pad is pinned.
+  return { ids: [r.id], patch: { parent_id: to, rank: topRank(beside, between), ...(parent !== null && r.pinned ? { pinned: false } : {}), updated_at: now } }
 }
 
 // ---- Requests -----------------------------------------------------------------------------
@@ -178,23 +215,35 @@ export async function answer(asked: Asked, ctx: Context): Promise<Answer> {
     const patch = asked.method === 'PATCH' ? await asked.body() as Record<string, unknown> | null : null
     if (asked.method === 'PATCH') {
       const keys = patch && typeof patch === 'object' ? Object.keys(patch) : []
-      const good = keys.length === 1 && (patch!.state === 'done' || patch!.state === 'open' || patch!.archived === true)
-      if (!good) return no(400, 'Send { "state": "done" }, { "state": "open" } or { "archived": true }')
+      const moves = typeof patch?.pad_id === 'string' && keys.every((k) => k === 'pad_id' || k === 'parent_id')
+        && (patch.parent_id === undefined || patch.parent_id === null || typeof patch.parent_id === 'string')
+      const good = moves || (keys.length === 1 && (patch!.state === 'done' || patch!.state === 'open' || patch!.archived === true))
+      if (!good) return no(400, 'Send { "state": "done" }, { "state": "open" }, { "archived": true } or { "pad_id": "..." }')
     }
     const t = await ctx.rows()
     const r = t.byId.get(id)
     if (!r || isPad(t, r)) return no(404, 'No line has that id')
     if (!patch) return ok({ line: lineOf(t, r) })
+    const now = (ctx.now ?? (() => new Date().toISOString()))()
+    const written = async (w: Write): Promise<Answer> => {
+      const took = await ctx.write(w)
+      if (!Array.isArray(took)) return no(402, took.error)
+      if (!took.includes(id)) return no(409, 'A device changed it just now. Try again.')
+      return ok({ line: lineOf(t, { ...r, ...w.patch } as Line) })
+    }
+    if (typeof patch.pad_id === 'string') {
+      if (!pads(t, inbox).some((p) => p.id === patch.pad_id)) return no(404, 'No pad has that id')
+      const m = move(t, r, patch.pad_id, (patch.parent_id as string | null | undefined) ?? null, now)
+      if (m && 'error' in m) return no(m.status, m.error)
+      return m ? written(m) : ok({ line: lineOf(t, r) })
+    }
     const archive = patch.archived === true
     // Asked twice (a retry after a lost answer) is as good as once.
     if (archive ? !live(r) : live(r) && r.done === (patch.state === 'done')) return ok({ line: lineOf(t, r) })
-    const c = change(t, archive ? 'archive_lines' : 'mark_done', { ids: [id], done: patch.state === 'done' }, (ctx.now ?? (() => new Date().toISOString()))())
+    const c = change(t, archive ? 'archive_lines' : 'mark_done', { ids: [id], done: patch.state === 'done' }, now)
     if ('error' in c) return no(409, c.error)
     if (!c.write) return no(409, c.skipped[0]?.why ?? 'It cannot be changed from here')
-    const took = await ctx.write(c.write)
-    if (!Array.isArray(took)) return no(402, took.error)
-    if (!took.includes(id)) return no(409, 'A device changed it just now. Try again.')
-    return ok({ line: lineOf(t, { ...r, ...c.write.patch } as Line) })
+    return written(c.write)
   }
 
   return no(404, 'No such address. See docs/API.md')
