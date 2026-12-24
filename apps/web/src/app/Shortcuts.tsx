@@ -34,7 +34,23 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
     ],
   },
   {
-    title: 'Selecting and moving',
+        title: 'With no caret in a line',
+    rows: [
+      [['D'], 'Cross out the line under the cursor, or the selected lines; again to open them'],
+      [['C'], 'Mark as cancelled, or reopen'],
+      [['H'], 'Hour…: give them a day, an hour or a repeat'],
+      [['L'], 'Later…: a reminder'],
+      [['M'], 'Move to… a pad: type to narrow the list, Enter moves'],
+      [['T'], 'The line\'s type: bullet, header, numbered, checkbox, divider'],
+      [['F'], 'Focus: these lines alone on the screen'],
+      [['S'], 'Share as an image'],
+      [[['O'], ['Shift', 'O']], 'A new line below, or above'],
+      [['Shift', 'Backspace'], 'Delete (Backspace alone archives)'],
+      [[MOD, 'Shift', 'C'], 'Copy a link to the line'],
+    ],
+  },
+  {
+title: 'Selecting and moving',
     rows: [
       [[['↑'], ['↓']], 'Move the cursor to the line above or below'],
       [[['Home'], ['End']], 'The cursor to the first or last line or heading'],

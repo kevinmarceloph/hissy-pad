@@ -3,6 +3,7 @@ import { idOf } from '@hissypad/core'
 import { loadPad, usePad } from './store'
 import { clearSelection, clickSelect, findOnScreen, findStep, cursorSide, cursorTo, cursorToEdge, edit, moveCursor, setCursorMode, toggleCursor, holdEditing, resumeEditing, setCaretReader, neighbor, paintSelect, select, selectAll, selectRange, stepSelection, stopEditing, targets, visibleIds } from './selection'
 import { cmdDeleteSelection, cmdToggleCollapsed, cmdToggleDone } from './commands'
+import { LINE_ACTIONS, lineAbilities, lineKeyAction } from './actions'
 import { resetStore } from './testing'
 
 const id = (text: string) => idOf(usePad.getState().rows, text)
@@ -156,6 +157,27 @@ describe('selection and editing', () => {
       cursorTo(id('B2'))
       cmdToggleCollapsed()
       expect(at()).toBe('B')
+    })
+
+    it('a line archived from under the cursor leaves the cursor on the next one, with nothing selected', () => {
+      cursorTo(id('B1'))
+      cmdDeleteSelection()
+      expect(at()).toBe('B2')
+      expect(picked()).toEqual([])
+    })
+
+    it('the letters of the line actions: one action a letter, and none for an action that is off', () => {
+      const keys = LINE_ACTIONS.flatMap((a) => (a.key ? [a.key] : []))
+      expect(new Set(keys).size).toBe(keys.length)
+      expect(keys.every((k) => k.length === 1 && k !== 'm' && k !== 't')).toBe(true) // M and T are the web's two lists
+      cursorTo(id('A'))
+      const can = lineAbilities(usePad.getState().rows, targets())
+      expect(lineKeyAction('d', can)?.id).toBe('done')
+      expect(lineKeyAction('O', can)?.id).toBe('addAbove')
+      expect(lineKeyAction('z', can)).toBeNull()
+      expect(lineKeyAction('f', { ...can, archive: true })).toBeNull()
+      lineKeyAction('d', can)!.run()
+      expect(usePad.getState().rows[id('A')]!.done).toBe(true)
     })
 
     it('Space selects the line under it or lets go of it, and plain arrows keep the selection', () => {

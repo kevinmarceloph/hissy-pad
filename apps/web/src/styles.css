@@ -221,6 +221,14 @@ kbd {
 }
 /* With the sidebar, in the middle of the lines' side of the window. */
 .app.is-desk .find { left: calc(var(--side) + (100vw - var(--side)) / 2); width: min(30rem, calc(100vw - var(--side) - 2 * var(--edge))); }
+dialog.import.keymenu { width: min(22rem, calc(100vw - 2 * var(--edge))); padding: 0.5rem; margin-top: 18vh; }
+dialog.import.keymenu input { width: 100%; box-sizing: border-box; padding: 0.4rem 0.5rem; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+dialog.import.keymenu ul { list-style: none; margin: 0.35rem 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+dialog.import.keymenu li { padding: 0.3rem 0.5rem; border-radius: 4px; cursor: pointer; }
+dialog.import.keymenu li.sub { padding-left: 1.5rem; }
+dialog.import.keymenu li[aria-selected="true"] { background: var(--paper); box-shadow: inset 3px 0 0 var(--accent); }
+dialog.import.keymenu .keymenu-on, dialog.keymenu .keymenu-none { color: var(--ink-soft); font-size: 0.85rem; }
+dialog.import.keymenu .keymenu-none { cursor: default; }
 .find-mark { color: var(--accent); font-weight: 600; }
 .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .find-said { color: var(--ink-soft); font-size: 0.85rem; white-space: nowrap; }
