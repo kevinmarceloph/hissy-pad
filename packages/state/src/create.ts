@@ -4,6 +4,7 @@
 // is something to keep, and the store zooms into it, so the pad's own rows, keys and
 // toolbar edit what is under it. Closing the card keeps the line; Cancel, or a line left
 // blank with nothing under it, takes back every op since the card opened.
+import { holdEditing } from './selection'
 import { buildIndex, childrenOf, descendantIds, insertAt, isBlank, isLive, isPlace, isSubPad, MAIN_PLACE, moveToPlace, remove, setSlot, setText, type Place, type Rows } from '@hissypad/core'
 import { applyAll, dayNow, usePad, zoomTo } from './store'
 import { dropLastOp } from './history'
@@ -20,6 +21,8 @@ const get = () => usePad.getState()
 let forSlot: string | null = null
 export function cmdCreateBegin(forDay: boolean | string = false): number {
   forSlot = typeof forDay === 'string' ? forDay : forDay || get().dayId !== null ? dayNow().day : null
+  // The card takes the focus from a line being typed in: its caret is given back when the card closes.
+  holdEditing()
   usePad.setState({ editing: null, selection: [], anchorId: null, focusId: null })
   return get().past.length
 }
@@ -30,6 +33,7 @@ export function cmdCreateBegin(forDay: boolean | string = false): number {
 export function cmdCreateEditBegin(id: string): number | null {
   if (!isLive(get().all[id])) return null
   forSlot = null
+  holdEditing()
   usePad.setState({ editing: null, selection: [], anchorId: null, focusId: null })
   const depth = get().past.length
   zoomTo(id)

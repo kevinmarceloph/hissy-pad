@@ -16,6 +16,7 @@ import { showToast } from './app/toast'
 import { watchMove } from './platform/moved'
 import { setReportsOn, startReports } from './platform/report'
 import { caretNow, watchCaret } from './pad/caretNow'
+import { watchDialogs } from './pad/giveBack'
 import './styles.css'
 
 // First, so that what breaks while the app starts is heard of.
@@ -39,6 +40,7 @@ setClipboard(copyText)
 setClipboardReader(readClipboard)
 setCaretReader(caretNow)
 watchCaret()
+watchDialogs()
 setImageSharer(shareImage)
 setSyncTriggers((kick) => {
   window.addEventListener('online', kick)

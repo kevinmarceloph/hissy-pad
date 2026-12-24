@@ -40,3 +40,38 @@ test('Esc from Search gives the caret back where it was', async ({ page }) => {
   await expect(page.locator('.pad .row.is-selected')).toHaveText(/one and two/)
   await expect(page.locator('.pad .row textarea.text')).toHaveCount(0)
 })
+
+// Whatever opens over the lines gives the caret back (phase 2). Until the toolbar has keys of
+// its own (phase 7) its buttons are pressed with the mouse here; the way back is the keyboard's.
+test('the hour picker, Share and the new item\'s card give the caret back where it was', async ({ page }) => {
+  await page.goto('/#pad')
+  await page.locator('.pad .row .text').first().click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('one two')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft')
+  const line = page.locator('.pad .row textarea.text')
+
+  await page.getByRole('button', { name: 'Put in an hour', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Pick an hour' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(line).toBeFocused()
+  await page.keyboard.type('a')
+  await expect(line).toHaveValue('one atwo')
+
+  await page.getByRole('button', { name: 'Share as an image' }).click()
+  await expect(page.locator('dialog[open]')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect(line).toBeFocused()
+  await page.keyboard.type('b')
+  await expect(line).toHaveValue('one abtwo')
+
+  await page.getByRole('button', { name: 'New item' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'New item' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect(line).toBeFocused()
+  await page.keyboard.type('c')
+  await expect(line).toHaveValue('one abctwo')
+  expect(await placed(page)).toBe(true)
+})

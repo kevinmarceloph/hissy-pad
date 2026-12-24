@@ -26,8 +26,10 @@ export function setCaretReader(read: (() => number | null) | null) {
   caretReader = read
 }
 export function holdEditing() {
+  // With no line being typed in, the last note stays: the press that led here (the sidebar's
+  // +) may have ended the edit a moment before, and noted it as it did.
   const id = get().editing?.id ?? null
-  held = id === null ? null : { id, caret: caretReader?.() ?? 'end' }
+  if (id !== null) held = { id, caret: caretReader?.() ?? 'end' }
 }
 export function resumeEditing() {
   const was = held

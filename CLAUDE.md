@@ -126,9 +126,9 @@ Since 2026-12-10 the Pads mode is two screens where there is no sidebar (Kevin: 
 
 ## The keyboard
 
-Since 2026-12-24 the web and the Mac app are being made to work by keyboard alone (Kevin; the plan and its eleven phases in `PLAN.md` under "Full keyboard navigation"; phase 1 is built). The rules that bite:
+Since 2026-12-24 the web and the Mac app are being made to work by keyboard alone (Kevin; the plan and its eleven phases in `PLAN.md` under "Full keyboard navigation"; phases 1 and 2 are built). The rules that bite:
 
-- Whatever opens over the lines (a dialog, a picker, a menu) calls `holdEditing()` before it takes the focus and `resumeEditing()` when it has closed: the caret goes back in the line, where it was (`setCaretReader`, the web's `pad/caretNow.ts`), unless something was gone to meanwhile.
+- Whatever opens over the lines gives the caret back when it closes, where it was. A `<dialog>` on the web needs nothing: `pad/giveBack.ts` watches every one (it notes the caret as the dialog takes the focus, `holdEditing`, and puts it back when the last one has closed, `resumeEditing`, unless something was gone to or selected meanwhile). Something that is no `<dialog>`, or that ends the edit itself before it opens (the new item's card: `cmdCreateBegin`), calls `holdEditing()` first. Where the caret is comes from `setCaretReader` (the web's `pad/caretNow.ts`; the phone has none and gets the line's end).
 - A key added anywhere is a row in `apps/web/src/app/Shortcuts.tsx` and a step of `e2e/keyboard.spec.ts`, which never uses the mouse after its first click.
 
 ## Sort is a screen of the pad
