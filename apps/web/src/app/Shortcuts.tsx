@@ -81,6 +81,8 @@ title: 'Selecting and moving',
   {
     title: 'Anywhere',
     rows: [
+      [[['←'], ['→'], ['↑'], ['↓']], 'In a picker or another dialog of buttons: the nearest button that way'],
+      [[MOD, 'Enter'], 'In the hour picker and Later\'s: say yes'],
       [[['F6'], ['Shift', 'F6']], 'Go to the next area of the window, or the one before: the lines, the toolbar, the sidebar, the screen\'s own buttons'],
       [[['↑'], ['↓'], ['Esc']], 'In the sidebar or a row of buttons: go through them, or back to the lines'],
       [['/'], 'Find a line on this screen. Enter stays on it, Esc goes back'],

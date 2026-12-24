@@ -19,6 +19,7 @@ import { setReportsOn, startReports } from './platform/report'
 import { caretNow, watchCaret } from './pad/caretNow'
 import { watchDialogs } from './pad/giveBack'
 import { watchAreas } from './app/areas'
+import { watchDialogKeys } from './app/dialogKeys'
 import './styles.css'
 
 // First, so that what breaks while the app starts is heard of.
@@ -44,6 +45,7 @@ setCaretReader(caretNow)
 watchCaret()
 watchDialogs()
 watchAreas()
+watchDialogKeys()
 // Normal mode: the keyboard has a cursor among the lines. It is drawn once a key is pressed
 // and put away again by a touch, so a phone's browser never shows it.
 setCursorMode(true)
