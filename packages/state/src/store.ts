@@ -863,8 +863,12 @@ async function loadPadOnce() {
       rows[r.id] = r
       clock.observe(r.updatedAt)
     }
-    // Rows from an older build get their missing columns written back (and pushed).
-    if (upgraded.length) await local.upsertMany(upgraded, { dirty: true })
+    // Rows from an older build get their missing columns written back. Not as rows to push
+    // (they were until 2026-12-24): the stamp is the one the server has, so it would drop the
+    // write, and a row that waits to be pushed is one the pull will not repair. A build that
+    // learns a column is the build that reads everything again (PULL_EPOCH), and with every
+    // row dirty that re-read took nothing. A row that was already waiting still is.
+    if (upgraded.length) await local.upsertMany(upgraded, { dirty: false })
     // A device that stored a loop before it could be told (it froze there) opens without it.
     let state: Rows = unlooped(rows)
     if (state !== rows) await local.upsertMany(changedRows(rows, state), { dirty: true })
