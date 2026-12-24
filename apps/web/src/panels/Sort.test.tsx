@@ -46,6 +46,33 @@ describe('sort', () => {
     expect(screen.getByText('3 archived')).toBeInTheDocument()
   })
 
+  it("steps into a card's sub items, deals them and comes back up to the card", async () => {
+    const user = userEvent.setup()
+    await mount('A\nB\n  B1\n  B2\nC')
+    await user.click(button('Sort'))
+    // A has nothing under it: no way in.
+    expect(screen.queryByRole('button', { name: /^Sort its/ })).toBeNull()
+    await user.keyboard('s')
+    await user.click(button('Sort its 2 sub items'))
+    expect(cardText()).toBe('B1')
+    expect(screen.getByRole('heading', { name: 'Sort B' })).toBeInTheDocument()
+    await user.keyboard('{ArrowUp}')
+    expect(cardText()).toBe('B2')
+    expect(whole()).toBe('A\nB\n  ~B1\n  B2\nC')
+    // Escape leaves the sub items, not Sort: the pad's session is on B, with one left under it.
+    await user.keyboard('{Escape}')
+    expect(cardText()).toBe('B')
+    expect(screen.getByRole('heading', { name: 'Sort Inbox' })).toBeInTheDocument()
+    await user.click(button('Sort its sub item'))
+    await user.keyboard('a')
+    expect(screen.getByText('All sorted.')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Up to Inbox' }).at(-1)!)
+    expect(cardText()).toBe('B')
+    expect(screen.queryByRole('button', { name: /^Sort its/ })).toBeNull()
+    await user.keyboard('s')
+    expect(cardText()).toBe('C')
+  })
+
   it("the card's pad icon leaves Sort for the pad, with the line selected and scrolled to the top", async () => {
     const user = userEvent.setup()
     const scrolled: string[] = []
