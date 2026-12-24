@@ -72,6 +72,8 @@ export function stepArea(dir: -1 | 1) {
 // after a click on a toolbar's button the arrows are still the lines'.
 export function byKeys(el: Element | null): boolean {
   if (!el || areaOf(el) === 'lines') return false
+  // A dialog closed with Esc keeps the focus until it is taken off the page: no control.
+  if (el.closest('dialog:not([open])')) return false
   try { return el.matches(':focus-visible') } catch { return false }
 }
 

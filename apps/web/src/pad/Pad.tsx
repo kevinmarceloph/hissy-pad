@@ -168,7 +168,9 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement
-      const inField = t.closest?.('textarea, input, [contenteditable="true"], dialog:not(.create):not(.focus)')
+      // An open dialog has its own keys. A closed one still has the focus for a moment after
+      // Esc, until it is taken off the page: a key pressed then is the lines' (2026-12-25).
+      const inField = t.closest?.('textarea, input, [contenteditable="true"], dialog[open]:not(.create):not(.focus)')
       const mod = e.metaKey || e.ctrlKey
       // Cmd+S: swallow the browser's save dialog and sync now instead.
       if (mod && e.key.toLowerCase() === 's') {
@@ -337,7 +339,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     }
     function onPaste(e: ClipboardEvent) {
       const t = e.target as HTMLElement
-      if (t.closest?.('textarea, input, dialog:not(.create):not(.focus)')) return
+      if (t.closest?.('textarea, input, dialog[open]:not(.create):not(.focus)')) return
       if (targets().length === 0) return
       const text = e.clipboardData?.getData('text/plain') ?? ''
       if (!text) return
