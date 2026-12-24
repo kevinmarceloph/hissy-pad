@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  dedent, indent, insertAfter, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop,
+  dedent, indent, insertAfter, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop, invertOrder,
   remove, removeDone, setCollapsed, setDone, setKind, setNumbered, setText, splitNode, sweepDone, toggleDone, toggleNumbered, ungroup, splitOpen, duplicate,
   setState, sharedState, toggleCancelled, kindByPrefix, typedKind,
 } from './ops'
@@ -633,5 +633,46 @@ describe('a type typed in front of a line', () => {
     expect(kindOf(setKind(box, testCtx(), [id], 'header')[id]!)).toBe('header')
     expect(setKind(box, testCtx(), [id], 'header')[id]!.checkbox).toBe(false)
     expect(setKind(setKind(rows, testCtx(), [id], 'divider'), testCtx(), [id], 'checkbox')[id]).toMatchObject({ divider: false, checkbox: true })
+  })
+})
+
+describe('invertOrder', () => {
+  const ids = (rows: Rows, ...texts: string[]) => texts.map((t) => idOf(rows, t))
+
+  it('turns a run of lines upside down, each with what is under it', () => {
+    const ctx = testCtx()
+    const rows = pad('A\nB\n  B1\n  B2\nC\nD', ctx)
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C')))).toBe('C\nB\n  B1\n  B2\nA\nD')
+  })
+
+  it('lines picked apart trade places across what is between them, whatever order they were picked in', () => {
+    const ctx = testCtx()
+    const rows = pad('A\nB\nC\nD\nE', ctx)
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'E', 'A', 'B')))).toBe('E\nB\nC\nD\nA')
+  })
+
+  it('each level is inverted by itself, and a line picked with the line it is under goes with it', () => {
+    const ctx = testCtx()
+    const rows = pad('A\n  A1\n  A2\n  A3\nB\n  B1\n  B2', ctx)
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A1', 'A3', 'B1', 'B2')))).toBe('A\n  A3\n  A2\n  A1\nB\n  B2\n  B1')
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'A1', 'B')))).toBe('B\n  B1\n  B2\nA\n  A1\n  A2\n  A3')
+  })
+
+  it('one line of a level, a zone or a side of the pins stays put', () => {
+    const ctx = testCtx()
+    let rows = pad('A\nB\nC\nD', ctx)
+    expect(invertOrder(rows, ctx, ids(rows, 'A'))).toBe(rows)
+    const a = idOf(rows, 'A')
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C', 'D'), (id) => (id === a ? 'x' : 'y')))).toBe('A\nD\nC\nB')
+    rows = { ...rows, [a]: { ...rows[a]!, pinned: true } }
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C')))).toBe('^A\nC\nB\nD')
+  })
+
+  it('writes only the lines that moved', () => {
+    const ctx = testCtx()
+    const rows = pad('A\nB\nC', ctx)
+    const out = invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C'))
+    expect(out[idOf(rows, 'B')]).toBe(rows[idOf(rows, 'B')])
+    expect(out[idOf(rows, 'A')]!.updatedAt > rows[idOf(rows, 'A')]!.updatedAt).toBe(true)
   })
 })

@@ -6,7 +6,7 @@ import { boomerang, idOf, nightKey, setSlot, slotKey, NOW } from '@hissypad/core
 
 import { resetStore } from './testing'
 import { applyAll, cmdFoldLater, cmdFoldSection, dayNow, loadPad, openLater, openPad, openToday, sectionTop, setFoldSaver, usePad } from './store'
-import { cmdAddAt, cmdAddAtTop, cmdSetText } from './commands'
+import { cmdAddAt, cmdAddAtTop, cmdInvertOrder, cmdSetText } from './commands'
 import { stopEditing, visibleIds } from './selection'
 import { undo } from './history'
 import { cmdMoveTo, cmdNewPad } from './pads'
@@ -59,6 +59,20 @@ describe('the + dropped in Today', () => {
   })
 
   it('starts as its own lines, the hours, the night, the leftovers', () => {
+    expect(seen()).toBe('A B H9 H9b H14 N L')
+  })
+
+  // More > Invert order: lines trade places within their section only, so none gets another
+  // line's day, hour or night.
+  it('Invert order keeps each line in its section, with its own when', () => {
+    const slots = () => ['A', 'B', 'H9', 'H9b', 'H14', 'N', 'L'].map((t) => all()[id(t)]!.slot)
+    const before = slots()
+    const picked = ['A', 'B', 'H9', 'N'].map(id)
+    select(picked, picked[0]!)
+    expect(cmdInvertOrder()).toBe(true)
+    expect(seen()).toBe('B A H9 H9b H14 N L')
+    expect(slots()).toEqual(before)
+    undo()
     expect(seen()).toBe('A B H9 H9b H14 N L')
   })
 

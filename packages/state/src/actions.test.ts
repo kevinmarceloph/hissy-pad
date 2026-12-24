@@ -16,7 +16,7 @@ describe('line abilities', () => {
   const can = (...texts: string[]) => lineAbilities(rows, texts.map((t) => idOf(rows, t)))
 
   it('says what the targets allow', () => {
-    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false })
+    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
     expect(can('B')).toMatchObject({ indent: true, up: true, down: true, children: true, dedent: false })
     expect(can('B1')).toMatchObject({ indent: false, dedent: true, up: false, down: true })
     expect(can('C')).toMatchObject({ indent: true, up: true, down: false })
@@ -25,7 +25,7 @@ describe('line abilities', () => {
     expect(can('B', 'B1').single).toBe(true)
     expect(can('A', 'B').single).toBe(false)
     expect(can('A', 'B', 'C')).toMatchObject({ indent: false, up: false, down: false }) // every sibling selected
-    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false })
+    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
   })
 
   it('a target that is not among the rows is passed over (a line just archived out of an open hour)', () => {
@@ -311,5 +311,26 @@ describe('the toolbar registry', () => {
 
   it('counts lines in words', () => {
     expect([lineCount(1), lineCount(2), lineCount(0)]).toEqual(['1 line', '2 lines', '0 lines'])
+  })
+})
+
+describe('invert order', () => {
+  it('turns the selected lines of a level round and leaves the rest; off for one line', async () => {
+    resetStore('A\nB\n  B1\n  B2\nC\nD')
+    await loadPad()
+    const rows = () => usePad.getState().rows
+    const can = () => lineAbilities(rows(), usePad.getState().selection)
+    select([idOf(rows(), 'A')], idOf(rows(), 'A'))
+    expect(action('invert').enabled!(can())).toBe(false)
+    select([idOf(rows(), 'A'), idOf(rows(), 'B1')], idOf(rows(), 'A'))
+    expect(action('invert').enabled!(can())).toBe(false)
+    const picked = ['A', 'B', 'D'].map((t) => idOf(rows(), t))
+    select(picked, picked[0]!)
+    expect(action('invert').enabled!(can())).toBe(true)
+    expect(action('invert').run()).toBeUndefined()
+    expect(shape(rows())).toBe('D\nB\n  B1\n  B2\nC\nA')
+    expect(usePad.getState().selection).toEqual(picked)
+    undo()
+    expect(shape(rows())).toBe('A\nB\n  B1\n  B2\nC\nD')
   })
 })

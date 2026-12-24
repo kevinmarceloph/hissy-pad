@@ -57,7 +57,7 @@ export {
   ungroup,
   splitOpen,
   duplicate,
-  moveSibling, moveToBottom, moveToTop,
+  moveSibling, moveToBottom, moveToTop, invertOrder,
   mergeIntoPrev,
   removeDone,
   sweepDone,

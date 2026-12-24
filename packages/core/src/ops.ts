@@ -625,6 +625,37 @@ export function moveToBottom(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Row
   return out
 }
 
+// Invert order: the targets that share a level trade places among themselves, the first
+// with the last and so on, and every other line stays where it is (Kevin, 2026-12-24). So a
+// run of lines is turned upside down, and lines picked apart swap across what is between
+// them. Each line keeps what is under it. Pinned lines trade only with pinned ones, and
+// `zone` can keep others apart too (a view's sections: a line never crosses a heading). The
+// ranks are the ones the lines had, handed round, so nothing else is written.
+export function invertOrder(rows: Rows, ctx: OpCtx, ids: Iterable<string>, zone?: (id: string) => string): Rows {
+  const index = buildIndex(rows)
+  const moving = new Set(topmost(index, ids).filter((id) => isLive(rows[id])))
+  const groups = new Map<string, NodeRow[]>()
+  const parents = new Set<string | null>()
+  for (const id of moving) parents.add(index.parentOf.get(id) ?? null)
+  for (const parentId of parents) {
+    // In the order they are drawn, whatever order they were picked in.
+    for (const s of childrenOf(index, parentId)) {
+      if (!moving.has(s.id)) continue
+      const key = `${parentId ?? ''}|${s.pinned ? 1 : 0}|${zone?.(s.id) ?? ''}`
+      groups.set(key, [...(groups.get(key) ?? []), s])
+    }
+  }
+  let out = rows
+  for (const group of groups.values()) {
+    const n = group.length
+    for (let i = 0; i < n; i++) {
+      const rank = group[n - 1 - i]!.rank
+      if (rank !== group[i]!.rank) out = patch(out, ctx, group[i]!.id, { rank })
+    }
+  }
+  return out
+}
+
 // Backspace at the start of a node: fold its text into the visible node above and delete
 // it. The rules, in order:
 // - Nothing above (the first visible line): refused.
