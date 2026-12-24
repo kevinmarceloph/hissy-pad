@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { focusCards, hourCard, slotArchived, buildIndex, childrenOf, countLines, descendantIds, homeNumbers, listNumbers, pinDivider, slotShown } from '@hissypad/core'
-import { archiveOnScreen, dayLabel, clearSelection, edit, redo, selectAll, stepSelection, undo, usePad, visibleIds } from '@hissypad/state'
+import { archiveOnScreen, dayLabel, clearSelection, cursorMode, cursorToEdge, edit, moveCursor, redo, selectAll, stepSelection, targets, toggleCursor, undo, usePad, visibleIds } from '@hissypad/state'
 import {
   dayHeads, shownSlot, cmdAddAtTop, cmdAppendAtEnd, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdIndent, cmdMove,
   cmdPasteAfterSelection, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -33,6 +33,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
   const arch = usePad(archiveOnScreen)
   const editing = usePad((s) => s.editing)
   const selection = usePad((s) => s.selection)
+  const cursorId = usePad((s) => s.cursorId)
   // A day in place of the pad (Hours' Today): its sections are folded away one by one.
   const folded = usePad((s) => s.folded)
   const dayShown = usePad((s) => (s.zoomId === null && s.slotId === null ? s.dayId : null))
@@ -146,6 +147,12 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     prevTops.current = next
   })
 
+  // The cursor is kept in view as the keys move it.
+  useEffect(() => {
+    if (cursorId === null || !document.documentElement.classList.contains('has-keys')) return
+    rowsRef.current?.querySelector(`.row[data-id="${CSS.escape(cursorId)}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [cursorId])
+
   // Selection-mode keys live on the window; they bail whenever a text field has focus.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -165,43 +172,69 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
         return
       }
       if (inField) return
-      const { selection, focusId } = usePad.getState()
+      const { selection, cursorId } = usePad.getState()
+      // Where there is no Normal mode (Sort, whose arrows deal the card) the keys are the
+      // selection's alone, as they were.
+      const normal = cursorMode()
       if (mod && e.key.toLowerCase() === 'a' && !embedded) {
         e.preventDefault()
         selectAll()
         return
       }
-      if (selection.length === 0) return
+      // A control that has the focus (a button of the sidebar, a tab) keeps its own Space
+      // and Enter. A line's own bullet or box is no such control: it is the line.
+      if (!normal && selection.length === 0) return
+      const onControl = !!t.closest?.('button, a, select, summary, [role="button"], [role="tab"]') && !t.closest?.('.row')
+      // Normal mode: nothing selected, the cursor on a line. A command acts on that line.
+      const acts = targets().length > 0
       switch (e.key) {
         case 'ArrowUp':
+        case 'ArrowDown': {
+          const dir = e.key === 'ArrowUp' ? -1 : 1
           e.preventDefault()
-          if (e.altKey || (mod && e.shiftKey)) cmdMove('up')
-          else stepSelection(-1, e.shiftKey)
+          if (e.altKey || (mod && e.shiftKey)) cmdMove(dir < 0 ? 'up' : 'down')
+          else if (normal) moveCursor(dir, e.shiftKey)
+          else stepSelection(dir, e.shiftKey)
           break
-        case 'ArrowDown':
+        }
+        case 'Home':
+        case 'End':
+          if (mod || e.altKey || e.shiftKey || !normal) break
           e.preventDefault()
-          if (e.altKey || (mod && e.shiftKey)) cmdMove('down')
-          else stepSelection(1, e.shiftKey)
+          cursorToEdge(e.key === 'Home' ? -1 : 1)
+          break
+        case ' ':
+          // Space: the line under the cursor joins the selection, or leaves it.
+          if (onControl || mod || e.altKey || !normal) break
+          e.preventDefault()
+          toggleCursor()
           break
         case 'Enter':
+          if (onControl && !mod && !e.altKey) break
+          if (!acts) break
           e.preventDefault()
           if (mod) cmdToggleDone()
           else if (e.altKey && e.shiftKey) cmdAddAfterParent()
           else if (e.altKey) cmdAddChild()
-          else edit(focusId ?? selection[0]!, 'end')
+          else edit(cursorId ?? selection[0]!, 'end')
           break
         case 'Escape':
-          // Taken here, so a dialog the pad is drawn in (the new item's card) stays open.
+          // Select mode back to Normal: the lines are let go of and the cursor stays. In
+          // Normal mode Esc is not taken, so a dialog the pad is drawn in (the new item's
+          // card) closes at it; with lines selected it stays open, as before.
+          if (selection.length === 0) break
           e.preventDefault()
           clearSelection()
           break
         case 'Tab':
+          if (!acts) break
           e.preventDefault()
           if (e.shiftKey) cmdDedent()
           else cmdIndent()
           break
         case 'Backspace':
         case 'Delete':
+          if (!acts) break
           e.preventDefault()
           cmdDeleteSelection()
           break
@@ -220,14 +253,16 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
           break
         case 'c':
         case 'C':
-          if (mod) {
+          // In Normal mode the line under the cursor, unless words of the page are marked.
+          if (mod && acts && (selection.length > 0 || (window.getSelection()?.isCollapsed ?? true))) {
             e.preventDefault()
             cmdCopySelection()
           }
           break
         case 'x':
         case 'X':
-          if (mod) {
+          // In Normal mode the line under the cursor, unless words of the page are marked.
+          if (mod && acts && (selection.length > 0 || (window.getSelection()?.isCollapsed ?? true))) {
             e.preventDefault()
             cmdCutSelection()
           }
@@ -237,7 +272,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
     function onPaste(e: ClipboardEvent) {
       const t = e.target as HTMLElement
       if (t.closest?.('textarea, input, dialog:not(.create):not(.focus)')) return
-      if (usePad.getState().selection.length === 0) return
+      if (targets().length === 0) return
       const text = e.clipboardData?.getData('text/plain') ?? ''
       if (!text) return
       e.preventDefault()
@@ -318,6 +353,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
             foldCount={countLines(childrenOf(index, id))}
             editing={editing}
             selected={selectedSet.has(id)}
+            cursor={id === cursorId && cursorMode()}
             selectedChild={selectedChildSet.has(id)}
             number={numbers.get(id) ?? null}
             dragging={preview ? false : draggingSet.has(id)}

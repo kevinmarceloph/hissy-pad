@@ -65,6 +65,9 @@ export interface PadState {
   selection: string[] // in visible order
   anchorId: string | null
   focusId: string | null // the end of a shift-extended range
+  // The keyboard's place among the lines (selection.ts, "Normal mode"): one line, selected or
+  // not, that the arrows move and a command acts on when nothing is selected. This device's.
+  cursorId: string | null
   reveal: { id: string; n: number; soft?: boolean } | null // a row to scroll to (a jump to a sub-pad); n makes each ask new; soft: only when it is off screen (keepInView)
   past: HistoryEntry[]
   future: HistoryEntry[]
@@ -193,6 +196,7 @@ export const usePad = create<PadState>(() => ({
   selection: [],
   anchorId: null,
   focusId: null,
+  cursorId: null,
   reveal: null,
   past: [],
   future: [],

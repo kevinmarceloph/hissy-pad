@@ -47,6 +47,7 @@ test('a line given to today shows in Hours\' Today, and a line typed there is th
   const dentist = page.locator('.pad .row').filter({ hasText: 'call the dentist' })
   await dentist.locator('.text').click()
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
   await page.getByRole('button', { name: 'Put in an hour', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Pick an hour' })
   await expect(picker.getByRole('button', { name: 'Not scheduled' })).toBeVisible()
@@ -130,6 +131,7 @@ test('a pad draws its scheduled lines and its Later lines in two sections at its
   const row = (text: string) => page.locator('.pad .row').filter({ hasText: text })
   await row('send the invoice').locator('.text').click()
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
   await page.getByRole('button', { name: 'Put in an hour', exact: true }).click()
   await page.getByRole('dialog', { name: 'Pick an hour' }).getByRole('button', { name: 'Today, no hour' }).click()
   await page.keyboard.press('Escape')
@@ -139,6 +141,7 @@ test('a pad draws its scheduled lines and its Later lines in two sections at its
   // The third gets a reminder for tomorrow.
   await row('renew the domain').locator('.text').click()
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
   await page.getByRole('button', { name: /^Later:/ }).click()
   await pickLater(page, 1)
   await page.keyboard.press('Escape')
