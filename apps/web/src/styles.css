@@ -828,6 +828,11 @@ dialog.import .actions { display: flex; justify-content: flex-end; gap: 0.5rem; 
 dialog.import .actions button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
 dialog.import .actions .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 dialog.import .actions button:disabled { opacity: 0.5; cursor: default; }
+/* Settings > Feedback…: with no account its primary action is a link, an email to write. */
+dialog.import .actions a.button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--ink); text-decoration: none; }
+dialog.import .actions a.button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+dialog.feedback textarea { font: inherit; resize: vertical; }
+dialog.feedback .settings-says { margin-top: 0.5rem; white-space: normal; overflow: visible; }
 /* Share as an image, where there is no share sheet (platform/shareImage.ts): the picture,
    scrolled in a box when it is long, and what can be done with it. */
 dialog.share-image { width: min(32rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
@@ -1447,6 +1452,15 @@ body.capture-page { display: grid; place-items: center; min-height: 100vh; min-h
 .admin-more dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0; font-size: 0.9rem; }
 .admin-more dt { color: var(--ink-soft); }
 .admin-more dd { margin: 0; overflow-wrap: anywhere; user-select: all; }
+.admin-feedback { margin-top: 2.5rem; }
+.admin-feedback h2 { margin: 0 0 0.5rem; font-weight: 400; font-size: 1.2rem; }
+.admin-feedback article { padding: 0.75rem 0; border-top: 1px solid var(--rule); }
+.admin-feedback article p { margin: 0; }
+.admin-who { display: flex; flex-wrap: wrap; gap: 0.15rem 0.75rem; font-size: 0.9rem; }
+.admin-who a { color: inherit; overflow-wrap: anywhere; }
+.admin-who time { color: var(--ink-mute); }
+.admin-feedback article p.admin-said { max-width: 44rem; margin-top: 0.3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-feedback article p.admin-app { margin-top: 0.3rem; color: var(--ink-mute); font-size: 0.85rem; }
 .admin-foot { margin-top: 2rem; color: var(--ink-mute); font-size: 0.85rem; }
 .admin-foot a { color: inherit; }
 /* Narrow: each account is a block, each cell a line that says its column. */

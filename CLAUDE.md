@@ -23,7 +23,7 @@ packages/ui      screens written once in React Native and drawn by both apps (th
 apps/web         Vite SPA on :5180: src/app (shell), src/pad (editor, drag), src/pads (tabs, fresh start), src/panels (trash, done, sort), src/platform (IndexedDB, clipboard); Playwright e2e
 apps/mobile      Expo SDK 58 shell: expo-sqlite store, screens in src/ui, the same toolbar registry, EAS build/update profiles
 apps/mac         the Mac app: a Swift shell (AppKit + WKWebView) around apps/web, built by apps/mac/build.sh
-supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines; paddle: who has paid for sync), local stack on ports 54421-54429
+supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines; paddle: who has paid for sync; feedback: the email of a feedback), local stack on ports 54421-54429
 ```
 
 Platform logic goes in `packages/state` or `packages/core`, never in an app. If web and mobile would both need it, it belongs in a package. A toolbar button is an entry in `LINE_ACTIONS` (`packages/state/src/actions.ts`), not markup in either app. Both toolbars draw `lineActions(can)`; an action that belongs only in an open hour in Hours (or only outside one) says so with `offered` and `can.hour`. A group named in `ACTION_MENUS` is one dropdown on the bar (Duplicate, Copy, Cut and Paste, since 2026-12-15), so the toolbars draw `barItems(can)`, and an action a phone's menu runs has `runOn(ids)`, since the system's alert can end the edit before a choice is made. Share (2026-12-15, `PLAN.md` under "Share as an image") makes a picture of the targets: what it holds is core's `shareLines`, and each platform draws it and hands it over through `setImageSharer` (a canvas on the web, a shot of views on the phone), so a change to how a line looks in the pad is repeated in `apps/web/src/share/paint.ts` and the phone's `ShareShot.tsx`. A floating action can have a second half (`clear`, since 2026-12-11): Hour… and Later… are drawn as a pill of two, the icon and a × that takes the schedule or the reminder off, while a target has one (`can.slotted`, `can.reminded`).
@@ -280,8 +280,18 @@ Since 2026-12-15 `/admin.html` lists the accounts for whoever runs the service (
 
 - It holds what the privacy page says it holds: accounts, never what is in one (no line's words, no pad's name, no hour's note, nothing of Google's but that it is the way in). A new field in `admin_accounts()` is a change to `apps/web/public/privacy.html` in the same commit, and to `supabase/tests/admin.test.sql`.
 - The gate is the server's: `admin_accounts()` answers only an account in `public.admins`, a table written by hand and by nothing else. Never gate it in the page alone, and never hand a client the service role for it.
-- It only reads. Anything that acts on an account from there is a decision for Kevin.
+- It only reads. Anything that acts on an account from there is a decision for Kevin. Under the accounts it lists the feedback sent from Settings (see "Feedback").
 - It is a page of its own (`apps/web/src/admin`, no React, no store) that nothing in the app links to; `accounts.ts` has no DOM so its test can run it.
+
+## Feedback
+
+Since 2026-12-24 Settings has a Feedback… row on the web and the phone (details in `PLAN.md` under "Feedback"). The rules that bite:
+
+- A signed-in account's words go to the server through `send_feedback()` and are kept in `feedback` with the account; a device with no account sends nothing and is given an email to write (`packages/state/src/feedback.ts`, the one place for both apps). Keep it that way: the privacy page says a device with no account is not heard of.
+- A feedback holds the words and which build they were typed in (`feedbackApp`), never a line, a pad's name or anything else of the account. A new thing sent with one is a column, a change to `apps/web/public/privacy.html` in the same commit and to `supabase/tests/feedback.test.sql`.
+- No client reads or writes the table. The admin page lists it through `admin_feedback()`, gated like `admin_accounts()`, and only reads.
+- Each one is also emailed to whoever runs the service by `supabase/functions/feedback` (Resend), which the app asks by id after the table has it and never waits for: the table is what counts, so nothing may make a feedback depend on the mail. The function reads with the service role, so every query in it names the user, and it claims the row (`mailed_at`) before it sends, so one feedback is one email. Its rules are in `shape.ts`, with no Deno API and no import, tested from `apps/web/src/feedback-mail.test.ts`; `index.ts` has no test of its own. Off without `RESEND_API_KEY`, `FEEDBACK_FROM` and `FEEDBACK_TO` (`supabase secrets set`, never in the repo).
+- It ships with `supabase db push` before the row sends anything, then `supabase functions deploy feedback`.
 
 ## Old builds and new data
 

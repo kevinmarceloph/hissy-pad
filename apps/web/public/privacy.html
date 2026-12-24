@@ -27,6 +27,7 @@
       <li><b>An edit history</b>: the server keeps the version a change replaced, for 30 days, so a bad sync can be undone. Then it is removed.</li>
       <li><b>Capture tokens</b>, if a share sheet or a script adds lines for you: only a fingerprint of each token, never the token.</li>
       <li><b>A Telegram link</b>, if you link the Telegram bot: your chat's number, and the conversation with the bot.</li>
+      <li><b>Feedback</b>, if you send any from Settings: the words you typed and which version of the app you typed them in, kept with your account so it can be answered, until you delete your account. Nothing of your lines goes with it. Without an account nothing is sent from the app: it opens an email for you to send.</li>
     </ul>
     <p>We don't keep analytics, there are no ads, and no cookies are set. Your data is never sold or shared for marketing.</p>
 
@@ -40,12 +41,13 @@
       <li>If you connect another site to HissyPad (it sends you to our Connect page, and you pick the pads), that site can ask for the lines of those pads and do the same few things: add a line to them or to your Inbox, cross out, reopen, mark as doing or archive a line. It can also move a line from one of those pads to another, as can a script you give a connection to. What it does with them is under that site's own terms. The connection is kept here under the site's address, and Settings, Connect an AI ends it.</li>
       <li>If you are signed in and the app breaks, a crash report is sent to <a href="https://sentry.io">Sentry</a>, in the United States: where in the code it broke, which version of the app, and the kind of browser or phone. It never holds your lines, your pads' names, your email or your account, and Sentry is set not to keep your IP address. Our server reports its own errors the same way. Without an account, no report is sent.</li>
       <li>If you subscribe to sync, the payment is taken by <a href="https://www.paddle.com">Paddle</a>, which sells the subscription: it gets your email address, your card or other payment details and your country, and it sees your IP address. We never see your card. We keep only what Paddle tells us about the subscription: that it exists, its state and the end of the period paid for. Nothing of Paddle's is loaded, and nothing is sent to it, until you press Subscribe.</li>
+      <li>If you send feedback from Settings while signed in, it is also emailed to whoever runs the service, through <a href="https://resend.com">Resend</a>, in the United States: the words you typed, which version of the app, and your email address, so it can be answered. If you send none, nothing goes there.</li>
       <li>Google, only if you choose to sign in with Google.</li>
     </ul>
 
     <h2>Who can read it</h2>
     <p>Only you, through your account. Each account's rows are locked to it in the database itself. Your data is encrypted on its way to the server and on the server's disks, but it is not end-to-end encrypted: whoever runs the server (Kevin Marcelo) could technically read it. We look only when you ask us to (to fix a sync problem, say), or when the law requires it.</p>
-    <p>To run the service, whoever runs it sees a list of the accounts: each one's email address, the day it signed up and last signed in, whether it signs in with Google or an email link, what its subscription stands on, how many lines and hours it has (a count, never their words) and when it last synced. That list holds nothing of what is in an account, and nothing about a device with no account.</p>
+    <p>To run the service, whoever runs it sees a list of the accounts: each one's email address, the day it signed up and last signed in, whether it signs in with Google or an email link, what its subscription stands on, how many lines and hours it has (a count, never their words) and when it last synced. That list holds nothing of what is in an account, and nothing about a device with no account. Under it is the feedback people sent from Settings, each with the email address of the account that sent it.</p>
 
     <h2>Taking it with you</h2>
     <p>Settings &gt; Export… gives you every pad as plain text, and one JSON file with everything: every line (archived and deleted ones too), your hours and settings. It works with no account and no network.</p>
