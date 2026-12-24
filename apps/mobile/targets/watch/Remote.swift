@@ -150,12 +150,12 @@ struct Remote {
   // A line typed here. Sent as it was when made; if it was crossed out since, that goes
   // after it as a Done of its own. A second send of the same line (the answer to the
   // first was lost) is ignored by the server instead of refused.
-  // `slot` and `done` are for a line Siri was told a time for (native/SiriSync.swift): the
-  // watch sends neither.
+  // `slot` and `done` are for a line Siri was told a time for (native/SiriSync.swift); the
+  // watch's own line has its slot on the patch (Today's and the current hour's "New line").
   func add(_ patch: AddPatch, slot: String? = nil, done: Bool = false, access: String) async throws {
     var body: [String: Any] = ["id": patch.id, "rank": patch.rank, "text": patch.text, "updated_at": Stamp.iso(patch.at)]
     if let parent = patch.parent { body["parent_id"] = parent }
-    if let slot { body["slot"] = slot }
+    if let slot = slot ?? patch.slot { body["slot"] = slot }
     if done {
       body["done"] = true
       body["done_at"] = Stamp.iso(patch.at)
@@ -169,11 +169,22 @@ struct Remote {
     _ = try await send("PATCH", "/rest/v1/nodes?id=eq.\(patch.id)", access: access, body: ["text": patch.text, "updated_at": Stamp.iso(patch.at)], prefer: "return=minimal")
   }
 
-  // Cross a line out on the server. Only these three columns are written, so whatever
-  // else changed on the row meanwhile is kept, and the server still drops the write if
-  // the row has a newer updated_at (the last-write-wins trigger).
+  // Cross a line out on the server, or take that back (`open`). Only these three columns
+  // are written, so whatever else changed on the row meanwhile is kept, and the server still
+  // drops the write if the row has a newer updated_at (the last-write-wins trigger).
   func done(_ patch: DonePatch, access: String) async throws {
     let at = Stamp.iso(patch.at)
-    _ = try await send("PATCH", "/rest/v1/nodes?id=eq.\(patch.id)", access: access, body: ["done": true, "done_at": at, "updated_at": at], prefer: "return=minimal")
+    let body: [String: Any] = patch.open == true ? ["done": false, "done_at": NSNull(), "updated_at": at] : ["done": true, "done_at": at, "updated_at": at]
+    _ = try await send("PATCH", "/rest/v1/nodes?id=eq.\(patch.id)", access: access, body: body, prefer: "return=minimal")
+  }
+
+  // The hour the account's days start at (the `day.start` row of hour_settings, which the
+  // apps keep for the account): nil when it was never set, which is midnight.
+  func dayStart(access: String) async throws -> Int? {
+    struct Setting: Decodable { let value: String }
+    let data = try await send("GET", "/rest/v1/hour_settings?select=value&key=eq.day.start&limit=1", access: access)
+    guard let rows = try? JSONDecoder().decode([Setting].self, from: data) else { throw Failure.refused("A setting that could not be read") }
+    guard let hour = rows.first.flatMap({ Int($0.value.trimmingCharacters(in: .whitespaces)) }), hour >= 0, hour <= 23 else { return nil }
+    return hour
   }
 }

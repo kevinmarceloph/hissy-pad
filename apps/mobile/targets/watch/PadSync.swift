@@ -64,9 +64,15 @@ final class PadSync {
     return true
   }
 
+  func reopen(_ id: String) -> Bool {
+    guard copy?.reopen(id) == true else { return false }
+    changed()
+    return true
+  }
+
   // Returns the line as it will be sent, for the phone to be handed too.
-  func add(_ text: String, pad: String?) -> AddPatch? {
-    guard let id = copy?.add(text, pad: pad) else { return nil }
+  func add(_ text: String, pad: String?, slot: String? = nil) -> AddPatch? {
+    guard let id = copy?.add(text, pad: pad, slot: slot) else { return nil }
     changed()
     return copy?.added?.first { $0.id == id }
   }
@@ -137,6 +143,9 @@ final class PadSync {
       let mine = { self.copy?.user == s.user && self.session?.user == s.user }
       var refused: String?
 
+      // The sends come before the fetch, unlike the apps' engine: the wrist drops a moment
+      // after a line is typed and the app is put to sleep, so what was made here goes
+      // first. Each send names its own columns, so nothing rests on rows not fetched yet.
       // New lines first: a line typed and then crossed out here needs to exist before its Done.
       for patch in copy?.added ?? [] {
         do {
@@ -185,13 +194,23 @@ final class PadSync {
         copy?.cursor = nil
         copy?.epoch = PadCopy.columnsEpoch
       }
+      // The pull is taken whole (as the apps' engine hands one over): the lists are never
+      // drawn from half of a first fetch, with lines whose pad or header has not come yet.
       var since = copy?.since()
+      var fetched: [WireRow] = []
       while true {
         let rows = try await remote.pull(since: since, limit: page, access: s.access)
         guard mine() else { return }
-        copy?.merge(rows)
+        fetched += rows
         guard rows.count == page, let last = rows.last else { break }
         since = last.synced_at
+      }
+      copy?.merge(fetched)
+      // The day start, for Today and for the day a reminder comes back on. A round that
+      // cannot read it keeps the one it had.
+      if let start = try? await remote.dayStart(access: s.access) {
+        guard mine() else { return }
+        copy?.start = start
       }
       copy?.syncedAt = Date().timeIntervalSince1970
       copy?.refused = refused
