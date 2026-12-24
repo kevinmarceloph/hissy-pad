@@ -47,7 +47,10 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
   },
   {
     title: 'Anywhere',
-    rows: [[['?'], 'This list']],
+    rows: [
+      [[MOD, 'K'], 'Search every pad. Esc goes back to the line you were typing in'],
+      [['?'], 'This list'],
+    ],
   },
 ]
 

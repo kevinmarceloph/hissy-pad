@@ -48,6 +48,13 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, onDone 
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // One Esc closes, with words typed or none: a search field would only clear itself at
+    // the first (Chrome), and the way back to the line is one key.
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      dialog.current?.close()
+      return
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     if (hits.length === 0) return

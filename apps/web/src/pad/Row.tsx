@@ -1,3 +1,4 @@
+import { heldByDialog } from './giveBack'
 import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
@@ -310,6 +311,8 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
           onBlur={(e) => {
             // Clicking a toolbar button blurs us; keep the editing row so the action targets it.
             if (e.relatedTarget && (e.relatedTarget as HTMLElement).closest('.bar')) return
+            // A dialog took the focus: the caret is noted, and given back when it closes (giveBack.ts).
+            heldByDialog(e.currentTarget, e.relatedTarget)
             if (usePad.getState().editing?.id === row.id) usePad.setState({ editing: null })
           }}
         />
