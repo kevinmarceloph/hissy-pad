@@ -20,7 +20,7 @@ import { caretFromPoint, Styled } from '../pad/Row'
 import { SelectionBar } from '../pad/SelectionBar'
 import { CardFab } from '../pad/CardFab'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, placeList, sortSessionBack, sortSessionCard, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, placeList, sortSessionBack, sortSessionCard, sortSessionInto, sortSessionOut, sortSubCount, sortOuterName, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type SortDir, type SortSide,
 } from '@hissypad/state'
 
@@ -185,6 +185,25 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     setDrag(null)
   }
 
+  // The card's sub items (Kevin, 2026-12-24): Sort deals the lines under the card, then
+  // comes back to it. `outer` names what it comes back to, null when it is in no card.
+  const subs = sortSubCount(id, all)
+  const outer = sortOuterName(all, padId)
+  function into() {
+    const next = sortSessionInto(session)
+    if (next === session) return
+    setSession(next)
+    setGhost(null)
+    setDrag(null)
+  }
+  function out() {
+    const next = sortSessionOut(session)
+    if (next === session) return
+    setSession(next)
+    setGhost(null)
+    setDrag(null)
+  }
+
   function back() {
     const next = sortSessionBack(session)
     if (next === session) return
@@ -201,7 +220,9 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
       if (e.defaultPrevented) return
       const inField = !!t?.closest?.('textarea, input, select')
       if (e.key === 'Escape') {
+        // Out of a card's sub items first, then out of Sort.
         if (inField) t!.blur()
+        else if (session.outer) out()
         else onClose()
         return
       }
@@ -295,7 +316,8 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
           <div className="sort-title">
             <h2 id="sort-title">Sort <span className="sort-pad">{sortScopeName(all, padId)}</span></h2>
             {sortCanTake() && !sortTaking() && <button type="button" className="link sort-back" onClick={take} title={`Sort ${TAKE} lines of this pad, picked at random`}>Take {TAKE}</button>}
-            <button type="button" className="link sort-back" onClick={onClose} title="Close Sort and go back to the pad (Esc)">Close</button>
+            {outer !== null && <button type="button" className="link sort-back" onClick={out} title="Leave this card's sub items and go on where Sort was (Esc)">Up to {outer}</button>}
+            <button type="button" className="link sort-back" onClick={onClose} title={outer !== null ? 'Close Sort and go back to the pad' : 'Close Sort and go back to the pad (Esc)'}>Close</button>
           </div>
           <p>{id ? `${progress.left} to go. Swipe the card, or use the arrow keys.` : 'One line at a time: later, today, already done, or round again.'}</p>
         </div>
@@ -353,11 +375,15 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
                 <Pad embedded undo={false} />
               </div>
             )}
+            {/* Step into the card: its sub items one card at a time, then back to it. */}
+            {!paused && subs > 0 && (
+              <p className="sort-into"><button type="button" className="link" onClick={into} title="Sort the lines under this card one at a time, then come back to it">Sort {subs === 1 ? 'its sub item' : `its ${subs} sub items`}</button></p>
+            )}
           </article>
         ) : (
           <div className="sort-empty" role="status">
             {queue.length === 0 ? (
-              <p>Nothing to sort in this pad.</p>
+              <p>{outer !== null ? 'Nothing to sort under this line.' : 'Nothing to sort in this pad.'}</p>
             ) : (
               <>
                 <p>All sorted.</p>
@@ -365,6 +391,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
               </>
             )}
             {sortTaking() && queue.length > 0 && <p className="tally"><button type="button" className="link" onClick={take}>Take {TAKE} more</button></p>}
+            {outer !== null && <p className="tally"><button type="button" className="link" onClick={out}>Up to {outer}</button></p>}
           </div>
         )}
       </div>
