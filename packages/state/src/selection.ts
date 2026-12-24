@@ -3,7 +3,7 @@
 // it ends); editing is one row id with a caret.
 import { buildIndex, childrenOf, isLive } from '@hissypad/core'
 import { log } from './log'
-import { unfoldedIds, usePad, type Caret, type PadState } from './store'
+import { inSortMode, unfoldedIds, usePad, type Caret, type PadState } from './store'
 
 const get = () => usePad.getState()
 const set = usePad.setState
@@ -11,7 +11,7 @@ const set = usePad.setState
 export function edit(id: string, caret: Caret = 'end') {
   const cur = get().editing
   log('edit', { id: id.slice(0, 8), caret })
-  set({ editing: { id, caret, rev: (cur?.rev ?? 0) + 1 }, selection: [], anchorId: null, focusId: null })
+  set({ editing: { id, caret, rev: (cur?.rev ?? 0) + 1 }, selection: [], anchorId: null, focusId: null, cursorId: id })
 }
 
 // A picker (Hour…), Search or any other dialog takes focus, and that ends the edit.
@@ -53,7 +53,7 @@ export function select(ids: string[], anchorId: string | null, focusId: string |
   const order = new Map(visibleIds().map((id, i) => [id, i]))
   const sorted = [...new Set(ids)].filter((id) => order.has(id)).sort((a, b) => order.get(a)! - order.get(b)!)
   log('select', { n: sorted.length, ids: sorted.slice(0, 6).map((i) => i.slice(0, 8)) })
-  set({ selection: sorted, anchorId, focusId, editing: null })
+  set({ selection: sorted, anchorId, focusId, editing: null, cursorId: focusId ?? anchorId ?? sorted.at(-1) ?? get().cursorId })
 }
 
 export function clearSelection() {
@@ -126,11 +126,92 @@ export function stepSelection(dir: -1 | 1, extend: boolean) {
 }
 
 // The ids an action applies to: the selection, else the node being edited.
+// With the cursor on (a device with a keyboard: Normal mode), the line under it when nothing
+// is selected or typed in.
 export function targets(): string[] {
-  const { selection, editing } = get()
+  const { selection, editing, cursorId, rows } = get()
   if (selection.length > 0) return selection
-  return editing ? [editing.id] : []
+  if (editing) return [editing.id]
+  return cursorMode() && cursorId !== null && cursorId in rows ? [cursorId] : []
 }
+
+// ---- Normal mode: the cursor ----------------------------------------------------------------
+// Wherever lines are shown the keyboard is in one of three modes (Kevin, 2026-12-24; PLAN.md
+// under "Full keyboard navigation"). Normal, the default: the cursor is on a line and nothing
+// is selected. Select: lines are selected and the cursor is still there, on any line; Space
+// selects the line under it or lets go of it. Insert: a caret in a line, which the cursor is
+// on. A command acts on the selected lines, or on the line under the cursor with none.
+// A platform with a keyboard turns it on (`setCursorMode`: the web); the phone has no cursor.
+let cursorOn = false
+export function setCursorMode(on: boolean) {
+  cursorOn = on
+  if (on) settleCursor(get(), null)
+}
+// Not in Sort: there the arrows deal the card, and a card's sub items keep the two modes
+// they had (a caret, or lines selected).
+export const cursorMode = (): boolean => cursorOn && !inSortMode()
+
+export function cursorTo(id: string | null) {
+  set({ cursorId: id })
+}
+
+// Up and Down. A plain one moves the cursor and leaves the selection as it is, so lines that
+// are apart can be picked with Space; with Shift the lines it passes are selected, from the
+// line it started on. With the cursor nowhere (or folded away) it lands on the first or last line.
+export function moveCursor(dir: -1 | 1, extend = false) {
+  const { cursorId, anchorId, selection } = get()
+  const vis = visibleIds()
+  if (vis.length === 0) return
+  const i = cursorId ? vis.indexOf(cursorId) : -1
+  const next = i < 0 ? vis[dir > 0 ? 0 : vis.length - 1]! : vis[Math.min(vis.length - 1, Math.max(0, i + dir))]!
+  if (!extend) return set({ cursorId: next })
+  const from = anchorId && selection.length > 0 ? anchorId : i < 0 ? next : vis[i]!
+  selectRange(from, next)
+}
+
+// Home and End.
+export function cursorToEdge(dir: -1 | 1) {
+  const vis = visibleIds()
+  if (vis.length > 0) set({ cursorId: vis[dir > 0 ? vis.length - 1 : 0]! })
+}
+
+// Space: the line under the cursor joins the selection, or leaves it.
+export function toggleCursor() {
+  const { cursorId, selection, rows } = get()
+  if (cursorId === null || !(cursorId in rows)) return
+  const next = selection.includes(cursorId) ? selection.filter((id) => id !== cursorId) : [...selection, cursorId]
+  if (next.length === 0) return clearSelection()
+  select(next, cursorId, cursorId)
+}
+
+// The cursor is always on a line that is on screen. A screen that is opened puts it on the
+// line it was on when that screen was last up, else on its first; a line that goes from under
+// it (archived, moved away, gone to Today) leaves it on the line that takes its place.
+const viewKey = (s: PadState): string => [s.padId, s.dayId, s.partId, s.slotId, s.zoomId, s.archive, s.later && s.laterPart, s.focused?.join(',')].join('|')
+const lastIn = new Map<string, string>()
+function settleCursor(s: PadState, prev: PadState | null) {
+  if (!cursorOn || s.load !== 'ready') return
+  const key = viewKey(s)
+  const moved = prev !== null && viewKey(prev) !== key
+  if (!moved && s.cursorId !== null && s.cursorId in s.rows) return
+  if (!moved && s.cursorId === null && prev !== null && prev.rows === s.rows && prev.load === s.load) return
+  let next: string | null = null
+  if (moved) {
+    if (prev!.cursorId !== null) lastIn.set(viewKey(prev!), prev!.cursorId)
+    const was = lastIn.get(key)
+    const vis = visibleIds(s)
+    next = was !== undefined && vis.includes(was) ? was : (s.editing?.id ?? s.selection.at(-1) ?? vis[0] ?? null)
+  } else {
+    const vis = visibleIds(s)
+    let at = 0
+    if (prev !== null && prev.cursorId !== null) {
+      try { at = Math.max(0, visibleIds(prev).indexOf(prev.cursorId)) } catch { at = 0 }
+    }
+    next = vis[Math.min(at, vis.length - 1)] ?? null
+  }
+  if (next !== s.cursorId) set({ cursorId: next })
+}
+usePad.subscribe((s, prev) => settleCursor(s, prev))
 
 export function neighbor(id: string, dir: -1 | 1): string | null {
   const vis = visibleIds()

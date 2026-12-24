@@ -5,10 +5,10 @@ import { expect, test, type Page } from '@playwright/test'
 // each one holds the app to: the keyboard always has somewhere to act, a caret in a line or
 // a line selected, and never falls to the empty page.
 
-// Whether the keyboard has a place: a line being typed in, or lines selected.
+// Whether the keyboard has a place: a line being typed in, lines selected, or the cursor on a line.
 const placed = (page: Page) => page.evaluate(() => {
   const el = document.activeElement
-  return (el instanceof HTMLTextAreaElement && !!el.closest('.row')) || document.querySelectorAll('.pad .row.is-selected').length > 0
+  return (el instanceof HTMLTextAreaElement && !!el.closest('.row')) || document.querySelectorAll('.pad .row.is-selected, .pad .row.is-cursor').length > 0
 })
 
 test('Esc from Search gives the caret back where it was', async ({ page }) => {
@@ -73,5 +73,57 @@ test('the hour picker, Share and the new item\'s card give the caret back where 
   await expect(line).toBeFocused()
   await page.keyboard.type('c')
   await expect(line).toHaveValue('one abctwo')
+  expect(await placed(page)).toBe(true)
+})
+
+// Normal mode (phase 3): the cursor is on a line from the start, so the mouse is never used.
+test('Normal, Select and Insert: the cursor, Space and Esc, with no mouse at all', async ({ page }) => {
+  await page.goto('/#pad')
+  const rows = page.locator('.pad .row')
+  const cursor = page.locator('.pad .row.is-cursor')
+  const selected = page.locator('.pad .row.is-selected')
+  await expect(rows.first()).toBeVisible()
+  const words = await rows.evaluateAll((els) => els.map((el) => el.textContent ?? ''))
+
+  // The screen opens in Normal mode: the cursor on the first line, nothing selected.
+  await expect(cursor).toHaveCount(1)
+  await expect(cursor).toHaveText(words[0]!)
+  await expect(selected).toHaveCount(0)
+
+  // Arrows move the cursor; Space selects the line under it, and lines that are apart.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Space')
+  await expect(selected).toHaveCount(2)
+  await expect(selected.first()).toHaveText(words[1]!)
+  await expect(selected.last()).toHaveText(words[3]!)
+  await expect(page.getByRole('toolbar', { name: 'Selected lines' })).toBeVisible()
+
+  // Esc: back to Normal mode, the cursor where it was. A second Esc changes nothing.
+  await page.keyboard.press('Escape')
+  await expect(selected).toHaveCount(0)
+  await expect(cursor).toHaveText(words[3]!)
+  await page.keyboard.press('Escape')
+  await expect(cursor).toHaveText(words[3]!)
+
+  // Enter: Insert mode in the line under the cursor. Esc: Normal mode on that line.
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pad .row textarea.text')).toBeFocused()
+  await page.keyboard.type(' typed')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.pad .row textarea.text')).toHaveCount(0)
+  await expect(cursor).toHaveText(words[0]! + ' typed')
+  await expect(selected).toHaveCount(0)
+
+  // A command acts on the line under the cursor, and the cursor stays where that line was
+  // (the last line here, so the one before it).
+  await page.keyboard.press('End')
+  await expect(cursor).toHaveText(words.at(-1)!)
+  await page.keyboard.press('Backspace')
+  await expect(rows).toHaveCount(words.length - 1)
+  await expect(cursor).toHaveText(words.at(-2)!)
   expect(await placed(page)).toBe(true)
 })

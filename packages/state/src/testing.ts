@@ -30,7 +30,7 @@ export function resetStore(outline?: string) {
   dropHolds()
   usePad.setState({
     all: {}, rows: {}, padId: null, zoomId: null, focused: null, slotId: null, dayId: null, partId: null, folded: [], archivedShown: true, dayArchivedShown: true, archive: false, later: false, laterTurned: [], archiveOlder: false, load: 'loading', storageError: null, editing: null,
-    selection: [], anchorId: null, focusId: null, past: [], future: [], session: null, sync: null,
+    selection: [], anchorId: null, focusId: null, cursorId: null, past: [], future: [], session: null, sync: null,
   })
   setSortScope({ kind: 'pad' })
   useSort.setState({ left: null, right: null }, true)

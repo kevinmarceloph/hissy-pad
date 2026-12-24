@@ -10,13 +10,13 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
   {
     title: 'Lines',
     rows: [
-      [['Enter'], 'A new line under this one. With a line selected: type in it'],
+      [['Enter'], 'A new line under this one. With the cursor on a line: type in it'],
       [['Shift', 'Enter'], 'A line break inside the line'],
       [['Alt', 'Enter'], 'A new sub item under the line'],
       [['Alt', 'Shift', 'Enter'], 'A new line one level out, after the line this one is under'],
       [['Tab'], 'Nest the line under the one above'],
       [['Shift', 'Tab'], 'Bring it back out'],
-      [['Esc'], 'Stop typing and select the line. Again: let go of it'],
+      [['Esc'], 'Stop typing, or let go of the selected lines. The cursor stays on the line'],
       [[MOD, '.'], 'Fold or unfold what is under the line'],
       [[MOD, 'Shift', '7'], 'Number the line, or take the number off'],
       [[['#', 'Space'], ['-', 'Space']], 'At the start of a line: make it a header, or a plain bullet again'],
@@ -28,7 +28,7 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
     rows: [
       [[MOD, 'Enter'], 'Cross the line out, or bring it back'],
       [[[MOD, 'Shift', 'Backspace']], 'Archive the line being typed in'],
-      [[['Backspace'], ['Delete']], 'Archive the selected lines'],
+      [[['Backspace'], ['Delete']], 'Archive the selected lines, or the line under the cursor'],
       [[MOD, 'Z'], 'Undo'],
       [[MOD, 'Shift', 'Z'], 'Redo'],
     ],
@@ -36,8 +36,10 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
   {
     title: 'Selecting and moving',
     rows: [
-      [[['↑'], ['↓']], 'The line above or below'],
-      [[['Shift', '↑'], ['Shift', '↓']], 'Select more lines'],
+      [[['↑'], ['↓']], 'Move the cursor to the line above or below'],
+      [[['Home'], ['End']], 'The cursor to the first or last line'],
+      [['Space'], 'Select the line under the cursor, or let go of it'],
+      [[['Shift', '↑'], ['Shift', '↓']], 'Select lines as the cursor moves'],
       [[MOD, 'A'], 'Select every line on screen'],
       [[['Alt', '↑'], ['Alt', '↓']], 'Move the lines up or down'],
       [[MOD, 'C'], 'Copy the selected lines'],
