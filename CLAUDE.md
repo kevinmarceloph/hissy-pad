@@ -322,6 +322,18 @@ Since 2026-12-24 Settings has a Feedback… row on the web and the phone (detail
 - Each one is also emailed to whoever runs the service by `supabase/functions/feedback` (Resend), which the app asks by id after the table has it and never waits for: the table is what counts, so nothing may make a feedback depend on the mail. The function reads with the service role, so every query in it names the user, and it claims the row (`mailed_at`) before it sends, so one feedback is one email. Its rules are in `shape.ts`, with no Deno API and no import, tested from `apps/web/src/feedback-mail.test.ts`; `index.ts` has no test of its own. Off without `RESEND_API_KEY`, `FEEDBACK_FROM` and `FEEDBACK_TO` (`supabase secrets set`, never in the repo).
 - It ships with `supabase db push` before the row sends anything, then `supabase functions deploy feedback`.
 
+## Devices
+
+Since 2026-12-24 Settings has a Devices… row on the web and the phone: where the account is signed in, each with a Sign out that also empties that device (details in `PLAN.md` under "Devices"). The rules that bite:
+
+- A device is one of the auth server's sessions; `devices` only holds the name an app gave its own. No client reads or writes `devices` or `revoked_sessions`: the list is `my_devices()`, a sign-out `sign_out_device()`, and both only ever touch the caller's own sessions. The rules and the words are `packages/state/src/devices.ts`, for both apps.
+- A signed-out device empties itself when it asks `session_revoked()` (`refreshDevice` in `state/sync.ts`: a session's start and end, a wake, a failed sync) and is told yes. Nothing is emptied on a doubt: only a plain `true` from the server counts, so an error, a timeout or a server from before the migration is a no. Never empty a device for any other reason (an expired session, a failed refresh).
+- Emptying goes through `leaveDevice` and the platform's `configureDevice` (its own sign-out, `configureWipe`'s wipe, a restart). A new store on a device that holds what is in the account has to be emptied by the platform's wipe, as for Delete account.
+- A new table a client syncs gets the "live sessions" policy beside its own, so a signed-out device's old token reads and writes nothing there.
+- Each app's Sign out is `scope: 'local'`: this device only. With no scope the auth server ends every session of the account.
+- The privacy page says what the list keeps: a new column in `devices`, or a new field in `my_devices()`, is a change to `apps/web/public/privacy.html` in the same commit and to `supabase/tests/devices.test.sql`.
+- It ships with `supabase db push` before the row lists anything.
+
 ## Old builds and new data
 
 Since 2026-12-15 a build leaves alone what it cannot read (details in `PLAN.md` under "Old builds leave new data alone"). The rules that bite:

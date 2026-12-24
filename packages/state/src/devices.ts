@@ -1,0 +1,215 @@
+// Settings > Devices…, on the web and the phone (PLAN.md, "Devices"): where the account is
+// signed in, and a way to sign any of them out from here, which also empties it. A device
+// is one of the auth server's sessions; the server side is the devices migration
+// (my_devices(), sign_out_device(), name_device(), session_revoked()).
+//
+// A device that was signed out from another learns of it by asking (when a session starts,
+// when the app wakes, when a sync fails, and when it finds itself signed out), and then
+// lets go of its session, empties what it keeps and starts again: `leaveDevice`. Until it
+// has asked, the server turns its token away, so it reads and writes nothing meanwhile.
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { getLocalStore } from './store'
+import { emptyDevice } from './account'
+import { log } from './log'
+
+type Client = Pick<SupabaseClient, 'rpc'>
+
+export interface Device {
+  id: string
+  name: string
+  signedIn: number | null // ms
+  seen: number | null // ms: when it last got a new token, so within the hour
+  here: boolean // the device that asked
+}
+
+// What a browser or an app said it was when it signed in, in a few words: "Chrome on Mac".
+// The web names itself with it, and a session that never named itself (a build from before,
+// the watch, Siri) is listed by it.
+export function agentName(agent: string): string {
+  const a = agent || ''
+  const os = /iPhone|iPod/.test(a) ? 'iPhone'
+    : /iPad/.test(a) ? 'iPad'
+    : /Android/.test(a) ? 'Android'
+    : /CrOS/.test(a) ? 'Chromebook'
+    : /Windows/.test(a) ? 'Windows'
+    : /Macintosh|Mac OS X/.test(a) ? 'Mac'
+    : /Linux|X11/.test(a) ? 'Linux'
+    : ''
+  const browser = /Edg(e|A|iOS)?\//.test(a) ? 'Edge'
+    : /OPR\/|Opera/.test(a) ? 'Opera'
+    : /Firefox\/|FxiOS\//.test(a) ? 'Firefox'
+    : /Chrome\/|CriOS\//.test(a) ? 'Chrome'
+    : /Safari\//.test(a) ? 'Safari'
+    : ''
+  if (browser && os) return `${browser} on ${os}`
+  if (browser || os) return browser || os
+  // No browser: one of the apps, which say the system's network library.
+  if (/CFNetwork|Darwin/.test(a)) return 'An Apple device'
+  if (/okhttp|Dalvik/i.test(a)) return 'An Android device'
+  return 'A device'
+}
+
+const ms = (v: unknown): number | null => {
+  if (typeof v !== 'string') return null
+  const t = Date.parse(v)
+  return Number.isFinite(t) ? t : null
+}
+
+// my_devices()'s answer, read with nothing taken on trust. Null for what is no answer.
+export function readDevices(data: unknown): Device[] | null {
+  const list = (data as { devices?: unknown } | null)?.devices
+  if (!Array.isArray(list)) return null
+  const out: Device[] = []
+  for (const d of list as Record<string, unknown>[]) {
+    if (!d || typeof d.id !== 'string') continue
+    const named = typeof d.name === 'string' ? d.name.trim() : ''
+    out.push({
+      id: d.id,
+      name: named || agentName(typeof d.agent === 'string' ? d.agent : ''),
+      signedIn: ms(d.signed_in),
+      seen: ms(d.seen),
+      here: d.here === true,
+    })
+  }
+  return out
+}
+
+// Null when the list could not be read (offline, a server from before the migration).
+export async function myDevices(client: Client | null): Promise<Device[] | null> {
+  if (!client) return null
+  try {
+    const { data, error } = await client.rpc('my_devices')
+    return error ? null : readDevices(data)
+  } catch {
+    return null
+  }
+}
+
+// 'gone': it was signed out already. The device itself is emptied when it next asks.
+export type SignedOut = 'done' | 'gone' | 'failed'
+export async function signOutDevice(client: Client | null, id: string): Promise<SignedOut> {
+  if (!client) return 'failed'
+  try {
+    const { data, error } = await client.rpc('sign_out_device', { device: id })
+    if (error) return 'failed'
+    log('device:sign-out', { ok: data === true })
+    return data === true ? 'done' : 'gone'
+  } catch {
+    return 'failed'
+  }
+}
+
+// "today", "yesterday", "12 Dec", "12 Dec 2025": a day is as near as the server knows.
+export function deviceDay(at: number | null, now = Date.now()): string {
+  if (at === null) return ''
+  const day = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
+  const days = Math.round((day(now) - day(at)) / 86_400_000)
+  if (days <= 0) return 'today'
+  if (days === 1) return 'yesterday'
+  const d = new Date(at)
+  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`
+  return `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}${year}`
+}
+
+// The line under a device's name.
+export function deviceSays(d: Device, now = Date.now()): string {
+  const parts: string[] = []
+  if (d.signedIn !== null) parts.push(`Signed in ${deviceDay(d.signedIn, now)}`)
+  if (d.seen !== null) parts.push(`${parts.length ? 'last' : 'Last'} active ${deviceDay(d.seen, now)}`)
+  return parts.join(', ')
+}
+
+// What the list says over itself, and what a sign-out asks first.
+export const DEVICES_SAY = 'Everywhere this account is signed in. Signing a device out also empties it: your lines stay in your account and on your other devices.'
+export const signOutAsks = (d: Device): string =>
+  d.here
+    ? 'Sign out here and empty this device? Changes that have not synced yet are lost.'
+    : `Sign out ${d.name} and empty it? Changes it has not synced yet are lost.`
+export function signedOutSaid(how: SignedOut, d: Device): string {
+  if (how === 'failed') return 'Could not sign it out. Are you online?'
+  return `${d.name} is signed out. It is emptied the next time it is opened.`
+}
+// What a device says once, after it was signed out from another and emptied.
+export const LEFT_SAYS = 'This device was signed out from another device, and emptied. Your lines are still in your account: sign in to get them back.'
+
+// ---- this device ----------------------------------------------------------------------
+
+// The platform's part: what this device calls itself, its own sign-out (this device only;
+// the phone's also drops the watch's and the share sheet's sign-ins) and a start from
+// nothing (a reload).
+export interface DevicePlatform {
+  name(): string
+  signOut(): Promise<unknown>
+  restart(): void
+}
+let platform: DevicePlatform | null = null
+export function configureDevice(p: DevicePlatform | null) {
+  platform = p
+}
+
+// The id of the session this device last had, kept so it can ask what became of it once it
+// has no token. '' once it has been asked about and was not signed out from elsewhere.
+export const DEVICE_KEY = 'device.session'
+// Set after a device was emptied from elsewhere, so the app that starts again can say why.
+export const LEFT_KEY = 'device.left'
+
+// The session gets its name, and this device the session's id.
+export async function nameDevice(client: Client): Promise<void> {
+  if (!platform) return
+  try {
+    const { data, error } = await client.rpc('name_device', { name: platform.name().slice(0, 80) })
+    if (!error && typeof data === 'string') await getLocalStore().setMeta(DEVICE_KEY, data)
+  } catch { /* a server from before the migration: nothing is named */ }
+}
+
+// Whether this device was signed out from another. Signed in, the server reads the session
+// off the token; signed out, it is asked by the id that was kept. False for whatever is no
+// plain yes: nothing is emptied on a doubt.
+export async function deviceRevoked(client: Client, signedIn: boolean): Promise<boolean> {
+  try {
+    if (signedIn) {
+      const { data, error } = await client.rpc('session_revoked')
+      return !error && data === true
+    }
+    const local = getLocalStore()
+    const kept = await local.getMeta(DEVICE_KEY)
+    if (!kept) return false
+    const { data, error } = await client.rpc('session_revoked', { device: kept })
+    if (error) return false
+    // An ordinary sign-out: the session is over and nothing more is asked of it.
+    if (data === false) await local.setMeta(DEVICE_KEY, '')
+    return data === true
+  } catch {
+    return false
+  }
+}
+
+// Lets go of the session, empties what the device keeps and starts the app again. `note`:
+// it was signed out from elsewhere, so the app says so when it is next up. The caller has
+// stopped the sync engines.
+let leaving = false
+export async function leaveDevice(note: boolean): Promise<void> {
+  if (leaving || !platform) return
+  leaving = true
+  log('device:leave', { note })
+  try {
+    await platform.signOut().catch(() => {})
+    await emptyDevice()
+    if (note) await getLocalStore().setMeta(LEFT_KEY, '1').catch(() => {})
+  } finally {
+    leaving = false
+  }
+  platform.restart()
+}
+
+// Whether this device was just emptied from elsewhere: true once, then forgotten.
+export async function takeLeftNote(): Promise<boolean> {
+  try {
+    const local = getLocalStore()
+    if ((await local.getMeta(LEFT_KEY)) !== '1') return false
+    await local.setMeta(LEFT_KEY, '')
+    return true
+  } catch {
+    return false
+  }
+}

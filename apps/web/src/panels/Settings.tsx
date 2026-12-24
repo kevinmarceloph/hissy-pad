@@ -105,6 +105,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {syncEnabled && signedIn && row(refreshing ? 'Refreshing…' : 'Refresh from the server', `Reads your whole account again, for when ${here} and another device disagree. Nothing you typed is lost`, fullRefresh, refreshing)}
         {syncEnabled && signedIn && row('Connect an AI…', 'Let Claude or another AI app read your lines as context, and see the sites you connected', () => ask('connect'))}
         {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}
+        {syncEnabled && signedIn && row('Devices…', 'Where this account is signed in. Sign a lost or old device out, which also empties it', () => ask('devices'))}
         {syncEnabled && (signedIn
           ? row('Sign out', who ? `Signed in as ${who}. Stops syncing on ${here}` : `Stops syncing on ${here}`, () => ask('signout'))
           : row('Sign in…', 'Sync your lines across devices', () => ask('signin')))}
