@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { archiveShown, isPadItemOpen, padList, usePad } from '@hissypad/state'
+import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, isPadItemOpen, padList, usePad } from '@hissypad/state'
 import { CatMark } from '../pad/CatMark'
 import { SortIcon } from './icons'
 
@@ -15,6 +15,18 @@ export function DeskHead({ onSort }: { onSort?: () => void }) {
   // Today's item has no id, like the Inbox's: which is open goes by the day on screen.
   const later = usePad((s) => s.later)
   const pad = useMemo(() => padList(all).find((p) => isPadItemOpen(p, { padId, dayId, later })), [all, padId, dayId, later])
+  // All Items stands where the pad does: its name, and Sort deals every pad's lines.
+  const everything = usePad(everythingShown)
+  if (everything) {
+    return (
+      <div className="desk-head">
+        <h2>{ALL_ITEMS}</h2>
+        <button type="button" className="icon desk-sort" aria-label="Sort" title="Sort every pad's lines: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={() => cmdSortBegin({ kind: 'everything' })}>
+          <SortIcon />
+        </button>
+      </div>
+    )
+  }
   return (
     <div className="desk-head">
       <h2><CatMark id={pad?.category ?? null} />{pad?.name ?? 'Pad'}</h2>

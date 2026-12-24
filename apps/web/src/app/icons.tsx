@@ -73,6 +73,8 @@ export const CrossIcon = () => <Icon d="M5 5l10 10M15 5L5 15" />
 // packages/ui): change both together.
 export const SortIcon = () => <Icon d="M4 8L2 10l2 2M16 8l2 2-2 2"><rect x="6.5" y="4" width="7" height="12" rx="1.5" /></Icon>
 export const SearchIcon = () => <Icon d="M13 13l4 4"><circle cx="8.5" cy="8.5" r="5" /></Icon>
+// All Items: a page with every line on it (the list's entry over the Archive's).
+export const AllItemsIcon = () => <Icon d="M6 7h8M6 10h8M6 13h8"><rect x="3" y="3.5" width="14" height="13" rx="1.5" /></Icon>
 // All pads: four tiles, the list every pad is in (the way back from a pad, at its top right).
 export const AllPadsIcon = () => (
   <Icon>

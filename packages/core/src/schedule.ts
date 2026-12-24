@@ -293,6 +293,33 @@ export function laterSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
   return headsBy(flat, sectionOf, make, keep)
 }
 
+// All Items in sections (Kevin, 2026-12-24): each pad's lines under a heading that says the
+// pad and how many lines it has, and folds it. `groups` is the pad's group of each top-level
+// line (padGroup in everything.ts) and `folded` the groups folded away; every one starts open.
+// The count is the lines that hold something: a blank spacer is not counted.
+export function groupSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
+  flat: readonly T[],
+  rows: Rows,
+  groups: ReadonlyMap<string, string>,
+  folded: ReadonlySet<string>,
+  keep: ReadonlySet<string> | null = null,
+): { shown: T[]; heads: Map<string | null, SectionHead[]> } {
+  const made = new Map<string, SectionHead>()
+  const out = headsBy(flat, (id) => groups.get(id), (group) => {
+    const head: SectionHead = { section: 'away', folded: folded.has(group), count: 0, group }
+    made.set(group, head)
+    return head
+  }, keep)
+  const under = new Set<string>()
+  for (const id in rows) if (rows[id]!.parentId !== null) under.add(rows[id]!.parentId!)
+  for (const head of made.values()) head.count = 0
+  for (const [id, group] of groups) {
+    const r = rows[id]
+    if (r && !r.divider && (!isBlank(r) || under.has(id))) made.get(group)!.count++
+  }
+  return out
+}
+
 // The Inbox with its lines that have a time at the bottom (Kevin, 2026-12-10: "a bottom
 // section for scheduled or boomeranged Inbox items (not hidden anymore)"; hidden from
 // 2026-11-30 until then, hideScheduled and hideAway). The Inbox's top is what has no pad and

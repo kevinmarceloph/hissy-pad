@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow } from '@hissypad/core'
-import { focusShown, isFirstRun, apply, dayHeads, archiveOnScreen, archiveShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
+import { focusShown, isFirstRun, apply, dayHeads, archiveOnScreen, archiveShown, everythingShown, laterShown, cmdOpenArchiveHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -86,7 +86,8 @@ export function Pad() {
   // to add a line from nothing, and no drag (its order is the order things were archived in).
   const arch = usePad(archiveOnScreen)
   // In Later the lines are lifted out of their pads: a numbered line's number is the one it has in its pad.
-  const home = usePad((s) => (laterShown(s) ? s.all : null))
+  // (The same in All Items.)
+  const home = usePad((s) => (laterShown(s) || everythingShown(s) ? s.all : null))
   const load = usePad((s) => s.load)
   const session = usePad((s) => s.session)
   const padId = usePad((s) => s.padId)
@@ -155,7 +156,7 @@ export function Pad() {
     if (todayScreenShown(st) && !todayScreenShown(was) && shownMode.current !== 'today') setMode('today')
     // Whatever opens a pad, the Archive or a line of one (a new pad, a jump to a line) leaves
     // the list of pads for it. Not while the rows load: that is the pad the device was on.
-    if (was.load === 'ready' && (st.padId !== was.padId || archiveShown(st) !== archiveShown(was) || (st.reveal?.n !== was.reveal?.n && !st.reveal?.soft))) setListing(false)
+    if (was.load === 'ready' && (st.padId !== was.padId || archiveShown(st) !== archiveShown(was) || everythingShown(st) !== everythingShown(was) || (st.reveal?.n !== was.reveal?.n && !st.reveal?.soft))) setListing(false)
   }), [])
   // A tap on a widget goes to the screen the widget was showing (the store already shows the
   // pad, the day or the line): out of the menu, Deleted, Sort and any sheet over the modes.
@@ -199,7 +200,9 @@ export function Pad() {
   const folded = usePad((st) => st.folded)
   // (Later's groups fold too, each by itself: a day ahead starts folded.)
   const turned = usePad((st) => (st.later ? st.laterTurned : null))
-  const held = (folded.length > 0 || turned !== null) ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
+  // (All Items' pads fold too, each by itself.)
+  const everyFolded = usePad((st) => (st.everything ? st.everythingFolded : null))
+  const held = (folded.length > 0 || turned !== null || everyFolded !== null) ? `${editing?.id ?? ''}|${selection.join(' ')}` : ''
   const { index, visible, numbers } = useMemo(() => {
     const index = buildIndex(rows)
     const ids = visibleIds({ ...usePad.getState(), rows })
@@ -207,7 +210,7 @@ export function Pad() {
     for (const r of flatten(index, true)) depth.set(r.id, r.depth)
     return { index, visible: ids.map((id) => ({ id, depth: depth.get(id) ?? 0 })), numbers: home ? homeNumbers(home) : listNumbers(index) }
     // (The Inbox leaves out the rows of its bottom section while it is folded: visibleIds.)
-  }, [rows, home, folded, turned, held])
+  }, [rows, home, folded, turned, everyFolded, held])
   const selectedSet = useMemo(() => new Set(selection), [selection])
   // Descendants of a selected line come along with it, so they get a fainter wash.
   const selectedChildSet = useMemo(() => {
@@ -233,8 +236,9 @@ export function Pad() {
   // The rule under the pinned lines: in a pad as itself, not in an open hour.
   // In Later: a heading before each group of lines, Now and then each day ahead.
   const laterOn = usePad((st) => laterShown(st))
-  const pinEnd = useMemo(() => (hourOpen || arch || laterOn ? null : pinDivider(displayed, rows)), [hourOpen, arch, laterOn, displayed, rows])
-  const sections = useMemo(() => (hourOpen ? null : dayHeads({ ...usePad.getState(), rows })), [hourOpen, rows, folded, turned, held])
+  const everyOn = usePad((st) => everythingShown(st))
+  const pinEnd = useMemo(() => (hourOpen || arch || laterOn || everyOn ? null : pinDivider(displayed, rows)), [hourOpen, arch, laterOn, everyOn, displayed, rows])
+  const sections = useMemo(() => (hourOpen ? null : dayHeads({ ...usePad.getState(), rows })), [hourOpen, rows, folded, turned, everyFolded, held])
 
   // A jump to a line (a sub-pad, a search hit, Sort's pad icon): scroll it to the top. The pad
   // may have just been switched, so wait a beat for the rows to be laid out. `room` is space

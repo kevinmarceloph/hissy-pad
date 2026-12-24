@@ -1,8 +1,9 @@
 // In Later (a view of every line with a reminder, core/later.ts) the lines are in groups:
 // Now, then each day ahead. This is the heading drawn before the first row of each group;
 // the first one also carries the view's name.
-import { dueLabel, FOREVER, SECTION_TITLE, type SectionHead as Head } from '@hissypad/core'
-import { cmdFoldLater, cmdFoldSection, cmdSortBegin, headKey, sectionSortScope } from '@hissypad/state'
+import { dueLabel, FOREVER, groupPad, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
+import { cmdFoldEverything, cmdFoldLater, cmdFoldSection, cmdSortBegin, headKey, padName, sectionSortScope, usePad } from '@hissypad/state'
+import { CatMark } from './CatMark'
 import { dayOf } from '@hissypad/core/hours'
 import { hoursIfOpen } from '@hissypad/state/hours'
 import { LineIcon, SortIcon } from '../app/icons'
@@ -13,6 +14,8 @@ import { LineIcon, SortIcon } from '../app/icons'
 // its right deals the section's lines one card at a time (Kevin, 2026-12-16; Recurring has
 // none: a template is no card).
 export function SectionHead({ head }: { head: Head }) {
+  const pad = head.group === undefined ? undefined : groupPad(head.group)
+  if (pad !== undefined) return <PadGroupHead head={head} group={head.group!} padId={pad} />
   if (head.group !== undefined) return <GroupHead head={head} group={head.group} />
   const title = SECTION_TITLE[head.section]
   const scope = sectionSortScope(head)
@@ -53,6 +56,24 @@ function GroupHead({ head, group }: { head: Head; group: string }) {
         </button>
         <button type="button" className="section-sort" aria-label={`Sort ${title}`} title={`Sort ${title}: one line at a time`} onClick={() => cmdSortBegin({ kind: 'later', group })}>
           <SortIcon />
+        </button>
+      </h2>
+    </div>
+  )
+}
+
+// One pad's lines in All Items (Kevin, 2026-12-24): the pad's name with its icon and how many
+// lines it has there. A press folds it away or opens it.
+function PadGroupHead({ head, group, padId }: { head: Head; group: string; padId: PadId }) {
+  const title = usePad((s) => padName(s.all, padId))
+  return (
+    <div className={head.folded ? 'due-head is-first section-head is-folded' : 'due-head is-first section-head'} data-head={headKey(head)}>
+      <h2>
+        <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldEverything(group)}>
+          <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
+          <CatMark id={padId} />
+          <span className="section-name">{title}</span>
+          <span className="section-count" aria-hidden="true">{head.count}</span>
         </button>
       </h2>
     </div>

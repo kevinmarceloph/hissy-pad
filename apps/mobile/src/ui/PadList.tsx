@@ -9,12 +9,12 @@
 import { useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
-import { archiveShown, openArchive, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge, SortMark } from '@hissypad/ui'
 import { COLORS } from '@hissypad/core/hours'
 import { serif, type Theme } from '../theme'
-import { AllPadsIcon, Brand, PlusIcon } from './TopIcons'
+import { AllItemsIcon, AllPadsIcon, Brand, PlusIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
 import { Account } from './Account'
 
@@ -32,7 +32,9 @@ function usePads() {
   // The Archive stands where the pad does: no pad is the open one then.
   const inArchive = usePad(archiveShown)
   const later = usePad((s) => s.later)
-  const isOpen = (p: PadItem) => !inArchive && isPadItemOpen(p, { padId, dayId, later })
+  // All Items stands there too.
+  const inEverything = usePad(everythingShown)
+  const isOpen = (p: PadItem) => !inArchive && !inEverything && isPadItemOpen(p, { padId, dayId, later })
   // A hidden pad is left out until the list's "Hidden pads" shows them, or while it is open.
   const hiddenShown = useHiddenPads((h) => h.shown)
   const pads = useMemo(() => tabList(all, hiddenShown, padId), [all, dayId, hiddenShown, padId])
@@ -101,7 +103,7 @@ function usePads() {
     ])
   }
 
-  return { all, pads, isOpen, inArchive, hiddenShown, manage }
+  return { all, pads, isOpen, inArchive, inEverything, hiddenShown, manage }
 }
 
 // The list of pads, the Pads mode's first screen. `onOpen` goes on to the pad just opened.
@@ -157,6 +159,11 @@ export function PadList({ theme, onOpen }: { theme: Theme; onOpen: () => void })
           <Text style={[s.name, { color: theme.inkSoft }]} numberOfLines={1}>{hiddenShown ? 'Hide the hidden pads' : `Hidden pads (${hidden})`}</Text>
         </Pressable>
       )}
+      {/* All Items (Kevin, 2026-12-24): every pad's lines on one screen, beside the Archive. */}
+      <Pressable accessibilityRole="button" accessibilityLabel={ALL_ITEMS} accessibilityHint="Every pad's lines on one screen, pad after pad" onPress={() => go(() => openEverything())} style={({ pressed }) => [s.item, pressed && { backgroundColor: theme.paperRaised }]}>
+        <View style={s.glyph}><AllItemsIcon color={theme.inkMute} /></View>
+        <Text style={[s.name, { color: theme.ink }]}>{ALL_ITEMS}</Text>
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Archive" accessibilityHint="Every archived line, the newest first" onPress={() => go(() => openArchive())} style={({ pressed }) => [s.item, pressed && { backgroundColor: theme.paperRaised }]}>
         <View style={s.glyph}><LineIcon icon="archive" color={theme.inkMute} ground={theme.paper} /></View>
         <Text style={[s.name, { color: theme.ink }]}>Archive</Text>
@@ -177,10 +184,10 @@ export function PadList({ theme, onOpen }: { theme: Theme; onOpen: () => void })
 // an icon for all of them (Kevin, 2026-12-16: "Pads" with an arrow at the row's left, and
 // Search among the tools, before).
 export function PadHead({ theme, onBack, onSearch, onSort }: { theme: Theme; onBack: () => void; onSearch: () => void; onSort: () => void }) {
-  const { pads, isOpen, inArchive, manage } = usePads()
-  const open = inArchive ? null : pads.find(isOpen)
+  const { pads, isOpen, inArchive, inEverything, manage } = usePads()
+  const open = inArchive || inEverything ? null : pads.find(isOpen)
   const own = open && open.id !== null && !open.fixed ? open : null
-  const name = inArchive ? 'Archive' : (open?.name ?? 'Pad')
+  const name = inArchive ? 'Archive' : inEverything ? ALL_ITEMS : (open?.name ?? 'Pad')
   return (
     <View style={s.head}>
       <Brand theme={theme} onSearch={onSearch} />
@@ -194,13 +201,13 @@ export function PadHead({ theme, onBack, onSearch, onSort }: { theme: Theme; onB
         onPress={() => own && manage(own.id!, own.name)}
         style={s.headName}
       >
-        {!inArchive && <PadCategory id={open?.category ?? null} size={20} />}
+        {!inArchive && !inEverything && <PadCategory id={open?.category ?? null} size={20} />}
         <Text style={[s.headText, { color: theme.ink }]} numberOfLines={1}>{name}</Text>
         {own && <Text style={[s.headMore, { color: theme.inkMute }]}>…</Text>}
       </Pressable>
       <View style={s.tools}>
         {!inArchive && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Sort this pad" accessibilityHint="One line at a time" onPress={onSort} style={s.tool}>
+          <Pressable accessibilityRole="button" accessibilityLabel={inEverything ? "Sort every pad's lines" : 'Sort this pad'} accessibilityHint="One line at a time" onPress={inEverything ? () => cmdSortBegin({ kind: 'everything' }) : onSort} style={s.tool}>
             <SortMark color={theme.inkSoft} />
           </Pressable>
         )}
