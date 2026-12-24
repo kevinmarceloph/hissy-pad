@@ -127,3 +127,64 @@ test('Normal, Select and Insert: the cursor, Space and Esc, with no mouse at all
   await expect(cursor).toHaveText(words.at(-2)!)
   expect(await placed(page)).toBe(true)
 })
+
+// "/" finds a line on this screen (phase 4).
+test('"/" finds a line on the screen: Enter stays, Esc goes back, Cmd+G goes on', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  await expect(cursor).toHaveCount(1)
+  const first = (await cursor.textContent())!
+  const find = page.getByRole('textbox', { name: 'Find a line on this screen' })
+
+  await page.keyboard.press('/')
+  await expect(find).toBeFocused()
+  await page.keyboard.type('eggs')
+  await expect(cursor).toHaveText('Eggs')
+  await expect(page.getByRole('search').getByRole('status')).toHaveText('1 of 1')
+  // Esc: the cursor is back where it was, and the field is gone.
+  await page.keyboard.press('Escape')
+  await expect(find).toHaveCount(0)
+  await expect(cursor).toHaveText(first)
+
+  // Enter stays on the line found, in Normal mode: Enter again types in it.
+  await page.keyboard.press('/')
+  await page.keyboard.type('line')
+  const one = (await cursor.textContent())!
+  expect(one.toLowerCase()).toContain('line')
+  await page.keyboard.press('ArrowDown')
+  const two = (await cursor.textContent())!
+  expect(two).not.toBe(one)
+  await page.keyboard.press('Enter')
+  await expect(find).toHaveCount(0)
+  await expect(cursor).toHaveText(two)
+  // Cmd+G goes on to the next line that holds the words, with the field closed.
+  await page.keyboard.press('ControlOrMeta+g')
+  const three = (await cursor.textContent())!
+  expect(three.toLowerCase()).toContain('line')
+  expect(three).not.toBe(two)
+  await page.keyboard.press('ControlOrMeta+Shift+g')
+  await expect(cursor).toHaveText(two)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pad .row textarea.text')).toBeFocused()
+  await expect(page.locator('.pad .row textarea.text')).toHaveValue(two)
+})
+
+// Left and Right, as a tree has them (phase 5).
+test('Left folds a line or goes to the line it is under, Right opens it or goes in', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  await expect(cursor).toHaveCount(1)
+  await page.keyboard.press('/')
+  await page.keyboard.type('eggs')
+  await page.keyboard.press('Enter')
+  await expect(cursor).toHaveText('Eggs')
+  await page.keyboard.press('ArrowLeft')
+  await expect(cursor).toHaveText('Groceries')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('.pad .row', { hasText: 'Eggs' })).toHaveCount(0)
+  await expect(cursor).toHaveText(/Groceries/)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('.pad .row', { hasText: 'Eggs' })).toHaveCount(1)
+  await page.keyboard.press('ArrowRight')
+  await expect(cursor).toHaveText('Oat milk')
+})

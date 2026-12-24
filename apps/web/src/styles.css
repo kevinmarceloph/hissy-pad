@@ -207,7 +207,25 @@ kbd {
 /* The cursor (Normal mode): the keyboard's place, a bar at the line's left edge. A shape of
    its own, so it reads apart from a selected line's ground without resting on color, and
    both can be on one line. Drawn once a key has been pressed (html.has-keys, main.tsx). */
+/* "/": the field that finds a line on this screen, at the foot of the window. */
+.find {
+  position: fixed; z-index: 6;
+  left: 50%; transform: translateX(-50%);
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 0.5rem;
+  width: min(30rem, calc(100vw - 2 * var(--edge)));
+  padding: 0.45rem 0.75rem;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule); border-radius: 6px;
+  box-shadow: 0 4px 10px -2px rgb(0 0 0 / 0.22);
+}
+/* With the sidebar, in the middle of the lines' side of the window. */
+.app.is-desk .find { left: calc(var(--side) + (100vw - var(--side)) / 2); width: min(30rem, calc(100vw - var(--side) - 2 * var(--edge))); }
+.find-mark { color: var(--accent); font-weight: 600; }
+.find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.find-said { color: var(--ink-soft); font-size: 0.85rem; white-space: nowrap; }
 .has-keys .row.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
+.has-keys .section-head.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
 .row .bullet {
   grid-column: 1;
   grid-row: 1;

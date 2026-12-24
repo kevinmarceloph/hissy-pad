@@ -12,12 +12,12 @@ import { LineIcon, SortIcon } from '../app/icons'
 // the heading stays, with how many lines it holds. The fold follows the account. Sort at
 // its right deals the section's lines one card at a time (Kevin, 2026-12-16; Recurring has
 // none: a template is no card).
-export function SectionHead({ head }: { head: Head }) {
-  if (head.group !== undefined) return <GroupHead head={head} group={head.group} />
+export function SectionHead({ head, cursor = false }: { head: Head; cursor?: boolean }) {
+  if (head.group !== undefined) return <GroupHead head={head} group={head.group} cursor={cursor} />
   const title = SECTION_TITLE[head.section]
   const scope = sectionSortScope(head)
   return (
-    <div className={`due-head is-first section-head${scope ? ' is-group' : ''}${head.folded ? ' is-folded' : ''}`} data-head={headKey(head)}>
+    <div className={`due-head is-first section-head${scope ? ' is-group' : ''}${head.folded ? ' is-folded' : ''}${cursor ? ' is-cursor' : ''}`} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldSection(head.section)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
@@ -38,12 +38,12 @@ export function SectionHead({ head }: { head: Head }) {
 // One of Later's own groups on Later's tab (Kevin, 2026-12-10): Now, or a day ahead, with how
 // many lines it has. A press folds it or opens it (a day ahead starts folded), and Sort at
 // its right deals its lines one card at a time.
-function GroupHead({ head, group }: { head: Head; group: string }) {
+function GroupHead({ head, group, cursor }: { head: Head; group: string; cursor: boolean }) {
   // The day this moment belongs to, by the hour a day starts at in Hours.
   const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
   const title = dueLabel(group, today)
   return (
-    <div className={head.folded ? 'due-head is-first section-head is-group is-folded' : 'due-head is-first section-head is-group'} data-head={headKey(head)}>
+    <div className={`due-head is-first section-head is-group${head.folded ? ' is-folded' : ''}${cursor ? ' is-cursor' : ''}`} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldLater(group)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
