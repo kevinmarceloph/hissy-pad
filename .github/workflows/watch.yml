@@ -52,4 +52,4 @@ jobs:
           xcrun --sdk iphoneos swiftc -typecheck -parse-as-library \
             -target arm64-apple-ios17.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
             apps/mobile/native/*.swift apps/mobile/targets/watch/Remote.swift apps/mobile/targets/watch/Rows.swift \
-            apps/mobile/targets/widget/Shared.swift apps/mobile/targets/_shared/*.swift
+            apps/mobile/targets/widget/Shared.swift apps/mobile/targets/widget/AddControlIntent.swift apps/mobile/targets/_shared/*.swift
