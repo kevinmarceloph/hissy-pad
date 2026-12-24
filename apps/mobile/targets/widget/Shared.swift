@@ -141,12 +141,20 @@ enum Shared {
   // gave it. The app adds it for real when it next opens. A watch that syncs by itself
   // sends its lines here as well (`at`, `rank`: the row it made), in case its own send is
   // cut off; the app skips one it already has, and so does the snapshot.
-  static func add(id: String, pad: String, text: String, at: Double? = nil, rank: String? = nil) {
+  // `slot` is for a line typed in the watch's Today or its current hour (`today` when the
+  // slot is the day it is now): the app gives the line that slot, and the widgets list it
+  // where a line with a time goes.
+  static func add(id: String, pad: String, text: String, at: Double? = nil, rank: String? = nil, slot: String? = nil, today: Bool = false) {
     var action = QueuedAction(id: id, dir: "add", pad: pad, text: text)
     action.at = at
     action.rank = rank
+    action.slot = slot
     if var snap = snapshot(), snap.state(of: id) == nil {
-      snap.add(action, max: maxItems)
+      if slot != nil {
+        show(WidgetItem(id: id, text: String(text.prefix(140)), subs: 0), in: &snap, pad: nil, slot: slot, today: today)
+      } else {
+        snap.add(action, max: maxItems)
+      }
       save(snap)
     }
     enqueue(action)

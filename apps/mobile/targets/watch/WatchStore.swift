@@ -25,7 +25,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   static let shared = WatchStore()
   static let refreshTask = "sync" // names the background time asked for in rest()
 
-  @Published private(set) var pads: [WidgetPad] = []
+  @Published private(set) var pads: [WatchList] = [] // Today, the hour it is now, the Inbox, the pads
   @Published private(set) var footer = ""
   @Published private(set) var onItsOwn = false // showing its own copy, not the phone's snapshot
 
@@ -36,7 +36,10 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   // since it started). Nothing is written over it until it has been read: see thaw().
   private var locked = false
   private var timer: Timer?
-  private var tree: Outline.Tree? // the copy's rows as `pads` was drawn from them
+  private var drawn: Outline.Drawing? // the copy's rows as `pads` was drawn from them
+  // Lines crossed out here since the wrist came up: they stay listed, crossed out, so a
+  // Done can be taken back (2026-12-24). Let go of when the wrist goes down.
+  private var kept = Set<String>()
 
   // The snapshot source.
   private var snapshot: Snapshot?
@@ -77,15 +80,16 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     }
   }
 
-  func pad(_ id: String) -> WidgetPad? { pads.first { $0.id == id } }
+  func pad(_ id: String) -> WatchList? { pads.first { $0.id == id } }
 
   // The open lines under one line, for the screen a tap on it opens. Only with the watch's
   // own copy: the phone's snapshot lists a pad's top-level lines and nothing under them.
-  func lines(under id: String) -> WidgetPad? { tree.flatMap { Outline.under($0, id) } }
+  func lines(under id: String) -> WatchList? { drawn.flatMap { Outline.under($0, id) } }
 
-  func done(_ item: WidgetItem) {
+  func done(_ item: WatchLine) {
     if sync.copy != nil {
-      if sync.done(item.id) { kick() }
+      kept.insert(item.id)
+      if sync.done(item.id) { kick() } else { kept.remove(item.id) }
       return
     }
     pending.insert(item.id)
@@ -99,19 +103,37 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
 
   // A line's new text. Only with the watch's own copy: the phone's snapshot has no way to
   // take an edit back. False when nothing changed.
-  func edit(_ item: WidgetItem, text: String) -> Bool {
+  // Take a Done back. Only with the watch's own copy, where a line crossed out stays listed.
+  func reopen(_ item: WatchLine) {
+    guard sync.copy != nil, sync.reopen(item.id) else { return }
+    kick()
+  }
+
+  func edit(_ item: WatchLine, text: String) -> Bool {
     guard sync.copy != nil, sync.edit(item.id, text: text) else { return false }
     kick()
     return true
   }
 
-  // A new line at the top of a pad. False for blank text.
+  // A new line at the top of a pad. False for blank text. In Today (todayPadId) or the hour
+  // it is now (hourKeyNow) it is a line of the Inbox given to the day or to that hour, as a
+  // line typed there is in the apps.
   func add(_ text: String, to padId: String) -> Bool {
     if sync.copy != nil {
-      guard let patch = sync.add(text, pad: padId == mainPadId ? nil : padId) else { return false }
+      let now = Slot.Now(start: start)
+      let slot: String? = padId == todayPadId ? now.day : padId == hourKeyNow ? now.hour : nil
+      let pad: String? = slot != nil || padId == mainPadId ? nil : padId
+      guard let patch = sync.add(text, pad: pad, slot: slot) else { return false }
       // By way of the phone too, as the row the watch sends: the system delivers this even
       // while the watch app sleeps, and the app makes the same row if it has none of that id.
-      send(["id": patch.id, "dir": "add", "pad": padId, "text": patch.text, "at": Double(patch.at), "rank": patch.rank])
+      // A line with a time goes with its slot as it was worked out here (the phone may only
+      // open hours later), and the app gives it that one.
+      var message: [String: Any] = ["id": patch.id, "dir": "add", "pad": slot == nil ? padId : mainPadId, "text": patch.text, "at": Double(patch.at), "rank": patch.rank]
+      if let slot {
+        message["slot"] = slot
+        if padId == todayPadId { message["today"] = true }
+      }
+      send(message)
       kick()
       return true
     }
@@ -200,6 +222,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   // for a snapshot in case that is still the source.
   func wake() {
     thaw()
+    redraw() // the hour or the day may have moved on while the app was away
     kick()
     askPhone()
     timer?.invalidate()
@@ -216,6 +239,13 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     guard sync.session != nil else { return }
     let wait: TimeInterval = (sync.copy?.unsent ?? 0) > 0 ? 5 * 60 : 60 * 60
     WKApplication.shared().scheduleBackgroundRefresh(withPreferredDate: Date(timeIntervalSinceNow: wait), userInfo: WatchStore.refreshTask as NSString) { _ in }
+  }
+
+  // The app left the screen: the lines crossed out since it came up are let go of.
+  func letGo() {
+    guard !kept.isEmpty else { return }
+    kept = []
+    redraw()
   }
 
   // The system gave that time.
@@ -242,12 +272,15 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
     report()
   }
 
+  // The hour the account's days start at: the server's, or what the phone's snapshot said.
+  private var start: Int? { sync.copy?.start ?? snapshot?.start }
+
   private func redraw() {
     if let copy = sync.copy {
       onItsOwn = true
-      let drawn = Outline.tree(copy.rows)
-      tree = drawn
-      pads = Outline.pads(drawn)
+      let drawing = Outline.Drawing(Outline.tree(copy.rows), now: Slot.Now(start: start), kept: kept)
+      drawn = drawing
+      pads = Outline.lists(drawing)
       let synced = copy.syncedAt.map { "Synced \(Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet"
       if sync.session == nil {
         footer = "Open HissyPad on your iPhone to sign in again"
@@ -262,8 +295,8 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
       }
     } else {
       onItsOwn = false
-      tree = nil
-      pads = snapshot?.pads ?? []
+      drawn = nil
+      pads = (snapshot?.pads ?? []).map { WatchList($0) }
       footer = snapshotAt.map { "From your iPhone, \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
     }
   }

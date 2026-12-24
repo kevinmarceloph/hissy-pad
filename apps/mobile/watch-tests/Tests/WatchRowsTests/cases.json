@@ -1,0 +1,668 @@
+{
+ "now": {
+  "day": "2026-12-24",
+  "start": 6,
+  "hour": "2026-12-24T14"
+ },
+ "rows": [
+  {
+   "id": "i01",
+   "parent_id": null,
+   "rank": "a01",
+   "text": "Buy milk",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "i02",
+   "parent_id": null,
+   "rank": "a02",
+   "text": "Given to today",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24"
+  },
+  {
+   "id": "i03",
+   "parent_id": null,
+   "rank": "a03",
+   "text": "In the hour it is now",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24T14"
+  },
+  {
+   "id": "i03a",
+   "parent_id": "i03",
+   "rank": "a04",
+   "text": "Under it, in the same hour",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24T14"
+  },
+  {
+   "id": "i03b",
+   "parent_id": "i03",
+   "rank": "a05",
+   "text": "Under it, with no time",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "i04",
+   "parent_id": null,
+   "rank": "a06",
+   "text": "A run this morning, placed first",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24T09+2",
+   "slot_rank": "a5"
+  },
+  {
+   "id": "i05",
+   "parent_id": null,
+   "rank": "a07",
+   "text": "At 2am: still today, with days that start at 6",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-25T02"
+  },
+  {
+   "id": "i06",
+   "parent_id": null,
+   "rank": "a08",
+   "text": "Tonight",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24N"
+  },
+  {
+   "id": "i07",
+   "parent_id": null,
+   "rank": "a09",
+   "text": "From yesterday",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-23"
+  },
+  {
+   "id": "i08",
+   "parent_id": null,
+   "rank": "a10",
+   "text": "Three days late",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-21T10"
+  },
+  {
+   "id": "i09",
+   "parent_id": null,
+   "rank": "a11",
+   "text": "For tomorrow",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-25"
+  },
+  {
+   "id": "i10",
+   "parent_id": null,
+   "rank": "a12",
+   "text": "A reminder for tomorrow",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "later_until": "2026-12-25"
+  },
+  {
+   "id": "i11",
+   "parent_id": null,
+   "rank": "a13",
+   "text": "A reminder that has come",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "later_until": "2026-12-24"
+  },
+  {
+   "id": "i12",
+   "parent_id": null,
+   "rank": "a14",
+   "text": "A recurring item",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "later_until": "9999-12-31"
+  },
+  {
+   "id": "i13",
+   "parent_id": null,
+   "rank": "a15",
+   "text": "Errands",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "divider": true
+  },
+  {
+   "id": "i14",
+   "parent_id": null,
+   "rank": "a16",
+   "text": "Work",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "header": true
+  },
+  {
+   "id": "i14a",
+   "parent_id": "i14",
+   "rank": "a17",
+   "text": "Under the header",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "i14b",
+   "parent_id": "i14",
+   "rank": "a18",
+   "text": "Under the header, done",
+   "done": true,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "done_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "i15",
+   "parent_id": null,
+   "rank": "a19",
+   "text": "Done today",
+   "done": true,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24",
+   "done_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "i16",
+   "parent_id": null,
+   "rank": "a20",
+   "text": "   ",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "i17",
+   "parent_id": null,
+   "rank": "a21",
+   "text": "A checkbox",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "checkbox": true
+  },
+  {
+   "id": "i18",
+   "parent_id": null,
+   "rank": "a22",
+   "text": "Doing, in two hours that are apart, placed",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "doing": true,
+   "slot": "2026-12-24T14,2026-12-24T16",
+   "slot_rank": "a2"
+  },
+  {
+   "id": "i19",
+   "parent_id": null,
+   "rank": "a23",
+   "text": "Tomorrow night",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-25N"
+  },
+  {
+   "id": "i20",
+   "parent_id": null,
+   "rank": "a24",
+   "text": "Archived, in this hour",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": "2026-12-24T01:00:00.000Z",
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24T14"
+  },
+  {
+   "id": "i21",
+   "parent_id": null,
+   "rank": "a25",
+   "text": "Last night",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-23N"
+  },
+  {
+   "id": "i22",
+   "parent_id": null,
+   "rank": "a26",
+   "text": "",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24"
+  },
+  {
+   "id": "i23",
+   "parent_id": null,
+   "rank": "a27",
+   "text": "A blank line with a line under it would be kept",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "i24",
+   "parent_id": null,
+   "rank": "a28",
+   "text": "Next week, two days",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-30T09,2026-12-31T22+3"
+  },
+  {
+   "id": "p1",
+   "parent_id": null,
+   "rank": "a29",
+   "text": "Home",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "pad": true,
+   "icon": "🏠"
+  },
+  {
+   "id": "h1",
+   "parent_id": "p1",
+   "rank": "a30",
+   "text": "Water the plants",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "h2",
+   "parent_id": "p1",
+   "rank": "a31",
+   "text": "In this hour, placed first",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24T14",
+   "slot_rank": "a1"
+  },
+  {
+   "id": "h2a",
+   "parent_id": "h2",
+   "rank": "a32",
+   "text": "Under it",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "id": "h3",
+   "parent_id": "p1",
+   "rank": "a33",
+   "text": "Given to today, in a pad",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24"
+  },
+  {
+   "id": "h4",
+   "parent_id": "p1",
+   "rank": "a34",
+   "text": "A sub-pad",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "header": true
+  },
+  {
+   "id": "h4a",
+   "parent_id": "h4",
+   "rank": "a35",
+   "text": "In the sub-pad, this hour",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24T14"
+  },
+  {
+   "id": "p2",
+   "parent_id": null,
+   "rank": "a36",
+   "text": "Secret",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "pad": true,
+   "hidden": true
+  },
+  {
+   "id": "s1",
+   "parent_id": "p2",
+   "rank": "a37",
+   "text": "In a hidden pad, today",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "slot": "2026-12-24"
+  },
+  {
+   "id": "p3",
+   "parent_id": null,
+   "rank": "a38",
+   "text": "Today",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "pad": true
+  },
+  {
+   "id": "p4",
+   "parent_id": null,
+   "rank": "a39",
+   "text": "Later",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "pad": true
+  },
+  {
+   "id": "p5",
+   "parent_id": null,
+   "rank": "a40",
+   "text": "",
+   "done": false,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "pad": true
+  },
+  {
+   "id": "e1",
+   "parent_id": "p5",
+   "rank": "a41",
+   "text": "Done",
+   "done": true,
+   "collapsed": false,
+   "numbered": false,
+   "updated_at": "2026-12-24T01:00:00.000Z",
+   "deleted_at": null,
+   "synced_at": "2026-12-24T01:00:00.000Z",
+   "done_at": "2026-12-24T01:00:00.000Z"
+  }
+ ],
+ "expect": {
+  "today": [
+   {
+    "id": "i02",
+    "part": ""
+   },
+   {
+    "id": "h3",
+    "part": ""
+   },
+   {
+    "id": "s1",
+    "part": ""
+   },
+   {
+    "id": "i04",
+    "part": "scheduled"
+   },
+   {
+    "id": "h2",
+    "part": "scheduled"
+   },
+   {
+    "id": "i18",
+    "part": "scheduled"
+   },
+   {
+    "id": "i03",
+    "part": "scheduled"
+   },
+   {
+    "id": "h4a",
+    "part": "scheduled"
+   },
+   {
+    "id": "i05",
+    "part": "scheduled"
+   },
+   {
+    "id": "i06",
+    "part": "tonight"
+   },
+   {
+    "id": "i07",
+    "part": "stale"
+   },
+   {
+    "id": "i08",
+    "part": "stale"
+   },
+   {
+    "id": "i21",
+    "part": "stale"
+   }
+  ],
+  "hour": [
+   "h2",
+   "i18",
+   "i03",
+   "h4a"
+  ],
+  "pads": [
+   "p1",
+   "p5"
+  ],
+  "inbox": {
+   "own": [
+    "i01",
+    "i11",
+    "i13",
+    "i14",
+    "i17",
+    "i23"
+   ],
+   "timed": [
+    "i02",
+    "i03",
+    "i04",
+    "i05",
+    "i06",
+    "i07",
+    "i08",
+    "i09",
+    "i18",
+    "i19",
+    "i21",
+    "i24"
+   ],
+   "count": 5
+  },
+  "p1": {
+   "own": [
+    "h1",
+    "h4"
+   ],
+   "timed": [
+    "h2",
+    "h3"
+   ],
+   "count": 4
+  },
+  "p5": {
+   "own": [],
+   "timed": [],
+   "count": 0
+  },
+  "labels": {
+   "2026-12-24": "Today",
+   "2026-12-23": "Yesterday",
+   "2026-12-25": "Tomorrow",
+   "2026-12-28": "Mon, Dec 28",
+   "2026-12-24N": "Tonight",
+   "2026-12-23N": "Last night",
+   "2026-12-25N": "Tomorrow night",
+   "2026-12-28N": "Mon, Dec 28, night",
+   "2026-12-24T14": "Today 2pm",
+   "2026-12-24T09+2": "Today 9am-11am",
+   "2026-12-25T02": "Today 2am",
+   "2026-12-24T00": "Yesterday 12am",
+   "2026-12-24T23+3": "Today 11pm-2am",
+   "2026-12-24T14,2026-12-24T16": "Today 2pm, 4pm",
+   "2026-12-30T09,2026-12-31T22+3": "Wed, Dec 30, 9am; Thu, Dec 31, 10pm-1am",
+   "2026-12-21T10": "Mon, Dec 21, 10am",
+   "9999-01-01T09+2": "9am-11am"
+  }
+ }
+}
