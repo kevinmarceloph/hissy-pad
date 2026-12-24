@@ -65,7 +65,7 @@ describe('the Archive', () => {
     await user.keyboard(' Lisboa')
     expect(all()[id('Hotel Lisboa')]!.deletedAt).not.toBeNull()
     expect(inbox()).toBe('keep\nmilk')
-    await user.keyboard('{Escape}')
+    await user.keyboard('{Escape} ')
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
     expect(all()[id('Hotel Lisboa')]).toMatchObject({ trashed: true })

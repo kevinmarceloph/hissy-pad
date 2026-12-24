@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
+import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -47,6 +47,8 @@ const listFor = (place: Spot | null): boolean => !(place && (place.to === 'pad' 
 // What the address changes without a step of the browser's history, for this long after the
 // app took a place from it (a link, Back): whatever settles then is still that same step.
 const SETTLE_MS = 300
+// How long after G its letter is still a place to go.
+const GO_MS = 1500
 type Hour = { day: string; hour: number }
 const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus' }
 
@@ -83,6 +85,8 @@ function Shell() {
   const desk = useDesk()
   const wide = useRef(desk)
   wide.current = desk
+  // G was pressed, and when: the next letter within GO_MS is where to go.
+  const goKey = useRef<number | null>(null)
   const shown = useRef(view)
   shown.current = view
   const setListing = (on: boolean) => {
@@ -123,7 +127,7 @@ function Shell() {
     if (v === 'today') return !wide.current && laterShown(s) ? { to: s.laterPart } : { to: 'today' }
     if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'settings') return { to: v }
     if (v === 'sort') {
-      const scope = sortScope()
+      const scope = sortRootScope()
       return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
     }
     if (!wide.current && listed.current) return { to: 'pads' }
@@ -395,6 +399,61 @@ function Shell() {
     open()
     setView(next)
   }
+  // Going places by keyboard (the keyboard plan, phase 8), with no caret in a line and
+  // nothing open: N is the new item's card; G and then a letter goes to a screen (H Hours,
+  // T Today, U Future, R Remind, F Focus, P Pads, I the Inbox, A the Archive, a comma
+  // Settings); Shift+S is Sort for what is on screen; in Hours [ and ] are an hour back and
+  // an hour on, and { and } a day. Caught on the way down, so the second letter of G never
+  // reaches the lines' own letters.
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  keysRef.current = (e) => {
+    const t = e.target as HTMLElement | null
+    if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1) return
+    if (t?.closest?.('textarea, input, select, [contenteditable="true"]') || document.querySelector('dialog[open], [aria-modal="true"], [role="menu"], .find')) return
+    if (load !== 'ready') return
+    const now = shown.current
+    // Sort has letters of its own (C, S, A), and a card open over the lines is typed in.
+    if (now === 'sort' || now === 'fresh' || creating !== null) return
+    const took = () => { e.preventDefault(); e.stopPropagation() }
+    const k = e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()
+    if (goKey.current !== null && Date.now() - goKey.current < GO_MS) {
+      goKey.current = null
+      const leave = () => { stopEditing(); clearSelection() }
+      if (k === 'h') { took(); leave(); setView('hours') }
+      else if (k === 't') { took(); leave(); openToday(); setView('today') }
+      else if (k === 'u') { took(); leave(); openLater('future'); setView(desk ? 'future' : 'today') }
+      else if (k === 'r') { took(); leave(); openLater('remind'); setView(desk ? 'remind' : 'today') }
+      else if (k === 'f') { took(); leave(); setView('doing') }
+      else if (k === 'p') { took(); leave(); setView('pad', true) }
+      else if (k === 'i') { took(); leave(); go('pad', () => openPad(null)) }
+      else if (k === 'a') { took(); leave(); go('pad', openArchive) }
+      else if (k === ',') { took(); leave(); setView('settings') }
+      return
+    }
+    goKey.current = null
+    if (k === 'g') { took(); goKey.current = Date.now(); return }
+    if (k === 'n') { took(); setCreating({ depth: cmdCreateBegin() }); return }
+    if (k === 'S') {
+      // The heading under the cursor has a Sort of its own; else the screen's.
+      const head = cursorHead()
+      const scope = head ? sectionSortScope(head) : null
+      if (scope) { took(); cmdSortBegin(scope) }
+      else if (now === 'pad' && !archiveShown() && !padsList) { took(); setView('sort') }
+      else if (now === 'today' || now === 'future' || now === 'remind') { took(); cmdSortBegin(laterShown() ? (usePad.getState().laterPart === 'future' ? { kind: 'future' } : { kind: 'later' }) : { kind: 'day' }) }
+      return
+    }
+    if (now === 'hours' && (k === '[' || k === ']' || k === '{' || k === '}')) {
+      // The screen's own buttons: what they do stays in one place.
+      const name = k === '[' ? 'Previous hour' : k === ']' ? 'Next hour' : k === '{' ? 'Earlier day' : 'Later day'
+      const button = document.querySelector<HTMLElement>(`[aria-label^="${name}"]`)
+      if (button) { took(); button.click() }
+    }
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keysRef.current(e)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
   // The list of pads is the page: the Pads mode's first screen where there is no sidebar.
   const padsList = !desk && view === 'pad' && listing
   const body = (

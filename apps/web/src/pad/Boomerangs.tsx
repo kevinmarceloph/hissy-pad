@@ -13,14 +13,14 @@ import { LineIcon, SortIcon } from '../app/icons'
 // the heading stays, with how many lines it holds. The fold follows the account. Sort at
 // its right deals the section's lines one card at a time (Kevin, 2026-12-16; Recurring has
 // none: a template is no card).
-export function SectionHead({ head }: { head: Head }) {
+export function SectionHead({ head, cursor = false }: { head: Head; cursor?: boolean }) {
   const pad = head.group === undefined ? undefined : groupPad(head.group)
-  if (pad !== undefined) return <PadGroupHead head={head} group={head.group!} padId={pad} />
-  if (head.group !== undefined) return <GroupHead head={head} group={head.group} />
+  if (pad !== undefined) return <PadGroupHead head={head} group={head.group!} padId={pad} cursor={cursor} />
+  if (head.group !== undefined) return <GroupHead head={head} group={head.group} cursor={cursor} />
   const title = SECTION_TITLE[head.section]
   const scope = sectionSortScope(head)
   return (
-    <div className={`due-head is-first section-head${scope ? ' is-group' : ''}${head.folded ? ' is-folded' : ''}`} data-head={headKey(head)}>
+    <div className={`due-head is-first section-head${scope ? ' is-group' : ''}${head.folded ? ' is-folded' : ''}${cursor ? ' is-cursor' : ''}`} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldSection(head.section)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
@@ -41,12 +41,12 @@ export function SectionHead({ head }: { head: Head }) {
 // One of Later's own groups on Later's tab (Kevin, 2026-12-10): Now, or a day ahead, with how
 // many lines it has. A press folds it or opens it (a day ahead starts folded), and Sort at
 // its right deals its lines one card at a time.
-function GroupHead({ head, group }: { head: Head; group: string }) {
+function GroupHead({ head, group, cursor }: { head: Head; group: string; cursor: boolean }) {
   // The day this moment belongs to, by the hour a day starts at in Hours.
   const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
   const title = dueLabel(group, today)
   return (
-    <div className={head.folded ? 'due-head is-first section-head is-group is-folded' : 'due-head is-first section-head is-group'} data-head={headKey(head)}>
+    <div className={`due-head is-first section-head is-group${head.folded ? ' is-folded' : ''}${cursor ? ' is-cursor' : ''}`} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldLater(group)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>
@@ -64,10 +64,10 @@ function GroupHead({ head, group }: { head: Head; group: string }) {
 
 // One pad's lines in All Items (Kevin, 2026-12-24): the pad's name with its icon and how many
 // lines it has there. A press folds it away or opens it.
-function PadGroupHead({ head, group, padId }: { head: Head; group: string; padId: PadId }) {
+function PadGroupHead({ head, group, padId, cursor }: { head: Head; group: string; padId: PadId; cursor: boolean }) {
   const title = usePad((s) => padName(s.all, padId))
   return (
-    <div className={head.folded ? 'due-head is-first section-head is-folded' : 'due-head is-first section-head'} data-head={headKey(head)}>
+    <div className={`due-head is-first section-head${head.folded ? ' is-folded' : ''}${cursor ? ' is-cursor' : ''}`} data-head={headKey(head)}>
       <h2>
         <button type="button" aria-expanded={!head.folded} aria-label={`${title}, ${head.count} ${head.count === 1 ? 'line' : 'lines'}`} title={head.folded ? `Show ${title}` : `Hide ${title}`} onClick={() => cmdFoldEverything(group)}>
           <span className="section-fold" aria-hidden="true">{head.folded ? '▸' : '▾'}</span>

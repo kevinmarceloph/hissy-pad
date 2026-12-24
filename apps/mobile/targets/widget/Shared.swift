@@ -75,27 +75,54 @@ enum Shared {
     enqueue(QueuedAction(id: line, dir: "state", state: next))
   }
 
-  // A new line for the Inbox, typed outside the app (Siri, Shortcuts). It gets its id
-  // here, so the widget can show it at once and its buttons work on it before the app has
-  // run. The Inbox is the root level (mainPadId) since 2026-11-24; a snapshot from an older
-  // app may still have it as a pad named Inbox, which is used then. Returns the id.
+  // A new line typed outside the app (Siri, Shortcuts): for the Inbox, or for the pad and
+  // the time Siri was told (`pad` a pad's row id, `slot` a day, a night or an hour, `done`
+  // for a time that was over, `today` when the slot is the day it is now, which only the
+  // caller can say). It gets its id here, so the widget can show it at once and
+  // its buttons work on it before the app has run. The Inbox is the root level (mainPadId)
+  // since 2026-11-24; a snapshot from an older app may still have it as a pad named Inbox,
+  // which is used then. Returns the id.
   @discardableResult
-  static func add(text: String) -> String {
+  static func add(text: String, pad: String? = nil, slot: String? = nil, done: Bool = false, today: Bool = false) -> String {
     let id = UUID().uuidString.lowercased()
-    let item = WidgetItem(id: id, text: String(text.prefix(140)), subs: 0)
+    var item = WidgetItem(id: id, text: String(text.prefix(140)), subs: 0)
+    if done { item.state = "done" }
     if var snap = snapshot() {
-      if let i = snap.pads.firstIndex(where: { $0.id == snap.inbox }) ?? snap.pads.firstIndex(where: { $0.id == mainPadId }) {
-        snap.pads[i].items.insert(item, at: 0)
-        snap.pads[i].items = Array(snap.pads[i].items.prefix(maxItems))
-        snap.pads[i].count += 1
-      } else {
-        snap.pads.append(WidgetPad(id: mainPadId, name: "Inbox", count: 1, items: [item]))
-        snap.inbox = mainPadId
-      }
+      show(item, in: &snap, pad: pad, slot: slot, today: today)
       save(snap)
     }
-    enqueue(QueuedAction(id: id, dir: "add", pad: inboxKey, text: text))
+    var action = QueuedAction(id: id, dir: "add", pad: pad ?? inboxKey, text: text)
+    action.slot = slot
+    if done { action.done = true }
+    enqueue(action)
     return id
+  }
+
+  // Where the widgets list a line that was just made: with a time, in that hour or in
+  // Today (the Inbox leaves out what has a time, and so does this); with none, at the top
+  // of its pad, the Inbox when the pad is not one the snapshot has.
+  private static func show(_ item: WidgetItem, in snap: inout Snapshot, pad: String?, slot: String?, today: Bool) {
+    func put(_ i: Int) {
+      snap.pads[i].items.insert(item, at: 0)
+      snap.pads[i].items = Array(snap.pads[i].items.prefix(maxItems))
+      if !item.isDone { snap.pads[i].count += 1 }
+    }
+    if let slot {
+      if slot.contains("T") {
+        guard var hours = snap.hours else { return }
+        var hour = hours[slot] ?? WidgetHour(items: [], category: nil)
+        hour.items.insert(item, at: 0)
+        hours[slot] = hour
+        snap.hours = hours
+      } else if today, let i = snap.pads.firstIndex(where: { $0.id == todayPadId }) {
+        put(i)
+      }
+      return
+    }
+    if let pad, let i = snap.pads.firstIndex(where: { $0.id == pad }) { return put(i) }
+    if let i = snap.pads.firstIndex(where: { $0.id == snap.inbox }) ?? snap.pads.firstIndex(where: { $0.id == mainPadId }) { return put(i) }
+    snap.pads.append(WidgetPad(id: mainPadId, name: "Inbox", count: 1, items: [item]))
+    snap.inbox = mainPadId
   }
 
   // A queued new line reached the server by itself (native/SiriSync.swift), so the app has

@@ -78,8 +78,9 @@ test('an open hour edits its lines with the pad\'s own rows, keys and toolbar', 
   await page.keyboard.press('Tab')
   await expect(rows.nth(1)).toHaveCSS('--depth', '1')
 
-  // Escape selects the line, and the pad's toolbar is there for it.
+  // Escape leaves the cursor on the line, Space selects it, and the pad's toolbar is there for it.
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
   await expect(rows.nth(1)).toHaveClass(/is-selected/)
   await expect(page.getByRole('button', { name: 'Put in an hour', exact: true })).toBeVisible()
   await page.getByRole('radiogroup', { name: 'Line state' }).getByRole('radio', { name: 'Done', exact: true }).click()
@@ -123,7 +124,8 @@ test('in an open hour the toolbar offers Out of this hour, not Make pad, and its
   await expect(rows).toHaveCount(2)
   // The hour's own screen has no count of its lines.
   await expect(page.getByLabel('0 of 2 done')).toHaveCount(0)
-  await rows.nth(1).getByRole('button', { name: 'Deselect line' }).click()
+  // (One Esc left the line with the cursor on it, not selected.)
+  await expect(rows.nth(1)).not.toHaveClass(/is-selected/)
 
   await rows.first().getByRole('button', { name: 'Select line' }).click()
   // The hour's lines reorder: both are the Inbox's first lines, so the first can go down and not up.
@@ -211,6 +213,7 @@ test('the hour picker takes hours that are apart, and a swipe across its rows', 
   const row = page.locator('.pad .row').filter({ hasText: 'Kitchen towels' })
   await row.locator('.text').click()
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
   const open = page.getByRole('button', { name: 'Put in an hour', exact: true })
   await open.click()
   const picker = page.getByRole('dialog', { name: 'Pick an hour' })

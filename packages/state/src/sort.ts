@@ -12,7 +12,7 @@ import { nightKey, nightSlot,
 } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { cmdPickSlotSetting } from './hours/slots'
-import { apply, applyAll, dayNow, getLocalStore, openEverything, openLater, openToday, setSortMode, setSortScope, sortScope, usePad, zoomTo, type SortScope } from './store'
+import { apply, applyAll, dayNow, getLocalStore, openEverything, openLater, openToday, setSortMode, setSortScope, sortRootScope, sortScope, usePad, zoomTo, type SortScope } from './store'
 import { undo } from './history'
 import { stopEditing } from './selection'
 import { MAIN_PAD_NAME, ensureLine, placeName } from './pads'
@@ -178,7 +178,7 @@ export function cmdSortBegin(scope: SortScope) {
 }
 // Sort is closed: off, and back to Today's tab or Later's when it dealt one of those.
 export function cmdSortClose() {
-  const scope = sortScope()
+  const scope = sortRootScope()
   if (usePad.getState().zoomId !== null) zoomTo(null)
   setSortMode(false)
   if (scope.kind === 'day') openToday()
@@ -198,12 +198,17 @@ export function sectionSortScope(head: { section: string; group?: string }): Sor
   if (s === 'upcoming') return { kind: 'future' }
   return null
 }
+const UNDER_NAME = 40
 // What is being dealt, for Sort's title: the pad's name, "Today", "Future", "Remind" or
 // "Remind, Tomorrow"; a section is said after its tab or its pad ("Today, Tonight").
 // What the apps call the view of every pad's lines (the code's `everything`).
 export const ALL_ITEMS = 'All Items'
-export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = usePad.getState().padId): string {
-  const scope = sortScope()
+export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = usePad.getState().padId, scope: SortScope = sortScope()): string {
+  // A card's sub items: the card's own words, cut where a title would wrap.
+  if (scope.kind === 'under') {
+    const words = all[scope.id]?.text.trim() || 'Empty line'
+    return words.length > UNDER_NAME ? `${words.slice(0, UNDER_NAME - 1).trimEnd()}…` : words
+  }
   if (scope.kind === 'day') return scope.section ? `Today, ${SECTION_TITLE[scope.section]}` : 'Today'
   if (scope.kind === 'future') return 'Future'
   if (scope.kind === 'everything') return ALL_ITEMS
@@ -222,6 +227,8 @@ export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = 
 export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState()): Rows {
   const scope = sortScope()
   const { day, start } = dayNow()
+  // A card's sub items are lines of any pad, wherever the card was dealt from: the table whole.
+  if (scope.kind === 'under') return state.all
   if (scope.kind === 'day') {
     const v = scopeSlot(state.all, dayKey(day, start, 'today'))
     if (v.archived.size === 0) return v.rows
@@ -259,6 +266,7 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
   const tops = childrenOf(index, null)
   const { day: today, start } = dayNow()
   const open = (r: Rows[string]) => !r.done && !r.divider && !r.repeat && (!isBlank(r) || childrenOf(index, r.id).length > 0)
+  if (scope.kind === 'under') return sortableUnder(rows, scope.id)
   // Take 5: the lines that were taken, in the order they came out, while each is still open.
   if (scope.kind === 'pad' && scope.take) return scope.take.filter((id) => isLive(rows[id]) && !rows[id]!.done)
   if (scope.kind === 'pad' && scope.section) {
@@ -279,6 +287,27 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
     return true
   }
   return [...tops].sort(compareSiblings).filter((r) => open(r) && mine(r)).map((r) => r.id)
+}
+
+// ---- a card's sub items -------------------------------------------------------------------------
+// Sort can step into the card on screen and deal the lines under it, one level down (Kevin,
+// 2026-12-24: "jump into a line with sub-items and sort through the sub-items too"), and into
+// one of those in turn. What is dealt of them is what Sort deals of a pad: left out are the
+// lines crossed out, the dividers, the blank ones with nothing under them, and the ones that
+// have a day or an hour or wait for a reminder's day, which are sorted already. (A pinned
+// line is not left out: under a line nothing is kept at the top.)
+export function sortableUnder(all: Rows, id: string, today: string = dayNow().day): string[] {
+  if (!isLive(all[id])) return []
+  const index = buildIndex(all)
+  return childrenOf(index, id)
+    .filter((r) => isLive(r) && !r.done && !r.divider && !r.repeat && !r.slot && !isAway(r, today) && (!isBlank(r) || childrenOf(index, r.id).some(isLive)))
+    .map((r) => r.id)
+}
+// What Sort goes back to from a card's sub items, for the way out's words ("Up to Inbox"):
+// the name of what it was dealing when it stepped in. Null when it is in no card.
+export function sortOuterName(all: Rows = usePad.getState().all, padId: PadId = usePad.getState().padId): string | null {
+  const scope = sortScope()
+  return scope.kind === 'under' ? sortScopeName(all, padId, scope.from) : null
 }
 
 // ---- Take 5 ---------------------------------------------------------------------------------
@@ -406,6 +435,7 @@ export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<Sor
 //   Remind: last of its group (Now, or its day), in Later's order (unscopeLater).
 //   A pad's Scheduled or Later section: last of its pad, which is the section's order.
 //   All Items: last of its pad.
+//   A card's sub items: last of the lines under that card.
 //   Future: nowhere. Its lines are in the order of their days, and the card only comes
 //     round again.
 export function cycleInView(all: Rows, ctx: OpCtx, id: string, scope: SortScope): Rows {
@@ -446,7 +476,7 @@ export function cycleInView(all: Rows, ctx: OpCtx, id: string, scope: SortScope)
     const put = moved(view.rows, (r) => !!r.due && laterGroup(r.due, today) === group)
     return put ? write(unscopeLater(all, view, [put], today, ctx.now)) : all
   }
-  if ((scope.kind === 'pad' || scope.kind === 'everything') && all[id]) {
+  if ((scope.kind === 'pad' || scope.kind === 'everything' || scope.kind === 'under') && all[id]) {
     const parentId = all[id]!.parentId
     const last = childrenOf(buildIndex(all), parentId).filter((r) => !r.pad).at(-1)
     return !last || last.id === id ? all : moveNodes(all, ctx, [id], { parentId, afterId: last.id })
@@ -468,7 +498,7 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
   if (!isLive(scoped ? state.all[id] : state.rows[id])) return null
   const undoDepth = state.past.length
   // (Of All Items, the pad the card is in.)
-  const here = scope.kind === 'everything' ? padOf(state.all, id) : state.padId
+  const here = sortRootScope().kind === 'everything' ? padOf(state.all, id) : state.padId
   if (dir === 'skip') return { dir, pad: '', moved: false, undoDepth }
   stopEditing()
   if (dir === 'cycle') {
@@ -575,10 +605,13 @@ export function cmdSortRemoveSub(id: string) {
 // `index` is the card's place in the queue when it was sent, where Back shows it again.
 export interface SortSent extends SortResult { id: string; index: number }
 
+// `outer`: the session Sort was in when it stepped into a card's sub items, which the way
+// out goes back to as it was (sortSessionInto, sortSessionOut).
 export interface SortSession {
   queue: readonly string[]
   pos: number
   sent: readonly SortSent[]
+  outer?: SortSession
 }
 
 export function sortSessionStart(rows: Rows = sortRows()): SortSession {
@@ -594,8 +627,8 @@ export function sortSessionCard(session: SortSession, rows: Rows = sortRows()): 
   const taken = scope.kind === 'pad' && scope.take !== undefined
   while (i < session.queue.length) {
     const r = rows[session.queue[i]!]
-    // (A line taken at random can be under another: Take 5.)
-    if (isLive(r) && (r.parentId === null || taken)) return { id: r.id, index: i }
+    // (A line taken at random can be under another: Take 5. A card's sub items are under it.)
+    if (isLive(r) && (scope.kind === 'under' ? r.parentId === scope.id : r.parentId === null || taken)) return { id: r.id, index: i }
     i++
   }
   return { id: null, index: session.queue.length }
@@ -609,7 +642,37 @@ export function sortSessionSend(session: SortSession, dir: SortDir): SortSession
   const res = cmdSortSend(id, dir)
   if (!res) return session
   const queue = dir === 'cycle' ? [...session.queue, id] : session.queue
-  return { queue, pos: index + 1, sent: [...session.sent, { ...res, id, index }] }
+  return { ...session, queue, pos: index + 1, sent: [...session.sent, { ...res, id, index }] }
+}
+
+// How many of the lines under the card there are to sort: the step-in button's number, and
+// whether there is one (none at 0).
+export function sortSubCount(id: string | null, all: Rows = usePad.getState().all): number {
+  return id ? sortableUnder(all, id).length : 0
+}
+// Step into the card on screen: Sort deals the lines under it, and comes back to this card
+// when the way out is taken. Returns the session unchanged when the card has none to sort.
+export function sortSessionInto(session: SortSession): SortSession {
+  const { id } = sortSessionCard(session)
+  if (!id || sortSubCount(id) === 0) return session
+  stopEditing()
+  if (usePad.getState().zoomId !== null) zoomTo(null)
+  setSortScope({ kind: 'under', id, from: sortScope() })
+  usePad.setState({ selection: [], anchorId: null, focusId: null })
+  log('sort:into', { id: id.slice(0, 8) })
+  return { ...sortSessionStart(), outer: session }
+}
+// The way out of a card's sub items: back to the session it was stepped into from, on the
+// card it was on. Back there takes its own last card back, and with it whatever was done to
+// the sub items since: every send is a step of the same undo stack.
+export function sortSessionOut(session: SortSession): SortSession {
+  const scope = sortScope()
+  if (!session.outer || scope.kind !== 'under') return session
+  stopEditing()
+  if (usePad.getState().zoomId !== null) zoomTo(null)
+  setSortScope(scope.from)
+  usePad.setState({ selection: [], anchorId: null, focusId: null })
+  return session.outer
 }
 
 // Pick a new target for a side and send the current card there in the same go. With no card
@@ -634,7 +697,7 @@ export function sortSessionBack(session: SortSession): SortSession {
   if (!last) return session
   cmdSortBack(last)
   const queue = last.dir === 'cycle' ? session.queue.slice(0, -1) : session.queue
-  return { queue, pos: last.index, sent: session.sent.slice(0, -1) }
+  return { ...session, queue, pos: last.index, sent: session.sent.slice(0, -1) }
 }
 
 // Where the sort stands, counted in lines rather than queue places: a cycled line is in the

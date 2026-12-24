@@ -73,34 +73,83 @@ struct PadListView: View {
   }
 }
 
-// One pad: its open top-level lines. The circle crosses a line out; so does a swipe.
-// "New line" opens the watch's own text entry (dictation, scribble or its keyboard) and
-// puts what was said at the top of the pad.
+// One pad: its open top-level lines.
 struct PadView: View {
   @EnvironmentObject private var store: WatchStore
   let padId: String
+
+  var body: some View {
+    let pad = store.pad(padId)
+    LineList(lines: pad, title: pad?.name ?? "Pad", addTo: padId)
+  }
+}
+
+// A line that was opened, for the navigation: its sub-items are the next screen.
+struct LineRef: Hashable {
+  let id: String
+}
+
+// What is under one line: its open sub-items, under the line's own words (the title has
+// room for a word or two of them). Each can be opened the same way.
+struct SubLinesView: View {
+  @EnvironmentObject private var store: WatchStore
+  let lineId: String
+
+  var body: some View {
+    let lines = store.lines(under: lineId)
+    LineList(lines: lines, title: lines?.name ?? "Line", heading: lines?.name)
+  }
+}
+
+// A list of lines: a pad's, or the ones under a line. The circle crosses a line out; so
+// does a swipe. A tap on a line that has lines under it opens them (Kevin, 2026-12-24);
+// on any other it edits the text, which a swipe the other way does for every line.
+// "New line" (a pad's list only) opens the watch's own text entry (dictation, scribble or
+// its keyboard) and puts what was said at the top of the pad.
+struct LineList: View {
+  @EnvironmentObject private var store: WatchStore
+  let lines: WidgetPad?
+  let title: String
+  var heading: String? = nil // the line these are under, said in full over them
+  var addTo: String? = nil   // the pad a new line goes to; nil for a list with no "New line"
   @State private var editing: WidgetItem? // the line whose text is being changed
+  @State private var opened: LineRef?     // the line whose sub-items are shown
 
   private func finish(_ item: WidgetItem) {
     WKInterfaceDevice.current().play(.success)
     withAnimation { store.done(item) }
   }
 
+  // Only the watch's own copy has what is under a line, and can take an edit: the phone's
+  // snapshot lists top-level lines and cannot take an edit back.
+  private func opens(_ item: WidgetItem) -> Bool { store.onItsOwn && item.subs > 0 }
+
+  private func tap(_ item: WidgetItem) {
+    guard store.onItsOwn else { return }
+    if opens(item) { opened = LineRef(id: item.id) } else { editing = item }
+  }
+
   var body: some View {
-    let pad = store.pad(padId)
     List {
-      if pad != nil {
+      if let heading, !heading.isEmpty {
+        Text(heading)
+          .font(.system(.footnote, design: serif))
+          .foregroundStyle(.secondary)
+          .lineLimit(4)
+          .listRowBackground(Color.clear)
+      }
+      if lines != nil, let addTo {
         TextFieldLink(prompt: Text("New line")) {
           Label("New line", systemImage: "plus")
             .font(.system(.body, design: serif))
             .foregroundStyle(Color.accentColor)
         } onSubmit: { text in
-          let added = withAnimation { store.add(text, to: padId) }
+          let added = withAnimation { store.add(text, to: addTo) }
           if added { WKInterfaceDevice.current().play(.click) }
         }
       }
-      if let pad, !pad.items.isEmpty {
-        ForEach(pad.items) { item in
+      if let lines, !lines.items.isEmpty {
+        ForEach(lines.items) { item in
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button {
               finish(item)
@@ -112,14 +161,20 @@ struct PadView: View {
             VStack(alignment: .leading, spacing: 2) {
               Text(item.text.isEmpty ? "(blank line)" : item.text).font(.system(.body, design: serif))
               if item.subs > 0 {
-                Text("+\(item.subs) under it").font(.system(.caption2, design: serif)).foregroundStyle(.secondary)
+                // How many lines are under it, and an arrow where a tap opens them.
+                HStack(spacing: 3) {
+                  Text("+\(item.subs) under it")
+                  if opens(item) { Image(systemName: "chevron.right").imageScale(.small) }
+                }
+                .font(.system(.caption2, design: serif))
+                .foregroundStyle(.secondary)
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            // A tap on the text edits it (with the watch's own copy only: the phone's
-            // snapshot cannot take an edit back).
-            .onTapGesture { if store.onItsOwn { editing = item } }
+            .onTapGesture { tap(item) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(opens(item) ? "Opens the lines under it" : store.onItsOwn ? "Edits the line" : "")
           }
           .swipeActions(edge: .leading) {
             if store.onItsOwn {
@@ -139,8 +194,8 @@ struct PadView: View {
             .tint(.accentColor)
           }
         }
-        if pad.count > pad.items.count {
-          Text("and \(pad.count - pad.items.count) more on your iPhone")
+        if lines.count > lines.items.count {
+          Text("and \(lines.count - lines.items.count) more on your iPhone")
             .font(.system(.caption2, design: serif)).italic()
             .foregroundStyle(.secondary)
             .listRowBackground(Color.clear)
@@ -152,7 +207,8 @@ struct PadView: View {
           .listRowBackground(Color.clear)
       }
     }
-    .navigationTitle(pad?.name ?? "Pad")
+    .navigationTitle(title)
+    .navigationDestination(item: $opened) { SubLinesView(lineId: $0.id) }
     .sheet(item: $editing) { item in
       EditLineView(item: item) { text in
         if store.edit(item, text: text) { WKInterfaceDevice.current().play(.click) }

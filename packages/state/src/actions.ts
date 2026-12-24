@@ -106,6 +106,9 @@ export interface LineAction {
   hint: string     // tooltip on the web
   icon?: LineIcon
   keys?: string    // the keyboard shortcut, as written on a Mac
+  // The key that runs it with no caret in a line (the web's Normal and Select modes): one
+  // letter, a capital for the letter with Shift. `lineKeyAction` finds it.
+  key?: string
   danger?: boolean
   // Less used: these sit in the toolbar's dropdown (⋯) instead of on the bar.
   more?: boolean
@@ -167,11 +170,11 @@ export function cmdClearReminder(ids: readonly string[] = targets()): string | v
 }
 
 export const LINE_ACTIONS: readonly LineAction[] = [
-  { id: 'done', group: 'mark', label: 'Done', name: 'Done', hint: 'Cross out', keys: '⌘Enter', floats: true, run: cmdToggleDone },
+  { id: 'done', key: 'd', group: 'mark', label: 'Done', name: 'Done', hint: 'Cross out', keys: '⌘Enter', floats: true, run: cmdToggleDone },
   {
     // The fourth state, a way of being done: dropped, not finished. Drawn with ⊘ in place of
     // the cross; the floating switch lights its Done side for it (2026-12-01).
-    id: 'cancel', group: 'mark', label: 'Mark as Cancelled', name: 'Mark as Cancelled', hint: 'Done as cancelled: dropped, not finished', more: true,
+    id: 'cancel', key: 'c', group: 'mark', label: 'Mark as Cancelled', name: 'Mark as Cancelled', hint: 'Done as cancelled: dropped, not finished', more: true,
     run: () => cmdToggleCancelled(),
     flip: { when: (c) => c.cancelled, label: 'Reopen', name: 'Reopen', hint: 'Not cancelled: open again' },
   },
@@ -189,8 +192,8 @@ export const LINE_ACTIONS: readonly LineAction[] = [
     flip: { when: (c) => c.pinned, label: 'Unpin', name: 'Unpin', hint: 'Unpin: it goes back to the top of the lines under the divider' },
   },
   // A new line beside it: the first two buttons of the second row at phone width.
-  { id: 'addAbove', group: 'add', label: '+ above', name: 'Add a line above', hint: 'New line above', icon: 'addAbove', run: cmdAddAbove },
-  { id: 'addBelow', group: 'add', label: '+ below', name: 'Add a line below', hint: 'New line below', icon: 'addBelow', run: cmdAddBelow },
+  { id: 'addAbove', key: 'O', group: 'add', label: '+ above', name: 'Add a line above', hint: 'New line above', icon: 'addAbove', run: cmdAddAbove },
+  { id: 'addBelow', key: 'o', group: 'add', label: '+ below', name: 'Add a line below', hint: 'New line below', icon: 'addBelow', run: cmdAddBelow },
   { id: 'addChild', group: 'add', label: '+ child', name: 'Add a sub item', hint: 'New sub item, under its last one', icon: 'addChild', enabled: (c) => c.child, run: cmdAddChild },
   {
     id: 'fold', group: 'tree', label: 'Fold', name: 'Fold', hint: 'Fold: hide its sub items', icon: 'fold', keys: '⌘.', enabled: (c) => c.children, run: cmdToggleCollapsed,
@@ -198,7 +201,7 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   },
   {
     // The lines alone on the screen, each with what is under it; the same button leaves (focus.ts).
-    id: 'focus', group: 'tree', label: 'Focus', name: 'Focus', hint: 'Focus: these lines and what is under them, alone on the screen', icon: 'focus',
+    id: 'focus', key: 'f', group: 'tree', label: 'Focus', name: 'Focus', hint: 'Focus: these lines and what is under them, alone on the screen', icon: 'focus',
     offered: (c) => !c.archive, run: () => cmdToggleFocus(), runOn: (ids) => cmdToggleFocus(ids),
     flip: { when: (c) => c.focused, label: 'Leave focus', name: 'Leave focus', hint: 'Leave focus: back to where the lines are', icon: 'unfocus' },
   },
@@ -214,17 +217,17 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'duplicate', group: 'clip', label: 'Duplicate', name: 'Duplicate', hint: 'Duplicate: a copy of each line, with its sub items, right below it', icon: 'duplicate', run: () => void cmdDuplicate(), runOn: (ids) => void cmdDuplicate(ids) },
   { id: 'copy', group: 'clip', label: 'Copy', name: 'Copy', hint: 'Copy as outline', icon: 'copy', keys: '⌘C', run: () => void cmdCopySelection(), runOn: (ids) => void cmdCopySelection(ids) },
   { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: () => cmdCutSelection(), runOn: (ids) => cmdCutSelection(ids) },
-  { id: 'copyLink', group: 'clip', label: 'Copy link', name: 'Copy link', hint: 'Copy a link to this line: it opens the line wherever it is by then', more: true, enabled: (c) => c.single, run: () => (cmdCopyLink() ? 'Link copied.' : undefined) },
+  { id: 'copyLink', group: 'clip', label: 'Copy link', name: 'Copy link', keys: '⌘⇧C', hint: 'Copy a link to this line: it opens the line wherever it is by then', more: true, enabled: (c) => c.single, run: () => (cmdCopyLink() ? 'Link copied.' : undefined) },
   { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below'), runOn: (ids) => paste('below', ids) },
   // The lines as a picture, with HissyPad's name under them, to the share sheet (shareImage.ts).
-  { id: 'shareImage', group: 'share', label: 'Share', name: 'Share as an image', hint: 'Share as an image: a picture of the lines, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
+  { id: 'shareImage', key: 's', group: 'share', label: 'Share', name: 'Share as an image', hint: 'Share as an image: a picture of the lines, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
   {
-    id: 'slot', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot,
+    id: 'slot', key: 'h', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot,
     clear: { when: (c) => c.slotted, name: 'Clear the schedule', hint: 'Not scheduled: take its day and hour off', run: () => cmdClearSchedule() },
   },
   // A reminder, for now or a later day: the line stays in its pad and is listed in Later (boomerang.ts).
   {
-    id: 'boomerang', group: 'pad', label: 'Later…', name: 'Later: remind me now or on a later day', hint: 'Later: a reminder for now or a later day; the line stays in its pad and is listed in Later', icon: 'boomerang', floats: true, run: cmdPickBoomerang,
+    id: 'boomerang', key: 'l', group: 'pad', label: 'Later…', name: 'Later: remind me now or on a later day', hint: 'Later: a reminder for now or a later day; the line stays in its pad and is listed in Later', icon: 'boomerang', floats: true, run: cmdPickBoomerang,
     clear: { when: (c) => c.reminded, name: 'Clear the reminder', hint: 'No reminder: take it out of Later', run: () => cmdClearReminder() },
   },
   {
@@ -253,8 +256,21 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'delete', group: 'remove', label: 'Archive', name: 'Archive', hint: 'Archive: out of the pad, kept in the Archive', icon: 'archive', keys: 'Backspace', danger: true, offered: (c) => !c.archive, run: () => cmdDeleteSelection() },
   // Gone for good as far as the app shows: not in the Archive, not in Search. The rows are
   // kept and listed under Deleted in the menu, where they can be restored (2026-12-01).
-  { id: 'trash', group: 'remove', label: 'Delete', name: 'Delete', hint: 'Delete: out of the pads, the Archive and Search (Deleted, in the menu, can restore it)', more: true, danger: true, run: () => cmdTrashSelection() },
+  { id: 'trash', group: 'remove', label: 'Delete', name: 'Delete', keys: '⇧Backspace', hint: 'Delete: out of the pads, the Archive and Search (Deleted, in the menu, can restore it)', more: true, danger: true, run: () => cmdTrashSelection() },
 ]
+
+// The action a key runs for these targets (the keyboard plan, phase 7), or null: one that is
+// offered there and not off. The letters are in Shortcuts.tsx too.
+export function lineKeyAction(key: string, can: LineAbilities): LineAction | null {
+  const a = LINE_ACTIONS.find((x) => x.key === key)
+  if (!a || (a.offered && !a.offered(can)) || (a.enabled && !a.enabled(can))) return null
+  return a
+}
+export function lineActionById(id: string, can: LineAbilities): LineAction | null {
+  const a = LINE_ACTIONS.find((x) => x.id === id)
+  if (!a || (a.offered && !a.offered(can)) || (a.enabled && !a.enabled(can))) return null
+  return a
+}
 
 // The actions offered for these targets, in order: what both toolbars draw from.
 export function lineActions(can: LineAbilities): readonly LineAction[] {

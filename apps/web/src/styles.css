@@ -204,6 +204,36 @@ kbd {
 .row.card-last, .row.card-only { border-bottom-width: 1px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 0.7rem; margin-bottom: 0.7rem; box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.4); }
 .row.is-selected { background: var(--accent-soft); }
 .row.is-selected-child { background: var(--accent-faint); }
+/* The cursor (Normal mode): the keyboard's place, a bar at the line's left edge. A shape of
+   its own, so it reads apart from a selected line's ground without resting on color, and
+   both can be on one line. Drawn once a key has been pressed (html.has-keys, main.tsx). */
+/* "/": the field that finds a line on this screen, at the foot of the window. */
+.find {
+  position: fixed; z-index: 6;
+  left: 50%; transform: translateX(-50%);
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 0.5rem;
+  width: min(30rem, calc(100vw - 2 * var(--edge)));
+  padding: 0.45rem 0.75rem;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule); border-radius: 6px;
+  box-shadow: 0 4px 10px -2px rgb(0 0 0 / 0.22);
+}
+/* With the sidebar, in the middle of the lines' side of the window. */
+.app.is-desk .find { left: calc(var(--side) + (100vw - var(--side)) / 2); width: min(30rem, calc(100vw - var(--side) - 2 * var(--edge))); }
+dialog.import.keymenu { width: min(22rem, calc(100vw - 2 * var(--edge))); padding: 0.5rem; margin-top: 18vh; }
+dialog.import.keymenu input { width: 100%; box-sizing: border-box; padding: 0.4rem 0.5rem; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+dialog.import.keymenu ul { list-style: none; margin: 0.35rem 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+dialog.import.keymenu li { padding: 0.3rem 0.5rem; border-radius: 4px; cursor: pointer; }
+dialog.import.keymenu li.sub { padding-left: 1.5rem; }
+dialog.import.keymenu li[aria-selected="true"] { background: var(--paper); box-shadow: inset 3px 0 0 var(--accent); }
+dialog.import.keymenu .keymenu-on, dialog.keymenu .keymenu-none { color: var(--ink-soft); font-size: 0.85rem; }
+dialog.import.keymenu .keymenu-none { cursor: default; }
+.find-mark { color: var(--accent); font-weight: 600; }
+.find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.find-said { color: var(--ink-soft); font-size: 0.85rem; white-space: nowrap; }
+.has-keys .row.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
+.has-keys .section-head.is-cursor { box-shadow: inset 3px 0 0 var(--accent); }
 .row .bullet {
   grid-column: 1;
   grid-row: 1;
@@ -1152,6 +1182,7 @@ dialog.import .actions .danger:hover:not(:disabled) { background: var(--accent-f
 .sort-card.leans-left, .sort-card.leans-right, .sort-card.leans-up, .sort-card.leans-down { border-color: var(--accent); }
 .sort-top { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; }
 .sort-count { margin: 0 auto 0 0; color: var(--ink-mute); font-size: 0.82rem; }
+.sort-into { margin: 0.6rem 0 0; font-size: 0.92rem; }
 .sort-top .slot { padding: 0 0.35rem; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink-soft); font-size: 0.72rem; white-space: nowrap; }
 .sort .sort-hour, .create .sort-hour { display: grid; min-height: 0; place-items: center; width: 2rem; height: 2rem; margin: -0.35rem -0.6rem -0.35rem 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink-soft); cursor: pointer; }
 .sort .sort-hour:hover, .create .sort-hour:hover:not(:disabled) { color: var(--accent); background: var(--accent-faint); }

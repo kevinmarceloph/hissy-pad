@@ -16,6 +16,10 @@ test('a first visit reads the lander, its button starts the app, and the next vi
   // Reading it leaves nothing on the device, and the app is not there under it.
   expect(await page.evaluate(() => localStorage.length)).toBe(0)
   await expect(page.locator('.pad')).toHaveCount(0)
+  // The Mac app's download is beside it: the latest release's zip, whatever its version.
+  const mac = page.getByRole('link', { name: 'Download for Mac' }).first()
+  await expect(mac).toBeVisible()
+  await expect(mac).toHaveAttribute('href', 'https://github.com/kevinmarceloph/hissy-pad/releases/latest/download/HissyPad.zip')
   // Nothing wider than the window.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 

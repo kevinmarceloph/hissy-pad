@@ -8,7 +8,7 @@
 import {
   lookKey,
   buildIndex, childrenOf, countLines, shortLinks, padLines, descendantIds, insertAt, isBlank, isLive, isPadNode, setDone, setState, slotHours, slotKey,
-  slotTops, stateOf, todayKey, dayKey, dayPlace, scopeSlot, setSlot,
+  slotTops, stateOf, todayKey, dayKey, dayPlace, daySlot, nightSlot, parseSlot, scopeSlot, setSlot,
   type LineState, type NodeRow, type PadId, type Rows, type TreeIndex,
 } from '@hissypad/core'
 import { applyAll, dayNow, openPad, openToday, revealRow, setSortMode, todayShown, unfoldFor, usePad, zoomTo } from './store'
@@ -75,6 +75,8 @@ export interface WidgetSnapshot {
   // The hours from this one on that have lines, by slot key ('YYYY-MM-DDTHH', device local
   // time). The widget picks the one the clock is in.
   hours: Record<string, WidgetHour>
+  // The hour the day starts at, for what gives a line a day outside the app (Siri).
+  start: number
 }
 
 // What the app knows that the rows do not say.
@@ -89,8 +91,10 @@ export type WidgetAction =
   | { dir: 'done'; id: string } // cross the line out where it is (the watch)
   | { dir: 'state'; id: string; state: LineState } // a bullet tapped on a widget: open, doing or done
   // A new line, with the id it was given. `at` and `rank` come from a watch that syncs by
-  // itself: the row it sends to the server (its updated_at in ms, its rank).
-  | { dir: 'add'; id: string; pad: string; text: string; at?: number; rank?: string }
+  // itself: the row it sends to the server (its updated_at in ms, its rank). `slot` and
+  // `done` come from Siri when it was told a time (native/AppShortcuts.swift): the slot as
+  // it was worked out when the line was said, and whether that time was over by then.
+  | { dir: 'add'; id: string; pad: string; text: string; at?: number; rank?: string; slot?: string; done?: boolean }
 
 // The key that means "the Inbox", from before the Inbox was the root level: the same as
 // WIDGET_MAIN now. Siri and older widgets still send it.
@@ -160,6 +164,7 @@ export function widgetSnapshot(
     left: sortTarget(all, 'left', choice.left).name,
     right: sortTarget(all, 'right', choice.right).name,
     hours: widgetHours(all, index, item, extras),
+    start,
   }
 }
 
@@ -201,6 +206,9 @@ function widgetHours(all: Rows, index: TreeIndex, item: (r: NodeRow, depth?: num
   return out
 }
 
+// A slot as something outside the app may hand one over: a day, a night or one hour.
+const oneSlot = (slot: string) => daySlot(slot) !== null || nightSlot(slot) !== null || parseSlot(slot)?.hours === 1
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // Apply what happened outside the app since it was last in front, oldest first: buttons
@@ -217,7 +225,8 @@ export function cmdWidgetActions(actions: readonly WidgetAction[]): number {
       const id = UUID.test(a.id) && !all[a.id] ? a.id : undefined
       if (typeof a.text !== 'string' || (UUID.test(a.id) && all[a.id])) continue
       const made = id && typeof a.at === 'number' && Number.isFinite(a.at) && typeof a.rank === 'string' && a.rank ? { at: a.at, rank: a.rank } : undefined
-      if (cmdAddToPad(typeof a.pad === 'string' ? a.pad : WIDGET_INBOX, a.text, id, made)) n++
+      const when = typeof a.slot === 'string' && oneSlot(a.slot) ? { slot: a.slot, done: a.done === true } : undefined
+      if (cmdAddToPad(typeof a.pad === 'string' ? a.pad : WIDGET_INBOX, a.text, id, when ? undefined : made, when)) n++
       continue
     }
     if (a.dir === 'done') {
@@ -258,22 +267,27 @@ export function cmdWidgetActions(actions: readonly WidgetAction[]): number {
 // write, whichever reaches the server first, and anything done to the line since (which
 // this device may not have pulled yet) is the newer write and wins. Not for a pad that is
 // gone, where the line lands somewhere the watch did not put it.
-export function cmdAddToPad(key: string, text: string, id?: string, made?: { at: number; rank: string }): string {
+// `when` is for a line Siri was told a time for: the line goes to the pad `key` names (time
+// and pad are two things) with that slot, and is done as it is made when the time was over
+// by then (the past is for what was done).
+export function cmdAddToPad(key: string, text: string, id?: string, made?: { at: number; rank: string }, when?: { slot: string; done?: boolean }): string {
   const clean = text.trim()
   if (!clean) return ''
   let newId = ''
   applyAll((all, ctx) => {
     // Today's + makes a line of the Inbox given to the day, the Current hour's one given
     // to the hour it is now: the first of the Inbox's lines, so the first of the hour's.
-    const slot = key === WIDGET_TODAY ? dayNow().day : key === WIDGET_HOUR ? widgetHourKey() : null
-    const wanted = slot !== null ? null : fromKey(key)
+    const slot = when ? when.slot : key === WIDGET_TODAY ? dayNow().day : key === WIDGET_HOUR ? widgetHourKey() : null
+    const wanted = key === WIDGET_TODAY || key === WIDGET_HOUR ? null : fromKey(key)
     const padId = wanted !== null && isPadNode(all[wanted]) ? wanted : null
     const res = insertAt(all, id ? { ...ctx, newId: () => id } : ctx, { parentId: padId, afterId: null }, clean)
     newId = res.newId
     if (made && slot === null && padId === wanted) {
       return { ...res.rows, [newId]: { ...res.rows[newId]!, rank: made.rank, updatedAt: new Date(made.at).toISOString() } }
     }
-    return slot !== null ? setSlot(res.rows, ctx, [newId], slot) : res.rows
+    if (slot === null) return res.rows
+    const given = setSlot(res.rows, ctx, [newId], slot)
+    return when?.done ? setDone(given, ctx, [newId], true) : given
   }, { label: 'widget:add' })
   return newId
 }

@@ -1,6 +1,7 @@
+import { heldByDialog } from './giveBack'
 import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, cursorTo, cursorMode, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdTick, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -23,6 +24,7 @@ interface Props {
   foldCount: number     // the ones the chip counts while folded: blank lines left out
   editing: Editing | null
   selected: boolean
+  cursor?: boolean // the keyboard's place (Normal mode): drawn as a bar at the line's left edge
   selectedChild: boolean // under a selected line, so it moves with it; shown in a fainter wash
   number: number | null // position in a numbered run, or null for a plain bullet
   dragging: boolean     // part of the set being dragged, shown where it was (no target yet)
@@ -113,7 +115,7 @@ export function caretFromPoint(el: HTMLElement, x: number, y: number): number | 
 // row reads off the clock is behind `clock`.
 export const Row = memo(RowLine)
 
-function RowLine({ row, depth, childCount, foldCount, editing, selected, selectedChild, number, dragging, preview, card = null, onBulletPointerDown, onBulletClickCapture }: Props) {
+function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor = false, selectedChild, number, dragging, preview, card = null, onBulletPointerDown, onBulletClickCapture }: Props) {
   const isEditing = editing?.id === row.id
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -170,8 +172,14 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
       else cmdIndent()
     } else if (e.key === 'Escape') {
       e.preventDefault()
-      // Selected before the blur, so a line held here by a move (the store's holds) is never let go of in between.
-      select([row.id], row.id)
+      // Insert mode back to Normal (2026-12-24; it selected the line before): the cursor is
+      // on this line and nothing is selected, so a line held here by a move is let go of.
+      // (In Sort, which has no Normal mode, the line is selected as it was: selected before
+      // the blur, so a line held here by a move is not let go of in between.)
+      if (cursorMode()) {
+        cursorTo(row.id)
+        usePad.setState({ editing: null })
+      } else select([row.id], row.id)
       ta.blur()
     } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.altKey || (mod(e) && e.shiftKey))) {
       e.preventDefault()
@@ -235,7 +243,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
   const laterPad = usePad((s) => (laterShown(s) && row.parentId === null ? padName(s.all, padOf(s.all, row.id)) : null))
-  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', row.checkbox && number === null && 'is-checkbox', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
+  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', row.checkbox && number === null && 'is-checkbox', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', cursor && !isEditing && 'is-cursor', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
     .filter(Boolean)
     .join(' ')
 
@@ -310,6 +318,8 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, selecte
           onBlur={(e) => {
             // Clicking a toolbar button blurs us; keep the editing row so the action targets it.
             if (e.relatedTarget && (e.relatedTarget as HTMLElement).closest('.bar')) return
+            // A dialog took the focus: the caret is noted, and given back when it closes (giveBack.ts).
+            heldByDialog(e.currentTarget, e.relatedTarget)
             if (usePad.getState().editing?.id === row.id) usePad.setState({ editing: null })
           }}
         />
