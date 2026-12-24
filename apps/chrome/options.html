@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HissyPad</title>
+<style>
+  /* The paper's colors are core's (packages/core/src/look.ts). */
+  html, body { margin: 0; background: #f7f4ec; color: #1f1c17; }
+  body { padding: 16px 20px 20px; min-width: 340px; font: 15px/1.5 Georgia, 'Times New Roman', serif; }
+  label { display: flex; gap: 10px; align-items: baseline; font-weight: bold; }
+  input { accent-color: #b5452b; }
+  p { margin: 10px 0 0; }
+  .quiet { opacity: 0.7; }
+  a { color: #b5452b; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1b1a17; color: #e8e3d6; } }
+</style>
+</head>
+<body>
+<label><input type="checkbox" id="marks"> <span>Mark pages that are already in HissyPad</span></label>
+<p>A tick on the button when the page you are on is a link in one of your pads or in the Archive.</p>
+<p class="quiet">To do that the extension has to see the address of each tab, so Chrome asks you to allow it. The address is looked up in this browser, in a list of your links that HissyPad hands the extension here. Nothing is sent anywhere.</p>
+<p class="quiet" id="status"></p>
+<script type="module" src="options.js"></script>
+</body>
+</html>

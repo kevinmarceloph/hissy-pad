@@ -14,6 +14,7 @@ import { webUpdater } from './platform/update'
 import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
 import { watchMove } from './platform/moved'
+import { bindExtension } from './platform/extension'
 import { setReportsOn, startReports } from './platform/report'
 import './styles.css'
 
@@ -72,6 +73,8 @@ else {
   registerSW({ immediate: true })
   // At the address of before: on to hissypad.com once nothing would be left behind here.
   watchMove(supabase, showToast)
+  // The Chrome extension's list of the links the pads hold, when it asks for one.
+  bindExtension()
 }
 
 createRoot(document.getElementById('root')!).render(

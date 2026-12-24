@@ -159,11 +159,12 @@ The Chrome extension: a thin client of the web's capture page. Plain JavaScript,
 
 | file | what is in it |
 |---|---|
-| `manifest.json` | Manifest V3: the button and its popup, its key, the permissions (`activeTab`, `scripting`, `contextMenus`, the site), the content script on the site |
+| `manifest.json` | Manifest V3: the button and its popup, its key, the permissions (`activeTab`, `scripting`, `contextMenus`, `storage`, the site, and `tabs` as an optional one), the options page, the content script on the site |
 | `popup.html`, `popup.js` | the button's popup: the site's capture page in a frame, handed the tab the button was pressed on or what a right click chose; closes itself when `done.js` says the card was closed |
-| `background.js` | the worker: the right click's "Add to HissyPad" opens the popup with what was chosen (a window of its own where the browser cannot); closes that window when `done.js` says the card was closed |
-| `link.js` | `captureUrl`: the fragment the capture page is handed (the bookmarklet's, plus `window=1`), `SITE`, the window's size. No chrome API; `apps/web/src/capture/share.test.ts` runs it (`link.d.ts` is its types) |
-| `done.js` | on the site's pages, in the popup's frame too: passes the app's `CAPTURE_DONE` event to the popup and the worker |
+| `background.js` | the worker: the right click's "Add to HissyPad" opens the popup with what was chosen (a window of its own where the browser cannot); closes that window when `done.js` says the card was closed; the mark on the button of a page that is already in HissyPad (`mark`, the list kept in the extension's storage) |
+| `options.html`, `options.js` | the options: the one switch that turns the mark on (asks Chrome for `tabs`) and off |
+| `link.js` | `captureUrl`: the fragment the capture page is handed (the bookmarklet's, plus `window=1`), `SITE`, the window's size; `linkKey` (what makes two addresses the same page) and `readLinks` (the app's list). No chrome API; `apps/web/src/capture/share.test.ts` runs it (`link.d.ts` is its types) |
+| `done.js` | on the site's pages, in the popup's frame too: passes the app's `CAPTURE_DONE` event to the popup and the worker; with the mark on, asks the app for the links the pads hold and passes its answer to the worker |
 | `pack.sh` | zips what the browser loads into `build/hissypad-chrome-<version>.zip`, the file the Chrome Web Store takes |
 | `STORE.md` | the store listing: its words, the answers to the dashboard's forms (purpose, permissions, data), the steps to publish and to update |
 | `store/` | the listing's pictures: the 1280 by 800 screenshot and the 440 by 280 promo tile |
@@ -184,6 +185,7 @@ Vite, React 19, a PWA. `src/main.tsx` wires the platform (IndexedDB, clipboard, 
 | `src/platform/report.ts`, `sentry.ts` | crash reports on the web and in the Mac app: Sentry started on sign-in, the page's own error listeners, a queue for what breaks first; `sentry.ts` names the part of the SDK that is used, a chunk of its own |
 | `src/platform/update.ts` | the web's updater: the service worker asked to look for a newer build now |
 | `src/app/UpdateNeeded.tsx` | the one screen of a build the server has said is too old (the phone's is `src/ui/UpdateNeeded.tsx`, its updater `src/update.ts`) |
+| `src/platform/extension.ts`, `links.ts` | the Chrome extension's list: `bindExtension` says the keys of the links the pads hold when an extension asks (`LINKS_EVENT`, `LINKS_ASK`), `linkKey` and `savedLinks` make them |
 | `src/platform/moved.ts` | the old address sends its visitor on to hissypad.com: `watchMove` for the app (asks `moveAnswer`), `leaveIfMoved` for the capture and sign-in pages |
 | `src/signin/`, `signin.html` | the sign-in page, a third page of the build: the email sign-in with Turnstile (`platform/turnstile.ts`), for the phone (in its browser sheet) and the Mac app (in the browser); `target.ts` allows only `hissypad://auth` or the site as where the link goes back to |
 | `src/connect/`, `connect.html` | the connect page, where another site sends a person for a connection: `ask.ts` reads who asks and builds the way back, `main.ts` lists the pads and makes the token (`connect` in `app/connections.ts`); the API it opens is `supabase/functions/api`, written up in `docs/API.md` |
