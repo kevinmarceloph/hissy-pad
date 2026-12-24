@@ -344,9 +344,22 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
       e.preventDefault()
       cmdPasteAfterSelection(text)
     }
+    // The Mac app's Line and Go menus (apps/mac) arrive as the event its File menu sends:
+    // `line:` and an action's id, `line:move`, `line:type`, and `find`.
+    function onMenu(e: Event) {
+      if (document.querySelector('dialog[open]')) return
+      const what = (e as CustomEvent<string>).detail
+      if (what === 'find') return setFinding(true)
+      if (typeof what !== 'string' || !what.startsWith('line:') || targets().length === 0) return
+      const id = what.slice(5)
+      if (id === 'move' || id === 'type') setMenu(id)
+      else runLineAction(id)
+    }
+    window.addEventListener('hissypad:menu', onMenu)
     window.addEventListener('keydown', onKey)
     window.addEventListener('paste', onPaste)
     return () => {
+      window.removeEventListener('hissypad:menu', onMenu)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('paste', onPaste)
     }

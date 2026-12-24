@@ -378,3 +378,26 @@ test('the hour picker by keyboard: arrows go through it as a grid, Space picks a
   // The line has its hour, and the keyboard is back on it.
   await expect(page.locator('.pad .row', { hasText: 'Eggs' }).first()).toContainText('11pm')
 })
+
+// The Mac app's Line and Go menus reach the page as an event (phase 10).
+test('the Mac menus\' events: a line action by its id, the two lists and the find field', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  await expect(cursor).toHaveCount(1)
+  const menu = (detail: string) => page.evaluate((d) => { window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: d })) }, detail)
+  await menu('line:done')
+  await expect(cursor).toHaveClass(/is-done/)
+  await menu('line:done')
+  await expect(cursor).not.toHaveClass(/is-done/)
+  await menu('line:type')
+  await expect(page.getByRole('dialog', { name: 'Line type' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await menu('find')
+  await expect(page.getByRole('textbox', { name: 'Find a line on this screen' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  // In a line being typed in, the action is that line's.
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pad .row textarea.text')).toBeFocused()
+  await menu('line:done')
+  await expect(page.locator('.pad .row.is-done textarea.text')).toHaveCount(1)
+})

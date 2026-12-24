@@ -131,6 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   private func buildWindow() {
     let config = WKWebViewConfiguration()
+    // Tab goes to every control of the page, links too, as in a browser with full keyboard access.
+    config.preferences.tabFocusesLinks = true
     config.setURLSchemeHandler(files, forURLScheme: scheme)
     if probe != nil { config.websiteDataStore = .nonPersistent() }
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -376,6 +378,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       add(m, "About HissyPad", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
       add(m, "Check for Updates…", #selector(checkNow))
       m.addItem(.separator())
+      add(m, "Settings…", #selector(showSettings), ",")
+      m.addItem(.separator())
       add(m, "Hide HissyPad", #selector(NSApplication.hide(_:)), "h")
       add(m, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
       add(m, "Show All", #selector(NSApplication.unhideAllApplications(_:)))
@@ -402,6 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       add(m, "Select All", #selector(NSText.selectAll(_:)), "a")
     }
     menu("View") { m in
+      // The nav's screens, in its order: Command and a digit.
       for (i, mode) in modes.enumerated() { add(m, mode.title, #selector(showMode(_:)), String(i + 1), tag: i) }
       m.addItem(.separator())
       add(m, "Actual Size", #selector(zoom(_:)), "0", tag: 0)
@@ -411,6 +416,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       add(m, "Reload", #selector(reload), "r")
       add(m, "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
     }
+    // The other places, by the page's own addresses (its letters after G do the same).
+    menu("Go") { m in
+      for (i, place) in places.enumerated() { add(m, place.title, #selector(showPlace(_:)), tag: i) }
+      m.addItem(.separator())
+      add(m, "Find on This Screen", #selector(pageCommand(_:)), "f", tag: 2)
+    }
+    // What the toolbar does, for the line the keyboard is on or the selected lines. No keys
+    // here: the page's own letters (D, H, M…) are typed with no modifier, and a menu's key
+    // with none would take the letter from a line being typed in.
+    menu("Line") { m in
+      for (i, action) in lineActions.enumerated() {
+        if action.id.isEmpty { m.addItem(.separator()) } else { add(m, action.title, #selector(lineCommand(_:)), tag: i) }
+      }
+    }
     menu("Window") { m in
       add(m, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
       add(m, "Zoom", #selector(NSWindow.performZoom(_:)))
@@ -418,20 +437,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       add(m, "HissyPad", #selector(showWindow))
       NSApp.windowsMenu = m
     }
+    menu("Help") { m in
+      add(m, "Keyboard Shortcuts", #selector(pageCommand(_:)), "/", tag: 3)
+    }
     return bar
   }
 
-  private let modes: [(title: String, hash: String)] = [("Hours", "#hours"), ("Pad", "#pads"), ("Sort", "#sort")]
+  private let modes: [(title: String, hash: String)] = [("Hours", "#hours"), ("Today", "#today"), ("Focus", "#focus"), ("Pads", "#pads")]
+  private let places: [(title: String, hash: String)] = [("Future", "#future"), ("Remind", "#remind"), ("Inbox", "#pad/inbox"), ("Archive", "#archive"), ("Sort", "#sort")]
+  // The page's line actions by their ids (packages/state/src/actions.ts), `move` and `type`
+  // for its two lists; an empty id is a rule between groups.
+  private let lineActions: [(title: String, id: String)] = [
+    ("Done", "done"), ("Mark as Cancelled", "cancel"), ("", ""),
+    ("Hour…", "slot"), ("Later…", "boomerang"), ("Move to…", "move"), ("Type…", "type"), ("", ""),
+    ("New Line Below", "addBelow"), ("New Line Above", "addAbove"), ("New Sub Item", "addChild"), ("", ""),
+    ("Focus", "focus"), ("Share as an Image", "shareImage"), ("Copy Link", "copyLink"), ("", ""),
+    ("Archive", "delete"), ("Delete", "trash"),
+  ]
 
   @objc private func showMode(_ sender: NSMenuItem) {
     window.makeKeyAndOrderFront(nil)
     web.evaluateJavaScript("location.hash = \(json(modes[sender.tag].hash))", completionHandler: nil)
   }
 
-  // New Item and Search are the page's own: it hears them as an event (app/App.tsx).
+  @objc private func showPlace(_ sender: NSMenuItem) {
+    window.makeKeyAndOrderFront(nil)
+    web.evaluateJavaScript("location.hash = \(json(places[sender.tag].hash))", completionHandler: nil)
+  }
+
+  @objc private func lineCommand(_ sender: NSMenuItem) {
+    window.makeKeyAndOrderFront(nil)
+    let name = "line:" + lineActions[sender.tag].id
+    web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: \(json(name)) }))", completionHandler: nil)
+  }
+
+  @objc private func showSettings() {
+    window.makeKeyAndOrderFront(nil)
+    web.evaluateJavaScript("location.hash = '#settings'", completionHandler: nil)
+  }
+
+  // New Item, Search, Find and the shortcuts sheet are the page's own: it hears them as an
+  // event (app/TopBar.tsx, pad/Pad.tsx).
   @objc private func pageCommand(_ sender: NSMenuItem) {
     window.makeKeyAndOrderFront(nil)
-    let name = sender.tag == 0 ? "new" : "search"
+    let name = ["new", "search", "find", "shortcuts"][sender.tag]
     web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: \(json(name)) }))", completionHandler: nil)
   }
 
