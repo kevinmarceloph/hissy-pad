@@ -108,12 +108,15 @@ describe('Pad', () => {
     expect(usePad.getState().selection).toEqual([rowByText('three').dataset.id])
   })
 
-  it('Escape selects the line; Cmd+Enter crosses it out; Delete removes it', async () => {
+  it('Escape leaves the cursor on the line and Space selects it; Cmd+Enter crosses it out; Delete removes it', async () => {
     const user = userEvent.setup()
     await mount('one\ntwo')
     await startEditing('one')
     expect(screen.getByRole('toolbar', { name: 'Current line' })).toBeInTheDocument()
     await user.keyboard('{Escape}')
+    expect(usePad.getState().selection).toHaveLength(0)
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    await user.keyboard(' ')
     expect(usePad.getState().selection).toHaveLength(1)
     expect(screen.getByRole('toolbar', { name: 'Selected lines' })).toBeInTheDocument()
     await user.keyboard('{Meta>}{Enter}{/Meta}')

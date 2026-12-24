@@ -45,7 +45,7 @@ npx eas-cli update --channel development --environment development --message "..
 
 `npx eas-cli env:pull --environment development` writes the hosted Supabase values into `apps/mobile/.env.local` for Metro (the phone cannot reach a local stack); `.env.local.localstack` keeps the local-stack copy. EAS project `@kevinmarceloph/hissy-pad`. The Supabase URL and publishable key live as EAS environment variables (development, preview, production), not in the repo. Profiles: `development` (phone), `development-simulator`, `preview`, `production`, each on its own EAS Update channel.
 
-The iPhone app has a home-screen widget ("Inbox", medium and large, iOS 17+): one pad's top line with Later, Done and Today buttons, and a + that opens the app on a new item's card, set to that pad. Long-press the widget and choose Edit Widget to pick the pad. A second widget, "Any pad" (small, medium and large), lists the lines of a pad you pick (Today until you do); a tap on a line's bullet moves it on through open, doing and done, and a line marked done stays, crossed out. A third, "Current hour" (the same sizes), shows the hour the clock is in and its first item as a card with its state to tap, what is under that item below it where there is room, and a + that opens the app on a new item for the hour. "Add to Inbox" is a Control (iOS 18+) for the Lock Screen, Control Center or the Action button: it opens the app on a new item's card, set to the Inbox. Siri takes "HissyPad inbox" (also "Jot in HissyPad", "Capture in HissyPad", "Write in HissyPad", "New HissyPad line"), on the phone and on the watch, and asks what to add; the same command is in the Shortcuts app as "Add to Inbox". On the phone it sends the line to the server itself, without opening the app (with no network, or signed out, the line waits for the app to be opened). Both add to the pad named Inbox, made the first time. There is also an Apple Watch app: your pads and their open lines, with a circle to cross one out. It syncs by itself, on the watch's own Wi-Fi or cellular, with the phone left behind: open the iPhone app once while signed in and it signs the watch in. With no network at all it shows what it last had and sends what was crossed out when it is back. (It needs the `watch-token` Edge Function on the Supabase project: `supabase functions deploy watch-token`.) The Swift is in `apps/mobile/targets` (`widget`, `watch`, `_shared`) and `apps/mobile/native`, and it all needs a build, not an update.
+The iPhone app has a home-screen widget ("Inbox", medium and large, iOS 17+): one pad's top line with Later, Done and Today buttons, and a + that opens the app on a new item's card, set to that pad. Long-press the widget and choose Edit Widget to pick the pad. A second widget, "Any pad" (small, medium and large), lists the lines of a pad you pick (Today until you do); a tap on a line's bullet moves it on through open, doing and done, and a line marked done stays, crossed out. A third, "Current hour" (the same sizes), shows the hour the clock is in and its first item as a card with its state to tap, what is under that item below it where there is room, and a + that opens the app on a new item for the hour. "Add to Inbox" is a Control (iOS 18+) for the Lock Screen, Control Center or the Action button: it opens the app on a new item's card, set to the Inbox. Siri takes "HissyPad inbox" (also "Jot in HissyPad", "Capture in HissyPad", "Write in HissyPad", "New HissyPad line"), on the phone and on the watch, and asks what to add; the same command is in the Shortcuts app as "Add to Inbox". On the phone Siri also takes a time ("HissyPad today", "HissyPad tonight", "HissyPad tomorrow", "HissyPad this hour", "HissyPad 3 PM") or a pad by its name ("HissyPad Work"), which are "Add for a Time" and "Add to a Pad" in the Shortcuts app, where one shortcut can set both. On the phone it sends the line to the server itself, without opening the app (with no network, or signed out, the line waits for the app to be opened). Both add to the pad named Inbox, made the first time. There is also an Apple Watch app: your pads and their open lines, with a circle to cross one out. It syncs by itself, on the watch's own Wi-Fi or cellular, with the phone left behind: open the iPhone app once while signed in and it signs the watch in. With no network at all it shows what it last had and sends what was crossed out when it is back. (It needs the `watch-token` Edge Function on the Supabase project: `supabase functions deploy watch-token`.) The Swift is in `apps/mobile/targets` (`widget`, `watch`, `_shared`) and `apps/mobile/native`, and it all needs a build, not an update.
 
 Sign-in on the phone returns through the `hissypad://auth` deep link, which must be in Supabase's redirect URL list. Press and hold a bullet to drag; Return splits the line; the toolbar sits above the keyboard in two rows. Round buttons float at the top right: + for a new line at the top, and while editing a check (cross out) and a chevron (done editing).
 
@@ -87,18 +87,32 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | toolbar · / # / 1. | line type: bullet, header (bold, # bullet) or numbered |
 | Backspace at the start | join with the line above |
 | Cmd+Shift+Backspace | delete the line (children too) |
-| Esc | select the line |
+| Esc | stop typing: Normal mode, the cursor on the line (not selected) |
 | paste multi-line text | becomes nested lines (indentation kept) |
 
-| with lines selected | |
+| not typing: the cursor on a line (Normal mode), or lines selected (Select mode) | |
 |---|---|
-| Up / Down, Shift+Up / Shift+Down | move / extend the selection |
-| Enter | edit |
-| Tab, Alt+Enter, Alt+Shift+Enter, Alt+arrows, Cmd+Enter, Cmd+., Cmd+Shift+7 | as above, on the whole selection |
+| Up / Down, Home / End | move the cursor; the selection stays |
+| Space | select the line under the cursor, or let go of it |
+| D, C, H, L, M, T, F, S | with no caret in a line: done, cancelled, Hour…, Later…, Move to…, type, focus, share, for the line under the cursor or the selected lines |
+| O / Shift+O | a new line below, or above |
+| Arrows in a dialog | the nearest button that way: the hour picker's hours, a calendar's days; Cmd+Enter in a picker says yes |
+| N | a new item, on its card |
+| G then H, T, U, R, F, P, I, A or , | go to Hours, Today, Future, Remind, Focus, Pads, the Inbox, the Archive or Settings |
+| Shift+S | Sort what is on screen |
+| [ ] and { } | in Hours: an hour back or on, a day back or on |
+| Shift+Backspace | delete (Backspace alone archives) |
+| F6 / Shift+F6 | the next area of the window, or the one before (lines, toolbar, sidebar, the screen's buttons); there the arrows go through the buttons and Esc goes back to the lines |
+| Left / Right | fold what is under the line or go to the line it is under; open it or go to its first sub item (on a section's heading: fold it, open it) |
+| / | find a line on this screen (Enter stays on it, Esc goes back) |
+| Cmd+G / Cmd+Shift+G | the next or the last line found |
+| Shift+Up / Shift+Down | select lines as the cursor moves |
+| Enter | type in the line under the cursor |
+| Tab, Alt+Enter, Alt+Shift+Enter, Alt+arrows, Cmd+Enter, Cmd+., Cmd+Shift+7 | as above, on the selection, or on the line under the cursor with none |
 | Backspace / Delete | archive (to the Archive panel) |
 | Cmd+C / Cmd+X / Cmd+V | copy as outline / cut / paste after |
 | Cmd+A | select all |
-| Esc | clear |
+| Esc | let go of the selection; the cursor stays |
 
 | top bar | |
 |---|---|
@@ -173,13 +187,13 @@ The bot token is BotFather's; the webhook secret is any long random string of le
 
 ## Connect an AI (MCP)
 
-An AI app that takes an MCP connector (Claude, Cursor and others) can read your pads as context, add a line to the Inbox or a pad (with a day, an hour or a reminder), and cross out, mark as doing or archive lines when asked (`supabase/functions/mcp`; the design is in PLAN.md under "The MCP connector"). On the web, Settings > Connect an AI… makes a connection for every pad or the ones you pick and shows its address once. Paste the address where the app asks for a connector, or for Claude Code:
+An AI app that takes an MCP connector (Claude, Cursor and others) can read your pads as context, add a line to the Inbox or a pad (with a day, an hour or a reminder), and cross out, cancel, mark as doing, archive, move or reword lines when asked (`supabase/functions/mcp`; the design is in PLAN.md under "The MCP connector"). On the web, Settings > Connect an AI… makes a connection for every pad or the ones you pick and shows its address once. Paste the address where the app asks for a connector, or for Claude Code:
 
 ```sh
 claude mcp add --transport http hissypad https://<project>.supabase.co/functions/v1/mcp --header "Authorization: Bearer hp_..."
 ```
 
-The tools: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `add_line`, `mark_done`, `mark_doing`, `archive_lines`. It needs two functions on the Supabase project: `supabase functions deploy mcp` and `supabase functions deploy capture`, which does the adding.
+The tools: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `add_line`, `mark_done`, `mark_doing`, `archive_lines`, `mark_cancelled`, `move_lines`, `edit_line`. It needs two functions on the Supabase project: `supabase functions deploy mcp` and `supabase functions deploy capture`, which does the adding.
 
 ## The API
 

@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater } from '@hissypad/state'
+import { bindAuth, usePad, configureLocalStore, configureWipe, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater, setCaretReader, setCursorMode } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
 import { webChimes } from './platform/chimes'
@@ -14,7 +14,12 @@ import { webUpdater } from './platform/update'
 import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
 import { watchMove } from './platform/moved'
+import { bindExtension } from './platform/extension'
 import { setReportsOn, startReports } from './platform/report'
+import { caretNow, watchCaret } from './pad/caretNow'
+import { watchDialogs } from './pad/giveBack'
+import { watchAreas } from './app/areas'
+import { watchDialogKeys } from './app/dialogKeys'
 import './styles.css'
 
 // First, so that what breaks while the app starts is heard of.
@@ -36,6 +41,16 @@ setSampleTouch(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 setSamplePlain(localStorage.getItem('hissypad.sample') === 'plain')
 setClipboard(copyText)
 setClipboardReader(readClipboard)
+setCaretReader(caretNow)
+watchCaret()
+watchDialogs()
+watchAreas()
+watchDialogKeys()
+// Normal mode: the keyboard has a cursor among the lines. It is drawn once a key is pressed
+// and put away again by a touch, so a phone's browser never shows it.
+setCursorMode(true)
+window.addEventListener('keydown', () => document.documentElement.classList.add('has-keys'), true)
+window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') document.documentElement.classList.remove('has-keys') }, true)
 setImageSharer(shareImage)
 setSyncTriggers((kick) => {
   window.addEventListener('online', kick)
@@ -72,6 +87,8 @@ else {
   registerSW({ immediate: true })
   // At the address of before: on to hissypad.com once nothing would be left behind here.
   watchMove(supabase, showToast)
+  // The Chrome extension's list of the links the pads hold, when it asks for one.
+  bindExtension()
 }
 
 createRoot(document.getElementById('root')!).render(

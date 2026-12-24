@@ -59,22 +59,26 @@ export async function capture(bearer: string, input: unknown): Promise<{ status:
   return { status: res.status, body: await res.json().catch(() => null) }
 }
 
-// The one write these functions make themselves: a patch of done, of doing of the
-// archive's columns or of a line's place, on rows `change` (mcp/shape.ts) or `move`
-// (api/shape.ts) took from what the token reads. A change from
-// outside is a write to the account, as a device's is, so a lapsed account is refused as
-// capture refuses it. The server's trigger keeps a row a device stamped later, so what
-// comes back with this stamp is what took.
-export async function write(admin: SupabaseClient, who: Who, { ids, patch }: Write): Promise<string[] | { error: string }> {
+// The writes these functions make themselves: patches of done, of doing, of cancelled, of
+// the archive's columns, of a line's place or of its words, on rows `change`, `cancel`,
+// `moveLines` and `edit` (mcp/shape.ts) or `move` (api/shape.ts) took from what the token
+// reads. A change from outside is a write to the account, as a device's is, so a lapsed
+// account is refused as capture refuses it. The server's trigger keeps a row a device
+// stamped later, so what comes back with a patch's stamp is what took.
+export async function writes(admin: SupabaseClient, who: Who, list: readonly Write[]): Promise<string[] | { error: string }> {
   const { data: plan } = await admin.rpc('sync_state', { uid: who.user })
   if ((plan as { state?: string } | null)?.state === 'lapsed') return { error: LAPSED }
-  const stamp = Date.parse(patch.updated_at as string)
   const took: string[] = []
-  for (let from = 0; from < ids.length; from += 100) {
-    const { data, error } = await admin.from('nodes').update(patch)
-      .eq('user_id', who.user).in('id', ids.slice(from, from + 100)).select('id, updated_at')
-    if (error) throw error
-    for (const r of data ?? []) if (Date.parse(r.updated_at as string) === stamp) took.push(r.id as string)
+  for (const { ids, patch } of list) {
+    const stamp = Date.parse(patch.updated_at as string)
+    for (let from = 0; from < ids.length; from += 100) {
+      const { data, error } = await admin.from('nodes').update(patch)
+        .eq('user_id', who.user).in('id', ids.slice(from, from + 100)).select('id, updated_at')
+      if (error) throw error
+      for (const r of data ?? []) if (Date.parse(r.updated_at as string) === stamp) took.push(r.id as string)
+    }
   }
   return took
 }
+
+export const write = (admin: SupabaseClient, who: Who, w: Write) => writes(admin, who, [w])

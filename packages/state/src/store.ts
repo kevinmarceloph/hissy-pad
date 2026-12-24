@@ -10,7 +10,7 @@ import {
   sameOutline, wordsOnly, slotArchived, keepSlotView, kindByPrefix, typedKind,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeNode, scopeFocus, unscopeFocus, focusRoots, doingRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
-  slotPast,
+  slotPast, settleLoops,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -65,6 +65,9 @@ export interface PadState {
   selection: string[] // in visible order
   anchorId: string | null
   focusId: string | null // the end of a shift-extended range
+  // The keyboard's place among the lines (selection.ts, "Normal mode"): one line, selected or
+  // not, that the arrows move and a command acts on when nothing is selected. This device's.
+  cursorId: string | null
   reveal: { id: string; n: number; soft?: boolean } | null // a row to scroll to (a jump to a sub-pad); n makes each ask new; soft: only when it is off screen (keepInView)
   past: HistoryEntry[]
   future: HistoryEntry[]
@@ -119,9 +122,18 @@ export type SortScope =
   | { kind: 'day'; section?: 'scheduled' | 'tonight' | 'stale' }
   | { kind: 'future' }
   | { kind: 'later'; group?: string }
+  // Since 2026-12-24 (Kevin: "jump into a line with sub-items"): the lines under one card,
+  // stepped into from the scope it was dealt in (`from`), which the way out goes back to.
+  | { kind: 'under'; id: string; from: SortScope }
 const SORT_PAD: SortScope = { kind: 'pad' }
 let scopeOfSort: SortScope = SORT_PAD
 export const sortScope = () => scopeOfSort
+// What Sort was opened on, whatever card it has stepped into since.
+export function sortRootScope(): Exclude<SortScope, { kind: 'under' }> {
+  let scope = scopeOfSort
+  while (scope.kind === 'under') scope = scope.from
+  return scope
+}
 export function setSortScope(scope: SortScope) {
   scopeOfSort = scope
 }
@@ -184,6 +196,7 @@ export const usePad = create<PadState>(() => ({
   selection: [],
   anchorId: null,
   focusId: null,
+  cursorId: null,
   reveal: null,
   past: [],
   future: [],
@@ -460,6 +473,16 @@ export const isHeld = (id: string) => holds.has(id)
 // For tests, and for anything that replaces the table: nothing is held.
 export function dropHolds() {
   holds = new Map()
+}
+
+// A table as the store may hold it: with no line under itself (core's loops.ts; two devices'
+// moves, merged, can leave one). Whatever takes rows that no op of this device made (a load, a
+// sync merge, an undo or a redo over rows another device has moved since) passes them through
+// here before they are set, and writes what comes back: the row that was cut is an edit.
+export function unlooped(all: Rows): Rows {
+  const next = settleLoops(all, ctx)
+  if (next !== all) log('pad:loop', { cut: changedRows(all, next).map((r) => rowBrief(r)) })
+  return next
 }
 
 // Write whatever differs between two versions of the table to local storage as dirty.
@@ -806,7 +829,9 @@ async function loadPadOnce() {
     }
     // Rows from an older build get their missing columns written back (and pushed).
     if (upgraded.length) await local.upsertMany(upgraded, { dirty: true })
-    let state: Rows = rows
+    // A device that stored a loop before it could be told (it froze there) opens without it.
+    let state: Rows = unlooped(rows)
+    if (state !== rows) await local.upsertMany(changedRows(rows, state), { dirty: true })
     const live = Object.values(rows).some((r) => r.deletedAt === null)
     if (!live) {
       // First visit on this device: a welcome pad. Its rows are remembered with their

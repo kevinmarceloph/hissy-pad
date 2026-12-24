@@ -9,6 +9,7 @@ async function pick(page: Page, text: string, act: (picker: ReturnType<Page['get
   const row = page.locator('.pad .row').filter({ hasText: text })
   await row.locator('.text').click()
   await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
   await page.getByRole('button', { name: 'Put in an hour', exact: true }).click()
   const picker = page.getByRole('dialog', { name: 'Pick an hour' })
   await act(picker)

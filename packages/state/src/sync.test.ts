@@ -3,7 +3,8 @@ import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, 
 import { apply, configureLocalStore, dayNow, getLocalStore, loadPad, openToday, SEED_KEY, todayShown, usePad } from './store'
 import { hasJoined, JOINED_KEY, joiningCount, planRead, refresh, startSync, stopSync, syncLine } from './sync'
 import { setSyncPlan } from './billing'
-import { undo } from './history'
+import { redo, undo } from './history'
+import { tableShape } from './testing'
 import { cmdSetText } from './commands'
 
 async function flush(n = 30) {
@@ -38,6 +39,54 @@ describe('sync wiring', () => {
     await new Promise((r) => setTimeout(r, 900))
     expect(shape(usePad.getState().rows)).toContain('theirs')
     stopSync()
+  })
+
+  // 2026-12-24: two devices apart, Y put under X on one and X under Y on the other. The device
+  // that merged the second move walked up X, Y, X, Y and never answered again, nor when reopened.
+  it('a move here and the opposite move elsewhere leave no line under itself', async () => {
+    const remote = createFakeRemote()
+    const rows = pad('x\ny\nz')
+    configureLocalStore(createMemoryStore(Object.values(rows)))
+    await loadPad()
+    const [x, y] = [idOf(rows, 'x'), idOf(rows, 'y')]
+    // Here: x goes under y, not sent yet. Elsewhere, a little before: y went under x.
+    apply((r, ctx) => ({ ...r, [x]: { ...r[x]!, parentId: y, updatedAt: ctx.now() } }), { label: 'move' })
+    await remote.push([{ ...rows[y]!, parentId: x, updatedAt: new Date(Date.parse(usePad.getState().all[x]!.updatedAt) - 1000).toISOString() }])
+    await flush()
+    startSync(remote)
+    await new Promise((r) => setTimeout(r, 100))
+    const all = usePad.getState().all
+    // The move made last is the one taken back: x is at the root again, y under it.
+    expect(all[x]!.parentId).toBeNull()
+    expect(all[y]!.parentId).toBe(x)
+    expect(tableShape()).toBe('x\n  y\nz')
+    // It is an edit of this device: sent, so every device has the same outline.
+    await new Promise((r) => setTimeout(r, 900))
+    expect(remote.rows.get(x)!.row.parentId).toBeNull()
+    expect(remote.rows.get(y)!.row.parentId).toBe(x)
+    expect(usePad.getState().sync).toMatchObject({ state: 'idle', pending: 0 })
+    stopSync()
+  })
+
+  it('a device that stored a loop opens without it, and an undo over another device\'s move makes none', async () => {
+    const rows = pad('x\ny')
+    const [x, y] = [idOf(rows, 'x'), idOf(rows, 'y')]
+    const mem = createMemoryStore([{ ...rows[x]!, parentId: y, updatedAt: '2026-12-24T02:00:00.000Z' }, { ...rows[y]!, parentId: x, updatedAt: '2026-12-24T01:00:00.000Z' }])
+    configureLocalStore(mem)
+    await loadPad()
+    expect(tableShape()).toBe('x\n  y')
+    await flush()
+    expect(await mem.dirtyIds()).toEqual([x])
+
+    // x is moved under y here and the move undone and redone, while y came under x from elsewhere.
+    configureLocalStore(createMemoryStore(Object.values(rows)))
+    usePad.setState({ load: 'loading', past: [], future: [] })
+    await loadPad()
+    apply((r, ctx) => ({ ...r, [x]: { ...r[x]!, parentId: y, updatedAt: ctx.now() } }), { label: 'move' })
+    undo()
+    usePad.setState({ all: { ...usePad.getState().all, [y]: { ...usePad.getState().all[y]!, parentId: x } } })
+    redo()
+    expect(tableShape()).toBe('x\n  y')
   })
 
   it('a lapsed account sends nothing until it is paid for, and still reads', async () => {
