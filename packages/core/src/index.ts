@@ -123,6 +123,8 @@ export { toWire, fromWire, type WireNode } from './sync/wire'
 export {
   createSyncEngine,
   CURSOR_KEY,
+  EPOCH_KEY,
+  PULL_EPOCH,
   type Remote,
   type PulledRow,
   type SyncEngine,

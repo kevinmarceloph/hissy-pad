@@ -328,6 +328,12 @@ export function refreshHours(): Promise<void> {
   return engine?.sync() ?? Promise.resolve();
 }
 
+// Read the hours tables whole again (the pad's full refresh does both). Resolves at once
+// when local-only.
+export function rereadHours(): Promise<void> {
+  return engine?.reread() ?? Promise.resolve();
+}
+
 // The sync that is running now, or one more: over once the Hours rows of the account are
 // here (the day start among them). Never rejects.
 export function hoursSynced(): Promise<void> {

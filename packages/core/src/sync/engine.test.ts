@@ -314,6 +314,40 @@ describe('normalizeRow / toWire', () => {
     expect(await b.local.dirtyIds()).toEqual([])
   })
 
+  it('reads everything again when asked, and takes what a clean local copy had wrong', async () => {
+    const remote = createFakeRemote()
+    const wall = { ms: 1_000_000 }
+    const a = device('a', remote, wall)
+    const b = device('b', remote, wall)
+    await a.edit((r, c) => insertAt(r, c, { parentId: null, afterId: null }, 'call the bank').rows)
+    await a.edit((r, c) => setSlot(r, c, Object.keys(r), '2026-11-23T15'))
+    await a.engine.sync()
+    await b.engine.sync()
+    const id = Object.keys(b.rows)[0]!
+    const old = { ...b.rows[id]!, slot: null }
+    await b.local.upsertMany([old], { dirty: false })
+    b.set({ [id]: old })
+    // Under the epoch it already has, a sync reads nothing old.
+    await b.engine.sync()
+    expect(b.rows[id]!.slot).toBeNull()
+
+    // A re-read that fails is still owed: the next sync reads everything.
+    const pull = remote.pull
+    remote.pull = () => Promise.reject(new Error('offline'))
+    await b.engine.reread()
+    expect(b.engine.status().state).toBe('error')
+    expect(b.rows[id]!.slot).toBeNull()
+    remote.pull = pull
+    await b.engine.sync()
+    expect(b.rows[id]!.slot).toBe('2026-11-23T15')
+
+    // And once it has gone through, a sync is an ordinary one again.
+    await b.local.upsertMany([old], { dirty: false })
+    b.set({ [id]: old })
+    await b.engine.sync()
+    expect(b.rows[id]!.slot).toBeNull()
+  })
+
   it('keeps a local edit of the same age that is still waiting to be pushed', async () => {
     const remote = createFakeRemote()
     const wall = { ms: 1_000_000 }
