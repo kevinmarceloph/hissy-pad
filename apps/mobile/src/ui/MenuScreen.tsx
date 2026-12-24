@@ -14,6 +14,7 @@ import { Account } from './Account'
 import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
 import { openSync } from './Sync'
 import { openFeedback } from './Feedback'
+import { openDevices } from './Devices'
 
 export interface MenuActions {
   onDone(): void
@@ -72,6 +73,7 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {supabase && session && (
           <View style={[s.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
             {syncRowShown(plan) && row('Sync…', syncBrief(plan), () => void openSync())}
+            {row('Devices…', 'Where you are signed in. Sign a lost device out', openDevices)}
             {row('Delete account…', 'Removes your account and everything in it from the server', () => deleteAccountMenu(session.user.email ?? null), true)}
           </View>
         )}

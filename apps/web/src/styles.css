@@ -1584,6 +1584,18 @@ dialog.focus .toast { position: fixed; top: 0.6rem; left: 50%; translate: -50% 0
 .doing-none { padding-left: var(--gutter); }
 
 /* Settings > Connect an AI */
+/* Settings > Devices…: a row per device, its name over when it signed in, the way out at the right. */
+dialog.devices .devices-list { list-style: none; margin: 0 0 0.75rem; padding: 0; max-height: 50vh; overflow-y: auto; }
+dialog.devices .devices-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--rule); }
+dialog.devices .devices-list li:last-child { border-bottom: 1px solid var(--rule); }
+dialog.devices .device-text { display: grid; gap: 0.1rem; min-width: 0; }
+dialog.devices .settings-says { white-space: normal; }
+dialog.devices .device-name { overflow-wrap: anywhere; }
+dialog.devices .device-here { color: var(--ink-soft); }
+dialog.devices .device-asks { color: var(--ink); font-size: 0.92rem; margin-top: 0.2rem; }
+dialog.devices .device-buttons { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; flex: none; }
+dialog.devices .devices-list button { flex: none; white-space: nowrap; }
+dialog.devices .devices-list button.danger { color: var(--accent); font-weight: 600; }
 dialog.connect ul { list-style: none; margin: 0 0 0.75rem; padding: 0; }
 dialog.connect .connections li { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding: 0.35rem 0; border-top: 1px solid var(--rule); font-size: 0.92rem; }
 dialog.connect .connections li:last-child { border-bottom: 1px solid var(--rule); }

@@ -11,6 +11,7 @@ import { hoursSynced, refreshHours, startHoursSync, stopHoursSync } from './hour
 import { deliverBoomerangs } from './boomerang'
 import { setSyncPlan, syncPaused, syncStatus, type SyncStatus as Plan } from './billing'
 import { blocked, bootUpdate, bringUpdate, checkFloor, clearBlock } from './floor'
+import { deviceRevoked, leaveDevice, nameDevice } from './devices'
 
 let engine: SyncEngine | null = null
 let detachWindow: (() => void) | null = null
@@ -186,6 +187,31 @@ export async function refreshFloor(): Promise<void> {
   } else if (was) restart?.()
 }
 
+// Whether this device was signed out from another (devices.ts), asked when a session
+// starts or ends, when the app wakes and when a sync fails (the server turns a signed-out
+// device's token away). On a yes the engines stop and the device is emptied.
+let deviceClient: SupabaseClient | null = null
+let deviceReadAt = 0
+export async function refreshDevice(): Promise<void> {
+  const client = deviceClient
+  if (!client) return
+  deviceReadAt = Date.now()
+  const signedIn = usePad.getState().session !== null
+  if (!(await deviceRevoked(client, signedIn))) return
+  if (client !== deviceClient) return
+  log('device:signed-out')
+  stopSync()
+  stopHoursSync()
+  await leaveDevice(true)
+}
+
+// A device's own row in the list of devices: signed out and emptied, as from elsewhere.
+export async function cmdLeaveDevice(): Promise<void> {
+  stopSync()
+  stopHoursSync()
+  await leaveDevice(false)
+}
+
 export function startSync(remote: Remote, opts: { pageSize?: number; join?: string } = {}) {
   stopSync()
   let join = opts.join ?? null
@@ -206,6 +232,7 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
       usePad.setState({ sync: status })
       if (status.state === 'error' && !syncPaused() && Date.now() - planReadAt > PLAN_EVERY) void refreshPlan()
       if (status.state === 'error' && Date.now() - floorReadAt > PLAN_EVERY) void refreshFloor()
+      if (status.state === 'error' && Date.now() - deviceReadAt > PLAN_EVERY) void refreshDevice()
       if (join !== null && status.state === 'idle' && status.lastSyncAt !== null) {
         const who = join
         join = null
@@ -219,6 +246,7 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
     void deliverBoomerangs().catch(() => {})
     void refreshPlan()
     void refreshFloor()
+    void refreshDevice()
   })
   engine.start()
 }
@@ -257,6 +285,7 @@ export function refresh(): Promise<void> {
 // address), so nothing is drawn while the session is read either.
 export function bindAuth(client: SupabaseClient | null, arriving = false) {
   if (!client) return
+  deviceClient = client
   if (arriving) usePad.setState({ joining: true })
   let turn = 0
   const apply = async (session: Session | null) => {
@@ -270,6 +299,8 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
     if (!session) {
       setSyncPlan(null)
       clearBlock()
+      // Signed out: by hand here, or from another device, which also empties this one.
+      void refreshDevice()
     }
     if (session) {
       // Nothing is synced by a build that should not: a newer bundle is looked for first,
@@ -290,6 +321,9 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
         if (n !== turn) return
       }
       void refreshPlan()
+      // The session is named for the list of devices, then asked about: it may have been
+      // signed out from another device while this one was closed.
+      void nameDevice(client).then(refreshDevice)
       startSync(createSupabaseRemote(client, session.user.id), joining ? { join: session.user.id } : {})
       startHoursSync(client, session.user.id)
     } else {

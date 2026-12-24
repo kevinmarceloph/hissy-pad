@@ -12,6 +12,8 @@ let wipeLocal: (() => Promise<void>) | null = null
 export function configureWipe(fn: (() => Promise<void>) | null) {
   wipeLocal = fn
 }
+// The same, for a device that was signed out from another (devices.ts).
+export const emptyDevice = (): Promise<void> => wipeLocal?.() ?? Promise.resolve()
 
 // What has to be typed to confirm: the dialog's button stays off until it is.
 export const DELETE_CONFIRM = 'delete'

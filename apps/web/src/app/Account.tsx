@@ -16,8 +16,10 @@ const viaSite = () => isMacApp() && TURNSTILE_SITE_KEY !== null
 // Whether this build has a server to sign in to; without one Settings offers no sign-in.
 export const syncEnabled = supabase !== null
 
+// This device only (2026-12-24): the others stay signed in, and each can be signed out from
+// Settings > Devices. With no scope the auth server ends every session of the account.
 export async function signOut() {
-  await supabase?.auth.signOut()
+  await supabase?.auth.signOut({ scope: 'local' })
 }
 
 // The footer line: where the data lives right now and how the last sync went. The way in
