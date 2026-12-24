@@ -36,6 +36,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   // since it started). Nothing is written over it until it has been read: see thaw().
   private var locked = false
   private var timer: Timer?
+  private var tree: Outline.Tree? // the copy's rows as `pads` was drawn from them
 
   // The snapshot source.
   private var snapshot: Snapshot?
@@ -77,6 +78,10 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   }
 
   func pad(_ id: String) -> WidgetPad? { pads.first { $0.id == id } }
+
+  // The open lines under one line, for the screen a tap on it opens. Only with the watch's
+  // own copy: the phone's snapshot lists a pad's top-level lines and nothing under them.
+  func lines(under id: String) -> WidgetPad? { tree.flatMap { Outline.under($0, id) } }
 
   func done(_ item: WidgetItem) {
     if sync.copy != nil {
@@ -240,7 +245,9 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
   private func redraw() {
     if let copy = sync.copy {
       onItsOwn = true
-      pads = Outline.pads(copy.rows)
+      let drawn = Outline.tree(copy.rows)
+      tree = drawn
+      pads = Outline.pads(drawn)
       let synced = copy.syncedAt.map { "Synced \(Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened))" } ?? "Not synced yet"
       if sync.session == nil {
         footer = "Open HissyPad on your iPhone to sign in again"
@@ -255,6 +262,7 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
       }
     } else {
       onItsOwn = false
+      tree = nil
       pads = snapshot?.pads ?? []
       footer = snapshotAt.map { "From your iPhone, \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
     }

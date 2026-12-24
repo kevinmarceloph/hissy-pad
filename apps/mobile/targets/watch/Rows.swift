@@ -297,11 +297,14 @@ enum Outline {
   // Inbox, so the watch lists neither: a line added there would leave it at the next sync.
   static let legacy = ["today", "later"]
 
-  // Every pad with its open top-level lines, top first, in the app's tab order: the Inbox
-  // (the root level), then each other row at the root with `pad` set. Open means not
-  // crossed out, not a blank spacer and not out until a later day (Later, and a recurring
-  // item's template: `out`, as padLines in core skips `due`).
-  static func pads(_ rows: [String: Row]) -> [WidgetPad] {
+  // The live rows as a tree: each row's lines, in order, by the row they are under (nil for
+  // the root). Made once for everything drawn from one copy of the rows.
+  struct Tree {
+    var rows: [String: Row] = [:]
+    var children: [String?: [Row]] = [:]
+  }
+
+  static func tree(_ rows: [String: Row]) -> Tree {
     let live = rows.values.filter { !$0.deleted }
     let ids = Set(live.map(\.id))
     // A row whose parent is missing or deleted sits at the root.
@@ -333,24 +336,57 @@ enum Outline {
         return a.id.utf8.lexicographicallyPrecedes(b.id.utf8)
       }
     }
-    func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
-    // A blank line is not counted (the counting rule, isBlank in core).
+    return Tree(rows: Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0) }), children: children)
+  }
+
+  private static func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  // A row's first line, cut to what a watch can show.
+  private static func title(_ r: Row) -> String {
+    let line = trimmed(String(r.text.split(separator: "\n", omittingEmptySubsequences: false).first ?? ""))
+    return line.count > 140 ? String(line.prefix(139)) + "…" : line
+  }
+
+  // A row as a line of a list, with how many lines are under it. A blank line is not
+  // counted (the counting rule, isBlank in core).
+  private static func item(_ tree: Tree, _ r: Row) -> WidgetItem {
     func under(_ id: String) -> Int {
-      (children[id] ?? []).reduce(0) { $0 + (trimmed($1.text).isEmpty ? 0 : 1) + under($1.id) }
+      (tree.children[id] ?? []).reduce(0) { $0 + (trimmed($1.text).isEmpty ? 0 : 1) + under($1.id) }
     }
+    return WidgetItem(id: r.id, text: title(r), subs: under(r.id))
+  }
+
+  // Not crossed out and not a blank spacer (a blank line with lines under it is kept).
+  private static func open(_ tree: Tree, _ r: Row) -> Bool {
+    !r.done && (!trimmed(r.text).isEmpty || tree.children[r.id] != nil)
+  }
+
+  // Every pad with its open top-level lines, top first, in the app's tab order: the Inbox
+  // (the root level), then each other row at the root with `pad` set. Open means not
+  // crossed out, not a blank spacer and not out until a later day (Later, and a recurring
+  // item's template: `out`, as padLines in core skips `due`).
+  static func pads(_ rows: [String: Row]) -> [WidgetPad] { pads(tree(rows)) }
+
+  static func pads(_ tree: Tree) -> [WidgetPad] {
     func pad(_ id: String?, _ name: String) -> WidgetPad {
-      let open = (children[id] ?? []).filter { !$0.pad && !$0.done && !$0.away() && (!trimmed($0.text).isEmpty || children[$0.id] != nil) }
-      let items = open.map { r -> WidgetItem in
-        let line = trimmed(String(r.text.split(separator: "\n", omittingEmptySubsequences: false).first ?? ""))
-        return WidgetItem(id: r.id, text: line.count > 140 ? line.prefix(139) + "…" : line, subs: under(r.id))
-      }
+      let items = (tree.children[id] ?? []).filter { !$0.pad && !$0.away() && open(tree, $0) }.map { item(tree, $0) }
       return WidgetPad(id: id ?? mainPadId, name: name, count: items.count, items: items)
     }
-    let root = children[nil] ?? []
+    let root = tree.children[nil] ?? []
     let others = root.filter { $0.pad && !legacy.contains(trimmed($0.text).lowercased()) }.map { p -> WidgetPad in
       let name = trimmed(p.text)
       return pad(p.id, name.isEmpty ? "Untitled pad" : name)
     }
     return [pad(nil, "Inbox")] + others
+  }
+
+  // What is under one line, as a list of its own (Kevin, 2026-12-24: a tap on a line opens
+  // its sub-items): the open lines right under it, named by the line. A sub-item with a
+  // reminder still ahead is listed, as it is under its line in the apps (only a pad's
+  // top-level lines are left out for that). Nil when the line is gone.
+  static func under(_ tree: Tree, _ id: String) -> WidgetPad? {
+    guard let line = tree.rows[id] else { return nil }
+    let items = (tree.children[id] ?? []).filter { open(tree, $0) }.map { item(tree, $0) }
+    return WidgetPad(id: id, name: title(line), count: items.count, items: items)
   }
 }
