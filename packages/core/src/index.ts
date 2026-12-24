@@ -27,6 +27,7 @@ export {
   type TreeIndex,
   type FlatRow,
 } from './tree'
+export { settleLoops } from './loops'
 export {
   type Placement,
   placementAfter,
