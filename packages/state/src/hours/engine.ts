@@ -57,6 +57,8 @@ export type SyncEngineOptions = {
 export interface SyncEngine {
   sync(): Promise<void>;
   requestSync(): void;
+  // Read every table whole again, as a new PULL_EPOCH would have this device do.
+  reread(): Promise<void>;
   start(): void;
   stop(): void;
   status(): SyncStatus;
@@ -91,6 +93,8 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   let interval: ReturnType<typeof setTimeout> | null = null;
   let unsubscribe: (() => void) | null = null;
   let stopped = true;
+  // Asked for by reread(): the next pull reads everything. Kept until one has gone through.
+  let whole = false;
 
   const emit = (patch: Partial<SyncStatus>) => {
     status = { ...status, ...patch };
@@ -146,11 +150,13 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
         await attempt(push(flags));
         await attempt(push(entries));
       }
-      const repull = (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH;
+      const asked = whole;
+      const repull = asked || (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH;
       if (repull) for (const name of TABLES) await o.local.setMeta(cursorKey(name), null);
       const landed = (await pull(settings)) + (await pull(flags)) + (await pull(entries));
       // Only once every table has been read through: a pull that failed half way starts over.
       if (repull) await o.local.setMeta(EPOCH_KEY, PULL_EPOCH);
+      if (asked) whole = false;
       if (landed > 0) o.onPulled?.();
       if (failures.length > 0) throw failures[0];
       emit({ state: 'idle', pending: await pending(), lastSyncAt: now(), error: null });
@@ -200,6 +206,10 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
 
   return {
     sync,
+    reread() {
+      whole = true;
+      return sync();
+    },
     requestSync,
     start() {
       stopped = false;

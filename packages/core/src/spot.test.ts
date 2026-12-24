@@ -18,6 +18,8 @@ describe('a place as an address', () => {
     ['#sort/inbox', { to: 'sort', pad: null }],
     ['#sort/abc', { to: 'sort', pad: 'abc' }],
     ['#sort/today', { to: 'sort', day: true }],
+    ['#sort/all', { to: 'sort', all: true }],
+    ['#all', { to: 'all' }],
     ['#search', { to: 'search' }],
     ['#focus', { to: 'doing' }],
     ['#focus/abc', { to: 'focus', ids: ['abc'] }],

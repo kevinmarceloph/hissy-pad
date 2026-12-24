@@ -7,12 +7,13 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { serif, type Theme } from '../theme'
 import { checkWords, type BuildCheck } from '@hissypad/core'
-import { cmdClearWelcome, syncBrief, syncRowShown, usePad, useSyncPlan, useWelcome, welcomeLeft } from '@hissypad/state'
+import { cmdClearWelcome, cmdFullRefresh, syncBrief, syncRowShown, usePad, useSyncPlan, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { applyUpdate, buildWords, canCheck, checkBuild } from '../build'
 import { Account } from './Account'
 import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
 import { openSync } from './Sync'
+import { openFeedback } from './Feedback'
 
 export interface MenuActions {
   onDone(): void
@@ -29,6 +30,19 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
   const welcome = usePad((st) => welcomeLeft(st.all))
   // The account's plan as it was last heard: a row once billing is open, none before.
   const plan = useSyncPlan((st) => st.status)
+  // Refresh from the server: the whole account read again (state's cmdFullRefresh). The row
+  // says where it is, since the phone has no toast: at work, then how it went.
+  const [refresh, setRefresh] = useState<'idle' | 'working' | 'done' | 'failed'>('idle')
+  const fullRefresh = () => {
+    if (refresh === 'working') return
+    setRefresh('working')
+    void cmdFullRefresh().then((how) => setRefresh(how === 'failed' ? 'failed' : 'done'), () => setRefresh('failed'))
+  }
+  const refreshSays =
+    refresh === 'working' ? 'Reading your whole account again…'
+    : refresh === 'done' ? "Done: this phone has the server's copy of everything"
+    : refresh === 'failed' ? 'Could not read everything. Try again when you are online'
+    : 'For when this phone shows something another device does not. Nothing you typed is lost'
   const row = (label: string, says: string, onPress: () => void, last = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={says} onPress={onPress} style={({ pressed }) => [s.row, !last && { borderBottomColor: theme.rule, borderBottomWidth: StyleSheet.hairlineWidth }, pressed && { backgroundColor: theme.accentFaint }]}>
       <View style={s.rowText}>
@@ -59,6 +73,9 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
       {actions.onTelegram && group('Ask', <>
         {row('Telegram', 'A chat bot that answers about your lines', actions.onTelegram, true)}
       </>)}
+      {group('Help', <>
+        {row('Feedback…', 'Tell Kevin what works and what does not', () => openFeedback(session !== null), true)}
+      </>)}
       {group('Take out', <>
         {row('Export…', 'Every pad as plain text, or everything as JSON', exportMenu, true)}
       </>)}
@@ -68,6 +85,7 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {supabase && session && (
           <View style={[s.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
             {syncRowShown(plan) && row('Sync…', syncBrief(plan), () => void openSync())}
+            {row('Refresh from the server', refreshSays, fullRefresh)}
             {row('Delete account…', 'Removes your account and everything in it from the server', () => deleteAccountMenu(session.user.email ?? null), true)}
           </View>
         )}

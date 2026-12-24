@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, remove, setDone, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
+import { boomerang, createFakeRemote, createMemoryStore, createPad, CURSOR_KEY, EPOCH_KEY, PULL_EPOCH, remove, setDone, listPads, pad, scopePad, shape, idOf, insertAt, testCtx } from '@hissypad/core'
 import { apply, configureLocalStore, dayNow, getLocalStore, loadPad, openToday, SEED_KEY, todayShown, usePad } from './store'
-import { hasJoined, JOINED_KEY, joiningCount, planRead, refresh, startSync, stopSync, syncLine } from './sync'
+import { cmdFullRefresh, hasJoined, JOINED_KEY, joiningCount, planRead, refresh, startSync, stopSync, syncLine } from './sync'
 import { setSyncPlan } from './billing'
 import { redo, undo } from './history'
 import { tableShape } from './testing'
@@ -38,6 +38,58 @@ describe('sync wiring', () => {
     await remote.push(Object.values(other.rows))
     await new Promise((r) => setTimeout(r, 900))
     expect(shape(usePad.getState().rows)).toContain('theirs')
+    stopSync()
+  })
+
+  // 2026-12-24: two Macs showed pads without the icons the server had had for two weeks. They
+  // had pulled those rows with a build from before the columns; every build since that read
+  // everything again had also learned a column, so the load wrote every row back as dirty and
+  // the re-read left them all alone.
+  it('a build that learns a column still takes what the re-read finds', async () => {
+    const remote = createFakeRemote()
+    const rows = pad('IGS\nline')
+    const id = idOf(rows, 'IGS')
+    await remote.push([{ ...rows[id]!, pad: true, icon: '🥪', color: 'olive' }, rows[idOf(rows, 'line')]!])
+    // As a build from before `checkbox` stored them, the pad without its look, under the last epoch.
+    const stored = Object.values(rows).map((r) => {
+      const { checkbox: _, ...old } = r.id === id ? { ...r, pad: true } : r
+      return old as typeof r
+    })
+    const local = createMemoryStore(stored)
+    await local.setMeta(EPOCH_KEY, 'before')
+    await local.setMeta(CURSOR_KEY, '2099-01-01T00:00:00.000Z')
+    configureLocalStore(local)
+    await loadPad()
+    expect(await local.dirtyIds()).toEqual([])
+    startSync(remote)
+    await new Promise((r) => setTimeout(r, 100))
+    expect(usePad.getState().all[id]).toMatchObject({ icon: '🥪', color: 'olive' })
+    expect(await local.getMeta(EPOCH_KEY)).toBe(PULL_EPOCH)
+    stopSync()
+  })
+
+  it('a full refresh reads the account again and keeps what was not sent', async () => {
+    const remote = createFakeRemote()
+    const rows = pad('IGS\nline')
+    const [id, line] = [idOf(rows, 'IGS'), idOf(rows, 'line')]
+    configureLocalStore(createMemoryStore(Object.values(rows).map((r) => (r.id === id ? { ...r, pad: true } : r))))
+    await loadPad()
+    expect(await cmdFullRefresh()).toBe('local')
+    // The server has the pad's look under the stamp this device holds without it.
+    await remote.push([{ ...rows[id]!, pad: true, icon: '🥪', color: 'olive' }, rows[line]!])
+    await getLocalStore().setMeta(EPOCH_KEY, PULL_EPOCH)
+    await getLocalStore().setMeta(CURSOR_KEY, '2099-01-01T00:00:00.000Z')
+    startSync(remote)
+    await new Promise((r) => setTimeout(r, 100))
+    await refresh()
+    expect(usePad.getState().all[id]!.icon).toBeNull()
+    cmdSetText(line, 'typed here, not sent')
+    expect(await cmdFullRefresh()).toBe('done')
+    expect(usePad.getState().all[id]).toMatchObject({ icon: '🥪', color: 'olive' })
+    expect(usePad.getState().all[line]!.text).toBe('typed here, not sent')
+    expect(remote.rows.get(line)!.row.text).toBe('typed here, not sent')
+    remote.pull = () => Promise.reject(new Error('offline'))
+    expect(await cmdFullRefresh()).toBe('failed')
     stopSync()
   })
 

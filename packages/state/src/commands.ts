@@ -2,7 +2,7 @@
 // handler (Pad). Each one picks its targets from the store and decides where the caret or
 // selection goes afterwards.
 import {
-  buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
+  buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
   homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setDone, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows, NOW, type When,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
@@ -44,7 +44,7 @@ export async function refreshClipboard() {
 import { create } from 'zustand'
 import { SITE, spotUrl } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
-import { apply, archiveShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
+import { apply, applyAll, archiveShown, everythingOnScreen, everythingShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
 import { cursorMode, cursorTo, edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -290,8 +290,30 @@ export function cmdDuplicate(ids: readonly string[] = targets()): number {
   return made.length
 }
 
+// In All Items a line at the edge of its pad's lines moves on to the pad drawn beside it:
+// up from the first, it is the last line of the pad over it; down from the last, the first
+// of the pad under it. (In the view the two places are one, between the two pads' lines.)
+function crossPad(ids: readonly string[], dir: 'up' | 'down'): boolean {
+  const view = everythingOnScreen()
+  if (!view) return false
+  const moving = new Set(ids)
+  const mine = view.tops.filter((id) => moving.has(id))
+  if (mine.length !== ids.length) return false
+  const at = view.tops.indexOf(dir === 'up' ? mine[0]! : mine.at(-1)!)
+  const beside = view.tops[dir === 'up' ? at - 1 : at + 1]
+  if (beside === undefined || mine.some((id) => view.groups.get(id) !== view.groups.get(mine[0]!)) || view.groups.get(beside) === view.groups.get(mine[0]!)) return false
+  applyAll((all, ctx) => {
+    const index = buildIndex(all)
+    const parentId = index.parentOf.get(beside) ?? null
+    const sibs = childrenOf(index, parentId)
+    const afterId = dir === 'up' ? beside : (sibs[sibs.findIndex((s) => s.id === beside) - 1]?.id ?? null)
+    return moveNodes(all, ctx, mine, { parentId, afterId })
+  }, { label: 'cmdMove:pad' })
+  return true
+}
 export function cmdMove(dir: 'up' | 'down') {
   const ids = targets()
+  if (ids.length && crossPad(ids, dir)) return
   if (ids.length) apply((rows, ctx) => moveSibling(rows, ctx, ids, dir), { label: 'cmdMove' })
 }
 
@@ -315,7 +337,7 @@ export function cmdMoveToBottom() {
 export function cmdTogglePin(held?: readonly string[]) {
   const { zoomId, slotId } = usePad.getState()
   const ids = held ?? targets()
-  if (ids.length && zoomId === null && slotId === null && !usePad.getState().archive && !usePad.getState().later) apply((rows, ctx) => togglePinned(rows, ctx, ids), { label: 'cmdTogglePin' })
+  if (ids.length && zoomId === null && slotId === null && !usePad.getState().archive && !usePad.getState().later && !usePad.getState().everything) apply((rows, ctx) => togglePinned(rows, ctx, ids), { label: 'cmdTogglePin' })
 }
 
 export function cmdToggleDone() {
@@ -382,7 +404,7 @@ export function cmdDeleteSelection(trashed = false, held?: readonly string[]) {
     // Never leave the pad with nothing to type into.
     // (An open hour is left empty: a line made for it would land in Today.)
     // (Nor are the focused lines given one: with the last of them gone the focus is over.)
-    const anyLive = usePad.getState().slotId !== null || archiveShown() || laterShown() || focusShown() || Object.values(out).some((r) => r.deletedAt === null)
+    const anyLive = usePad.getState().slotId !== null || archiveShown() || laterShown() || everythingShown() || focusShown() || Object.values(out).some((r) => r.deletedAt === null)
     return anyLive ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
   }, { label: trashed ? 'cmdTrashSelection' : 'cmdDeleteSelection' })
   const left = new Set(visibleIds())
@@ -565,7 +587,7 @@ export function cmdDeleteDone(): number {
   apply((rows, ctx) => {
     const out = removeDone(rows, ctx)
     // (An open hour is left empty: a line made for it would land in Today.)
-    const anyLive = usePad.getState().slotId !== null || laterShown() || Object.values(out).some((r) => r.deletedAt === null)
+    const anyLive = usePad.getState().slotId !== null || laterShown() || everythingShown() || Object.values(out).some((r) => r.deletedAt === null)
     return anyLive ? out : insertAt(out, ctx, { parentId: null, afterId: null }, '').rows
   }, { label: 'cmdDeleteDone' })
   const after = countLines(Object.values(usePad.getState().rows).filter((r) => r.deletedAt === null))
