@@ -136,7 +136,7 @@ export { createFakeRemote, type FakeRemote } from './sync/fakeRemote'
 export { resolveDrop, type LayoutRow, type DropTarget, type DropInput } from './drop'
 export { inlineSpans, linkHost, shortLinks, URL_RE, type InlineSpan } from './inline'
 export { shareLines, sharePieces, type ShareLine, type SharePiece } from './sharecard'
-export { TEXT_SIZE, LINE_RATIO_WEB, LINE_WEB, LINE_NATIVE, PAPER_LIGHT, PAPER_DARK, type PaperColors } from './look'
+export { TEXT_SIZE, LINE_RATIO_WEB, LINE_WEB, LINE_NATIVE, PAPER_LIGHT, PAPER_DARK, COLOR_THEMES, FONTS, DEFAULT_THEME, parseThemeChoice, colorTheme, themeColors, fontChoice, themeCss, mixColors, contrastOf, type PaperColors, type ThemeColors, type ColorKey, type ColorTheme, type FontKey, type FontChoice, type SchemeChoice, type ThemeChoice } from './look'
 export {
   parseRepeat, formatRepeat, repeatNewer, unread, keepUnread, isTemplate, makeRepeat, setRepeat, setRepeatSlot, stopRepeat, unlinkRepeat, settleRepeats, deliverRepeats, spawnUpcoming, comingRepeats, nextRepeatDay,
   repeatLink, repeatMany, LAST_DAY, LAST_WEEK, MONTH_WEEKS, WEEK_WORDS, inTemplate, slotOnDay, repeatLabel, repeatNote, repeatSlot, unitWord, addUnits, nextAfter, onOrAfter, daysBetween, shiftSlot, slotStartDay, derivedId,

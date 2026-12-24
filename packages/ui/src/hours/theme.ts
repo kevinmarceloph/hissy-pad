@@ -4,14 +4,18 @@
 // Dials: ENERGY 1 / RHYTHM 1 / MOTION 1. Charter ships on Apple devices; Georgia elsewhere.
 import { createContext, useContext } from 'react';
 import { Platform, useColorScheme } from 'react-native';
-import { LINE_NATIVE, LINE_WEB, PAPER_DARK, PAPER_LIGHT, TEXT_SIZE, type PaperColors } from '@hissypad/core';
+import { COLOR_THEMES, LINE_NATIVE, LINE_WEB, PAPER_DARK, PAPER_LIGHT, TEXT_SIZE, type ColorKey, type PaperColors } from '@hissypad/core';
+import { useThemeChoice } from '@hissypad/state';
 
 import { PALETTES } from './palette';
 
+// The name is from when the serif was the only font. On the web it is the page's own font,
+// whichever is picked in Settings (the stylesheet's --font, which a theme writes over), so
+// these screens follow the pad's with nothing to hand down.
 export const serif = Platform.select({
   ios: 'Charter',
   android: 'serif',
-  default: "Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif",
+  default: "var(--font, Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif)",
 });
 
 // The palette's values live in ./palette.ts (no React Native, so the web pad can draw
@@ -64,10 +68,22 @@ export type Theme = typeof light;
 // switch); without one the device's setting decides.
 export const SchemeContext = createContext<'light' | 'dark' | null>(null);
 
+// Every color theme (core/look.ts) as these screens' tokens. Paper's are `themes`. The
+// category palette is one for all of them: every theme's page is as light or as dark as
+// Paper's, which the palette was searched against.
+const byColors = Object.fromEntries(
+  COLOR_THEMES.map((t) => [t.key, t.key === 'paper' ? themes : { light: from(t.light, PALETTES.light), dark: from(t.dark, PALETTES.dark) }]),
+) as Record<ColorKey, typeof themes>;
+
+// The colors are the theme picked on this device. Light or dark is the host's say if it has
+// one, else the theme's own choice, else the device's.
 export function useTheme(): Theme {
   const forced = useContext(SchemeContext);
   const device = useColorScheme();
-  return (forced ?? device) === 'dark' ? dark : light;
+  const colors = useThemeChoice((c) => c.colors);
+  const picked = useThemeChoice((c) => c.scheme);
+  const scheme = forced ?? (picked === 'system' ? device : picked);
+  return (byColors[colors] ?? themes)[scheme === 'dark' ? 'dark' : 'light'];
 }
 
 // The pad's own type size and line (core/look.ts), so a line of text in Hours sits as one

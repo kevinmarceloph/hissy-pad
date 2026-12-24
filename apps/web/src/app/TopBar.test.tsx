@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { idOf, shape } from '@hissypad/core'
-import { cmdToggleDone, resetStore, select, usePad } from '@hissypad/state'
+import { colorTheme, idOf, shape } from '@hissypad/core'
+import { cmdToggleDone, resetStore, select, setThemeChoice, usePad } from '@hissypad/state'
 import { App } from './App'
 import { useToast } from './toast'
 
@@ -23,6 +23,8 @@ describe('top bar', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = () => {}
     localStorage.clear()
+    setThemeChoice({ colors: 'paper', font: 'serif', scheme: 'system' })
+    localStorage.clear()
   })
 
   it('Clear completed shows only once something is crossed out, then removes it and says how many', async () => {
@@ -42,11 +44,40 @@ describe('top bar', () => {
     const user = userEvent.setup()
     await mount('a')
     await user.click(button('Settings'))
-    await user.selectOptions(screen.getByLabelText('Theme'), 'Dark')
+    await user.selectOptions(screen.getByLabelText('Light or dark'), 'Dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(localStorage.getItem('hissypad.theme')).toBe('dark')
-    await user.selectOptions(screen.getByLabelText('Theme'), 'System')
+    await user.selectOptions(screen.getByLabelText('Light or dark'), 'System')
     expect(document.documentElement.dataset.theme).toBe('')
+  })
+
+  it('the colors and the font are picked in Settings, drawn over the stylesheet and remembered; Paper and Serif take the rules away', async () => {
+    const user = userEvent.setup()
+    await mount('a')
+    await user.click(button('Settings'))
+    const root = document.documentElement
+    const rules = () => document.getElementById('hissypad-theme')?.textContent ?? ''
+    expect(screen.getByRole('radio', { name: 'Paper' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Serif' })).toBeChecked()
+    expect(rules()).toBe('')
+
+    await user.click(screen.getByRole('radio', { name: 'Slate' }))
+    expect(root.dataset.colors).toBe('')
+    expect(rules()).toContain(`--paper:${colorTheme('slate').light.paper}`)
+    expect(rules()).toContain(`--paper:${colorTheme('slate').dark.paper}`)
+    expect(localStorage.getItem('hissypad.colors')).toBe('slate')
+    expect(localStorage.getItem('hissypad.theme.css')).toBe(rules())
+
+    await user.click(screen.getByRole('radio', { name: 'Mono' }))
+    expect(rules()).toContain('--font:ui-monospace')
+    expect(localStorage.getItem('hissypad.font')).toBe('mono')
+
+    await user.click(screen.getByRole('radio', { name: 'Paper' }))
+    await user.click(screen.getByRole('radio', { name: 'Serif' }))
+    expect(rules()).toBe('')
+    expect(root.dataset.colors).toBeUndefined()
+    expect(localStorage.getItem('hissypad.colors')).toBeNull()
+    expect(localStorage.getItem('hissypad.theme.css')).toBeNull()
   })
 
   it('the switcher goes between Pad and Hours and marks the open one; Sort is a screen of the pad, behind the button at the right of the pad\'s name', async () => {

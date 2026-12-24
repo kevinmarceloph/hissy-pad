@@ -6,7 +6,7 @@ import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
 import { SearchPanel } from '../panels/Search'
 import { HoursSettingsDialog } from '../panels/Hours'
-import { clearLog, dumpLog, holdEditing, resumeEditing } from '@hissypad/state'
+import { clearLog, dumpLog, holdEditing, resumeEditing, useThemeChoice } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { Account, SignInDialog, signOut } from './Account'
 import { ShortcutsDialog } from './Shortcuts'
@@ -19,7 +19,7 @@ import { BillingDialog } from './Billing'
 import { ImportDialog } from './Import'
 import { DeleteAccountDialog, ExportDialog } from './Data'
 import { showToast, useToast } from './toast'
-import { applyTheme, useTheme } from './theme'
+import { applyTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
 import { CalendarIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
@@ -66,7 +66,7 @@ export type Side = { go: (view: 'pad', open: () => void) => void }
 export type PadsList = { on: boolean; back: () => void; pads: () => void }
 export function TopBar({ view, onView, onCreate, onArchived, side, list }: { view: View; onView: (view: View) => void; onCreate: () => void; onArchived: (id: string) => void; side?: Side; list?: PadsList }) {
   const rows = usePad((s) => s.rows)
-  const theme = useTheme((t) => t.theme)
+  const theme = useThemeChoice()
   const toast = useToast((s) => s.text)
   const toastAt = useToast((s) => s.at)
   const setToast = showToast
@@ -114,9 +114,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
 
   useEffect(() => {
     applyTheme(theme)
-    try { localStorage.setItem('hissypad.theme', theme) } catch { /* per-device */ }
     // The Mac app's window (its title bar, its menus) takes the same scheme.
-    void macAsk({ type: 'theme', theme })
+    void macAsk({ type: 'theme', theme: theme.scheme })
   }, [theme])
 
   // The Mac app's File menu (New Item, Search) and Settings' rows arrive as an event.

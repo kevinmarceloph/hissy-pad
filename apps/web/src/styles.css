@@ -1536,6 +1536,22 @@ button.settings-row:disabled { cursor: default; opacity: 0.5; }
 .settings-says { font-size: 0.8rem; color: var(--ink-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-chevron { flex: none; width: 0.5rem; height: 0.5rem; margin-right: 0.2rem; border: solid var(--ink-mute); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 .settings-row select { flex: none; border: 1px solid var(--rule); border-radius: 4px; padding: 0.25rem 0.4rem; background: var(--paper); cursor: pointer; }
+/* The theme's two rows of choices: the words over, the choices under, each a radio drawn as
+   a chip. The chosen one has a ring of ink and a tick's weight in its name, not a color. */
+.settings-pick { flex-direction: column; align-items: stretch; gap: 0.6rem; padding-bottom: 0.8rem; cursor: default; }
+.settings-pick .settings-says { white-space: normal; }
+.theme-picks { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.theme-pick { display: grid; justify-items: center; gap: 0.25rem; min-width: 4.25rem; padding: 0.4rem 0.5rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); cursor: pointer; position: relative; }
+.theme-pick:hover { border-color: var(--ink-mute); }
+.theme-pick:has(input:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.theme-pick:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-pick:has(input:checked) .theme-name { color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
+.theme-name { font-size: 0.85rem; color: var(--ink-soft); }
+.theme-swatch { display: flex; width: 3.25rem; height: 1.75rem; border-radius: 5px; overflow: hidden; border: 1px solid var(--rule); font-size: 0.9rem; line-height: 1; }
+.theme-swatch > span { flex: 1; display: flex; align-items: center; justify-content: center; gap: 2px; }
+.theme-swatch i { width: 6px; height: 6px; border-radius: 50%; }
+.font-pick { min-width: 5.5rem; padding: 0.55rem 0.7rem; }
+.font-pick .theme-name { font-size: 1rem; }
 /* A double click on these fills or restores the Mac app's window: it selects no words. */
 .side-top, .desk-head { -webkit-user-select: none; user-select: none; cursor: default; }
 

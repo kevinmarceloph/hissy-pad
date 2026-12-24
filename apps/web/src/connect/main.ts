@@ -9,13 +9,11 @@ import { setReportsOn, startReports } from '../platform/report'
 import { apiUrl, connect, INBOX_ID } from '../app/connections'
 import { deniedUrl, grantedUrl, readAsk, type Ask } from './ask'
 import '../styles.css'
+import { drawStoredTheme } from '../platform/look'
 
 startReports('connect')
 
-try {
-  const theme = localStorage.getItem('hissypad.theme')
-  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
-} catch { /* the device's own */ }
+drawStoredTheme()
 
 const root = document.getElementById('connect')!
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
