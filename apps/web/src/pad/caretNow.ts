@@ -11,8 +11,10 @@ export function watchCaret(): () => void {
     const el = line(document.activeElement)
     if (el) last = { el, at: el.selectionStart }
   }
-  document.addEventListener('selectionchange', note)
-  return () => document.removeEventListener('selectionchange', note)
+  // (An arrow key moves the caret of a textarea without a selectionchange in some browsers.)
+  const on = ['selectionchange', 'keyup', 'pointerup'] as const
+  for (const name of on) document.addEventListener(name, note)
+  return () => { for (const name of on) document.removeEventListener(name, note) }
 }
 
 export function caretNow(): number | null {

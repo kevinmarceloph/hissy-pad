@@ -188,3 +188,53 @@ test('Left folds a line or goes to the line it is under, Right opens it or goes 
   await page.keyboard.press('ArrowRight')
   await expect(cursor).toHaveText('Oat milk')
 })
+
+// F6 goes between the areas of the window (phase 6).
+test('F6 goes to the nav and back: arrows go through it, Esc and F6 come back to the lines', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  await expect(cursor).toHaveCount(1)
+  await page.keyboard.press('ArrowDown')
+  const line = (await cursor.textContent())!
+  const rows = await page.locator('.pad .row').count()
+
+  // To the nav: a control there has the focus, and the lines' keys do nothing to the lines.
+  await page.keyboard.press('F6')
+  const nav = page.locator('header.top')
+  await expect(nav.locator(':focus')).toHaveCount(1)
+  const first = await nav.locator(':focus').evaluate((el) => el.outerHTML)
+  await page.keyboard.press('ArrowDown')
+  expect(await nav.locator(':focus').evaluate((el) => el.outerHTML)).not.toBe(first)
+  await page.keyboard.press('Backspace')
+  await expect(page.locator('.pad .row')).toHaveCount(rows)
+  await expect(cursor).toHaveText(line)
+  // Esc is back in the lines, on the line the cursor was on.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('header.top :focus')).toHaveCount(0)
+  await page.keyboard.press('ArrowDown')
+  await expect(cursor).not.toHaveText(line)
+  await page.keyboard.press('ArrowUp')
+
+  // From a line being typed in: the caret comes back where it was.
+  await page.keyboard.press('Enter')
+  const field = page.locator('.pad .row textarea.text')
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  const caret = await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart)
+  await page.keyboard.press('F6')
+  await expect(nav.locator(':focus')).toHaveCount(1)
+  await page.keyboard.press('Shift+F6')
+  await expect(field).toBeFocused()
+  expect(await placed(page)).toBe(true)
+  expect(await field.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(caret)
+
+  // With a line selected the toolbar is an area too, the first after the lines.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
+  await page.keyboard.press('F6')
+  await expect(page.locator('.bar.selbar :focus')).toHaveCount(1)
+  await page.keyboard.press('Shift+F6')
+  await expect(page.locator('.bar.selbar :focus')).toHaveCount(0)
+  await expect(page.locator('.pad .row.is-selected')).toHaveCount(1)
+})
