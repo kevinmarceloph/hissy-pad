@@ -195,7 +195,7 @@ Since 2026-12-01 archive and delete are two things (Kevin: "treat the Archive as
 
 ## Section dividers
 
-Since 2026-11-27 a line can be a section divider (`divider` on the row, the fourth type in `LINE_KINDS`): a rule with its text centered and gray. It never has lines under it and is never done or counted. `setKind` kicks the sub items out; `moveNodes`, `indent`, `resolveDrop` and `insertOutline` refuse to put a line under one, so a new op that gives a line a parent has to go through `moveNodes` or check `divider` itself. The watch does not know it yet. Details in `PLAN.md` under "Section dividers".
+The section divider is deprecated since 2026-12-25 (Kevin: "I don't like it anymore"): it is no entry of `LINE_KINDS`, so neither toolbar nor the T key's list makes one, and nothing new should. The lines that are one stay one (`divider` on the row, since 2026-11-27; `'divider'` is still a `NodeKind`) and are drawn and kept as before, so every rule here still holds for them; a type picked for one makes it that type, and a pasted "--- Words ---" still reads as one, so a divider cut or duplicated comes back as it was. A divider is a rule with its text centered and gray. It never has lines under it and is never done or counted. `setKind` kicks the sub items out; `moveNodes`, `indent`, `resolveDrop` and `insertOutline` refuse to put a line under one, so a new op that gives a line a parent has to go through `moveNodes` or check `divider` itself. The watch does not know it yet. Details in `PLAN.md` under "Section dividers".
 
 ## Typed types and checkboxes
 

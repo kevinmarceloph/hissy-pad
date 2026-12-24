@@ -430,6 +430,8 @@ Kevin: Today holds lines with an hour and lines without, and keeping the ones wi
 
 ## Section dividers, 2026-11-27
 
+**Deprecated, 2026-12-25** (Kevin: "Also deprecate the divider type; I don't like it anymore"). The type is out of `LINE_KINDS`, so the type switcher of both toolbars and the web's T list no longer offer it, and the Shortcuts sheet does not name it. Nothing stored changes: a line that is a divider stays one and is drawn, counted and synced as below; with one selected the switcher shows no type pressed, and picking one makes it that type. Paste still reads "---" and "--- Words ---" as one, on purpose: Cut, Paste and Duplicate go through that text, so a divider moved that way stays what it was. The API's `kind` still says `divider`. Not done: turning the dividers an account already has into another type (headers, say) or taking them away, and the column.
+
 A fourth line type beside bullet, header and numbered (Kevin): a rule across the pad. It takes text, drawn centered and gray in the middle of the rule; with no text it is the rule alone.
 
 - Stored as `divider` on the row (a boolean, like `header`; the three flags never overlap). The type switcher on both toolbars sets it (`LINE_KINDS`, the `—` button).

@@ -324,13 +324,14 @@ export function barItems(can: LineAbilities): BarItem[] {
 }
 export const barGroup = (item: BarItem): LineActionGroup => item.menu ? item.menu.group : item.action.group
 
-// The four line types, for the switcher both toolbars draw.
+// The line types a line can be given, for the switcher both toolbars draw. A section divider
+// is not one of them since 2026-12-25 (Kevin: deprecated): a line that is one already is still
+// drawn as one, and picking a type here makes it that type.
 export const LINE_KINDS: readonly { kind: NodeKind; glyph: string; name: string; hint: string; keys?: string }[] = [
   { kind: 'plain', glyph: '·', name: 'Bullet', hint: 'Plain bullet' },
   { kind: 'header', glyph: '#', name: 'Header', hint: 'Header: bold, with a # bullet' },
   { kind: 'numbered', glyph: '1.', name: 'Numbered list', hint: 'Numbered list', keys: '⌘⇧7' },
   { kind: 'checkbox', glyph: '☐', name: 'Checkbox', hint: 'Checkbox: a bullet with a box beside it that one click ticks (done) or unticks' },
-  { kind: 'divider', glyph: '—', name: 'Divider', hint: 'Section divider: a rule across the pad, its words centered and gray; its sub items come out beside it' },
 ]
 
 // "1 line" / "3 lines", for the counts the app reports.
