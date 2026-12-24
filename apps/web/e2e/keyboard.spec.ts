@@ -336,3 +336,45 @@ test('G and a letter goes to a screen, N opens the new item\'s card, Shift+S is 
   await expect(page.locator('dialog.create')).toBeVisible()
   await expect(page.locator('dialog.create textarea, dialog.create input').first()).toBeFocused()
 })
+
+// The pickers by keyboard (phase 9).
+test('the hour picker by keyboard: arrows go through it as a grid, Space picks an hour, Cmd+Enter says yes', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  await expect(cursor).toHaveCount(1)
+  await page.keyboard.press('/')
+  await page.keyboard.type('eggs')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('h')
+  const picker = page.getByRole('dialog', { name: 'Pick an hour' })
+  await expect(picker).toBeVisible()
+  await expect(picker.getByRole('checkbox').first()).toBeVisible()
+  const role = () => page.evaluate(() => document.activeElement?.getAttribute('role') ?? document.activeElement?.tagName ?? '')
+  // Down until the focus is in the row of hours.
+  for (let i = 0; i < 12 && (await role()) !== 'checkbox'; i++) await page.keyboard.press('ArrowDown')
+  expect(await role()).toBe('checkbox')
+  const first = await page.evaluate(() => document.activeElement!.getAttribute('aria-label'))
+  // Right keeps to the row, to its end.
+  for (let i = 0; i < 24; i++) await page.keyboard.press('ArrowRight')
+  expect(await role()).toBe('checkbox')
+  // (At phone width the hours are in rows: Down goes through them, and Up comes back from the buttons under them.)
+  const label = () => page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? '')
+  for (let i = 0; i < 6; i++) {
+    const was = await label()
+    await page.keyboard.press('ArrowDown')
+    if ((await role()) === 'checkbox') continue
+    await page.keyboard.press('ArrowUp')
+    for (let j = 0; j < 24 && (await label()) !== was; j++) await page.keyboard.press('ArrowRight')
+    break
+  }
+  expect(await role()).toBe('checkbox')
+  const last = await page.evaluate(() => document.activeElement!.getAttribute('aria-label'))
+  expect(last).not.toBe(first)
+  expect(last).toContain('11pm')
+  await page.keyboard.press('Space')
+  await expect(picker.getByRole('checkbox', { checked: true })).toHaveCount(1)
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await expect(picker).toHaveCount(0)
+  // The line has its hour, and the keyboard is back on it.
+  await expect(page.locator('.pad .row', { hasText: 'Eggs' }).first()).toContainText('11pm')
+})

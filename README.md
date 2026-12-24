@@ -96,6 +96,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | Space | select the line under the cursor, or let go of it |
 | D, C, H, L, M, T, F, S | with no caret in a line: done, cancelled, Hour…, Later…, Move to…, type, focus, share, for the line under the cursor or the selected lines |
 | O / Shift+O | a new line below, or above |
+| Arrows in a dialog | the nearest button that way: the hour picker's hours, a calendar's days; Cmd+Enter in a picker says yes |
 | N | a new item, on its card |
 | G then H, T, U, R, F, P, I, A or , | go to Hours, Today, Future, Remind, Focus, Pads, the Inbox, the Archive or Settings |
 | Shift+S | Sort what is on screen |
