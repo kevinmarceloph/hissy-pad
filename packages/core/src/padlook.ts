@@ -92,7 +92,7 @@ export function setHidden(all: Rows, ctx: OpCtx, padId: string, hidden: boolean)
 // gave the line a category before): "🛒 oat milk" becomes "oat milk" at the top of the pad
 // or sub-pad whose icon is 🛒, with a reminder for now, so it is in Later too. The emoji has
 // to be followed by a space, so one still being typed is left alone. A line that already
-// lives there only loses the emoji. Pads, sub-pads, dividers and templates are left alone.
+// lives there only loses the emoji. Pads, sub-pads and templates are left alone.
 // `today` is Hours' day. Returns `all` itself when nothing changes.
 const VS16 = /\uFE0F/g
 export function moveByEmoji(all: Rows, ctx: OpCtx, ids: Iterable<string>, today: string): Rows {
@@ -102,7 +102,7 @@ export function moveByEmoji(all: Rows, ctx: OpCtx, ids: Iterable<string>, today:
   let out = all
   for (const id of ids) {
     const r = out[id]
-    if (!isLive(r) || r.divider || r.repeat || canHaveLook(out, r)) continue
+    if (!isLive(r) || r.repeat || canHaveLook(out, r)) continue
     const m = /^(\S+)\s+/u.exec(r.text)
     if (!m) continue
     if (!icons) {

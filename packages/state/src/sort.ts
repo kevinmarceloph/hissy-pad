@@ -254,7 +254,7 @@ export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState())
 }
 
 // What there is to sort in the pad shown: its top-level lines, top to bottom, leaving out
-// crossed-out ones, pinned ones (they stay at the top on purpose), section dividers, blank
+// crossed-out ones, pinned ones (they stay at the top on purpose), blank
 // spacers with nothing under them, and lines that have a day or an hour: those are sorted
 // already (the right side's default gives a line to today and leaves it where it is).
 // Of today's lines: every one still open, as the day lists them, whatever its hour. Of one
@@ -265,7 +265,7 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
   const scope = sortScope()
   const tops = childrenOf(index, null)
   const { day: today, start } = dayNow()
-  const open = (r: Rows[string]) => !r.done && !r.divider && !r.repeat && (!isBlank(r) || childrenOf(index, r.id).length > 0)
+  const open = (r: Rows[string]) => !r.done && !r.repeat && (!isBlank(r) || childrenOf(index, r.id).length > 0)
   if (scope.kind === 'under') return sortableUnder(rows, scope.id)
   // Take 5: the lines that were taken, in the order they came out, while each is still open.
   if (scope.kind === 'pad' && scope.take) return scope.take.filter((id) => isLive(rows[id]) && !rows[id]!.done)
@@ -277,7 +277,7 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
   // a reminder's day is sorted already, as one with a day or an hour is.
   if (scope.kind === 'pad' || scope.kind === 'everything') {
     return tops
-      .filter((r) => !r.done && !r.pinned && !r.divider && !r.slot && !(scope.kind === 'everything' && (r.repeat || isAway(r, today))) && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
+      .filter((r) => !r.done && !r.pinned && !r.slot && !(scope.kind === 'everything' && (r.repeat || isAway(r, today))) && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
       .map((r) => r.id)
   }
   const key = parseDayKey(dayKey(today, start, 'today'))
@@ -293,14 +293,14 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
 // Sort can step into the card on screen and deal the lines under it, one level down (Kevin,
 // 2026-12-24: "jump into a line with sub-items and sort through the sub-items too"), and into
 // one of those in turn. What is dealt of them is what Sort deals of a pad: left out are the
-// lines crossed out, the dividers, the blank ones with nothing under them, and the ones that
+// lines crossed out, the blank ones with nothing under them, and the ones that
 // have a day or an hour or wait for a reminder's day, which are sorted already. (A pinned
 // line is not left out: under a line nothing is kept at the top.)
 export function sortableUnder(all: Rows, id: string, today: string = dayNow().day): string[] {
   if (!isLive(all[id])) return []
   const index = buildIndex(all)
   return childrenOf(index, id)
-    .filter((r) => isLive(r) && !r.done && !r.divider && !r.repeat && !r.slot && !isAway(r, today) && (!isBlank(r) || childrenOf(index, r.id).some(isLive)))
+    .filter((r) => isLive(r) && !r.done && !r.repeat && !r.slot && !isAway(r, today) && (!isBlank(r) || childrenOf(index, r.id).some(isLive)))
     .map((r) => r.id)
 }
 // What Sort goes back to from a card's sub items, for the way out's words ("Up to Inbox"):
@@ -315,7 +315,7 @@ export function sortOuterName(all: Rows = usePad.getState().all, padId: PadId = 
 // of videos to watch, five of them at a time). What can be taken is not what Sort deals: a
 // folder of bookmarks is a line with the bookmarks under it, so a line that has open lines
 // under it is passed for those, however deep, and is an item again once they are all done. Left out with all that is under them: a line
-// that is crossed out, pinned, a divider, a recurring item, or has a day or an hour, or a
+// that is crossed out, pinned, a recurring item, or has a day or an hour, or a
 // reminder whose day is still ahead. A header with nothing to take under it is no item either.
 export const TAKE = 5
 export function takeable(rows: Rows = sortRows()): string[] {
@@ -324,10 +324,10 @@ export function takeable(rows: Rows = sortRows()): string[] {
   const out: string[] = []
   const walk = (parentId: string | null) => {
     for (const r of childrenOf(index, parentId)) {
-      if (!isLive(r) || r.pad || r.done || r.pinned || r.divider || r.repeat || r.slot || isAway(r, today)) continue
+      if (!isLive(r) || r.pad || r.done || r.pinned || r.repeat || r.slot || isAway(r, today)) continue
       // A line with open lines under it is passed for them, even when none can be taken
       // (a folder whose bookmarks all have a day); one with none left is an item itself.
-      const kids = childrenOf(index, r.id).filter((k) => isLive(k) && !k.done && !k.divider && !isBlank(k))
+      const kids = childrenOf(index, r.id).filter((k) => isLive(k) && !k.done && !isBlank(k))
       if (kids.length > 0) walk(r.id)
       else if (!r.header && !isBlank(r)) out.push(r.id)
     }

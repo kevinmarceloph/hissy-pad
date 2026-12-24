@@ -29,8 +29,6 @@ function colors(): PaperColors {
 
 function setFont(ctx: Ctx, f: Font) {
   ctx.font = `${f.italic ? 'italic ' : ''}${f.bold ? '700 ' : ''}${f.size}px ${f.mono ? MONO : SERIF}`
-  // Not every browser spaces a canvas's letters; where one does not, a divider's words are
-  // only a little closer together.
   if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${f.spacing}px`
 }
 
@@ -144,7 +142,7 @@ function paintRun(ctx: Ctx, run: Run, y: number, line: ShareLine, c: PaperColors
     ctx.fillStyle = over ? c.inkMute : c.inkSoft
     ctx.fillText(run.text, run.x + CARD.pillPad * size, y + 1)
   } else {
-    ctx.fillStyle = line.kind === 'divider' ? c.inkMute : ink
+    ctx.fillStyle = ink
     ctx.fillText(run.text, run.x, y + 1)
   }
   const mid = Math.round(y + size * 0.06) + 0.5
@@ -156,14 +154,6 @@ function paintRun(ctx: Ctx, run: Run, y: number, line: ShareLine, c: PaperColors
 
 function paintRow(ctx: Ctx, row: RowLayout, c: PaperColors) {
   const y = row.top + CARD.line / 2
-  if (row.line.kind === 'divider') {
-    const run = row.lines[0]?.[0]
-    const at = Math.round(y) + 0.5
-    if (!run) return stroke(ctx, row.left, at, row.right, at, c.rule)
-    stroke(ctx, row.left, at, run.x - 10, at, c.rule)
-    stroke(ctx, run.x + run.w + 10, at, row.right, at, c.rule)
-    return paintRun(ctx, run, y, row.line, c)
-  }
   paintMark(ctx, row, c)
   row.lines.forEach((runs, i) => runs.forEach((run) => paintRun(ctx, run, y + i * CARD.line, row.line, c)))
 }

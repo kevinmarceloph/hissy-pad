@@ -80,9 +80,9 @@ export function isLegacyPad(r: NodeRow | undefined): r is NodeRow {
 // crossed-out lines: that is the list the Sort queue, the widgets and the watch show.
 // A line that is away (a reminder for a day still ahead, boomerang.ts) is not waiting: never
 // one of these, nor is a recurring item's template. With no `today` every reminder counts
-// as ahead. A section divider is not an item: never one either.
+// as ahead.
 export function padLines(index: TreeIndex, padId: PadId, open = false, today?: string): NodeRow[] {
-  return childrenOf(index, padId).filter((r) => !r.pad && !isAway(r, today) && !r.divider && !(open && r.done) && (!isBlank(r) || childrenOf(index, r.id).length > 0))
+  return childrenOf(index, padId).filter((r) => !r.pad && !isAway(r, today) && !(open && r.done) && (!isBlank(r) || childrenOf(index, r.id).length > 0))
 }
 
 // The number each pad shows: its open top-level lines, pinned ones left out (Kevin,
@@ -264,7 +264,7 @@ function drainToday(all: Rows, ctx: OpCtx, today?: string): Rows {
     const day = today ?? `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
     for (const id of lines) {
       const r = out[id]!
-      if (!r.slot && !r.pad && !r.due && !r.divider) out = { ...out, [id]: { ...r, slot: day, updatedAt: ctx.now() } }
+      if (!r.slot && !r.pad && !r.due) out = { ...out, [id]: { ...r, slot: day, updatedAt: ctx.now() } }
     }
   }
   return out

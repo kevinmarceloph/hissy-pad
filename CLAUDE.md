@@ -195,9 +195,13 @@ Since 2026-12-01 archive and delete are two things (Kevin: "treat the Archive as
 - Deleted (a row of the web's Settings, the phone's menu under Set up) is the old Archive screen: `archiveLines` in `state/archive.ts` lists the `trashed` rows, and Restore (`cmdUnarchive`) puts each at the top of its pad. Rows are still never hard-deleted.
 - The watch and the widgets do not know `trashed`: what they archive is archived.
 
-## Section dividers
+## Section dividers (retired)
 
-The section divider is deprecated since 2026-12-25 (Kevin: "I don't like it anymore"): it is no entry of `LINE_KINDS`, so neither toolbar nor the T key's list makes one, and nothing new should. The lines that are one stay one (`divider` on the row, since 2026-11-27; `'divider'` is still a `NodeKind`) and are drawn and kept as before, so every rule here still holds for them; a type picked for one makes it that type, and a pasted "--- Words ---" still reads as one, so a divider cut or duplicated comes back as it was. A divider is a rule with its text centered and gray. It never has lines under it and is never done or counted. `setKind` kicks the sub items out; `moveNodes`, `indent`, `resolveDrop` and `insertOutline` refuse to put a line under one, so a new op that gives a line a parent has to go through `moveNodes` or check `divider` itself. The watch does not know it yet. Details in `PLAN.md` under "Section dividers".
+Since 2026-12-25 there is no section divider (Kevin: "retire it fully"; a fourth line type from 2026-11-27 until then, a rule with its words centered and gray). Details in `PLAN.md` under "Section dividers"; the rules that bite:
+
+- Nothing makes or draws one: `'divider'` is no `NodeKind`, no entry of `LINE_KINDS`, and paste reads "---" and "--- Words ---" as ordinary lines. Do not bring any of it back without Kevin's say.
+- `divider` is still a column of `nodes` and a field of the row, always false in the store: a build from before can still write one, and a row has to be able to say false so the server is told. A row that arrives as one is made a plain bullet whose words start with "--- " (`retireDividers` in `core/divider.ts`, run by `settleFixed` after a load and every sync merge, stamped so it syncs; archived and deleted rows too). Never read `divider` anywhere else, and never drop the column from the wire, the phone's SQLite store or the server while such builds are out.
+- The functions (`telegram`, `mcp`, `api`) still know the column, since they read the server's rows, where a divider stays one until a device of its account has run this build. The API's `kind` can still say `divider`.
 
 ## Typed types and checkboxes
 

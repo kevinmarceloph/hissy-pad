@@ -164,8 +164,6 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
     if (pendingSel) setPendingSel(undefined)
   }
 
-  // A numbered line shows its number whatever else it says it is (the flags never overlap).
-  const divider = row.divider && number === null
   const bullet = (
     <Pressable
       accessibilityRole="button"
@@ -185,9 +183,6 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
         <Text style={[s.num, { color: ink }, row.done && { color: doneInk, textDecorationLine: 'line-through' }, row.doing && [s.ringed, { borderColor: catInk ?? theme.inkSoft }]]}>{number}.</Text>
       ) : row.header ? (
         <Text style={[s.hash, { color: row.done ? doneInk : ink }, row.done && { textDecorationLine: 'line-through' }, row.doing && [s.ringed, { borderColor: catInk ?? theme.inkSoft }]]}>#</Text>
-      ) : row.divider ? (
-        // A section divider is not an item: no dot, but a faint one while its words are typed.
-        <View style={[s.dot, { backgroundColor: isEditing ? theme.rule : 'transparent' }]} />
       ) : row.cancelled ? (
         // Cancelled (More…, Cancelled): a slashed ring in place of the cross.
         <CancelledMark color={doneInk} size={13} />
@@ -271,21 +266,11 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
             }
             if (usePad.getState().editing?.id === row.id) usePad.setState({ editing: null })
           }}
-          style={[s.text, s.input, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }, divider && { color: theme.inkMute, textAlign: 'center' }]}
-          accessibilityLabel={divider ? 'Divider text' : 'Line text'}
+          style={[s.text, s.input, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }]}
+          accessibilityLabel="Line text"
         >
           {ANDROID ? <Text style={[s.inputLine, big && s.bigLine]}>{draft}</Text> : null}
         </TextInput>
-      ) : divider ? (
-        // A section divider: a rule across the line, its words (if any) centered in it and gray.
-        <Pressable style={[s.textWrap, s.divider]} onPress={() => edit(row.id, 'end')} accessibilityLabel={row.text.trim() ? `Divider: ${row.text.trim()}` : 'Divider'}>
-          <View style={[s.dividerRule, { backgroundColor: theme.rule }]} />
-          {row.text.trim() !== '' && (
-            // The Settings headings' type (MenuScreen's heading): small, spaced capitals, all one height.
-            <Text style={[s.dividerText, { color: theme.inkMute }]}>{row.text.trim().toUpperCase()}</Text>
-          )}
-          {row.text.trim() !== '' && <View style={[s.dividerRule, { backgroundColor: theme.rule }]} />}
-        </Pressable>
       ) : (
         <Pressable
           style={s.textWrap}
@@ -484,10 +469,6 @@ const s = StyleSheet.create({
   inputLine: { lineHeight: LINE },
   category: { marginTop: (LINE - 22) / 2, marginRight: 6 },
   going: { flexShrink: 0, maxWidth: 150, marginLeft: 6, marginTop: (LINE - 20) / 2, paddingHorizontal: 6, lineHeight: 18, fontSize: 12, fontWeight: '600', borderWidth: 1, borderStyle: 'dashed', borderRadius: 4, overflow: 'hidden' },
-  divider: { flexDirection: 'row', alignItems: 'center' },
-  dividerRule: { flexGrow: 1, flexShrink: 1, flexBasis: 16, minWidth: 16, height: StyleSheet.hairlineWidth * 2 },
-  // As MenuScreen's heading (Kevin, 2026-12-11; the system's sans-serif in small caps cut by hand before).
-  dividerText: { flexShrink: 1, fontFamily: serif, fontSize: 12, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 0.8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 1, borderWidth: 1, borderRadius: 999, transform: [{ translateY: 3 }] },
   pillText: { fontFamily: serif, fontSize: SIZE - 4, lineHeight: SIZE + 1 },
   slot: { fontSize: SIZE - 5, fontWeight: '400', fontStyle: 'normal', textDecorationLine: 'none' },
