@@ -155,6 +155,16 @@ Since 2026-12-04 Sort is not a mode (Kevin: "put the sort button on the top righ
 - Its title's way out is Close, not Back: Back is the button that takes the last card back.
 - Search has no Archive-only form any more, and no toggle for archived lines since 2026-12-09: they are always searched, last, in a group of their own (left out only when Search was opened to find a line for an hour). Both apps have Search behind the app's name (2026-12-16; at the pad's top right and in Settings before).
 
+## All Items
+
+Since 2026-12-24 the list of pads has All Items, over the Archive's entry (Kevin: "a single screen I can hit Sort on"). Details in `PLAN.md` under "All Items"; the rules that bite:
+
+- The apps say All Items (`ALL_ITEMS`); the code says everything, since `all` is the table. It is a view of the store like Later (`everything`, `openEverything`; `scopeEverything` and `unscopeEverything` in `core/everything.ts`): `everythingShown()` says it is on screen as itself; check it wherever `laterShown()` is checked for "this is not a pad as itself" (`ensureLine`, the holds, Pin, `moveList`).
+- Every pad's top-level lines are at the top level of the view, under a heading per pad (`groupSections`; a head's `group` is `padGroup(padId)`, so anything that reads a head's `group` as one of Later's days has to ask `groupPad` first, as `sectionSortScope` and both `SectionHead`s do). A template and a blank line with nothing under it are left out; the blank one stays while it is under the hand, so the view is made again when the selection changes.
+- A line stays in its pad. One made or moved at the top level goes beside the line over it, in that line's pad, so a move there can change a line's pad. The keys' move at the edge of a pad's lines is `crossPad` in `commands.ts`.
+- Sort deals it with the scope `{ kind: 'everything' }`: what each pad's own Sort would deal, pad after pad. A change to what a pad's Sort leaves out is a change to that queue too.
+- Its address is `/all`, and Sort's over it `/sort/all`.
+
 ## Focus
 
 Since 2026-12-16 a few lines can be shown alone on the screen, each with what is under it (Kevin: "wanting to buckle down on a task"; the full-screen button on the toolbar and at the right end of a card's round buttons). Details in `PLAN.md` under "Focus"; the rules that bite:

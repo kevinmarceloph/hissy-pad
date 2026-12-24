@@ -204,7 +204,8 @@ export function SelectionBar() {
   // Everywhere the lines can go: the other pads, and every sub-pad (this pad's
   // included); in an open hour, a day or the Archive, every pad (`moveList`).
   const later = usePad((s) => s.later)
-  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later])
+  const everything = usePad((s) => s.everything)
+  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything])
   const ids = selection.length > 0 ? selection : editing ? [editing.id] : []
   const can = useMemo(() => lineAbilities(rows, ids), [rows, ids])
   const ref = useRef<HTMLDivElement>(null)

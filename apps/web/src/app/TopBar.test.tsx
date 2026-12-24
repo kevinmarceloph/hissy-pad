@@ -92,7 +92,7 @@ describe('top bar', () => {
     expect(location.pathname).toBe('/pads')
     expect(screen.queryByRole('tree')).toBeNull()
     expect(screen.getByRole('heading', { name: 'Pads' })).toBeInTheDocument()
-    expect(within(list()!).getAllByRole('button').map((b) => b.textContent)).toEqual(['Inbox', 'Archive', '+New pad'])
+    expect(within(list()!).getAllByRole('button').map((b) => b.textContent)).toEqual(['Inbox', 'All Items', 'Archive', '+New pad'])
     // The list has no line toolbar, no Sort and nothing to archive.
     expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Archive \d+ completed$/ })).toBeNull()
