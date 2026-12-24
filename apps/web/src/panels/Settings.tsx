@@ -86,6 +86,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       </>)}
       {group('Help', <>
         {row('Keyboard shortcuts', 'The keys for lines, moving and crossing out. Press ? anywhere to see them', () => ask('shortcuts'))}
+        {row('Feedback…', 'Tell Kevin what works, what does not, and what you wish it did', () => ask('feedback'))}
       </>)}
       {group('Take out', <>
         {row('Export…', `Every pad as plain text, or everything ${here === 'this Mac' ? 'here' : 'this browser holds'} as JSON`, () => ask('export'))}

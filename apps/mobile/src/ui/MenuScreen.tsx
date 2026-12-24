@@ -13,6 +13,7 @@ import { applyUpdate, buildWords, canCheck, checkBuild } from '../build'
 import { Account } from './Account'
 import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
 import { openSync } from './Sync'
+import { openFeedback } from './Feedback'
 
 export interface MenuActions {
   onDone(): void
@@ -58,6 +59,9 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
       </>)}
       {actions.onTelegram && group('Ask', <>
         {row('Telegram', 'A chat bot that answers about your lines', actions.onTelegram, true)}
+      </>)}
+      {group('Help', <>
+        {row('Feedback…', 'Tell Kevin what works and what does not', () => openFeedback(session !== null), true)}
       </>)}
       {group('Take out', <>
         {row('Export…', 'Every pad as plain text, or everything as JSON', exportMenu, true)}
