@@ -201,6 +201,30 @@ describe('the widget', () => {
     expect(whole().startsWith('loose\n~call mum\nA\n')).toBe(true)
   })
 
+  it('a line Siri was told a time or a pad for lands there: the slot as it was said, done when the time was over', () => {
+    const work = cmdNewPad('Work')!
+    openPad(null)
+    const ids = ['1a6f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b', '2a6f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b', '3a6f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b', '4a6f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b'] as const
+    expect(cmdWidgetActions([
+      { dir: 'add', id: ids[0], pad: WIDGET_INBOX, text: 'for the day', slot: '2026-12-25' },
+      { dir: 'add', id: ids[1], pad: work, text: 'at three', slot: '2026-12-25T15' },
+      { dir: 'add', id: ids[2], pad: WIDGET_INBOX, text: 'this morning', slot: '2026-12-24T09', done: true },
+      { dir: 'add', id: ids[3], pad: WIDGET_INBOX, text: 'tonight', slot: '2026-12-24N' },
+    ])).toBe(4)
+    expect(all()[ids[0]]).toMatchObject({ parentId: null, slot: '2026-12-25', done: false })
+    // Time and pad are two things: the line is the pad's, with its hour.
+    expect(all()[ids[1]]).toMatchObject({ parentId: work, slot: '2026-12-25T15', done: false })
+    expect(all()[ids[2]]).toMatchObject({ parentId: null, slot: '2026-12-24T09', done: true })
+    expect(all()[ids[2]]!.doneAt).not.toBeNull()
+    expect(all()[ids[3]]).toMatchObject({ parentId: null, slot: '2026-12-24N' })
+    // A slot that is no day, night or single hour is left off: the line is still added.
+    const odd = '5a6f7c1e-8a52-4a51-9d0e-1c2d3e4f5a6b'
+    expect(cmdWidgetActions([{ dir: 'add', id: odd, pad: WIDGET_INBOX, text: 'odd', slot: 'soon' }])).toBe(1)
+    expect(all()[odd]).toMatchObject({ parentId: null, slot: null })
+    // The snapshot says the day start, for Siri's own reading of "today".
+    expect(widgetSnapshot().start).toBe(dayNow().start)
+  })
+
   it('a Done from the watch crosses the line out where it is, once', () => {
     expect(cmdWidgetActions([{ dir: 'done', id: id('B') }, { dir: 'done', id: id('B') }, { dir: 'done', id: 'missing' }])).toBe(1)
     expect(whole()).toBe('A\n~B\n  B1\n  B2\n\nC\nD')
