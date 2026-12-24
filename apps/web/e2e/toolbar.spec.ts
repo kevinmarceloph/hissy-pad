@@ -191,3 +191,25 @@ test('Share makes a picture of the selected lines and shows it where there is no
   // The lines are still selected: sharing changed nothing.
   await expect(page.getByRole('toolbar', { name: 'Selected lines' })).toBeVisible()
 })
+
+// More > Invert order: the selected lines trade places, the first with the last.
+test('Invert order, under More, turns the selected lines round', async ({ page }, info) => {
+  await page.goto('/#pad')
+  const row = (text: string) => page.locator('.row', { has: page.locator('.text', { hasText: new RegExp(`^${text}$`) }) })
+  const kids = () => page.locator('.row[aria-level="2"] .text').allInnerTexts()
+  const before = ['Oat milk', 'Eggs', 'Kitchen towels']
+  await expect.poll(async () => (await kids()).filter((t) => before.includes(t))).toEqual(before)
+
+  // One line has no order to invert.
+  await row('Oat milk').getByRole('button', { name: 'Select line' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Invert order' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  await row('Kitchen towels').getByRole('button', { name: 'Select line' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/invert-menu-${info.project.name}.png` })
+  await page.getByRole('menuitem', { name: 'Invert order' }).click()
+  await expect.poll(async () => (await kids()).filter((t) => before.includes(t))).toEqual(['Kitchen towels', 'Eggs', 'Oat milk'])
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/invert-done-${info.project.name}.png` })
+})
