@@ -152,24 +152,42 @@ export const COLOR_THEMES: ColorTheme[] = [
   },
 ]
 
-// The fonts: every one is on the device already, so nothing is fetched and the app draws
-// offline with no flash. Typewriter is the proportional kind where the device has one
-// (American Typewriter on Apple's) and a Courier elsewhere; Mono is the system's
-// fixed-width face.
-export type FontKey = 'serif' | 'sans' | 'typewriter' | 'mono'
+// The fonts. Serif, Sans and Mono are the device's own, so nothing is fetched for them. The
+// rest are shipped with the app (Kevin, 2026-12-25: "bundle more fonts, and a nicer
+// typewriter"), each under an open license: the web has them as files of the build
+// (apps/web/src/fonts, fetched when text is first drawn in one and kept for offline). A phone
+// draws only what its build has, so it offers the ones with a name here for it (`phoneFonts`):
+// Typewriter there is still the system's until a build embeds the files.
+export type FontKey = 'serif' | 'literata' | 'sans' | 'legible' | 'typewriter' | 'elite' | 'duo' | 'quattro' | 'mono' | 'plex'
 export interface FontChoice {
   key: FontKey
   name: string
   web: string // a CSS font stack
-  ios: string
-  android: string
+  ios?: string
+  android?: string
 }
+const SERIF = "Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif"
+const SANS = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+const MONO = "ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace"
 export const FONTS: FontChoice[] = [
-  { key: 'serif', name: 'Serif', web: "Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif", ios: 'Charter', android: 'serif' },
-  { key: 'sans', name: 'Sans', web: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif", ios: 'System', android: 'sans-serif' },
-  { key: 'typewriter', name: 'Typewriter', web: "'American Typewriter', 'Courier Prime', 'Courier New', Courier, monospace", ios: 'American Typewriter', android: 'serif-monospace' },
-  { key: 'mono', name: 'Mono', web: "ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace", ios: 'Menlo', android: 'monospace' },
+  { key: 'serif', name: 'Serif', web: SERIF, ios: 'Charter', android: 'serif' },
+  // A book face, made for long reading on a screen.
+  { key: 'literata', name: 'Literata', web: `Literata, ${SERIF}` },
+  { key: 'sans', name: 'Sans', web: SANS, ios: 'System', android: 'sans-serif' },
+  // Letters drawn to be told apart at a glance.
+  { key: 'legible', name: 'Hyperlegible', web: `'Atkinson Hyperlegible Next', ${SANS}` },
+  // Courier as a screenwriter's typewriter has it, with a true italic and bold.
+  { key: 'typewriter', name: 'Typewriter', web: "'Courier Prime', 'Courier New', Courier, monospace", ios: 'American Typewriter', android: 'serif-monospace' },
+  // A worn machine with an inked ribbon. One weight: bold and italic are the browser's.
+  { key: 'elite', name: 'Special Elite', web: "'Special Elite', 'Courier Prime', 'Courier New', Courier, monospace" },
+  // The pseudo-monos: a typewriter's rhythm, with room given to the wide letters (m, w).
+  { key: 'duo', name: 'Duo', web: `'iA Writer Duo', ${MONO}` },
+  { key: 'quattro', name: 'Quattro', web: `'iA Writer Quattro', ${SANS}` },
+  { key: 'mono', name: 'Mono', web: MONO, ios: 'Menlo', android: 'monospace' },
+  { key: 'plex', name: 'Plex Mono', web: `'IBM Plex Mono', ${MONO}` },
 ]
+// The fonts a phone can draw: the ones it has a name for.
+export const phoneFonts = (): FontChoice[] => FONTS.filter((f) => f.ios && f.android)
 
 export type SchemeChoice = 'system' | 'light' | 'dark'
 export interface ThemeChoice {
@@ -199,8 +217,10 @@ export const fontChoice = (key: FontKey): FontChoice => FONTS.find((f) => f.key 
 export function setBootFont(key: string | null) {
   ;(globalThis as { hissypadFont?: string | null }).hissypadFont = key
 }
-export const bootFont = (): FontChoice =>
-  fontChoice(parseThemeChoice(null, (globalThis as { hissypadFont?: string | null }).hissypadFont ?? null, null).font)
+export const bootFont = (): FontChoice => {
+  const kept = fontChoice(parseThemeChoice(null, (globalThis as { hissypadFont?: string | null }).hissypadFont ?? null, null).font)
+  return kept.ios && kept.android ? kept : FONTS[0]!
+}
 
 // The web's stylesheet has Paper and the serif. Any other choice is these rules over it:
 // the same three blocks (light, the device's dark, the Dark choice), on a root that has

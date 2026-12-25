@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { FONT, pickColors, pickFont, pickScheme, serif, type Theme } from '../theme'
 import * as Updates from 'expo-updates'
-import { checkWords, colorTheme, COLOR_THEMES, fontChoice, FONTS, type BuildCheck } from '@hissypad/core'
+import { checkWords, colorTheme, COLOR_THEMES, fontChoice, phoneFonts, type BuildCheck } from '@hissypad/core'
 import { cmdClearWelcome, cmdFullRefresh, syncBrief, syncRowShown, usePad, useSyncPlan, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { applyUpdate, buildWords, canCheck, checkBuild } from '../build'
@@ -57,7 +57,7 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
     ])
   const fontMenu = () =>
     menu('Font', 'HissyPad starts again to change it', [
-      ...FONTS.map((f) => ({
+      ...phoneFonts().map((f) => ({
         text: tick(f.key === FONT, f.name),
         onPress: () => {
           if (pickFont(f.key)) void Updates.reloadAsync().catch(() => menu('Font', 'Close HissyPad and open it again to see it.', [{ text: 'OK' }]))
