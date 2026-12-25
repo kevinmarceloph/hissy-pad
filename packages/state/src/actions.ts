@@ -25,7 +25,7 @@ import { cmdShareImage } from './shareImage'
 // What the current targets allow, so an impossible action reads as disabled instead of
 // silently doing nothing.
 export interface LineAbilities {
-  indent: boolean   // some target has an unselected sibling right above it to nest under, and that one is not a divider
+  indent: boolean   // some target has an unselected sibling right above it to nest under
   dedent: boolean   // some target is not at the top level
   up: boolean
   down: boolean
@@ -37,7 +37,7 @@ export interface LineAbilities {
   pads: boolean     // the rows are a pad as itself: not an open hour, not a zoomed line's sub items
   pin: boolean      // some target is one of the pad's top-level lines (it can be pinned)
   pinned: boolean   // every such target is pinned already (so Pin reads Unpin)
-  child: boolean    // the last target can take a sub item (it is not a divider)
+  child: boolean    // the last target can take a sub item 
   paste: boolean    // the clipboard may hold text (off only where the platform can tell it does not)
   cancelled: boolean // every target that can be done is cancelled (so Mark as Cancelled reads Reopen)
   archive: boolean  // the rows are the Archive's: a line there is edited where it is, and cannot be moved among the others
@@ -73,7 +73,7 @@ export function lineAbilities(
     const i = sibs.findIndex((s) => s.id === id)
     const pinned = rows[id]!.pinned
     const before = sibs.slice(0, i).filter((s) => !set.has(s.id))
-    if (before.length) { if (!before.at(-1)!.divider) can.indent = true; if (before.some((s) => s.pinned === pinned)) can.up = true }
+    if (before.length) { can.indent = true; if (before.some((s) => s.pinned === pinned)) can.up = true }
     if (sibs.slice(i + 1).some((s) => !set.has(s.id) && s.pinned === pinned)) can.down = true
     if (pads && parent === null && !rows[id]!.pad) { can.pin = true; if (!pinned) unpinned = true }
     if (parent !== null) can.dedent = true
@@ -85,10 +85,10 @@ export function lineAbilities(
     }
   }
   const last = tops.at(-1)
-  can.child = last !== undefined && !rows[last]!.divider
+  can.child = last !== undefined
   can.folded = can.children && !open
   can.pinned = can.pin && !unpinned
-  const doable = ids.filter((id) => rows[id] && !rows[id]!.divider && !rows[id]!.pad)
+  const doable = ids.filter((id) => rows[id] && !rows[id]!.pad)
   can.cancelled = doable.length > 0 && doable.every((id) => rows[id]!.cancelled)
   can.slotted = ids.some((id) => !!rows[id]?.slot && !isTemplate(rows[id]))
   can.reminded = ids.some((id) => isBoomeranged(rows[id]) && rows[id]!.due !== FOREVER)
@@ -324,13 +324,13 @@ export function barItems(can: LineAbilities): BarItem[] {
 }
 export const barGroup = (item: BarItem): LineActionGroup => item.menu ? item.menu.group : item.action.group
 
-// The four line types, for the switcher both toolbars draw.
+// The four line types, for the switcher both toolbars draw. (A fifth, the section divider,
+// was retired on 2026-12-25: core's divider.ts.)
 export const LINE_KINDS: readonly { kind: NodeKind; glyph: string; name: string; hint: string; keys?: string }[] = [
   { kind: 'plain', glyph: '·', name: 'Bullet', hint: 'Plain bullet' },
   { kind: 'header', glyph: '#', name: 'Header', hint: 'Header: bold, with a # bullet' },
   { kind: 'numbered', glyph: '1.', name: 'Numbered list', hint: 'Numbered list', keys: '⌘⇧7' },
   { kind: 'checkbox', glyph: '☐', name: 'Checkbox', hint: 'Checkbox: a bullet with a box beside it that one click ticks (done) or unticks' },
-  { kind: 'divider', glyph: '—', name: 'Divider', hint: 'Section divider: a rule across the pad, its words centered and gray; its sub items come out beside it' },
 ]
 
 // "1 line" / "3 lines", for the counts the app reports.

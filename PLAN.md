@@ -430,6 +430,14 @@ Kevin: Today holds lines with an hour and lines without, and keeping the ones wi
 
 ## Section dividers, 2026-11-27
 
+**Retired, 2026-12-25** (Kevin, first: "Also deprecate the divider type; I don't like it anymore", then an hour later: "Actually do retire it fully, converting existing items to regular bullets with \"--- \" prefix"). What follows this paragraph is how it was, kept for the record.
+
+- **The conversion.** `retireDividers(all, ctx)` in `core/divider.ts` makes every row that still has `divider` a plain bullet whose words are "--- " and then its own ("---" alone for a rule that said nothing), where it stood, stamped so it is pushed. It runs first in the store's `settleFixed`, so after a load and after every sync merge, never on part of a pull. It reaches archived and deleted rows too, and passes a row this build cannot read (`unread`). Two devices that convert the same row write the same thing; a row is converted from `divider: true` only, so nothing is prefixed twice.
+- **Why on the devices and not a migration.** A build from before (a phone that has not taken the update) still has the Divider button and still syncs the column, and a device that was offline holds its dividers as they were; a one-time `update` on the server would be undone by either. Nothing has to be on the hosted project first.
+- **What went.** `'divider'` from `NodeKind` and `LINE_KINDS`; `setKind`'s ungroup and the refusals in `setDone`, `setState`, `moveNodes`, `indent`, `mergeIntoPrev`, `resolveDrop` and `insertOutline`; the paste rule (a pasted "---" or "--- Words ---" is an ordinary line, as typed) and `dividerText`; every `!r.divider` in the counts, Sort, the hours and the widgets; the drawing in both apps' `Row`, Deleted, Fresh start, Search's mark and Share's picture (web and phone); the stylesheet's `.is-divider`.
+- **What stays.** The column on the server, on the wire and in the phone's SQLite store, and `divider` on the row (always false in the store). The functions' knowledge of it (`telegram`, `mcp`, `api`, the demo pad's one divider): they read the server's rows, where one stays a divider until a device of its account has run this build. `docs/API.md` still lists the kind.
+- **Not done.** Dropping the column (a migration, and only once no build writes it). The watch never knew the column. The phone was typechecked, not seen on a device.
+
 A fourth line type beside bullet, header and numbered (Kevin): a rule across the pad. It takes text, drawn centered and gray in the middle of the rule; with no text it is the rule alone.
 
 - Stored as `divider` on the row (a boolean, like `header`; the three flags never overlap). The type switcher on both toolbars sets it (`LINE_KINDS`, the `—` button).

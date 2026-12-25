@@ -13,8 +13,8 @@ export interface NodeRow {
   collapsed: boolean        // synced across devices on purpose
   numbered: boolean         // shown as "1." within its run of consecutive numbered siblings
   header: boolean           // bold, with a "#" for a bullet; never numbered at the same time
-  divider: boolean          // a section divider: a rule across the pad with its text, if any, centered and gray; never has lines under it, never done
-  checkbox: boolean         // a bullet with a box beside it that one click ticks: ticked is `done` (2026-12-23); never numbered, a header or a divider at the same time
+  divider: boolean          // retired, 2026-12-25: a section divider, from 2026-11-27 until then. Always false in the store: retireDividers (divider.ts) makes a row that still has it a bullet whose words start with "--- ". Kept because the server has the column and a build from before still writes it
+  checkbox: boolean         // a bullet with a box beside it that one click ticks: ticked is `done` (2026-12-23); never numbered or a header at the same time
   pad: boolean              // a root-level node that is a pad of its own (pads.ts); its subtree is that pad
   slot: string | null       // the hour this line is assigned to in Hours, 'YYYY-MM-DDTHH' (a calendar day and hour, device local time; slot.ts)
   pinned: boolean           // kept at the top of its pad, above a divider (pins.ts); only ever true on a pad's top-level line
@@ -82,9 +82,10 @@ export function sameRow(a: Partial<NodeRow>, b: Partial<NodeRow>): boolean {
   return ROW_KEYS.every((k) => a[k] === b[k])
 }
 
-// The five ways a line can look. Stored as four booleans (numbered, header, divider, checkbox) so the column
-// set only ever grows; kindOf/setKind keep them exclusive.
-export type NodeKind = 'plain' | 'numbered' | 'header' | 'divider' | 'checkbox'
+// The four ways a line can look. Stored as booleans (numbered, header, checkbox) so the column
+// set only ever grows; kindOf/setKind keep them exclusive. A fifth, the section divider, was
+// retired on 2026-12-25 (divider.ts).
+export type NodeKind = 'plain' | 'numbered' | 'header' | 'checkbox'
 
 // The states a line goes through: open (•), doing (a dot in a ring), done (×), and cancelled
 // (−), a way of being done: dropped rather than finished. Stored as three booleans (done,
@@ -96,8 +97,8 @@ export function stateOf(r: Pick<NodeRow, 'done' | 'doing'> & { cancelled?: boole
   return r.done ? (r.cancelled ? 'cancelled' : 'done') : r.doing ? 'doing' : 'open'
 }
 
-export function kindOf(r: Pick<NodeRow, 'numbered' | 'header'> & { divider?: boolean; checkbox?: boolean }): NodeKind {
-  return r.numbered ? 'numbered' : r.header ? 'header' : r.divider ? 'divider' : r.checkbox ? 'checkbox' : 'plain'
+export function kindOf(r: Pick<NodeRow, 'numbered' | 'header'> & { checkbox?: boolean }): NodeKind {
+  return r.numbered ? 'numbered' : r.header ? 'header' : r.checkbox ? 'checkbox' : 'plain'
 }
 
 // The client's whole local copy, keyed by id. Ops take one and return a new one with

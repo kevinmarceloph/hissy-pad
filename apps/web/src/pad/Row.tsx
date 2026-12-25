@@ -243,7 +243,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
   const laterPad = usePad((s) => (laterShown(s) && row.parentId === null ? padName(s.all, padOf(s.all, row.id)) : null))
-  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', row.checkbox && number === null && 'is-checkbox', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', cursor && !isEditing && 'is-cursor', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
+  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.checkbox && number === null && 'is-checkbox', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', cursor && !isEditing && 'is-cursor', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
     .filter(Boolean)
     .join(' ')
 
@@ -325,10 +325,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
         />
       ) : (
         <div className="text" onMouseDown={onTextMouseDown}>
-          {row.text === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : row.divider ? (
-            // A section divider: its words centered between the two halves of the rule (styles.css).
-            <span className="divider-label"><Styled text={row.text} /></span>
-          ) : back && !inLater ? (
+          {row.text === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : back && !inLater ? (
             // A reminder whose day has come: underlined where it is, as long as the reminder is on.
             <span className="fresh" title="A reminder for now: it is in Later, under Now (toolbar: Later…)."><Styled text={row.text} /></span>
           ) : row.fresh ? (
@@ -366,7 +363,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
               {foldCount > 0 ? `+${foldCount}` : '…'}
             </button>
           )}
-          {hasChildren && !folded && !row.divider && (
+          {hasChildren && !folded && (
             // Open, with lines under it: on a desktop, hovering the line shows a fold chip where
             // the +N would be when folded (styles.css hides it everywhere else).
             <button

@@ -51,7 +51,7 @@ export function focusRoots(all: Rows, ids: readonly string[]): string[] {
 
 // The Focus view (Kevin, 2026-12-23): every line that is being done, in any pad, as the lines
 // to focus on. The ones under another of them come along with it, so they are left out.
-// Marking one done or open again takes it out; a pad's row and a divider are never doing.
+// Marking one done or open again takes it out; a pad's row is never doing.
 export function doingRoots(all: Rows): string[] {
   return byOutline(all, 'doing', () => focusRoots(all, Object.values(all).filter((r) => r.doing && !r.done && !r.pad && isLive(r)).map((r) => r.id)))
 }

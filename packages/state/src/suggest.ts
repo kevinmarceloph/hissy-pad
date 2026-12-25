@@ -65,7 +65,7 @@ const cut = (s: string): string => {
 
 // The lines `ids` (top-level lines of what is being looked at) and what is under each, as
 // text Claude reads: a name, the words, then where the line is and what it has in brackets.
-// Templates, dividers, pads' own rows and blank lines are left out; so is everything past
+// Templates, pads' own rows and blank lines are left out; so is everything past
 // the caps, and `left` says how many top-level lines that was (the screen says so too).
 export function suggestOutline(all: Rows, ids: readonly string[]): SuggestOutline {
   const index = buildIndex(all)
@@ -73,7 +73,7 @@ export function suggestOutline(all: Rows, ids: readonly string[]): SuggestOutlin
   const out: string[] = []
   let n = 0
   let shown = 0
-  const fits = (r: Rows[string] | undefined): r is Rows[string] => isLive(r) && !r.repeat && !r.divider && !isPadNode(r)
+  const fits = (r: Rows[string] | undefined): r is Rows[string] => isLive(r) && !r.repeat && !isPadNode(r)
   const say = (r: Rows[string], depth: number, top: boolean) => {
     const name = `L${++n}`
     refs[name] = r.id
@@ -114,7 +114,7 @@ export function suggestSource(where: 'sort' | 'inbox'): { ids: string[]; scope: 
   const rows = scopePad(all, null, false, day)
   const index = buildIndex(rows)
   const ids = childrenOf(index, null)
-    .filter((r) => !r.pad && !r.done && !r.pinned && !r.divider && !r.slot && !r.repeat && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
+    .filter((r) => !r.pad && !r.done && !r.pinned && !r.slot && !r.repeat && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
     .map((r) => r.id)
   return { ids, scope: MAIN_PAD_NAME }
 }

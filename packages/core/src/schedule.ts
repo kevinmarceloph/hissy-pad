@@ -92,8 +92,8 @@ export function hideScheduled(rows: Rows, key: string, keep: string | null | Rea
 }
 
 // How many of the day's own lines are waiting: its top-level lines with no hour in the day,
-// open, with something to read. Pins are not counted (they are kept, not waiting), nor
-// dividers. `key` is the day's key, with or without a part.
+// open, with something to read. Pins are not counted (they are kept, not waiting).
+// `key` is the day's key, with or without a part.
 export function unscheduledCount(all: Rows, key: string): number {
   const day = parseDayKey(key)
   if (!day) return 0
@@ -101,14 +101,14 @@ export function unscheduledCount(all: Rows, key: string): number {
   let n = 0
   for (const id in rows) {
     const r = rows[id]!
-    if (r.parentId === null && !archived.has(id) && !r.pinned && !r.done && !r.divider && !isBlank(r)) n++
+    if (r.parentId === null && !archived.has(id) && !r.pinned && !r.done && !isBlank(r)) n++
   }
   return n
 }
 
 // How many of the day's lines have an hour in it and are still open: what Hours' Schedule
 // button says (Kevin, 2026-12-01). Counted like the waiting ones: top-level lines of that
-// part, with something to read; archived, done and divider lines never are.
+// part, with something to read; archived and done lines never are.
 export function scheduledCount(all: Rows, key: string): number {
   const day = parseDayKey(key)
   if (!day) return 0
@@ -116,7 +116,7 @@ export function scheduledCount(all: Rows, key: string): number {
   let n = 0
   for (const id in rows) {
     const r = rows[id]!
-    if (r.parentId === null && !archived.has(id) && !r.repeat && !r.done && !r.divider && !isBlank(r)) n++
+    if (r.parentId === null && !archived.has(id) && !r.repeat && !r.done && !isBlank(r)) n++
   }
   return n
 }
@@ -125,7 +125,7 @@ export function scheduledCount(all: Rows, key: string): number {
 // now, no list of its own): open lines with an hour in the day before `now` (an hour key) and
 // none from `now` on. `first` is the earliest hour one of them starts in that day, so the hint
 // can go there and the hours after it can be swept one by one. A line counts for itself; pad
-// rows, dividers, blank, archived and done lines never do. `day` and `start` are the day as
+// rows, blank, archived and done lines never do. `day` and `start` are the day as
 // Hours draws it.
 // (Kept by the table's outline, tree.ts: words typed in a line change none of it.)
 export function overdueHours(all: Rows, day: string, start: number, now: string): { count: number; first: string | null } {
@@ -138,7 +138,7 @@ function overdueIn(all: Rows, day: string, start: number, now: string): { count:
   let first: string | null = null
   for (const id in all) {
     const r = all[id]!
-    if (!r.slot || daySlot(r.slot) || onRepeatDay(r.slot) || r.deletedAt !== null || r.done || r.pad || r.divider || isBlank(r)) continue
+    if (!r.slot || daySlot(r.slot) || onRepeatDay(r.slot) || r.deletedAt !== null || r.done || r.pad || isBlank(r)) continue
     const hours = slotHours(r.slot).filter((h) => h >= from && h < to)
     if (hours.length === 0 || hours.some((h) => h >= now)) continue
     count++
@@ -315,7 +315,7 @@ export function groupSections<T extends Pick<FlatRow, 'id' | 'depth'>>(
   for (const head of made.values()) head.count = 0
   for (const [id, group] of groups) {
     const r = rows[id]
-    if (r && !r.divider && (!isBlank(r) || under.has(id))) made.get(group)!.count++
+    if (r && (!isBlank(r) || under.has(id))) made.get(group)!.count++
   }
   return out
 }

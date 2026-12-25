@@ -395,21 +395,6 @@ body.is-dragging-rows .row .bullet { cursor: grabbing; }
 .row.is-header.is-done .bullet::before { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--accent); }
 .row.is-header.is-collapsed .bullet::before { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 0.2em; }
 .row.is-header .bullet:hover::before { box-shadow: none; background: var(--accent-soft); border-radius: 3px; padding: 0 0.2rem; }
-/* Section divider: a rule across the line with its words, if any, centered in it and gray.
-   No dot (it is not an item); hovering the gutter still shows the halo, so it can be
-   selected and dragged. One line tall like any other, so nothing below it shifts. */
-.row.is-divider .bullet::before { background: transparent; }
-.row.is-divider.is-editing .bullet::before { background: var(--rule); }
-/* Its words in the system's sans-serif, in small caps (Kevin, 2026-12-01): set apart from the serif lines it divides. */
-/* The Settings headings' type (.settings-group h3): small, spaced capitals, every letter the same height. The line keeps its height. */
-.row.is-divider .text { color: var(--ink-mute); text-align: center; font-size: 0.75rem; line-height: calc(var(--size) * var(--lh)); letter-spacing: 0.08em; text-transform: uppercase; }
-.row.is-divider div.text { display: flex; align-items: center; }
-.row.is-divider div.text::before, .row.is-divider div.text::after { content: ''; flex: 1 1 1rem; min-width: 1rem; height: 1px; background: var(--rule); }
-.row.is-divider .divider-label { flex: 0 1 auto; padding: 0 0.6rem; min-width: 0; }
-.row.is-divider .placeholder { display: none; }
-.row.is-divider .slot { display: none; }
-/* While its words are typed, the rule runs behind an empty one so the line still reads as a divider. */
-.row.is-divider.is-empty textarea.text { background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat; }
 /* Numbered: the position in the run replaces the dot, right-aligned to the text. */
 .row.is-numbered .bullet::before {
   content: attr(data-num);
@@ -1017,7 +1002,7 @@ dialog.search .hit .line { display: flex; align-items: baseline; gap: 0.4rem; mi
 dialog.search .hit .sub { padding-left: 1.6rem; }
 dialog.search .hit.is-header .txt { font-weight: 700; }
 /* The bullet, drawn as the pad draws its own: a dot, a dot in a ring (doing), a cross (done),
-   a "#" for a header, the number for a numbered line, a short rule for a divider. */
+   a "#" for a header, the number for a numbered line. */
 dialog.search .hit-mark { flex: none; align-self: center; position: relative; width: 1.2rem; height: 1.2rem; color: var(--ink-soft); }
 dialog.search .hit-mark.kind-plain::before { content: ''; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 0.38rem; height: 0.38rem; border-radius: 50%; background: var(--ink-soft); }
 dialog.search .hit-mark.kind-plain.state-doing::before { outline: 1.5px solid var(--ink-soft); outline-offset: 2.5px; }
@@ -1027,7 +1012,6 @@ dialog.search .hit-mark.kind-header::before { font-weight: 700; }
 dialog.search .hit-mark.kind-numbered::before { font-size: 0.9em; }
 dialog.search .hit-mark:is(.kind-header, .kind-numbered).state-doing::before { outline: 1.5px solid var(--ink-soft); outline-offset: 1px; border-radius: 999px; padding: 0 0.2rem; }
 dialog.search .hit-mark:is(.kind-header, .kind-numbered).state-done::before { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--accent); }
-dialog.search .hit-mark.kind-divider::before { content: ''; position: absolute; left: 15%; right: 15%; top: 50%; height: 1px; background: var(--ink-mute); }
 dialog.search .hit .line .txt { min-width: 0; }
 dialog.search .hit .line .cat-mark { flex: none; align-self: center; }
 dialog.search .hit .kids { flex: none; font-size: 0.82rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }

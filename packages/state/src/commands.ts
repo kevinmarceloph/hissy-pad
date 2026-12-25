@@ -104,7 +104,7 @@ export function cmdAddBelow() {
 }
 
 // Toolbar "+ child": a new blank line as the last sub item of the current one (the last of
-// a selection), unfolding it first so the new line shows. A divider takes no sub items.
+// a selection), unfolding it first so the new line shows.
 export function cmdAddChild() {
   const id = targets().at(-1)
   if (id) cmdAddChildOf(id)
@@ -114,7 +114,7 @@ export function cmdAddChild() {
 // small button on a card's own line (an hour's current item).
 export function cmdAddChildOf(id: string) {
   const row = usePad.getState().rows[id]
-  if (!row || row.divider) return
+  if (!row) return
   let newId = ''
   apply((rows, ctx) => {
     const kids = childrenOf(buildIndex(rows), id)

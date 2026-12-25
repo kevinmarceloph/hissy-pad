@@ -133,7 +133,7 @@ export function SearchPanel({ dialog, onOpen, onArchived, assign = null, onDone 
 }
 
 // The hit's bullet, as its pad draws it: a dot, a dot in a ring (doing), a cross (done), a
-// "#" for a header, its number for a numbered line, a short rule for a divider (styles.css).
+// "#" for a header, its number for a numbered line (styles.css).
 // A pad's name has none; its column stays so the words line up.
 function HitMark({ hit }: { hit: SearchHit }) {
   const b = hitBullet(hit)

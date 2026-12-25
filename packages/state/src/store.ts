@@ -10,7 +10,7 @@ import {
   sameOutline, wordsOnly, slotArchived, keepSlotView, kindByPrefix, typedKind,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeEverything, unscopeEverything, groupSections, type EverythingView, scopeNode, scopeFocus, unscopeFocus, focusRoots, doingRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
-  slotPast, settleLoops,
+  slotPast, settleLoops, retireDividers,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -601,7 +601,7 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
       const over = r.parentId === null ? null : made.get(r.parentId) ?? all[r.parentId]
       // (A line at the top of the hour is under nothing there, whatever it is under in its pad.)
       const top = viewed.some((v) => v.id === r.id && v.parentId === null)
-      if (r.done || r.divider || r.deletedAt !== null || (!top && over && !over.done)) continue
+      if (r.done || r.deletedAt !== null || (!top && over && !over.done)) continue
       const done = { ...r, done: true, doneAt: r.updatedAt, doing: false }
       changed[i] = done
       made.set(r.id, done)
@@ -636,7 +636,7 @@ function applyFocused(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
     // that is what keeps it on screen. One that was there and is no longer doing leaves.
     changed.forEach((r, i) => {
       const top = next[r.id]?.parentId === null && rows[r.id]?.parentId !== null
-      if (top && !r.doing && !r.done && !r.divider && r.deletedAt === null) changed[i] = { ...r, doing: true }
+      if (top && !r.doing && !r.done && r.deletedAt === null) changed[i] = { ...r, doing: true }
     })
   } else {
     const tops = focusAfter(next)
@@ -910,13 +910,14 @@ async function loadPadOnce() {
 
 // Keep Today and Later there once each and no pad named Inbox beside the root (see
 // settleFixedPads in core), and pins first in their pads (settlePins: a line another device
-// added at the top lands under them). Run after load and after every sync merge, never inside an op,
+// added at the top lands under them), and no row a section divider (retireDividers: the type
+// is retired, and a build from before can still send one). Run after load and after every sync merge, never inside an op,
 // and left out of the undo history: undoing it would only bring back a duplicate. If the pad
 // shown was folded away, the Inbox (the root) opens.
 export function settleFixed() {
   const { all, padId, load } = get()
   if (load !== 'ready') return
-  const next = settleRepeats(settlePins(settleFixedPads(all, ctx, dayClock().day), ctx), ctx)
+  const next = settleRepeats(settlePins(settleFixedPads(retireDividers(all, ctx), ctx, dayClock().day), ctx), ctx)
   refreshDay()
   if (next === all) return afterSettle?.()
   log('pad:settle', { changed: changedRows(all, next).length })

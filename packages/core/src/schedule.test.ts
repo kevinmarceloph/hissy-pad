@@ -319,11 +319,10 @@ describe('isScheduled', () => {
 })
 
 describe('unscheduledCount', () => {
-  it('counts the day\'s own open lines: no pins, done lines, dividers, blanks, archived lines or lines with an hour', () => {
-    const { ctx, rows: base, id } = table('a b c@09 pin done rule blank gone late')
+  it('counts the day\'s own open lines: no pins, done lines, blanks, archived lines or lines with an hour', () => {
+    const { ctx, rows: base, id } = table('a b c@09 pin done blank gone late')
     let rows = togglePinned(base, ctx, [id('pin')])
     rows = setDone(rows, ctx, [id('done')], true)
-    rows = patch(rows, id('rule'), { divider: true })
     rows = patch(rows, id('blank'), { text: '  ' })
     rows = remove(rows, ctx, [id('gone')])
     rows = patch(rows, id('late'), { slot: '2026-11-25' })
