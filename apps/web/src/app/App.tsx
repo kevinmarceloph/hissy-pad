@@ -62,6 +62,10 @@ export function App() {
   return joining ? <Joining /> : <Shell />
 }
 
+// What the page says while a captured line's card is on its way: the capture page's own
+// words, drawn where that page has them (.card-wait), so the two read as one screen.
+const CARD_WAIT = 'Adding to your Inbox…'
+
 function Shell() {
   const load = usePad((s) => s.load)
   const storageError = usePad((s) => s.storageError)
@@ -302,9 +306,14 @@ function Shell() {
   // window (the extension closes its own, on CAPTURE_DONE).
   // The Mac app's quick capture asks the same with an event (platform/mac.ts).
   const captured = useRef(false)
+  // A card was asked for by the address: until it opens (or cannot), the page is a quiet
+  // line and nothing of the app, so the mode the app starts on is not seen for a moment
+  // first (Kevin, 2026-12-25: the Chrome extension flashed Hours before the card).
+  const [awaited, setAwaited] = useState(() => cardIdFrom(location.search) !== null)
   useEffect(() => {
     if (load !== 'ready') return
     const openCard = (id: string, inWindow: boolean) => void whenLineHere(id).then((here) => {
+      setAwaited(false)
       // Not over another card or a picker: the line is saved, and is in the Inbox.
       if (document.querySelector('dialog[open]')) return
       const depth = here ? cmdCapturedCardBegin(id) : null
@@ -511,6 +520,7 @@ function Shell() {
     </>
   )
 
+  if (awaited && !storageError) return <main className="card-wait" aria-busy="true"><h1>{CARD_WAIT}</h1></main>
   return (
     <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')} style={desk ? ({ '--side': `${sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
       <PullToRefresh />
