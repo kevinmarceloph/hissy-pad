@@ -16,6 +16,7 @@ jobs:
       - run: corepack enable && corepack prepare pnpm@12.15.0 --activate
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
       - run: pnpm --filter @hissypad/web build
       # Some hosted runners come up with no Ubuntu archive among apt's sources (2026-12-10: only

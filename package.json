@@ -6,13 +6,16 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "lint": "turbo run lint",
+    "lint": "eslint . --max-warnings 34",
     "coverage": "turbo run coverage"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
     "@supabase/supabase-js": "^2.120.0",
     "@vitest/coverage-v8": "^5.1.0",
-    "turbo": "^2"
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "turbo": "^2",
+    "typescript-eslint": "^8.77.0"
   }
 }
