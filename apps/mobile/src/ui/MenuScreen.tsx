@@ -5,9 +5,10 @@
 // 2026-12-16 (a tile at the top here before).
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { serif, type Theme } from '../theme'
-import { checkWords, type BuildCheck } from '@hissypad/core'
-import { cmdClearWelcome, cmdFullRefresh, syncBrief, syncRowShown, usePad, useSyncPlan, useWelcome, welcomeLeft } from '@hissypad/state'
+import { FONT, pickColors, pickFont, pickScheme, serif, type Theme } from '../theme'
+import * as Updates from 'expo-updates'
+import { checkWords, colorTheme, COLOR_THEMES, fontChoice, FONTS, type BuildCheck } from '@hissypad/core'
+import { cmdClearWelcome, cmdFullRefresh, syncBrief, syncRowShown, usePad, useSyncPlan, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { applyUpdate, buildWords, canCheck, checkBuild } from '../build'
 import { Account } from './Account'
@@ -15,6 +16,7 @@ import { deleteAccountMenu, exportMenu, openPrivacy, openTerms } from './Data'
 import { openSync } from './Sync'
 import { openFeedback } from './Feedback'
 import { openDevices } from './Devices'
+import { menu } from './Menu'
 
 export interface MenuActions {
   onDone(): void
@@ -44,6 +46,33 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
     : refresh === 'done' ? "Done: this phone has the server's copy of everything"
     : refresh === 'failed' ? 'Could not read everything. Try again when you are online'
     : 'For when this phone shows something another device does not. Nothing you typed is lost'
+  // The theme: the colors change at once; the font is in every style, made as the app
+  // starts, so a new one is kept and the app starts again.
+  const choice = useThemeChoice()
+  const tick = (on: boolean, name: string) => (on ? `${name} ✓` : name)
+  const colorsMenu = () =>
+    menu('Colors', 'Each has a light and a dark side', [
+      ...COLOR_THEMES.map((t) => ({ text: tick(t.key === choice.colors, t.name), onPress: () => pickColors(t.key) })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
+  const fontMenu = () =>
+    menu('Font', 'HissyPad starts again to change it', [
+      ...FONTS.map((f) => ({
+        text: tick(f.key === FONT, f.name),
+        onPress: () => {
+          if (pickFont(f.key)) void Updates.reloadAsync().catch(() => menu('Font', 'Close HissyPad and open it again to see it.', [{ text: 'OK' }]))
+        },
+      })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
+  const schemeMenu = () =>
+    menu('Light or dark', undefined, [
+      { text: tick(choice.scheme === 'system', 'As the phone has it'), onPress: () => pickScheme('system') },
+      { text: tick(choice.scheme === 'light', 'Light'), onPress: () => pickScheme('light') },
+      { text: tick(choice.scheme === 'dark', 'Dark'), onPress: () => pickScheme('dark') },
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
+  const schemeSays = choice.scheme === 'system' ? 'As the phone has it' : choice.scheme === 'dark' ? 'Dark' : 'Light'
   const row = (label: string, says: string, onPress: () => void, last = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={says} onPress={onPress} style={({ pressed }) => [s.row, !last && { borderBottomColor: theme.rule, borderBottomWidth: StyleSheet.hairlineWidth }, pressed && { backgroundColor: theme.accentFaint }]}>
       <View style={s.rowText}>
@@ -70,6 +99,11 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {/* What Delete took: in no pad, not in the Archive, not in Search. Restored from here. */}
         {row('Deleted', 'Lines you deleted: restore one from here', actions.onDeleted, !actions.onLog)}
         {actions.onLog && row('Debug log', 'Every op, selection and sync step', actions.onLog, true)}
+      </>)}
+      {group('Theme', <>
+        {row('Colors', colorTheme(choice.colors).name, colorsMenu)}
+        {row('Font', fontChoice(FONT).name, fontMenu)}
+        {row('Light or dark', schemeSays, schemeMenu, true)}
       </>)}
       {actions.onTelegram && group('Ask', <>
         {row('Telegram', 'A chat bot that answers about your lines', actions.onTelegram, true)}

@@ -192,6 +192,16 @@ export const colorTheme = (key: ColorKey): ColorTheme => COLOR_THEMES.find((t) =
 export const themeColors = (key: ColorKey, dark: boolean): ThemeColors => colorTheme(key)[dark ? 'dark' : 'light']
 export const fontChoice = (key: FontKey): FontChoice => FONTS.find((f) => f.key === key) ?? FONTS[0]!
 
+// A phone's styles are made once, as the app starts, so its font is the one the device kept
+// when it started: the phone's theme reads its storage first and leaves the key here for
+// the shared screens (packages/ui), which cannot read that storage themselves. A change of
+// font there is a restart.
+export function setBootFont(key: string | null) {
+  ;(globalThis as { hissypadFont?: string | null }).hissypadFont = key
+}
+export const bootFont = (): FontChoice =>
+  fontChoice(parseThemeChoice(null, (globalThis as { hissypadFont?: string | null }).hissypadFont ?? null, null).font)
+
 // The web's stylesheet has Paper and the serif. Any other choice is these rules over it:
 // the same three blocks (light, the device's dark, the Dark choice), on a root that has
 // `data-colors`, which outranks the stylesheet's own wherever the two are in the page.

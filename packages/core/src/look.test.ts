@@ -59,3 +59,15 @@ describe('themes', () => {
     expect(themeCss({ colors: 'paper', font: 'mono' })).toContain(`--paper:${PAPER_LIGHT.paper};`)
   })
 })
+
+describe('the font a phone started with', () => {
+  it('is the serif until the phone says otherwise, and for a font it does not know', async () => {
+    const { bootFont, setBootFont } = await import('./look')
+    expect(bootFont().key).toBe('serif')
+    setBootFont('typewriter')
+    expect(bootFont().ios).toBe('American Typewriter')
+    setBootFont('comic')
+    expect(bootFont().key).toBe('serif')
+    setBootFont(null)
+  })
+})

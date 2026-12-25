@@ -1,3 +1,5 @@
+// First, before any screen's styles are made: the theme reads the font this phone kept.
+import './src/theme';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

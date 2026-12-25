@@ -4,17 +4,18 @@
 // Dials: ENERGY 1 / RHYTHM 1 / MOTION 1. Charter ships on Apple devices; Georgia elsewhere.
 import { createContext, useContext } from 'react';
 import { Platform, useColorScheme } from 'react-native';
-import { COLOR_THEMES, LINE_NATIVE, LINE_WEB, PAPER_DARK, PAPER_LIGHT, TEXT_SIZE, type ColorKey, type PaperColors } from '@hissypad/core';
+import { bootFont, COLOR_THEMES, LINE_NATIVE, LINE_WEB, PAPER_DARK, PAPER_LIGHT, TEXT_SIZE, type ColorKey, type PaperColors } from '@hissypad/core';
 import { useThemeChoice } from '@hissypad/state';
 
 import { PALETTES } from './palette';
 
 // The name is from when the serif was the only font. On the web it is the page's own font,
 // whichever is picked in Settings (the stylesheet's --font, which a theme writes over), so
-// these screens follow the pad's with nothing to hand down.
+// these screens follow the pad's with nothing to hand down. On a phone it is the font the
+// app started with (core's `bootFont`, which the phone's theme sets before these are read).
 export const serif = Platform.select({
-  ios: 'Charter',
-  android: 'serif',
+  ios: bootFont().ios,
+  android: bootFont().android,
   default: "var(--font, Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif)",
 });
 
