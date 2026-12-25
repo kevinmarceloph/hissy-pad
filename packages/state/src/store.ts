@@ -252,7 +252,6 @@ export function setOnEmptied(fn: (() => void) | null) {
 // What `rows` holds: the pad shown, or, while zoomed, the lines under the zoomed one, or,
 // while an hour is open, that hour's lines. One of the three at a time: a zoom and an open
 // hour each end the other.
-// hour is shown over it, and it is there again when they end.
 // A day (Today, or one of its parts from Hours) stands where the pad does too.
 // The Archive stands where the pad does as well (Kevin, 2026-12-01).
 // Later stands where the pad does too (Kevin, 2026-12-09).

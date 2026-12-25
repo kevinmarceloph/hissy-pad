@@ -6,8 +6,7 @@ import {
 import { boomerang, clearLater, FOREVER } from './boomerang'
 import { insertAt, moveNodes, remove, setDone, setSlot } from './ops'
 import { dayKey, scopeSlot, slotKey, slotLabel, unscopeSlot } from './slot'
-import { hideScheduled, recurringHead, scheduledCount } from './schedule'
-import { buildIndex, flatten } from './tree'
+import { hideScheduled, scheduledCount } from './schedule'
 import { createPad, padCounts, scopePad, settleFixedPads } from './pads'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { NodeRow, OpCtx, Rows } from './types'
@@ -627,9 +626,6 @@ describe('the Recurring section', () => {
     // Any day lists it, and the count of what is scheduled leaves it out.
     expect(tops(later, dayKey('2027-01-01', 0)).map((r) => r.id)).toContain(t)
     expect(scheduledCount(later, whole)).toBe(1)
-    const view = scopeSlot(later, whole).rows
-    expect(recurringHead(flatten(buildIndex(view), true), view, whole)).toBe(t)
-    expect(recurringHead(flatten(buildIndex(view), true), view, null)).toBeNull()
     // The Inbox's view (its own lines, then the ones that are out) drops it.
     expect(Object.keys(hideScheduled(scopePad(later, null, true), whole))).not.toContain(t)
   })

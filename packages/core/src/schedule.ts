@@ -14,45 +14,6 @@ import { addDays, dayKey, dayPlace, daySlot, onRepeatDay, parseDayKey, scopeSlot
 
 export type TodayPart = DayPart
 
-// Where the section's heading goes in the day's view: the id of the first top-level row
-// with an hour in the day, or null. `flat` is the rows as drawn, `key` the day's key.
-export function scheduleHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows, key: string | null): string | null {
-  const day = parseDayKey(key)
-  if (!day) return null
-  for (const f of flat) if (f.depth === 0 && dayPlace(rows[f.id], day)?.part === 'scheduled') return f.id
-  return null
-}
-
-// Where the Stale heading goes: the first top-level row of the day's own that is late. In the
-// whole day and in its own part (Unscheduled), not in the part with hours.
-export function staleHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows, key: string | null): string | null {
-  const day = parseDayKey(key)
-  if (!day || day.part === 'scheduled' || day.part === 'upcoming') return null
-  for (const f of flat) {
-    if (f.depth !== 0) continue
-    const p = dayPlace(rows[f.id], day)
-    if (p?.part === 'own' && p.late > 0) return f.id
-  }
-  return null
-}
-
-// Where the heading of what is to come goes: the first top-level row given to a later day.
-export function upcomingHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows, key: string | null): string | null {
-  const day = parseDayKey(key)
-  if (!day) return null
-  for (const f of flat) if (f.depth === 0 && dayPlace(rows[f.id], day)?.part === 'upcoming') return f.id
-  return null
-}
-
-// Where the Recurring heading goes: the first top-level row that is a template. They come
-// last in the whole day and in its part with hours.
-export function recurringHead(flat: readonly Pick<FlatRow, 'id' | 'depth'>[], rows: Rows, key: string | null): string | null {
-  const day = parseDayKey(key)
-  if (!day) return null
-  for (const f of flat) if (f.depth === 0 && dayPlace(rows[f.id], day)?.part === 'recurring') return f.id
-  return null
-}
-
 // Whether a top-level row of the day's view is under one of its headings (it has an hour in
 // the day, or is to come): not one of the day's own.
 export function isScheduled(r: NodeRow | undefined, key: string | null): boolean {

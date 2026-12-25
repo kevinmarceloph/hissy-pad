@@ -1317,6 +1317,12 @@ dialog.create::backdrop { background: var(--paper); }
 .sort-actions button { flex: 1 1 0; min-width: 0; min-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sort-updown { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .sort-updown button { flex: 1 1 0; width: 100%; }
+/* A window too narrow for three buttons with a key each: the keys' hints go (a phone has no
+   arrow keys, and the names were cut to a letter). */
+@media (max-width: 30rem) {
+  .sort-actions button { padding: 0 0.35rem; }
+  .sort-actions kbd { display: none; }
+}
 /* The way's icon, in the button's ink, before its name. */
 .sort-icon { display: inline-block; vertical-align: -0.25em; margin-right: 0.3em; color: var(--ink-soft); }
 .sort-icon svg { display: block; width: 1.15em; height: 1.15em; }
