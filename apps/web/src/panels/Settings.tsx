@@ -108,7 +108,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         <div className="settings-row settings-pick">
           <span className="settings-text">
             <span className="settings-label">Font</span>
-            <span className="settings-says">What every line is written in. All four are on {here === 'this Mac' ? 'this Mac' : 'the device'} already</span>
+            <span className="settings-says">What every line is written in. Serif, Sans and Mono are {here === 'this Mac' ? "this Mac's" : "the device's"} own; the rest come with HissyPad</span>
           </span>
           <div className="theme-picks" role="radiogroup" aria-label="Font">
             {FONTS.map((f) => (

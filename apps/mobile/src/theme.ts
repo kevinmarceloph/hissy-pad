@@ -1,7 +1,7 @@
 // The web's paper-and-ink tokens, for React Native, in the theme this phone was left in
 // (core/look.ts has the choices, state's `useThemeChoice` the choice; Settings sets it).
 import { Appearance, Platform, StatusBar, useColorScheme } from 'react-native'
-import { LINE_NATIVE, TEXT_SIZE, COLOR_THEMES, fontChoice, mixColors, setBootFont, type ColorKey, type ThemeChoice, type ThemeColors } from '@hissypad/core'
+import { LINE_NATIVE, TEXT_SIZE, COLOR_THEMES, bootFont, mixColors, setBootFont, type ColorKey, type ThemeChoice, type ThemeColors } from '@hissypad/core'
 import { initThemeChoice, setThemeChoice, useThemeChoice } from '@hissypad/state'
 
 // The choice is kept where it can be read at once, before a style is made (expo-sqlite's
@@ -33,9 +33,9 @@ applyScheme(boot.scheme)
 // The font is the one the app started with: every style sheet is made once, from these two
 // names, so a change of font is kept and then the app starts again (`pickFont`). `serif` is
 // named for the only font there was.
-export const FONT = boot.font
-setBootFont(FONT)
-const face = fontChoice(FONT)
+setBootFont(boot.font)
+const face = bootFont()
+export const FONT = face.key
 export const serif = Platform.select({ ios: face.ios, android: face.android, default: 'serif' })
 export const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 

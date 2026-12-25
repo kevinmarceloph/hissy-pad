@@ -1,7 +1,9 @@
 /* HissyPad: a page, not an app. Paper ground, serif ink, one pencil-red accent used only
    where the hand is (selection, the editing bullet, focus). Dials: ENERGY 1 / RHYTHM 1 /
    MOTION 1. The serif stack is local (Charter ships on Apple devices, Georgia elsewhere)
-   so the PWA renders offline with no font flash. */
+   so the PWA renders offline with no font flash. The fonts a theme can pick beside the
+   device's own are fonts/fonts.css: files of the build, fetched only when one is used. */
+@import './fonts/fonts.css';
 :root {
   --paper: #f7f4ec;
   --paper-raised: #fffdf8;

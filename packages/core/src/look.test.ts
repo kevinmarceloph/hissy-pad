@@ -62,12 +62,16 @@ describe('themes', () => {
 
 describe('the font a phone started with', () => {
   it('is the serif until the phone says otherwise, and for a font it does not know', async () => {
-    const { bootFont, setBootFont } = await import('./look')
+    const { bootFont, phoneFonts, setBootFont } = await import('./look')
     expect(bootFont().key).toBe('serif')
     setBootFont('typewriter')
     expect(bootFont().ios).toBe('American Typewriter')
     setBootFont('comic')
     expect(bootFont().key).toBe('serif')
+    // A font the phone's build does not have (kept by a build that had it, say) is the serif.
+    setBootFont('duo')
+    expect(bootFont().key).toBe('serif')
+    expect(phoneFonts().map((f) => f.key)).toEqual(['serif', 'sans', 'typewriter', 'mono'])
     setBootFont(null)
   })
 })
