@@ -4,11 +4,10 @@
 // dialog asks the top bar for it, the way the Mac app's menus do (the 'hissypad:menu'
 // event, app/TopBar.tsx), since the dialogs live there.
 import { useState, type ReactNode } from 'react'
-import { SITE as SITE_URL } from '@hissypad/core'
-import { cmdClearWelcome, cmdFullRefresh, logEnabled, suggestOpen, SYNC_PRICE, telegramReady, usePad, useSuggest, useWelcome, welcomeLeft } from '@hissypad/state'
+import { COLOR_THEMES, FONTS, SITE as SITE_URL, type SchemeChoice } from '@hissypad/core'
+import { cmdClearWelcome, cmdFullRefresh, logEnabled, setThemeChoice, suggestOpen, SYNC_PRICE, telegramReady, usePad, useSuggest, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
-import { setTheme, useTheme, type Theme } from '../app/theme'
 import { isMacApp } from '../platform/os'
 import { BuildLine } from './BuildLine'
 import { PADDLE_KEYS } from '../platform/paddle'
@@ -23,7 +22,7 @@ const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, {
 // 2026-12-01, not a screen: what is here is Deleted, the lines Delete took); `onClose` goes back to where Settings was
 // opened from.
 export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => void; onFresh: () => void; onClose: () => void }) {
-  const theme = useTheme((s) => s.theme)
+  const theme = useThemeChoice()
   const here = isMacApp() ? 'this Mac' : 'this browser'
   const who = usePad((s) => s.session?.user.email ?? null)
   const signedIn = usePad((s) => s.session !== null)
@@ -83,12 +82,49 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {welcome > 0 && row('Clear the welcome', 'Removes the sample lines you have not changed, and the Someday pad. What you typed stays', clearWelcome)}
         {row('Day start and chimes', 'Hours: the hour a day starts at, and the minutes past each hour it chimes', () => ask('hours'))}
         {row('Fresh start…', 'Pick what stays in the open pad; the rest moves to a new pad', onFresh, empty)}
+      </>)}
+      {group('Theme', <>
+        <div className="settings-row settings-pick">
+          <span className="settings-text">
+            <span className="settings-label">Colors</span>
+            <span className="settings-says">The page, the ink and the one accent. Each has a light and a dark side</span>
+          </span>
+          <div className="theme-picks" role="radiogroup" aria-label="Colors">
+            {COLOR_THEMES.map((t) => (
+              <label key={t.key} className="theme-pick">
+                <input type="radio" className="sr-only" name="theme-colors" checked={theme.colors === t.key} onChange={() => setThemeChoice({ colors: t.key })} />
+                <span className="theme-swatch" aria-hidden="true">
+                  {([t.light, t.dark] as const).map((c, i) => (
+                    <span key={i} style={{ background: c.paper, color: c.ink }}>
+                      a<i style={{ background: c.accent }} />
+                    </span>
+                  ))}
+                </span>
+                <span className="theme-name">{t.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="settings-row settings-pick">
+          <span className="settings-text">
+            <span className="settings-label">Font</span>
+            <span className="settings-says">What every line is written in. All four are on {here === 'this Mac' ? 'this Mac' : 'the device'} already</span>
+          </span>
+          <div className="theme-picks" role="radiogroup" aria-label="Font">
+            {FONTS.map((f) => (
+              <label key={f.key} className="theme-pick font-pick">
+                <input type="radio" className="sr-only" name="theme-font" checked={theme.font === f.key} onChange={() => setThemeChoice({ font: f.key })} />
+                <span className="theme-name" style={{ fontFamily: f.web }}>{f.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
         <label className="settings-row">
           <span className="settings-text">
-            <span className="settings-label">Theme</span>
-            <span className="settings-says">Paper by day, ink by night, or as the system has it</span>
+            <span className="settings-label">Light or dark</span>
+            <span className="settings-says">The light side by day, the dark by night, or as the system has it</span>
           </span>
-          <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} aria-label="Theme">
+          <select value={theme.scheme} onChange={(e) => setThemeChoice({ scheme: e.target.value as SchemeChoice })} aria-label="Light or dark">
             <option value="system">System</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>

@@ -1,30 +1,72 @@
-// The web's paper-and-ink tokens, for React Native. Charter ships on iOS; Android falls
-// back to its serif.
-import { Platform, StatusBar, useColorScheme } from 'react-native'
-import { LINE_NATIVE, PAPER_DARK, PAPER_LIGHT, TEXT_SIZE } from '@hissypad/core'
+// The web's paper-and-ink tokens, for React Native, in the theme this phone was left in
+// (core/look.ts has the choices, state's `useThemeChoice` the choice; Settings sets it).
+import { Appearance, Platform, StatusBar, useColorScheme } from 'react-native'
+import { LINE_NATIVE, TEXT_SIZE, COLOR_THEMES, fontChoice, mixColors, setBootFont, type ColorKey, type ThemeChoice, type ThemeColors } from '@hissypad/core'
+import { initThemeChoice, setThemeChoice, useThemeChoice } from '@hissypad/state'
 
-export const serif = Platform.select({ ios: 'Charter', android: 'serif', default: 'serif' })
+// The choice is kept where it can be read at once, before a style is made (expo-sqlite's
+// key-value store; AsyncStorage answers too late). A build without it draws the default.
+interface Kept {
+  getItemSync(key: string): string | null
+  setItemSync(key: string, value: string): void
+  removeItemSync(key: string): void
+}
+let kept: Kept | null = null
+try {
+  kept = (require('expo-sqlite/kv-store') as { default: Kept }).default
+} catch { /* the default look */ }
+initThemeChoice({
+  get: (k) => kept?.getItemSync(k) ?? null,
+  set: (k, v) => (v === null ? kept?.removeItemSync(k) : kept?.setItemSync(k, v)),
+})
+
+// Light or dark: the system's own switch is told, so everything that asks the device (the
+// status bar, the keyboard, the shared screens, a category's ink) follows the choice.
+function applyScheme(scheme: ThemeChoice['scheme']) {
+  try {
+    Appearance.setColorScheme(scheme === 'system' ? 'unspecified' : scheme)
+  } catch { /* the device's own */ }
+}
+const boot = useThemeChoice.getState()
+applyScheme(boot.scheme)
+
+// The font is the one the app started with: every style sheet is made once, from these two
+// names, so a change of font is kept and then the app starts again (`pickFont`). `serif` is
+// named for the only font there was.
+export const FONT = boot.font
+setBootFont(FONT)
+const face = fontChoice(FONT)
+export const serif = Platform.select({ ios: face.ios, android: face.android, default: 'serif' })
 export const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 
-// The paper and the inks are the shared set (core/look.ts); the rest is the pad's own.
-const light = {
-  ...PAPER_LIGHT,
-  accentFaint: '#f4eae4',
-  link: '#2a5a8a',
-  markHl: '#e4c3b6', // ==highlight==: the accent at 26% on paper, as on the web
-  codeBg: '#e8e5dd', // `code`: ink at 7% on paper
+export function pickScheme(scheme: ThemeChoice['scheme']) {
+  setThemeChoice({ scheme })
+  applyScheme(scheme)
 }
-const dark: typeof light = {
-  ...PAPER_DARK,
-  accentFaint: '#2a221e',
-  link: '#8fb4d8',
-  markHl: '#52332a',
-  codeBg: '#2a2825',
+export function pickColors(colors: ColorKey) {
+  setThemeChoice({ colors })
 }
-export type Theme = typeof light
+// Answers whether the app has to start again for it.
+export function pickFont(font: ThemeChoice['font']): boolean {
+  setThemeChoice({ font })
+  return font !== FONT
+}
+
+// The paper and the inks are the shared set (core/look.ts); the rest is the pad's own, mixed
+// from them as the web's stylesheet mixes its own.
+const from = (c: ThemeColors) => ({
+  ...c,
+  accentFaint: mixColors(c.accent, c.paper, 0.05),
+  markHl: mixColors(c.accent, c.paper, 0.26), // ==highlight==
+  codeBg: mixColors(c.ink, c.paper, 0.07), // `code`
+})
+export type Theme = ReturnType<typeof from>
+const themes = Object.fromEntries(COLOR_THEMES.map((t) => [t.key, { light: from(t.light), dark: from(t.dark) }])) as Record<ColorKey, { light: Theme; dark: Theme }>
 
 export function useTheme(): Theme {
-  return useColorScheme() === 'dark' ? dark : light
+  const colors = useThemeChoice((c) => c.colors)
+  const dark = useColorScheme() === 'dark'
+  return (themes[colors] ?? themes.paper)[dark ? 'dark' : 'light']
 }
 
 // One set of sizes with the web and the shared screens: core/look.ts.

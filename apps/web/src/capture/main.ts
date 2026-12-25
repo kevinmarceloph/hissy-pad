@@ -7,14 +7,12 @@ import { captureBody, cardUrl, CAPTURE_SIZE, CAPTURE_WINDOW, ownWindow, readShar
 import { leaveIfMoved } from '../platform/moved'
 import { setReportsOn, startReports } from '../platform/report'
 import '../styles.css'
+import { drawStoredTheme } from '../platform/look'
 
 startReports('capture')
 
 // The theme picked in the app's menu (TopBar.tsx).
-try {
-  const theme = localStorage.getItem('hissypad.theme')
-  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
-} catch { /* the device's own */ }
+drawStoredTheme()
 
 const root = document.getElementById('capture')!
 // The Chrome extension's window: it takes the bookmarklet's window's name, which stays

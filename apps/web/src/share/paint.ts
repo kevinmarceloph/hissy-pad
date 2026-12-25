@@ -27,8 +27,17 @@ function colors(): PaperColors {
   }
 }
 
+// The page's font: the theme's, when one is picked (--font), as the pad draws its lines.
+function pageFont(): string {
+  try {
+    return getComputedStyle(document.documentElement).getPropertyValue('--font').trim() || SERIF
+  } catch {
+    return SERIF
+  }
+}
+
 function setFont(ctx: Ctx, f: Font) {
-  ctx.font = `${f.italic ? 'italic ' : ''}${f.bold ? '700 ' : ''}${f.size}px ${f.mono ? MONO : SERIF}`
+  ctx.font = `${f.italic ? 'italic ' : ''}${f.bold ? '700 ' : ''}${f.size}px ${f.mono ? MONO : pageFont()}`
   if ('letterSpacing' in ctx) (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${f.spacing}px`
 }
 

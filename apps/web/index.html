@@ -48,6 +48,15 @@
         try {
           var theme = localStorage.getItem('hissypad.theme')
           if (!lander && (theme === 'light' || theme === 'dark')) root.dataset.theme = theme
+          // The colors and the font picked in Settings, as the app kept them (platform/look.ts).
+          var css = localStorage.getItem('hissypad.theme.css')
+          if (!lander && css) {
+            var style = document.createElement('style')
+            style.id = 'hissypad-theme'
+            style.textContent = css
+            document.head.appendChild(style)
+            root.dataset.colors = ''
+          }
         } catch (e) { /* the system's */ }
       })()
     </script>

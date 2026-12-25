@@ -1,24 +1,21 @@
-// The theme picked in Settings: the system's, light or dark. Kept per device, and read by
-// the capture page too (src/capture/main.ts). The top bar applies it; Settings sets it.
-import { create } from 'zustand'
+// The theme picked in Settings: a color combination, a font, and the system's scheme,
+// light or dark (the choices are core's, the choice state's `useThemeChoice`). Kept per
+// device. The top bar applies it; Settings sets it. The pages that are not the app read
+// what is kept here (platform/look.ts).
+import { themeCss, type ThemeChoice } from '@hissypad/core'
+import { initThemeChoice } from '@hissypad/state'
+import { CSS_KEY, drawTheme } from '../platform/look'
 
-export type Theme = 'system' | 'light' | 'dark'
+initThemeChoice({
+  get: (k) => localStorage.getItem(k),
+  set: (k, v) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)),
+})
 
-function readTheme(): Theme {
+export function applyTheme(choice: ThemeChoice) {
+  const css = themeCss(choice)
+  drawTheme(choice.scheme, css)
   try {
-    const t = localStorage.getItem('hissypad.theme')
-    return t === 'light' || t === 'dark' ? t : 'system'
-  } catch {
-    return 'system'
-  }
-}
-
-export function applyTheme(t: Theme) {
-  document.documentElement.dataset.theme = t === 'system' ? '' : t
-}
-
-export const useTheme = create<{ theme: Theme }>(() => ({ theme: readTheme() }))
-
-export function setTheme(theme: Theme) {
-  useTheme.setState({ theme })
+    if (css) localStorage.setItem(CSS_KEY, css)
+    else localStorage.removeItem(CSS_KEY)
+  } catch { /* per-device */ }
 }

@@ -8,11 +8,9 @@ import { supabase } from '../platform/supabase'
 import { ago, billingSaid, day, matching, providerSaid, readAccounts, syncSaid, totals, totalsSaid, type Account, type Accounts } from './accounts'
 import { feedbackHead, readFeedback, replyTo, type Feedback } from './feedback'
 import '../styles.css'
+import { drawStoredTheme } from '../platform/look'
 
-try {
-  const theme = localStorage.getItem('hissypad.theme')
-  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
-} catch { /* the device's own */ }
+drawStoredTheme()
 
 const root = document.getElementById('admin')!
 

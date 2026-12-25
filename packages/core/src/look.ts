@@ -45,3 +45,175 @@ export const PAPER_DARK: PaperColors = {
   accent: '#e0755a',
   accentSoft: '#3a2a26',
 }
+
+// Themes (Kevin, 2026-12-25): a color combination, each with a light and a dark half, and
+// a font. Paper and the serif are the look the app always had, and the default. A theme is
+// a key here, never a hex kept anywhere else: the web writes the colors over its
+// stylesheet's (`themeCss`), and the shared screens and the phone read `themeColors`.
+// Each has one accent, used where the hand is, and nothing rests on it alone.
+export interface ThemeColors extends PaperColors {
+  link: string
+}
+export type ColorKey = 'paper' | 'kraft' | 'slate' | 'moss' | 'rose' | 'chalk'
+export interface ColorTheme {
+  key: ColorKey
+  name: string
+  light: ThemeColors
+  dark: ThemeColors
+}
+
+type Rgb = [number, number, number]
+const toLinear = (hex: string): Rgb =>
+  [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }) as Rgb
+const toHex = (rgb: Rgb) =>
+  '#' + rgb.map((c) => {
+    const s = c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055
+    return Math.round(Math.min(1, Math.max(0, s)) * 255).toString(16).padStart(2, '0')
+  }).join('')
+const toOklab = ([r, g, b]: Rgb): Rgb => {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+const fromOklab = ([L, a, b]: Rgb): Rgb => {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ]
+}
+// One color at `part` (0 to 1) on another, mixed as the stylesheet's color-mix(in oklab)
+// does, so the phone's tints are the web's.
+export function mixColors(color: string, on: string, part: number): string {
+  const a = toOklab(toLinear(color))
+  const b = toOklab(toLinear(on))
+  return toHex(fromOklab([0, 1, 2].map((i) => a[i]! * part + b[i]! * (1 - part)) as Rgb))
+}
+// How far apart two colors are in lightness, as WCAG counts it: 1 (the same) to 21.
+export function contrastOf(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, b] = toLinear(hex)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+type Inks = Omit<ThemeColors, 'accentSoft'>
+const withSoft = (c: Inks): ThemeColors => ({ ...c, accentSoft: mixColors(c.accent, c.paper, 0.12) })
+
+export const COLOR_THEMES: ColorTheme[] = [
+  { key: 'paper', name: 'Paper', light: { ...PAPER_LIGHT, link: '#2a5a8a' }, dark: { ...PAPER_DARK, link: '#8fb4d8' } },
+  {
+    // Brown wrapping paper, a pen of dark teal.
+    key: 'kraft',
+    name: 'Kraft',
+    light: withSoft({ paper: '#f1e7d3', paperRaised: '#faf3e4', ink: '#2a2115', inkSoft: '#55483a', inkMute: '#857662', rule: '#d9ccb2', accent: '#1c6670', link: '#2a5a8a' }),
+    dark: withSoft({ paper: '#1f1b15', paperRaised: '#29241c', ink: '#eadfc9', inkSoft: '#c9bda6', inkMute: '#887c69', rule: '#3d362b', accent: '#5fb8c2', link: '#8fb4d8' }),
+  },
+  {
+    // Cool grey, blue ink.
+    key: 'slate',
+    name: 'Slate',
+    light: withSoft({ paper: '#f0f2f5', paperRaised: '#fbfcfd', ink: '#1a1d21', inkSoft: '#444a52', inkMute: '#7a828c', rule: '#d3d8de', accent: '#2c5aa0', link: '#2c5aa0' }),
+    dark: withSoft({ paper: '#17191c', paperRaised: '#1f2226', ink: '#e4e7eb', inkSoft: '#bfc5cc', inkMute: '#7b838c', rule: '#33383e', accent: '#7ba7e6', link: '#8fb4d8' }),
+  },
+  {
+    // A green-grey page, a green pencil.
+    key: 'moss',
+    name: 'Moss',
+    light: withSoft({ paper: '#f0f2e8', paperRaised: '#fafbf4', ink: '#1c1f18', inkSoft: '#474b40', inkMute: '#7c8274', rule: '#d3d8c6', accent: '#3a6635', link: '#2a5a8a' }),
+    dark: withSoft({ paper: '#181a16', paperRaised: '#20231d', ink: '#e5e8dc', inkSoft: '#c2c6b7', inkMute: '#7e8375', rule: '#353930', accent: '#8fbf7f', link: '#8fb4d8' }),
+  },
+  {
+    // A blush page, plum ink.
+    key: 'rose',
+    name: 'Rose',
+    light: withSoft({ paper: '#f7efee', paperRaised: '#fffaf9', ink: '#211a1b', inkSoft: '#4f4446', inkMute: '#8a7c7e', rule: '#ddd0d0', accent: '#982c5b', link: '#2a5a8a' }),
+    dark: withSoft({ paper: '#1c1819', paperRaised: '#262021', ink: '#ece2e3', inkSoft: '#cbbfc1', inkMute: '#877b7d', rule: '#3b3334', accent: '#e07fa6', link: '#8fb4d8' }),
+  },
+  {
+    // White and black with no tint, violet where the hand is.
+    key: 'chalk',
+    name: 'Chalk',
+    light: withSoft({ paper: '#f8f8f8', paperRaised: '#ffffff', ink: '#171717', inkSoft: '#454545', inkMute: '#808080', rule: '#dadada', accent: '#6a3cc0', link: '#2a5a8a' }),
+    dark: withSoft({ paper: '#161616', paperRaised: '#1f1f1f', ink: '#ededed', inkSoft: '#c4c4c4', inkMute: '#808080', rule: '#363636', accent: '#a78bfa', link: '#8fb4d8' }),
+  },
+]
+
+// The fonts: every one is on the device already, so nothing is fetched and the app draws
+// offline with no flash. Typewriter is the proportional kind where the device has one
+// (American Typewriter on Apple's) and a Courier elsewhere; Mono is the system's
+// fixed-width face.
+export type FontKey = 'serif' | 'sans' | 'typewriter' | 'mono'
+export interface FontChoice {
+  key: FontKey
+  name: string
+  web: string // a CSS font stack
+  ios: string
+  android: string
+}
+export const FONTS: FontChoice[] = [
+  { key: 'serif', name: 'Serif', web: "Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif", ios: 'Charter', android: 'serif' },
+  { key: 'sans', name: 'Sans', web: "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif", ios: 'System', android: 'sans-serif' },
+  { key: 'typewriter', name: 'Typewriter', web: "'American Typewriter', 'Courier Prime', 'Courier New', Courier, monospace", ios: 'American Typewriter', android: 'serif-monospace' },
+  { key: 'mono', name: 'Mono', web: "ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace", ios: 'Menlo', android: 'monospace' },
+]
+
+export type SchemeChoice = 'system' | 'light' | 'dark'
+export interface ThemeChoice {
+  colors: ColorKey
+  font: FontKey
+  scheme: SchemeChoice
+}
+export const DEFAULT_THEME: ThemeChoice = { colors: 'paper', font: 'serif', scheme: 'system' }
+
+// What a device kept, read back: anything it does not know is the default, so a build
+// from before a theme was added draws Paper for it and keeps nothing wrong.
+export function parseThemeChoice(colors: string | null, font: string | null, scheme: string | null): ThemeChoice {
+  return {
+    colors: COLOR_THEMES.find((t) => t.key === colors)?.key ?? DEFAULT_THEME.colors,
+    font: FONTS.find((f) => f.key === font)?.key ?? DEFAULT_THEME.font,
+    scheme: scheme === 'light' || scheme === 'dark' ? scheme : 'system',
+  }
+}
+export const colorTheme = (key: ColorKey): ColorTheme => COLOR_THEMES.find((t) => t.key === key) ?? COLOR_THEMES[0]!
+export const themeColors = (key: ColorKey, dark: boolean): ThemeColors => colorTheme(key)[dark ? 'dark' : 'light']
+export const fontChoice = (key: FontKey): FontChoice => FONTS.find((f) => f.key === key) ?? FONTS[0]!
+
+// A phone's styles are made once, as the app starts, so its font is the one the device kept
+// when it started: the phone's theme reads its storage first and leaves the key here for
+// the shared screens (packages/ui), which cannot read that storage themselves. A change of
+// font there is a restart.
+export function setBootFont(key: string | null) {
+  ;(globalThis as { hissypadFont?: string | null }).hissypadFont = key
+}
+export const bootFont = (): FontChoice =>
+  fontChoice(parseThemeChoice(null, (globalThis as { hissypadFont?: string | null }).hissypadFont ?? null, null).font)
+
+// The web's stylesheet has Paper and the serif. Any other choice is these rules over it:
+// the same three blocks (light, the device's dark, the Dark choice), on a root that has
+// `data-colors`, which outranks the stylesheet's own wherever the two are in the page.
+// Nothing for the default.
+export function themeCss(choice: Pick<ThemeChoice, 'colors' | 'font'>): string {
+  if (choice.colors === DEFAULT_THEME.colors && choice.font === DEFAULT_THEME.font) return ''
+  const t = colorTheme(choice.colors)
+  const vars = (c: ThemeColors, scheme: 'light' | 'dark') =>
+    `--paper:${c.paper};--paper-raised:${c.paperRaised};--ink:${c.ink};--ink-soft:${c.inkSoft};--ink-mute:${c.inkMute};--rule:${c.rule};--accent:${c.accent};--link:${c.link};background-color:${c.paper};color-scheme:${scheme};`
+  return (
+    `:root[data-colors]{--font:${fontChoice(choice.font).web};${vars(t.light, 'light')}}` +
+    `@media (prefers-color-scheme:dark){:root[data-colors]:not([data-theme='light']){${vars(t.dark, 'dark')}}}` +
+    `:root[data-colors][data-theme='dark']{${vars(t.dark, 'dark')}}`
+  )
+}
