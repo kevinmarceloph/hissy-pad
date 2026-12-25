@@ -126,7 +126,7 @@ describe('lines crossed out during an hour', () => {
 describe("an hour's current item", () => {
   const H = '2026-11-24T14'
   it('is its first line left to do, and says how many are left', () => {
-    const all = table(row('a', H, true), { ...row('b', H), divider: true }, row('c', H), row('d', H), row('e', '2026-11-24T15'))
+    const all = table(row('a', H, true), row('c', H), row('d', H), row('e', '2026-11-24T15'))
     expect(slotCurrent(all, H)).toMatchObject({ line: { id: 'c' }, left: 2 })
     expect(slotCurrent(all, '2026-11-24T15')).toMatchObject({ line: { id: 'e' }, left: 1 })
   })
@@ -152,8 +152,6 @@ describe('an hour as a pad of its own', () => {
     expect(slotProgress(one, H)).toMatchObject({ top: { id: 'a' }, more: 0, count: { done: 0, open: 1 } })
     const many = table(row('a', H), under('a1', 'a', { done: true }), row('b', H, true), row('c', H, true))
     expect(slotProgress(many, H)).toMatchObject({ top: { id: 'a' }, more: 2, count: { done: 2, open: 1 } })
-    // A divider is not an item: never the top, never counted.
-    expect(slotProgress(table({ ...row('0', H), divider: true }, row('a', H), row('b', H)), H)).toMatchObject({ top: { id: 'a' }, more: 1 })
     // A line under another line of the same hour is listed under it, not counted beside it.
     expect(slotProgress(table(row('a', H), under('a1', 'a', { slot: H, done: true })), H).count).toEqual({ done: 0, open: 1 })
     expect(slotProgress(table(), H)).toEqual({ top: undefined, more: 0, count: { done: 0, open: 0 } })
@@ -617,9 +615,8 @@ describe('the card of an open hour', () => {
     expect(said(mark(rows, 'b2', { done: true }))).toEqual(['b:first', 'b1:mid', 'b2:last'])
   })
 
-  it('passes over dividers, cancelled and archived lines, and is nothing when all is done', () => {
-    let rows = pad('rule\ngone\ndropped\nlast')
-    rows = mark(rows, 'rule', { divider: true })
+  it('passes over cancelled and archived lines, and is nothing when all is done', () => {
+    let rows = pad('gone\ndropped\nlast')
     rows = mark(rows, 'dropped', { done: true, cancelled: true })
     expect(said(rows, new Set([idOf(rows, 'gone')]))).toEqual(['last:only'])
     expect(said(mark(rows, 'last', { done: true }), new Set([idOf(rows, 'gone')]))).toEqual([])

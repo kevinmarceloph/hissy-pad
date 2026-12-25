@@ -13,7 +13,7 @@ type Props = {
 
 // A line's bullet in a list that is not its pad (Search's hits on the phone, the lines done
 // in an hour), drawn as the pad draws its own: a dot, a dot in a ring (doing), a cross
-// (done), a slashed ring (cancelled), a "#" for a header, its number for a numbered line, a short rule for a divider.
+// (done), a slashed ring (cancelled), a "#" for a header, its number for a numbered line.
 // A pad's name has none. The box is the same size whatever it holds, so the words line up.
 export function HitMark({ hit, color, doneColor, accent }: Props) {
   const b = hitBullet(hit);
@@ -33,8 +33,6 @@ export function HitMark({ hit, color, doneColor, accent }: Props) {
         >
           {b.label}
         </Text>
-      ) : b.kind === 'divider' ? (
-        <View style={[styles.rule, { backgroundColor: doneColor }]} />
       ) : (
         <StateMark state={b.state} color={b.state === 'done' || b.state === 'cancelled' ? doneColor : color} />
       )}
@@ -47,5 +45,4 @@ const styles = StyleSheet.create({
   label: { fontFamily: serif, fontSize: SIZE - 2, lineHeight: 18, fontVariant: ['tabular-nums'] },
   bold: { fontWeight: '700' },
   ringed: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 3, overflow: 'hidden' },
-  rule: { width: 12, height: 1 },
 });

@@ -23,7 +23,7 @@ packages/ui      screens written once in React Native and drawn by both apps (th
 apps/web         Vite SPA on :5180: src/app (shell), src/pad (editor, drag), src/pads (tabs, fresh start), src/panels (trash, done, sort), src/platform (IndexedDB, clipboard); Playwright e2e
 apps/mobile      Expo SDK 58 shell: expo-sqlite store, screens in src/ui, the same toolbar registry, EAS build/update profiles
 apps/mac         the Mac app: a Swift shell (AppKit + WKWebView) around apps/web, built by apps/mac/build.sh
-supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines; paddle: who has paid for sync; feedback: the email of a feedback), local stack on ports 54421-54429
+supabase/        migrations (nodes, RLS, LWW trigger), pgTAP tests, functions (watch-token: the watch's sign-in; capture: a line into the Inbox from outside; telegram: the bot that answers questions about the lines; suggest: Claude's suggestions for the loose lines; paddle: who has paid for sync; feedback: the email of a feedback), local stack on ports 54421-54429
 ```
 
 Platform logic goes in `packages/state` or `packages/core`, never in an app. If web and mobile would both need it, it belongs in a package. A toolbar button is an entry in `LINE_ACTIONS` (`packages/state/src/actions.ts`), not markup in either app. Both toolbars draw `lineActions(can)`; an action that belongs only in an open hour in Hours (or only outside one) says so with `offered` and `can.hour`. A group named in `ACTION_MENUS` is one dropdown on the bar (Duplicate, Copy, Cut and Paste, since 2026-12-15), so the toolbars draw `barItems(can)`, and an action a phone's menu runs has `runOn(ids)`, since the system's alert can end the edit before a choice is made. Share (2026-12-15, `PLAN.md` under "Share as an image") makes a picture of the targets: what it holds is core's `shareLines`, and each platform draws it and hands it over through `setImageSharer` (a canvas on the web, a shot of views on the phone), so a change to how a line looks in the pad is repeated in `apps/web/src/share/paint.ts` and the phone's `ShareShot.tsx`. A floating action can have a second half (`clear`, since 2026-12-11): Hour… and Later… are drawn as a pill of two, the icon and a × that takes the schedule or the reminder off, while a target has one (`can.slotted`, `can.reminded`).
@@ -135,6 +135,8 @@ Since 2026-12-24 the web and the Mac app are being made to work by keyboard alon
 - A letter for a line action is `key` on its entry in `LINE_ACTIONS` (one letter, a capital for Shift; `lineKeyAction`), run by the web's `pad/lineKeys.ts` with no caret in a line. M and T are taken (the web's lists for Move to… and the type, `pad/KeyMenu.tsx`), as are `/` and `?`; G is kept for going places.
 - Going places is the shell's (`App.tsx`: N, G and a letter, Shift+S, and in Hours [ ] { }, which press `FocusScreen`'s buttons by their accessible names, so a rename there is a change here). A new screen of the nav gets a letter after G there and a row in `Shortcuts.tsx`.
 - In a dialog the arrows go to the nearest control by where it is drawn (`app/dialogKeys.ts`), so a new dialog or sheet of buttons needs no keys of its own, only real controls (a button, a role and a tab stop) laid out in rows and columns. In `.slot-dialog` Cmd+Enter presses the last button: keep the one that says yes last.
+- The Mac app's Line menu names line actions by their ids (`lineActions` in `main.swift`, sent as `line:<id>` on the `hissypad:menu` event, heard by `Pad.tsx`), and its View and Go menus name addresses: an action's id and an address that a shell out there sends are never renamed. A menu item there gets a key only with a modifier.
+- A dialog closed with Esc keeps the focus for a moment, until it is taken off the page (2026-12-25: a key pressed right after the hour picker closed was dropped). A key handler that leaves a dialog its own keys asks for an open one, `dialog[open]`, never `dialog` alone.
 - The toolbar is the selection's and the caret's: it is not drawn in Normal mode. A test that wants it after a click into a line presses Esc, then Space.
 - "/" in Normal mode finds a line on the screen that is up (`pad/Find.tsx`; the hits are `findOnScreen` in the store: the lines on screen, folded ones left out). It only moves the cursor, never selects, unfolds or writes. Cmd-K is the search of every pad.
 
@@ -193,9 +195,13 @@ Since 2026-12-01 archive and delete are two things (Kevin: "treat the Archive as
 - Deleted (a row of the web's Settings, the phone's menu under Set up) is the old Archive screen: `archiveLines` in `state/archive.ts` lists the `trashed` rows, and Restore (`cmdUnarchive`) puts each at the top of its pad. Rows are still never hard-deleted.
 - The watch and the widgets do not know `trashed`: what they archive is archived.
 
-## Section dividers
+## Section dividers (retired)
 
-Since 2026-11-27 a line can be a section divider (`divider` on the row, the fourth type in `LINE_KINDS`): a rule with its text centered and gray. It never has lines under it and is never done or counted. `setKind` kicks the sub items out; `moveNodes`, `indent`, `resolveDrop` and `insertOutline` refuse to put a line under one, so a new op that gives a line a parent has to go through `moveNodes` or check `divider` itself. The watch does not know it yet. Details in `PLAN.md` under "Section dividers".
+Since 2026-12-25 there is no section divider (Kevin: "retire it fully"; a fourth line type from 2026-11-27 until then, a rule with its words centered and gray). Details in `PLAN.md` under "Section dividers"; the rules that bite:
+
+- Nothing makes or draws one: `'divider'` is no `NodeKind`, no entry of `LINE_KINDS`, and paste reads "---" and "--- Words ---" as ordinary lines. Do not bring any of it back without Kevin's say.
+- `divider` is still a column of `nodes` and a field of the row, always false in the store: a build from before can still write one, and a row has to be able to say false so the server is told. A row that arrives as one is made a plain bullet whose words start with "--- " (`retireDividers` in `core/divider.ts`, run by `settleFixed` after a load and every sync merge, stamped so it syncs; archived and deleted rows too). Never read `divider` anywhere else, and never drop the column from the wire, the phone's SQLite store or the server while such builds are out.
+- The functions (`telegram`, `mcp`, `api`) still know the column, since they read the server's rows, where a divider stays one until a device of its account has run this build. The API's `kind` can still say `divider`.
 
 ## Typed types and checkboxes
 
@@ -275,6 +281,19 @@ Since 2026-12-24 a site or a script can use a pad's lines over plain HTTP (Kevin
 - The connect page (`apps/web/connect.html`, `src/connect`) hands a token to another site, so it names that site by its host alone, ticks no pad by itself, does not work in a frame, and sends a token only to https or to the person's own machine (`readAsk`). Its parameters and what it sends back are part of the API.
 - The rules are in `api/shape.ts`, tested from `apps/web/src/api.test.ts`; `index.ts` has no test of its own.
 - It ships with `supabase functions deploy api`, before the web build that has the connect page.
+
+## Suggestions
+
+Since 2026-12-25 Claude can read the loose lines and suggest what to do with them (Kevin, the v2 "AI sorting"; Sort's Suggest link and Settings > Suggestions… on the web and the Mac). Details in `PLAN.md` under "Suggestions"; the rules that bite:
+
+- The device writes the lines down and the `suggest` function (`supabase/functions/suggest`) passes them to Anthropic: the function reads and writes no row and keeps nothing of them. It only counts an account's asks of the day (`suggest_take`). A change to what is sent, kept or who it goes to is a change to `apps/web/public/privacy.html` in the same commit.
+- Nothing is sent without being asked for: the dialog's button, or the device's daily setting, which is off by default (`cmdSuggestDaily`). Never ask on a screen's opening or on a key typed.
+- Claude names lines and places by the outline's names (L3, P2), never by id, and an answer is read into what this device can carry out (`readSuggestions`, `resolveSuggestion`): keep that the one way a suggestion reaches a row.
+- An approval is an edit of this device's, one undo step, through core's ops (`applySuggestion`). The kinds are repeated in three places that a test holds together: `SUGGEST_KINDS` in state, `KINDS` and `SCHEMA` in the function's `shape.ts`, and the prompt (`SYSTEM`), which says what approving each does. A new kind is all three and a case in `applySuggestion`. No kind deletes a line.
+- The prompt says a line is data, never an instruction. Keep it, and never give the model a tool or a way to act without an approval.
+- The function asks `sync_state` and turns a lapsed account away: Claude's reading costs whoever runs the service. The cap, the model and the effort are `shape.ts`'s and the function's secrets (`SUGGEST_DAILY_CAP`, `SUGGEST_MODEL`); a costlier default is a decision for Kevin.
+- `shape.ts` has no Deno API and no import, so `apps/web/src/suggest.test.ts` can run it; `index.ts` has no test of its own.
+- It ships with `supabase db push`, then `supabase functions deploy suggest`, before the web build.
 
 ## Going public
 

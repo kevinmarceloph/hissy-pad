@@ -258,7 +258,7 @@ export function slotCounts(all: Rows): Record<string, SlotCount> {
   const out: Record<string, SlotCount> = {}
   for (const id in all) {
     const r = all[id]!
-    if (r.slot === null || isBlank(r) || r.pad || r.divider) continue
+    if (r.slot === null || isBlank(r) || r.pad) continue
     for (const key of slotHours(r.slot)) {
       const c = (out[key] ??= { done: 0, open: 0 })
       if (r.done) c.done++
@@ -277,7 +277,7 @@ export function slotsPlanned(all: Rows): ReadonlySet<string> {
     const out = new Set<string>()
     for (const id in all) {
       const r = all[id]!
-      if (r.slot === null || r.trashed || isBlank(r) || r.pad || r.divider) continue
+      if (r.slot === null || r.trashed || isBlank(r) || r.pad) continue
       for (const key of slotHours(r.slot)) out.add(key)
     }
     return out
@@ -293,7 +293,7 @@ export function slotsOpen(all: Rows): ReadonlySet<string> {
     const out = new Set<string>()
     for (const id in all) {
       const r = all[id]!
-      if (r.slot === null || r.done || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
+      if (r.slot === null || r.done || r.deletedAt !== null || isBlank(r) || r.pad) continue
       for (const key of slotHours(r.slot)) out.add(key)
     }
     return out
@@ -309,7 +309,7 @@ export function slotsUndone(all: Rows): ReadonlySet<string> {
     const out = new Set<string>()
     for (const id in all) {
       const r = all[id]!
-      if (r.slot === null || r.done || r.doing || r.deletedAt !== null || isBlank(r) || r.pad || r.divider) continue
+      if (r.slot === null || r.done || r.doing || r.deletedAt !== null || isBlank(r) || r.pad) continue
       for (const key of slotHours(r.slot)) out.add(key)
     }
     return out
@@ -803,15 +803,15 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
 // What an hour's row shows: the line on top of its list, and how many more of its own
 // lines follow it (the row says "+2"). Only the lines put in the hour count; what is under
 // them is theirs (Kevin, 2026-11-25: a few items picked for the hour). An archived line
-// counts where it was; a divider is not an item and is never the top.
+// counts where it was.
 export function slotProgress(all: Rows, slot: string): { top: NodeRow | undefined; more: number; count: SlotCount } {
-  const tops = slotTops(all, slot).filter((r) => !r.divider)
+  const tops = slotTops(all, slot)
   const done = tops.filter((r) => r.done).length
   return { top: tops[0], more: Math.max(0, tops.length - 1), count: { done, open: tops.length - done } }
 }
 
 // The hour's current item, as the open hour draws its card (hourCard): the first of its own
-// lines that is not done, a divider or archived. `left` is how many such lines it has, the
+// lines that is not done or archived. `left` is how many such lines it has, the
 // current one among them. The Mac app's sidebar says it without opening the hour.
 export function slotCurrent(all: Rows, slot: string): { line: NodeRow | undefined; left: number } {
   const open = slotOpenTops(all, slot)
@@ -823,7 +823,7 @@ export function slotCurrent(all: Rows, slot: string): { line: NodeRow | undefine
 export function slotOpenTops(all: Rows, slot: string): NodeRow[] {
   return rowsByOutline(all, `slotOpenTops ${slot}`, () => {
     const { archived } = slotShown(all, slot)
-    return slotTops(all, slot).filter((r) => !r.divider && !r.done && r.deletedAt === null && !archived.has(r.id))
+    return slotTops(all, slot).filter((r) => !r.done && r.deletedAt === null && !archived.has(r.id))
   })
 }
 
@@ -944,7 +944,7 @@ export function todayKey(now: Date = new Date()): string {
 }
 
 // The current item of an open hour is drawn as a card (Kevin, 2026-12-01, rounds 5 and 6):
-// the first top-level line that is not done, with what is shown under it. A divider, a done
+// the first top-level line that is not done, with what is shown under it. A done
 // or cancelled line and an archived one (`skip`) are never it, so an hour with everything
 // done has no card. Given the lines as drawn, top down, with their depths: where each of the
 // card's lines sits in it.
@@ -953,7 +953,7 @@ export function hourCard(visible: readonly { id: string; depth: number }[], rows
   const out = new Map<string, CardPlace>()
   const at = visible.findIndex(({ id, depth }) => {
     const r = rows[id]
-    return depth === 0 && r !== undefined && !r.done && !r.divider && !skip?.has(id)
+    return depth === 0 && r !== undefined && !r.done && !skip?.has(id)
   })
   if (at < 0) return out
   let end = at + 1

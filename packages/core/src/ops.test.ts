@@ -126,15 +126,6 @@ describe('text, done, collapse', () => {
     expect(sharedState(rows, [a, c])).toBe('open')
   })
 
-  it('a divider is never cancelled', () => {
-    const ctx = testCtx()
-    let rows = pad(OUTLINE, ctx)
-    const a = idOf(rows, 'A')
-    rows = setKind(rows, ctx, [a], 'divider')
-    expect(toggleCancelled(rows, ctx, [a])[a]).toMatchObject({ done: false, cancelled: false })
-    expect(setState(rows, ctx, [a], 'cancelled')[a]).toMatchObject({ done: false, cancelled: false })
-  })
-
   it('sharedState is the state every line has, or null for a mixed set', () => {
     const ctx = testCtx()
     let rows = pad(OUTLINE, ctx)
@@ -369,11 +360,6 @@ describe('mergeIntoPrev', () => {
     expect(mergeIntoPrev(rows, ctx, idOf(rows, 'B'))).toBeNull()
   })
 
-  it('refuses a node with children under a divider', () => {
-    const ctx = testCtx()
-    const rows = pad('--- Part\nB\n  B1', ctx)
-    expect(mergeIntoPrev(rows, ctx, idOf(rows, 'B'))).toBeNull()
-  })
 })
 
 describe('sweepDone', () => {
@@ -632,7 +618,6 @@ describe('a type typed in front of a line', () => {
     expect(kindOf(box[id]!)).toBe('checkbox')
     expect(kindOf(setKind(box, testCtx(), [id], 'header')[id]!)).toBe('header')
     expect(setKind(box, testCtx(), [id], 'header')[id]!.checkbox).toBe(false)
-    expect(setKind(setKind(rows, testCtx(), [id], 'divider'), testCtx(), [id], 'checkbox')[id]).toMatchObject({ divider: false, checkbox: true })
   })
 })
 

@@ -2,7 +2,7 @@
 // since 2026-11-29, not a pad: every line given to the day. Today and Later were pad rows
 // once: a pad row of either name is legacy, out of sight, and what is under it goes to the root.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createFakeRemote, createPad, insertAt, laterOrder, listPads, shape, slotKey, testCtx, todayKey, type NodeRow } from '@hissypad/core'
+import { createFakeRemote, createPad, insertAt, laterOrder, listPads, normalizeRow, shape, slotKey, testCtx, todayKey, type NodeRow } from '@hissypad/core'
 import { resetStore, tableShape } from './testing'
 import { configureLocalStore, dayNow, inboxShelf, isFirstRun, loadPad, openPad, openToday, closeToday, PAD_KEY, TODAY_TAB, todayShown, usePad } from './store'
 import { cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, padList, placeList } from './pads'
@@ -92,6 +92,35 @@ describe('fixed tabs', () => {
     expect(all().l).toMatchObject({ parentId: null })
     expect(all().p!.deletedAt).not.toBeNull()
     stopSync()
+  })
+
+  it('a section divider that arrives by sync becomes a bullet that starts with "--- ", and the server is told', async () => {
+    const remote = createFakeRemote()
+    const row = (r: Partial<NodeRow> & { id: string }): NodeRow => normalizeRow({ parentId: null, rank: 'a0', text: '', updatedAt: new Date(Date.now() - 60_000).toISOString(), deletedAt: null, ...r })
+    remote.rows.set('d', { row: row({ id: 'd', text: 'Ideas', divider: true, rank: 'b00' }), syncedAt: new Date(1_700_000_000_000).toISOString() })
+    remote.rows.set('e', { row: row({ id: 'e', text: '', divider: true, rank: 'b01' }), syncedAt: new Date(1_700_000_000_001).toISOString() })
+    startSync(remote)
+    await flush(60)
+    expect(all().d).toMatchObject({ text: '--- Ideas', divider: false, parentId: null, rank: 'b00' })
+    expect(all().e).toMatchObject({ text: '---', divider: false })
+    expect(remote.rows.get('d')!.row).toMatchObject({ text: '--- Ideas', divider: false })
+    stopSync()
+  })
+
+  it('a section divider kept on this device from before becomes a bullet when the app loads, and waits to be sent', async () => {
+    const ctx = testCtx()
+    let rows = insertAt({}, ctx, { parentId: null, afterId: null }, 'Ideas').rows
+    const id = Object.keys(rows)[0]!
+    rows = { [id]: { ...rows[id]!, divider: true } }
+    const mem = createMemoryStore(Object.values(rows))
+    configureLocalStore(mem)
+    usePad.setState({ all: {}, rows: {}, padId: null, load: 'loading', past: [], future: [] })
+    await loadPad()
+    await flush()
+    expect(shape(usePad.getState().rows)).toBe('--- Ideas')
+    expect(all()[id]).toMatchObject({ divider: false, text: '--- Ideas' })
+    expect(await mem.dirtyIds()).toContain(id)
+    expect(usePad.getState().past).toEqual([])
   })
 
   it('a first visit puts the welcome lines in the Inbox, with one pad beside it and a line each in Today, this hour and Later', async () => {

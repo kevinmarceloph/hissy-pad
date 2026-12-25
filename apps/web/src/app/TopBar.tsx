@@ -13,6 +13,7 @@ import { ShortcutsDialog } from './Shortcuts'
 import { CaptureDialog } from './Capture'
 import { TelegramDialog } from './Telegram'
 import { FeedbackDialog } from './Feedback'
+import { SuggestDialog } from './Suggest'
 import { DevicesDialog, LeftDialog } from './Devices'
 import { ConnectDialog } from './Connect'
 import { BillingDialog } from './Billing'
@@ -107,6 +108,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const [hoursSettings, setHoursSettings] = useState(false)
   const [telegram, setTelegram] = useState(false)
   const [feedback, setFeedback] = useState(false)
+  // Suggestions: of what Sort is on, or of the Inbox (Settings' row).
+  const [suggest, setSuggest] = useState<'sort' | 'inbox' | null>(null)
   const [devices, setDevices] = useState(false)
   const [connectAi, setConnectAi] = useState(false)
   const [billing, setBilling] = useState(false)
@@ -136,6 +139,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       else if (what === 'delete-account') deleteAccountDialog.current?.showModal()
       else if (what === 'telegram') setTelegram(true)
       else if (what === 'feedback') setFeedback(true)
+      else if (what === 'suggest') setSuggest('inbox')
+      else if (what === 'suggest-sort') setSuggest('sort')
       else if (what === 'devices') setDevices(true)
       else if (what === 'connect') setConnectAi(true)
       else if (what === 'sync') setBilling(true)
@@ -250,6 +255,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => { setAssign(null); resumeEditing() }} />
       {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}
       {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
+      {suggest && <SuggestDialog where={suggest} onClose={() => setSuggest(null)} />}
       {devices && <DevicesDialog onClose={() => setDevices(false)} />}
       <LeftDialog onSignIn={() => signInDialog.current?.showModal()} />
       {connectAi && <ConnectDialog onClose={() => setConnectAi(false)} />}

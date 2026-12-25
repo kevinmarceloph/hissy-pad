@@ -387,7 +387,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
     </View>
   );
   // (A template is no card: Future's Recurring lines do not count.)
-  const sortable = usePad((s) => (todayShown(s) || laterShown(s)) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.divider && !r.repeat && r.text.trim() !== ''));
+  const sortable = usePad((s) => (todayShown(s) || laterShown(s)) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.repeat && r.text.trim() !== ''));
   const notes = (
     <>
           {archived > 0 && (

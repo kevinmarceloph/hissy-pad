@@ -251,9 +251,8 @@ export function SelectionBar() {
   const first = rows[ids[0]!]
   const current = first ? kindOf(first) : 'plain'
   const counted = countOf(selection, rows)
-  // Nothing counted: blank lines, or section dividers (which are not items either).
-  const dividers = n > 0 && selection.every((id) => rows[id]?.divider)
-  const label = n === 0 ? 'Editing' : counted > 0 ? lineCount(counted) : dividers ? (n === 1 ? 'Divider' : 'Dividers') : n === 1 ? 'Blank line' : 'Blank lines'
+  // Nothing counted: blank lines.
+  const label = n === 0 ? 'Editing' : counted > 0 ? lineCount(counted) : n === 1 ? 'Blank line' : 'Blank lines'
   // Cancelled is a way of being done: the Done side lights for it, drawn as its mark, and a
   // click on it makes the lines plainly done (More, Cancelled sets it).
   const shared = sharedState(rows, ids)

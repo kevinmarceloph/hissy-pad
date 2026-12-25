@@ -41,7 +41,7 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
       [['H'], 'Hour…: give them a day, an hour or a repeat'],
       [['L'], 'Later…: a reminder'],
       [['M'], 'Move to… a pad: type to narrow the list, Enter moves'],
-      [['T'], 'The line\'s type: bullet, header, numbered, checkbox, divider'],
+      [['T'], 'The line\'s type: bullet, header, numbered, checkbox'],
       [['F'], 'Focus: these lines alone on the screen'],
       [['S'], 'Share as an image'],
       [[['O'], ['Shift', 'O']], 'A new line below, or above'],
