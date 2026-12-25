@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FOREVER, idOf, moveNodes, parseRepeat, shape } from '@hissypad/core'
-import { cmdComeBack, cmdPickBoomerang, deliverBoomerangs, setBoomerangPickerOpener, stopBoomerangTimer, targetDue } from './boomerang'
+import { cmdRemindNow, cmdPickBoomerang, deliverBoomerangs, setBoomerangPickerOpener, stopBoomerangTimer, targetDue } from './boomerang'
 import { cmdMoveToPad, cmdNewPad } from './pads'
 import { cmdToggleDone } from './commands'
 import { undo } from './history'
@@ -135,7 +135,7 @@ describe('recurring items', () => {
     cmdMoveToPad(work)
     expect([all()[t]!.parentId, all()[t]!.due, repeatOf(t)?.role]).toEqual([work, FOREVER, 'template'])
     // A reminder for now, or none, leaves it a template.
-    expect(cmdComeBack([t])).toBe(0)
+    expect(cmdRemindNow([t])).toBe(0)
     expect(repeatOf(t)?.role).toBe('template')
     // Under another line it is no template.
     applyAll((rows, ctx) => moveNodes(rows, ctx, [t], { parentId: id('B'), afterId: null }))

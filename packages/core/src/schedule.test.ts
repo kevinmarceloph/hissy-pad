@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { hideScheduled, isScheduled, overdueHours, scheduleHead, scheduledCount, staleHead, unscheduledCount, upcomingHead } from './schedule'
+import { hideScheduled, isScheduled, overdueHours, scheduledCount, unscheduledCount } from './schedule'
 import { dedent, insertAt, moveNodes, remove, setDone, setSlot } from './ops'
-import { buildIndex, childrenOf, flatten } from './tree'
+import { buildIndex, childrenOf } from './tree'
 import { createPad } from './pads'
 import { dayKey, scopeSlot, unscopeSlot } from './slot'
 import { changedRows } from './sync/store'
@@ -153,88 +153,6 @@ describe('the order of the day\'s view', () => {
     // The sub item has an hour and is still under its line, not in the section.
     expect(view(rows)).toBe('a b w@08')
     expect(scopeSlot(rows, KEY).rows[sub.newId]!.parentId).toBe(id('a'))
-  })
-})
-
-describe('scheduleHead', () => {
-  it('is the first scheduled top-level row of the view, or null', () => {
-    const { rows, id } = table('a b@09 c@10')
-    const shown = scopeSlot(rows, KEY).rows
-    expect(scheduleHead(flatten(buildIndex(shown), true), shown, KEY)).toBe(id('b'))
-    // The part with the hours starts with it; the day's own part has none.
-    const part = scopeSlot(rows, dayKey(DAY, 0, 'scheduled')).rows
-    expect(scheduleHead(flatten(buildIndex(part), true), part, dayKey(DAY, 0, 'scheduled'))).toBe(id('b'))
-    const own = scopeSlot(rows, dayKey(DAY, 0, 'own')).rows
-    expect(scheduleHead(flatten(buildIndex(own), true), own, dayKey(DAY, 0, 'own'))).toBeNull()
-    const none = table('a b')
-    const plain = scopeSlot(none.rows, KEY).rows
-    expect(scheduleHead(flatten(buildIndex(plain), true), plain, KEY)).toBeNull()
-    // No day on screen, or an hour's key: no heading.
-    expect(scheduleHead(flatten(buildIndex(shown), true), shown, null)).toBeNull()
-    expect(scheduleHead(flatten(buildIndex(shown), true), shown, `${DAY}T09`)).toBeNull()
-  })
-
-  it('skips a scheduled line that sits under another line', () => {
-    const { ctx, rows: base, id } = table('a b@10')
-    const sub = insertAt(base, ctx, { parentId: id('a'), afterId: null }, 'sub')
-    const rows = patch(sub.rows, sub.newId, { slot: `${DAY}T09` })
-    const shown = scopeSlot(rows, KEY).rows
-    expect(scheduleHead(flatten(buildIndex(shown), false), shown, KEY)).toBe(id('b'))
-  })
-})
-
-describe('upcomingHead', () => {
-  it('is the first top-level row of the view given to a later day, or null', () => {
-    const { rows: base, id } = table('a b@09 c d')
-    const rows = patch(patch(base, id('c'), { slot: '2026-11-29' }), id('d'), { slot: '2026-11-28T10' })
-    const shown = scopeSlot(rows, KEY).rows
-    const flat = flatten(buildIndex(shown), true)
-    // d is for the day before c's, so it is listed first.
-    expect(upcomingHead(flat, shown, KEY)).toBe(id('d'))
-    expect(scheduleHead(flat, shown, KEY)).toBe(id('b'))
-    // Its own part starts with it; the other parts have none.
-    const key = (part: 'own' | 'scheduled' | 'upcoming') => dayKey(DAY, 0, part)
-    const heads = (['own', 'scheduled', 'upcoming'] as const).map((part) => {
-      const rs = scopeSlot(rows, key(part)).rows
-      return upcomingHead(flatten(buildIndex(rs), true), rs, key(part))
-    })
-    expect(heads).toEqual([null, null, id('d')])
-    // None to come, no day on screen, or an hour's key: no heading.
-    const plain = scopeSlot(base, KEY).rows
-    expect(upcomingHead(flatten(buildIndex(plain), true), plain, KEY)).toBeNull()
-    expect(upcomingHead(flat, shown, null)).toBeNull()
-    expect(upcomingHead(flat, shown, `${DAY}T09`)).toBeNull()
-  })
-
-  it('skips a line to come that sits under another line', () => {
-    const { ctx, rows: base, id } = table('a b')
-    const sub = insertAt(base, ctx, { parentId: id('a'), afterId: null }, 'sub')
-    const rows = patch(patch(sub.rows, sub.newId, { slot: '2026-11-28' }), id('b'), { slot: '2026-11-30' })
-    const shown = scopeSlot(rows, KEY).rows
-    expect(upcomingHead(flatten(buildIndex(shown), false), shown, KEY)).toBe(id('b'))
-  })
-})
-
-describe('staleHead', () => {
-  it('lists the late lines after the day\'s list: its own and the ones with an hour', () => {
-    const { rows: base, id } = table('a old b@09 late c')
-    // `old` was given to the day before; `late` to an hour of it.
-    const rows = patch(patch(base, id('old'), { slot: '2026-11-26' }), id('late'), { slot: '2026-11-25T10' })
-    expect(view(rows)).toBe('a c b@09 old late@10')
-    const shown = scopeSlot(rows, KEY).rows
-    const flat = flatten(buildIndex(shown), true)
-    expect(staleHead(flat, shown, KEY)).toBe(id('old'))
-    expect(scheduleHead(flat, shown, KEY)).toBe(id('b'))
-    // Unscheduled has it too; the part with the hours does not.
-    const own = scopeSlot(rows, dayKey(DAY, 0, 'own')).rows
-    expect(staleHead(flatten(buildIndex(own), true), own, dayKey(DAY, 0, 'own'))).toBe(id('old'))
-    const hours = scopeSlot(rows, dayKey(DAY, 0, 'scheduled')).rows
-    expect(staleHead(flatten(buildIndex(hours), true), hours, dayKey(DAY, 0, 'scheduled'))).toBeNull()
-    // Nothing late, no day, or an hour's key: no heading.
-    const plain = scopeSlot(base, KEY).rows
-    expect(staleHead(flatten(buildIndex(plain), true), plain, KEY)).toBeNull()
-    expect(staleHead(flat, shown, null)).toBeNull()
-    expect(staleHead(flat, shown, `${DAY}T09`)).toBeNull()
   })
 })
 

@@ -85,7 +85,6 @@ export const AllPadsIcon = () => (
   </Icon>
 )
 export const PlusIcon = () => <Icon d="M10 4v12M4 10h12" />
-export const MenuIcon = () => <Icon d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
 // Future: a calendar page, rings at the top.
 export const CalendarIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /></Icon>
 
