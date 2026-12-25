@@ -7,7 +7,7 @@ import { undo } from './history'
 import { cmdNewPad } from './pads'
 import {
   cmdSuggest, cmdSuggestApprove, cmdSuggestDaily, cmdSuggestDismiss, cmdSuggestSay, loadSuggest, readSuggestions, setSuggestDaily, suggestLines, suggestOpen, suggestOutline, suggestSource,
-  suggestTarget, SUGGEST_MAX_LINES, SUGGEST_NOTHING, SUGGEST_SIGN_IN, useSuggest, type Suggestion,
+  suggestTarget, SUGGEST_MAX_CHARS, SUGGEST_MAX_LINES, SUGGEST_NOTHING, SUGGEST_SIGN_IN, useSuggest, type Suggestion,
 } from './suggest'
 
 const all = () => usePad.getState().all
@@ -57,6 +57,18 @@ describe('what Claude is shown', () => {
       const o = suggestOutline(all(), suggestSource('inbox').ids)
       expect([o.shown, o.left]).toEqual([SUGGEST_MAX_LINES, 5])
     })
+  })
+
+  it('cuts a pad of long lines to what the function takes, and says how many did not fit', async () => {
+    const long = 'a long line with a link https://example.com/'.padEnd(320, 'x')
+    resetStore(Array.from({ length: 380 }, (_, n) => `${n} ${long}`).join('\n'))
+    await loadPad()
+    const o = suggestOutline(all(), suggestSource('inbox').ids)
+    expect(o.lines.length).toBeLessThanOrEqual(SUGGEST_MAX_CHARS + 400)
+    expect(o.shown).toBeGreaterThan(100)
+    expect(o.shown + o.left).toBe(380)
+    expect(o.left).toBeGreaterThan(0)
+    expect(o.lines.split('\n').length).toBe(o.shown)
   })
 
   it('with Sort it is what Sort deals of the pad that is open', () => {

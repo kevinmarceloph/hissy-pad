@@ -48,6 +48,11 @@ export interface SuggestSaid { who: 'me' | 'claude'; text: string }
 export const SUGGEST_MAX_LINES = 400   // lines of an outline, sub items counted
 export const SUGGEST_MAX_DEPTH = 3     // levels under a top-level line
 const LINE_CUT = 300                   // characters of one line's words
+// Characters of the outline and of the list of places: under what the function takes
+// (MAX_OUTLINE and MAX_PADS in its shape.ts, which a test holds these to), so a long pad is
+// cut here, and said to be, and never refused there.
+export const SUGGEST_MAX_CHARS = 56_000
+export const SUGGEST_MAX_PAD_CHARS = 7_500
 
 export interface SuggestOutline {
   lines: string                      // the outline
@@ -72,7 +77,9 @@ export function suggestOutline(all: Rows, ids: readonly string[]): SuggestOutlin
   const refs: Record<string, string> = {}
   const out: string[] = []
   let n = 0
+  let size = 0
   let shown = 0
+  const full = () => n >= SUGGEST_MAX_LINES || size >= SUGGEST_MAX_CHARS
   const fits = (r: Rows[string] | undefined): r is Rows[string] => isLive(r) && !r.repeat && !isPadNode(r)
   const say = (r: Rows[string], depth: number, top: boolean) => {
     const name = `L${++n}`
@@ -84,23 +91,30 @@ export function suggestOutline(all: Rows, ids: readonly string[]): SuggestOutlin
     else if (r.doing) has.push('being done')
     if (r.slot) has.push(`scheduled ${slotWords(r.slot)}`)
     if (r.due) has.push(`in Later until ${r.due}`)
-    out.push(`${'  '.repeat(depth)}${name} ${cut(r.text) || '(no words)'}${has.length ? ` [${has.join('; ')}]` : ''}`)
+    const line = `${'  '.repeat(depth)}${name} ${cut(r.text) || '(no words)'}${has.length ? ` [${has.join('; ')}]` : ''}`
+    out.push(line)
+    size += line.length + 1
     if (depth >= SUGGEST_MAX_DEPTH) return
     for (const c of childrenOf(index, r.id)) {
-      if (n >= SUGGEST_MAX_LINES) return
+      if (full()) return
       if (fits(c) && (c.text.trim() !== '' || childrenOf(index, c.id).length > 0)) say(c, depth + 1, false)
     }
   }
   const tops = ids.map((id) => all[id]).filter(fits)
   for (const r of tops) {
-    if (n >= SUGGEST_MAX_LINES) break
+    if (full()) break
     say(r, 0, true)
     shown++
   }
   const places: Record<string, Place> = {}
-  const pads = placeList(all).map((p, i) => {
+  const pads: string[] = []
+  let padSize = 0
+  placeList(all).forEach((p, i) => {
+    const line = `P${i} ${cut(p.label)}`
+    if (padSize + line.length + 1 > SUGGEST_MAX_PAD_CHARS) return
+    padSize += line.length + 1
     places[`P${i}`] = { padId: p.padId, subId: p.subId }
-    return `P${i} ${p.label}`
+    pads.push(line)
   })
   return { lines: out.join('\n'), pads: pads.join('\n'), refs, places, shown, left: tops.length - shown }
 }

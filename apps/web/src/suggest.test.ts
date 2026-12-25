@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SUGGEST_KINDS } from '@hissypad/state'
-import { KINDS, MAX_OUTLINE, MAX_SUGGESTIONS, MAX_TURNS, readAnswer, readAsk, SCHEMA, SYSTEM, userTurn, type Ask } from '../../../supabase/functions/suggest/shape'
+import { SUGGEST_KINDS, SUGGEST_MAX_CHARS, SUGGEST_MAX_PAD_CHARS } from '@hissypad/state'
+import { KINDS, MAX_OUTLINE, MAX_PADS, MAX_SUGGESTIONS, MAX_TURNS, readAnswer, readAsk, SCHEMA, SYSTEM, userTurn, type Ask } from '../../../supabase/functions/suggest/shape'
 
 // The suggest function (supabase/functions/suggest) runs on Deno and has no test runner of
 // its own: its rules are in shape.ts, which has nothing of Deno's in it, and are held here.
@@ -43,6 +43,12 @@ describe('suggest: what Claude is told', () => {
     const again = userTurn(readAsk(ask({ said: [{ who: 'me', text: 'Not today' }, { who: 'claude', text: 'When, then?' }, { who: 'me', text: 'Monday' }], last: [sug({ state: 'dismissed' })] })) as Ask)
     expect(again).toContain('<conversation>\nPerson: Not today\nYou: When, then?\nPerson: Monday\n</conversation>')
     expect(again).toContain('"state":"dismissed"')
+  })
+
+  it('takes whatever the app writes down: the app cuts an outline before the function would refuse it', () => {
+    // The app can pass its cap by one line's length (a line is at most ~400 characters).
+    expect(SUGGEST_MAX_CHARS + 1_000).toBeLessThanOrEqual(MAX_OUTLINE)
+    expect(SUGGEST_MAX_PAD_CHARS).toBeLessThanOrEqual(MAX_PADS)
   })
 
   it('names every kind the app can carry out, and the app knows every kind it names', () => {
