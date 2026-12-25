@@ -259,7 +259,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
         <PullIndicator list={list} onRefresh={pulled} />
         <View style={styles.main} onLayout={column.onLayout}>
         <View style={[styles.main, column.list]}>
-        <ScrollView ref={list} role="main" refreshControl={refreshControl} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
+        <ScrollView ref={list} role={MAIN} refreshControl={refreshControl} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
           {behind && firstBehind && behind.count > 0 && (
             <Tap
               aria-label={`${behind.count} open ${behind.count === 1 ? 'line' : 'lines'} in earlier hours today. Go to ${hourLabel(firstBehind.hour)}`}
@@ -421,7 +421,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
       <View style={styles.column}>
         <View style={styles.top}>
           {brand}
-          <View style={[styles.head, brand ? styles.headRight : null]}>
+          <View style={[styles.head, brand ? styles.headRight : styles.headFlush]}>
             <View style={styles.when}>
               <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }, brand ? styles.right : null]}>
                 {name}
@@ -441,7 +441,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
         <View testID="today-notes" style={styles.notes}>{notes}</View>
         <View style={styles.main} onLayout={column.onLayout}>
           <View style={[styles.main, column.list]}>
-          <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
+          <ScrollView ref={list} role={MAIN} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
             {on === 'today' ? <TodayLines /> : <LaterLines part={on} />}
           </ScrollView>
           </View>
@@ -496,6 +496,10 @@ function Plus({ color, size }: { color: string; size: number }) {
 // The phone's pad keeps its floating buttons 12pt from the edge, 8 under 380pt wide.
 const FLOAT_RIGHT = Platform.OS === 'web' ? 0 : -(GUTTER - (Dimensions.get('window').width < 380 ? 8 : 12));
 
+// The screen's own landmark, where the host has none: the web's shell is a <main> already,
+// and two of them leave a screen reader with no one main part to go to.
+const MAIN = Platform.OS === 'web' ? undefined : 'main';
+
 const styles = StyleSheet.create({
   // The pad's own note style at the top right ("Hide archived items", "Archive N completed").
   archivedText: { fontFamily: serif, fontSize: 13 },
@@ -525,6 +529,9 @@ const styles = StyleSheet.create({
   stepButton: { width: 26, height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
   hour: { fontFamily: serif, fontSize: 30, lineHeight: 38, fontWeight: '700', fontVariant: ['tabular-nums'] },
   when: { flexShrink: 1 },
+  // Today's name has no arrow before it, so it starts where the lines' column does (the hour
+  // line's -6 is for its arrows).
+  headFlush: { marginLeft: 0 },
   // With the app's name at the left (the phone): the row holds both, and the head is at the right.
   top: { flexDirection: 'row', alignItems: 'center' },
   // The row is as tall as the first row of the host's other screens (48pt on the phone), so the
