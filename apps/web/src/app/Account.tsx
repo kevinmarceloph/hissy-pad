@@ -94,6 +94,14 @@ export function SignInDialog({ dialog }: { dialog: RefObject<HTMLDialogElement |
   }
   useEffect(() => () => { void widget.current?.then((w) => w.remove()) }, [])
 
+  // A sign-in that comes back to this page (the Mac app's hissypad://auth, from Google or an
+  // emailed link, platform/mac.ts) finds this dialog still open: nothing reloaded. It closes
+  // when the session arrives (Kevin, 2026-12-26).
+  const signedIn = usePad((s) => s.session !== null)
+  useEffect(() => {
+    if (signedIn && dialog.current?.open) dialog.current.close()
+  }, [signedIn, dialog])
+
   async function sendLink(e: FormEvent) {
     e.preventDefault()
     if (!supabase) return
