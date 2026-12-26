@@ -8,7 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
-  cleanDayStart, hoursAhead, formatChimes, formatSleep, HoursStore, parseChimes, parseSleep,
+  cleanDayStart, hoursAhead, formatChimes, formatFilledQuiet, formatSleep, HoursStore, NO_HOURS, parseChimes, parseFilledQuiet, parseSleep,
   type ChimeOutcome, type ChimeSleep, type DayKey, type HourSource, type HoursBackend,
 } from '@hissypad/core/hours';
 
@@ -91,6 +91,8 @@ const DAY_START_KEY = 'day.start';
 const CHIMES_KEY = 'chime.minutes';
 // The hours in which nothing chimes: '23-7', or '23-7 off'.
 const SLEEP_KEY = 'chime.sleep';
+// Whether an hour that has contents is left out of the chimes: 'quiet' (or no row) or 'ring'.
+const FILLED_KEY = 'chime.filled';
 // Which sections of Today are folded away (core/schedule.ts): one list for every device.
 const FOLDED_KEY = 'today.folded';
 const USER_KEY = 'sync.user';
@@ -148,15 +150,17 @@ async function open(): Promise<HoursStores> {
           resume: (minutes, sleep) => platform.resume(minutes, sleep, hourSource),
           save: (minutes) => store.putSetting(CHIMES_KEY, formatChimes(minutes), Date.now()),
           saveSleep: (sleep) => store.putSetting(SLEEP_KEY, formatSleep(sleep), Date.now()),
+          saveFilledQuiet: (quiet) => store.putSetting(FILLED_KEY, formatFilledQuiet(quiet), Date.now()),
         })
       : createStaticChimeStore();
+    filledQuiet = () => chimes.getState().filledQuiet;
     await flags.getState().load();
     // The day on the screen depends on the day start, so it is read before anything draws.
     day.getState().adoptStart(cleanDayStart(store.getSetting(DAY_START_KEY)));
     // The list of the chimes that rang is read first: taking the chimes up schedules a phone
     // again, which reads back what the schedule before it has rung since.
     await openChimeLog(store.sync, () => chimes.getState().sleep);
-    chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)), parseSleep(store.getSetting(SLEEP_KEY)));
+    chimes.getState().adopt(parseChimes(store.getSetting(CHIMES_KEY)), parseSleep(store.getSetting(SLEEP_KEY)), parseFilledQuiet(store.getSetting(FILLED_KEY)));
     // (A section folded before these rows were open is on its way to them: it stands.)
     adoptFolded(parseFolded(foldedAsked ?? store.getSetting(FOLDED_KEY)));
     // A reply typed into a chime's notification becomes a line in its hour (an hour has no
@@ -188,11 +192,14 @@ async function open(): Promise<HoursStores> {
 // What the hours hold, from the pad's rows as they are when asked: the hours with a line in
 // them, still to do or done, in any pad (nothing chimes in one), the ones with a line left
 // to do, and one hour's own lines left to do, in its order (its list on the hour). Empty
-// until the pad's rows are read, so a chime due before then rings.
+// until the pad's rows are read, so a chime due before then rings. With the setting off
+// (Kevin, 2026-12-26: "no chimes when assigned" is a toggle) no hour is said to have any, so
+// every hour chimes and none gets a list.
+let filledQuiet: () => boolean = () => true;
 const hourSource: HourSource = {
-  filled: () => slotsPlanned(usePad.getState().all),
-  open: () => slotsOpen(usePad.getState().all),
-  lines: (key) => slotOpenTops(usePad.getState().all, key).map((r) => r.text),
+  filled: () => (filledQuiet() ? slotsPlanned(usePad.getState().all) : NO_HOURS.filled()),
+  open: () => (filledQuiet() ? slotsOpen(usePad.getState().all) : NO_HOURS.open()),
+  lines: (key) => (filledQuiet() ? slotOpenTops(usePad.getState().all, key).map((r) => r.text) : []),
 };
 
 // A phone's schedule is made ahead, from the hours as they were then: when they change (a
@@ -246,7 +253,8 @@ export function followSettings(stores: Pick<HoursStores, 'store' | 'day' | 'chim
   const minutes = parseChimes(stores.store.getSetting(CHIMES_KEY));
   const sleep = parseSleep(stores.store.getSetting(SLEEP_KEY));
   const had = stores.chimes.getState();
-  if (formatChimes(minutes) !== formatChimes(had.minutes) || formatSleep(sleep) !== formatSleep(had.sleep)) had.adopt(minutes, sleep);
+  const quiet = parseFilledQuiet(stores.store.getSetting(FILLED_KEY));
+  if (formatChimes(minutes) !== formatChimes(had.minutes) || formatSleep(sleep) !== formatSleep(had.sleep) || quiet !== had.filledQuiet) had.adopt(minutes, sleep, quiet);
   if (foldedAsked === null) adoptFolded(parseFolded(stores.store.getSetting(FOLDED_KEY)));
 }
 
@@ -349,4 +357,5 @@ export function resetHours() {
   opened = null;
   ready = null;
   taken = false;
+  filledQuiet = () => true;
 }

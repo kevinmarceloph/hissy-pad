@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useStore } from 'zustand';
 
-import { CHIME_CHOICES, chimesSpoken, chimeTimes, clockLabel, hourLabel, ranDayLabel, HOURS, minuteLabel, sleepSpoken, stepSleepHour, toggleChime } from '@hissypad/core/hours';
+import { CHIME_CHOICES, chimesSpoken, chimeTimes, clockLabel, filledSpoken, hourLabel, ranDayLabel, HOURS, minuteLabel, sleepSpoken, stepSleepHour, toggleChime } from '@hissypad/core/hours';
 import { chimeLog, getChimePlatform, readChimeLog } from '@hissypad/state/hours';
 
 import { useChimes } from './provider';
@@ -23,6 +23,8 @@ export function Settings({ start, onStart }: { start: number; onStart(hour: numb
   const setChimes = useChimes((s) => s.set);
   const sleep = useChimes((s) => s.sleep);
   const setSleep = useChimes((s) => s.setSleep);
+  const filledQuiet = useChimes((s) => s.filledQuiet);
+  const setFilledQuiet = useChimes((s) => s.setFilledQuiet);
   const chimeLimit = getChimePlatform()?.limit ?? null;
   const overLimit = chimeLimit !== null && sleep.on && chimeTimes(chimes, sleep).length > chimeLimit;
   // One end of the sleeping time: the hour with a step back and a step on at its sides.
@@ -85,7 +87,7 @@ export function Settings({ start, onStart }: { start: number; onStart(hour: numb
                 {chimesSpoken(chimes)}
               </Text>
               <Text style={[styles.count, { color: theme.inkSoft }]}>
-                Minutes past every hour to chime. Pick as many as you like. An hour that already has lines in it does not chime: on the hour it lists the ones left to do instead.
+                Minutes past every hour to chime. Pick as many as you like.
                 {chimesNeedThePageOpen ? ' A browser can only chime while this page is open.' : ''}
               </Text>
               <View role="group" aria-label="Chime at" style={styles.choices}>
@@ -160,6 +162,31 @@ export function Settings({ start, onStart }: { start: number; onStart(hour: numb
                   This phone holds {chimeLimit} chimes a day. With this many, the last ones before the sleeping time are left out.
                 </Text>
               )}
+            </View>
+          )}
+          {chimesSupported && (
+            <View style={styles.setting}>
+              <Text role="heading" aria-level={2} style={[styles.settingTitle, { color: theme.ink }]}>
+                {filledSpoken(filledQuiet)}
+              </Text>
+              <Text style={[styles.count, { color: theme.inkSoft }]}>
+                {filledQuiet
+                  ? 'An hour that already has lines in it does not chime: on the hour it lists the ones left to do instead.'
+                  : 'Every hour chimes, with lines in it or not, and none lists its items on the hour.'}
+              </Text>
+              <View style={styles.choices}>
+                <Tap
+                  role="checkbox"
+                  aria-checked={filledQuiet}
+                  aria-label="No chimes in an hour with items"
+                  onPress={() => void setFilledQuiet(!filledQuiet)}
+                  style={[styles.choice, styles.sleepToggle, { borderColor: filledQuiet ? theme.ink : theme.line }, filledQuiet && { backgroundColor: theme.ink }]}
+                  activeStyle={{ borderColor: theme.ink }}>
+                  <Text style={[styles.count, { color: filledQuiet ? theme.paper : theme.ink }, filledQuiet && { fontWeight: '700' }]}>
+                    {filledQuiet ? '\u2713 On' : 'Off'}
+                  </Text>
+                </Tap>
+              </View>
             </View>
           )}
           {chimesSupported && <ChimesRung ahead={!chimesNeedThePageOpen} />}

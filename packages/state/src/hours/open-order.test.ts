@@ -124,6 +124,17 @@ describe('chimes and the hours that have contents', () => {
       usePad.setState({ all: { ...usePad.getState().all } });
       await vi.advanceTimersByTimeAsync(2500);
       expect(resumed.length).toBe(before + 2);
+
+      // With the setting off (Kevin, 2026-12-26) no hour is said to have contents, so every
+      // hour chimes and none gets a list; the phone's schedule is made again at once.
+      await stores.chimes.getState().setFilledQuiet(false);
+      expect(resumed.length).toBe(before + 3);
+      expect(resumed.at(-1)!.size).toBe(0);
+      expect(asked!.open().size).toBe(0);
+      expect(asked!.lines(chimeHourKey(soon))).toEqual([]);
+      expect(stores.store.getSetting('chime.filled')).toBe('ring');
+      await stores.chimes.getState().setFilledQuiet(true);
+      expect(resumed.at(-1)!.has(chimeHourKey(soon))).toBe(true);
       hours.resetHours();
     } finally {
       vi.useRealTimers();

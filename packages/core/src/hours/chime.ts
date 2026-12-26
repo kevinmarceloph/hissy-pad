@@ -117,6 +117,20 @@ export function chimeHourKey(at: Date): string {
   return `${dayKey(at)}T${String(at.getHours()).padStart(2, '0')}`;
 }
 
+// Whether that holds is a setting (Kevin, 2026-12-26), on unless it was turned off: with it
+// off an hour that has contents chimes like any other and gets no list of its items. The
+// settings row holds 'quiet' or 'ring'; anything else, or no row, is on.
+export function formatFilledQuiet(quiet: boolean): string {
+  return quiet ? 'quiet' : 'ring';
+}
+export function parseFilledQuiet(value: string | null | undefined): boolean {
+  return (value ?? '').trim() !== 'ring';
+}
+// The setting in a sentence: the heading over its control.
+export function filledSpoken(quiet: boolean): string {
+  return quiet ? 'Hours with items do not chime' : 'Hours with items chime too';
+}
+
 // An hour that has contents gets another notification in place of its chimes (Kevin,
 // 2026-12-13): on the hour, the items scheduled for it that are left to do. On the dot only,
 // whatever minutes the chimes are at, and only while the chimes are on and the hour is not
