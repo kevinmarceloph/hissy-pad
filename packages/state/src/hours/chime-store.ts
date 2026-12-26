@@ -9,15 +9,21 @@ export type ChimeState = {
   minutes: number[];
   // The hours in which nothing chimes.
   sleep: ChimeSleep;
+  // True while an hour that has contents is left out of the chimes (on unless turned off).
+  filledQuiet: boolean;
   // What the last change came to, or null before anything was asked.
   outcome: ChimeOutcome | null;
   // Takes the saved setting at start: no permission prompt, nothing written.
   // Without `sleep`, the sleeping time stays as it is.
-  adopt(minutes: number[], sleep?: ChimeSleep): void;
+  // Without `filledQuiet`, that stays as it is too.
+  adopt(minutes: number[], sleep?: ChimeSleep, filledQuiet?: boolean): void;
   // Changes the setting from a press. May ask the device for permission.
   set(minutes: number[]): Promise<void>;
   // Changes the sleeping time from a press: the chimes are scheduled again around it.
   setSleep(sleep: ChimeSleep): Promise<void>;
+  // Changes whether an hour that has contents is left out. Nothing is asked of the device:
+  // the chimes are taken up again the way a saved setting is.
+  setFilledQuiet(quiet: boolean): Promise<void>;
 };
 
 export type ChimeStore = StoreApi<ChimeState>;
@@ -29,6 +35,7 @@ type Options = {
   resume(minutes: number[], sleep: ChimeSleep): ChimeOutcome;
   save(minutes: number[]): Promise<void>;
   saveSleep?(sleep: ChimeSleep): Promise<void>;
+  saveFilledQuiet?(quiet: boolean): Promise<void>;
 };
 
 // The chime minutes in memory. The screen sees a change at once; if the device says no,
@@ -72,11 +79,14 @@ export function createChimeStore(options: Options): ChimeStore {
       supported: true,
       minutes: [],
       sleep: { ...SLEEP_DEFAULT },
+      filledQuiet: true,
       outcome: null,
 
-      adopt(minutes, sleep) {
+      adopt(minutes, sleep, filledQuiet) {
         const cleaned = cleanChimes(minutes);
         const quiet = sleep ? cleanSleep(sleep) : get().sleep;
+        // Set before the platform is asked: what it is told of the hours reads this.
+        if (filledQuiet !== undefined) set({ filledQuiet });
         set({ minutes: cleaned, sleep: quiet, outcome: options.resume(cleaned, quiet) });
       },
 
@@ -96,6 +106,17 @@ export function createChimeStore(options: Options): ChimeStore {
         }
         return change({ minutes: get().minutes, sleep: quiet }, save);
       },
+
+      async setFilledQuiet(quiet) {
+        if (quiet === get().filledQuiet) return;
+        set({ filledQuiet: quiet });
+        // A phone's schedule was made with the hours as they were told then: made again.
+        if (get().minutes.length > 0) {
+          const outcome = options.resume(get().minutes, get().sleep);
+          if (get().outcome !== 'denied') set({ outcome });
+        }
+        await options.saveFilledQuiet?.(quiet).catch(() => undefined);
+      },
     };
   });
 }
@@ -106,9 +127,11 @@ export function createStaticChimeStore(): ChimeStore {
     supported: false,
     minutes: [],
     sleep: { ...SLEEP_DEFAULT },
+    filledQuiet: true,
     outcome: null,
     adopt() {},
     async set() {},
     async setSleep() {},
+    async setFilledQuiet() {},
   }));
 }

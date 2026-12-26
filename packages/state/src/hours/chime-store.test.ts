@@ -113,3 +113,54 @@ describe('sleeping time', () => {
     expect(saved).toEqual([]);
   });
 });
+
+// "No chimes when assigned" is a toggle (Kevin, 2026-12-26).
+describe('whether an hour with contents is left out', () => {
+  function made() {
+    const resumed: boolean[] = [];
+    const applied: unknown[] = [];
+    const saved: boolean[] = [];
+    const chimes = createChimeStore({
+      apply: async (minutes) => {
+        applied.push(minutes);
+        return 'on';
+      },
+      // What the platform would be told of the hours reads the store as it is then.
+      resume: () => {
+        resumed.push(chimes.getState().filledQuiet);
+        return 'on';
+      },
+      save: async () => {},
+      saveFilledQuiet: async (quiet) => void saved.push(quiet),
+    });
+    return { chimes, resumed, applied, saved };
+  }
+
+  it('starts on, and is adopted with the minutes', () => {
+    const { chimes, resumed } = made();
+    expect(chimes.getState().filledQuiet).toBe(true);
+    chimes.getState().adopt([30], undefined, false);
+    expect(chimes.getState().filledQuiet).toBe(false);
+    expect(resumed).toEqual([false]);
+    chimes.getState().adopt([30]);
+    expect(chimes.getState().filledQuiet).toBe(false);
+  });
+
+  it('takes the chimes up again with the change, asking the device for nothing, then saves it', async () => {
+    const { chimes, resumed, applied, saved } = made();
+    chimes.getState().adopt([30]);
+    await chimes.getState().setFilledQuiet(false);
+    expect(resumed).toEqual([true, false]);
+    expect(applied).toEqual([]);
+    expect(saved).toEqual([false]);
+    await chimes.getState().setFilledQuiet(false);
+    expect(saved).toEqual([false]);
+  });
+
+  it('is saved with the chimes off, with nothing to take up', async () => {
+    const { chimes, resumed, saved } = made();
+    await chimes.getState().setFilledQuiet(false);
+    expect(resumed).toEqual([]);
+    expect(saved).toEqual([false]);
+  });
+});

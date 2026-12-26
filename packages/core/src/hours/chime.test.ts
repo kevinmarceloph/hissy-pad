@@ -24,6 +24,9 @@ import {
   formatSleep,
   parseSleep,
   sleepSpoken,
+  filledSpoken,
+  formatFilledQuiet,
+  parseFilledQuiet,
   stepSleepHour,
 } from './chime';
 
@@ -363,5 +366,21 @@ describe('a phone\'s schedule around the filled hours', () => {
     const filled = new Set([key(day(0, 9)), key(day(0, 16)), key(day(1, 8)), key(day(30, 8))]);
     expect(filledAhead(at(14, 25), filled)).toBe(`${key(day(0, 16))},${key(day(1, 8))}`);
     expect(filledAhead(at(14, 25), new Set())).toBe('');
+  });
+});
+
+// "No chimes when assigned" is a toggle (Kevin, 2026-12-26).
+describe('whether an hour with contents is left out', () => {
+  it('is on unless the row says ring', () => {
+    expect(parseFilledQuiet(null)).toBe(true);
+    expect(parseFilledQuiet('')).toBe(true);
+    expect(parseFilledQuiet('something else')).toBe(true);
+    expect(parseFilledQuiet(formatFilledQuiet(true))).toBe(true);
+    expect(parseFilledQuiet(formatFilledQuiet(false))).toBe(false);
+  });
+
+  it('is said in a sentence', () => {
+    expect(filledSpoken(true)).toBe('Hours with items do not chime');
+    expect(filledSpoken(false)).toBe('Hours with items chime too');
   });
 });
