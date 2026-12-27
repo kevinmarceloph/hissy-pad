@@ -270,14 +270,15 @@ export function slotCounts(all: Rows): Record<string, SlotCount> {
 
 // The hours that have something planned: a line put in the hour, still to do or crossed out
 // (Kevin, 2026-12-10: an hour whose line is done was still planned). An archived line counts,
-// as in `slotCounts`; a deleted one does not.
+// as in `slotCounts`; a deleted one does not, nor a cancelled one (Kevin, 2026-12-27: an hour
+// whose lines were all cancelled has nothing in it).
 // (Kept by the table's outline, tree.ts: words typed in a line change none of it. Shared: never changed in place.)
 export function slotsPlanned(all: Rows): ReadonlySet<string> {
   return byOutline(all, 'slotsPlanned', () => {
     const out = new Set<string>()
     for (const id in all) {
       const r = all[id]!
-      if (r.slot === null || r.trashed || isBlank(r) || r.pad) continue
+      if (r.slot === null || r.trashed || r.cancelled || isBlank(r) || r.pad) continue
       for (const key of slotHours(r.slot)) out.add(key)
     }
     return out
@@ -803,9 +804,10 @@ export function unscopeSlot(all: Rows, slot: string, view: SlotView, changed: re
 // What an hour's row shows: the line on top of its list, and how many more of its own
 // lines follow it (the row says "+2"). Only the lines put in the hour count; what is under
 // them is theirs (Kevin, 2026-11-25: a few items picked for the hour). An archived line
-// counts where it was.
+// counts where it was. A cancelled line does not (Kevin, 2026-12-27): the hour's box and row
+// say nothing of it, so an hour with only cancelled lines is drawn as an empty one.
 export function slotProgress(all: Rows, slot: string): { top: NodeRow | undefined; more: number; count: SlotCount } {
-  const tops = slotTops(all, slot)
+  const tops = slotTops(all, slot).filter((r) => !r.cancelled)
   const done = tops.filter((r) => r.done).length
   return { top: tops[0], more: Math.max(0, tops.length - 1), count: { done, open: tops.length - done } }
 }
