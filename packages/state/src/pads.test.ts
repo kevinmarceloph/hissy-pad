@@ -8,7 +8,7 @@ import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -65,6 +65,34 @@ describe('pads in the store', () => {
     expect(cmdDeleteDone()).toBe(0)
     openPad(null)
     expect(main()).toBe('A\nB\n  B1\nC')
+  })
+
+  it('the list of pads is grouped by type: Projects, Lists, Habits, and everything from before is a Project', () => {
+    const work = cmdNewPad('Work')
+    const shop = cmdNewPad('Groceries')
+    const run = cmdNewPad('Run', 'habit')
+    const trip = cmdNewPad('Trip')
+    const sections = () => padSections(tabList(usePad.getState().all)).sections.map((g) => [g.title, ...g.pads.map((p) => p.name)])
+    expect(padSections(tabList(usePad.getState().all)).fixed.map((p) => p.name)).toEqual(['Inbox'])
+    expect(sections()).toEqual([['Projects', 'Work', 'Groceries', 'Trip'], ['Habits', 'Run']])
+    cmdSetPadType(shop, 'list')
+    expect(sections()).toEqual([['Projects', 'Work', 'Trip'], ['Lists', 'Groceries'], ['Habits', 'Run']])
+    // Move to… lists the places in the same order.
+    expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox', 'Work', 'Trip', 'Groceries', 'Run'])
+    // A pad moves among its own type only.
+    expect(padMoves(tabList(usePad.getState().all), trip)).toEqual({ up: true, down: false })
+    expect(padMoves(tabList(usePad.getState().all), shop)).toEqual({ up: false, down: false })
+    expect(cmdMovePad(trip, 1)).toBe(false)
+    expect(cmdMovePad(trip, -1)).toBe(true)
+    expect(sections()[0]).toEqual(['Projects', 'Trip', 'Work'])
+    // One undo step each, and the type is a row's, so it is saved and synced.
+    undo()
+    undo()
+    expect(sections()).toEqual([['Projects', 'Work', 'Groceries', 'Trip'], ['Habits', 'Run']])
+    redo()
+    expect(usePad.getState().all[shop]!.padType).toBe('list')
+    expect(usePad.getState().all[work]!.padType).toBeNull()
+    expect(usePad.getState().all[run]!.padType).toBe('habit')
   })
 
   it('rename and delete; archiving the open pad falls back to the Inbox; undo brings it back', () => {
@@ -319,7 +347,7 @@ describe('the Today tab in the list of pads', () => {
     const work = cmdNewPad('Work')
     const ids = importOutline('w1\nw2', 'top')
     const today = () => padList(all())[0]!
-    expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null, hidden: false })
+    expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null, hidden: false, type: null })
     expect(padList(all()).map((p) => [p.name, p.fixed, p.id])).toEqual([['Today', 'Today', null], ['Inbox', 'Inbox', null], ['Later', 'Later', null], ['Work', null, work]])
     // A from the Inbox and w1 from Work are given to the day, and so is B1, a line under one
     // that is not: it is one of the day's own lines there. w2 has an hour in it.

@@ -1404,6 +1404,15 @@ dialog.create::backdrop { background: var(--paper); }
 .side-head button:hover { color: var(--ink); }
 .side-head-fold { width: 0.8rem; font-size: 0.7rem; text-align: center; letter-spacing: 0; }
 .side-pads, .side-group { display: flex; flex-direction: column; gap: 1px; }
+/* The pads under their types' headings (Projects, Lists, Habits): a quiet line of small type
+   over each group, with a little air above it. */
+.side-type { flex: none; display: flex; flex-direction: column; gap: 1px; }
+.side-type > h3 { margin: 0.55rem 0 0.1rem; padding: 0 0.5rem; font-size: 0.78rem; font-weight: 400; font-style: italic; color: var(--ink-mute); }
+.pads-page .side-type { gap: 2px; }
+.pads-page .side-type > h3 { margin: 0.9rem 0 0.2rem; padding: 0 0.6rem; font-size: 0.9rem; }
+/* The pad's sheet: its type, three choices in a row. */
+dialog.import .pad-types { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; }
+dialog.import .pad-types label { display: inline-flex; align-items: center; gap: 0.35rem; }
 /* A pad's row: the pad's button, its menu (the open pad's) and the count, which is last so
    it stays at the right edge, in one column down the list, with the menu at its left. The row
    has the look of an item, since the three are one thing to the eye. */

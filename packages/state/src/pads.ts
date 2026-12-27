@@ -2,7 +2,7 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, everythingShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
@@ -29,7 +29,9 @@ export interface SubPadItem { id: string; name: string; count: number; category:
 // `fixed`: Today and Later are views, not pads: their id is null like the Inbox's.
 export type FixedTab = FixedPad | 'Later'
 // `hidden`: the pad is left out of the lists of pads (its sheet's box; `tabList`).
-export interface PadItem { id: PadId; name: string; count: number; subs: SubPadItem[]; fixed: FixedTab | null; countShown: boolean; category: string | null; hidden: boolean }
+// `type`: a pad's type (core's padtype.ts: a Project, a List or a Habit), which the lists are
+// grouped by; null for the Inbox and the views, which have none.
+export interface PadItem { id: PadId; name: string; count: number; subs: SubPadItem[]; fixed: FixedTab | null; countShown: boolean; category: string | null; hidden: boolean; type: PadType | null }
 
 // A sub-pad's name in a list is its first line up to an em dash: what follows the dash is
 // a description, shown on the pad itself only. A line that starts with the dash keeps it all.
@@ -74,7 +76,7 @@ function makePadList(all: Rows): PadItem[] {
   const counts = padCounts(all, day)
   const index = buildIndex(all)
   const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true, day).length, category: hasLook(r) ? r.id : null }))
-  const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id !== null && hasLook(all[id]) ? id : null, hidden: id !== null && all[id]?.hidden === true })
+  const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id !== null && hasLook(all[id]) ? id : null, hidden: id !== null && all[id]?.hidden === true, type: id !== null && fixed === null ? padTypeOf(all[id]) : null })
   // Today is a view, not a pad: its id is null like the Inbox's, and `fixed` tells them
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
   // hour yet.
@@ -85,7 +87,7 @@ function makePadList(all: Rows): PadItem[] {
   // Later is a view too (core/later.ts; a tab of the Today screen, so `tabList` leaves it out): its count is its Now, the open
   // lines whose day has come.
   const now = laterNowCount(all, day)
-  fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null, hidden: false })
+  fixed.push({ id: null, name: 'Later', count: now, subs: [], fixed: 'Later', countShown: true, category: null, hidden: false, type: null })
   return [...fixed, ...listPads(all).map((r) => item(r.id, r.text || 'Untitled pad', null))]
 }
 
@@ -97,6 +99,22 @@ function makePadList(all: Rows): PadItem[] {
 // its lines are still in Today, Hours and Later, and Move to… still offers it.
 export function tabList(all: Rows, hidden: boolean = useHiddenPads.getState().shown, open: PadId = usePad.getState().padId): PadItem[] {
   return padList(all).filter((p) => p.fixed !== 'Today' && p.fixed !== 'Later' && (!p.hidden || hidden || p.id === open))
+}
+
+// A list of pads as both apps draw it (Kevin, 2026-12-27: Pad Types): the ones with no type
+// first (the Inbox), then a group for each type that has a pad in the list, in the types'
+// order, each with its heading. `tabList` already has the pads in that order.
+export interface PadSection { type: PadType; title: string; pads: PadItem[] }
+export function padSections(pads: PadItem[]): { fixed: PadItem[]; sections: PadSection[] } {
+  return { fixed: pads.filter((p) => p.type === null), sections: padTypeGroups(pads.filter((p) => p.type !== null), (p) => p.type!) }
+}
+
+// Whether a pad can go up or down a place in a list: among the pads of its type.
+export function padMoves(pads: PadItem[], padId: string): { up: boolean; down: boolean } {
+  const type = pads.find((p) => p.id === padId)?.type ?? null
+  const group = pads.filter((p) => p.type === type && p.id !== null)
+  const i = group.findIndex((p) => p.id === padId)
+  return { up: i > 0, down: i >= 0 && i < group.length - 1 }
 }
 
 // Whether the lists of pads show the hidden ones too. Per session: a reload hides them again.
@@ -203,7 +221,7 @@ export function ensureLine(): string | null {
 
 // A new pad, opened at once with its first blank line ready to type into. Returns its id. A
 // fixed pad's name opens that pad instead ('' for the Inbox, which is the root level).
-export function cmdNewPad(name: string): string {
+export function cmdNewPad(name: string, type: PadType = 'project'): string {
   const hit = isFixedName(name) ? (FIXED_PADS.find((n) => n.toLowerCase() === name.trim().toLowerCase()) ?? null) : null
   // Later was a pad once and its name is still taken: what it held is in the Inbox now.
   if (hit === 'Today' || name.trim().toLowerCase() === 'today') {
@@ -221,7 +239,7 @@ export function cmdNewPad(name: string): string {
   }
   let id = ''
   applyAll((all, ctx) => {
-    const res = createPad(all, ctx, name.trim() || 'Untitled pad')
+    const res = createPad(all, ctx, name.trim() || 'Untitled pad', type)
     id = res.padId
     return res.rows
   }, { label: 'cmdNewPad' })
@@ -269,7 +287,13 @@ export function cmdSetPadHidden(padId: string, hidden: boolean) {
   applyAll((all, ctx) => setHidden(all, ctx, padId, hidden), { label: 'cmdSetPadHidden' })
 }
 
-// Move a pad one place left or right in the switcher. Returns false at either end.
+// Make a pad a Project, a List or a Habit: it goes to the end of that group in the lists.
+export function cmdSetPadType(padId: string, type: PadType) {
+  if (isFixedPad(usePad.getState().all, padId)) return
+  applyAll((all, ctx) => setPadType(all, ctx, padId, type), { label: 'cmdSetPadType' })
+}
+
+// Move a pad one place up or down among the pads of its type. Returns false at either end.
 export function cmdMovePad(padId: string, dir: -1 | 1): boolean {
   const before = usePad.getState().all
   if (isFixedPad(before, padId)) return false

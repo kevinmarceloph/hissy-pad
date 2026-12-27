@@ -115,6 +115,15 @@ Since 2026-12-09 a pad and a category are becoming one thing (Kevin; four parts,
 - A hidden pad (`hidden` on its row, `cmdSetPadHidden`, the box on the pad's sheet) is left out of the list of pads: draw it from `tabList` (`state/pads.ts`), which keeps it while it is open or while the hidden ones are shown (`useHiddenPads`, the list's "Hidden pads" entry). `placeList` and `padList` still have it: Move to… offers it, and its lines are in Today, Hours and Later.
 - The nav is Hours, Today, +, Pads, Settings, in that order, everywhere (the web's top bar, the Mac sidebar and its rail, the phone's bottom nav) since 2026-12-09; in the open sidebar the + is no row of the nav but an icon button at the top right, left of the fold button (`.side-new`, Kevin, 2026-12-10). Search is no part of it: since 2026-12-16 it is the app's name itself, a button with a search icon after the name, wherever the name is drawn (the web's top bar and sidebar, the phone's first row through `Brand`; the sidebar's rail and a window too narrow for the name have the icon alone), and nowhere else (at the top right of Pads and in Settings before).
 
+## Pad Types
+
+Since 2026-12-27 a pad is a Project, a List or a Habit, and the lists of pads are grouped by that, in that order (Kevin; details in `PLAN.md` under "Pad Types"). The rules that bite:
+
+- The type is `padType` on the pad's row (`pad_type` on the server), null for a Project: every pad from before is one. Read it through `padTypeOf` (`core/padtype.ts`), never the column: the row keeps a word this build does not know, which is read as a Project. Set it through `setPadType` or `createPad`, never by hand: only a pad row has one, and the Inbox has none.
+- `listPads` answers by type, then by root order, so the root's order is not the list's: anything that moves a pad or reads its neighbours asks for the pads of its type (`movePad`, `padMoves`).
+- A list of pads with headings is `padSections(tabList(...))`, drawn by the web's `PadTabs` and the phone's `PadList`: a type with no pad in the list has no heading. A new type is a word in `PAD_TYPES` with its two names, and nothing else.
+- A type only groups. Anything else a type should do (a Habit that repeats, a List with its own look) is a decision for Kevin.
+
 ## Pads is a list, then a pad
 
 Since 2026-12-10 the Pads mode is two screens where there is no sidebar (Kevin: "the sidebar setup but the sidebar would take up the whole screen"; a row of tabs or chips under the title until then). Details in `PLAN.md` under "Pads is a list, then a pad"; the rules that bite:

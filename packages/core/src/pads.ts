@@ -11,6 +11,7 @@ import type { NodeRow, OpCtx, Rows } from './types'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, isBlank, isLive, topmost, type TreeIndex } from './tree'
 import { insertAt, moveNodes, remove, type Placement } from './ops'
 import { FOREVER, isAway } from './boomerang'
+import { byPadType, padTypeOf, type PadType } from './padtype'
 
 // null is the main pad (the root level).
 export type PadId = string | null
@@ -53,9 +54,10 @@ export function isPlace(all: Rows, place: Place): boolean {
   return place.subId === null || (isSubPad(all, all[place.subId]) && all[place.subId]!.parentId === place.padId)
 }
 
-// The pads other than the main one, in root order. Each pad's name is its node's text.
+// The pads other than the main one, grouped by type (padtype.ts: Projects, Lists, Habits),
+// each type's in root order. Each pad's name is its node's text.
 export function listPads(all: Rows): NodeRow[] {
-  return childrenOf(buildIndex(all), null).filter((r) => r.pad && !isLegacyPad(r))
+  return byPadType<NodeRow>(childrenOf(buildIndex(all), null).filter((r) => r.pad && !isLegacyPad(r)), padTypeOf)
 }
 
 // Today was a pad until 2026-11-29 too: it is a view of every line given to the day now
@@ -169,12 +171,26 @@ export function unscopeRow(r: NodeRow, padId: PadId): NodeRow {
   return padId !== null && r.parentId === null ? { ...r, parentId: padId } : r
 }
 
-// A new pad at the end of the root. Returns the new rows and the pad's id.
-export function createPad(all: Rows, ctx: OpCtx, name: string): { rows: Rows; padId: string } {
+// A new pad at the end of the root, so the last of its type. Returns the new rows and the
+// pad's id.
+export function createPad(all: Rows, ctx: OpCtx, name: string, type: PadType = 'project'): { rows: Rows; padId: string } {
   const last = childrenOf(buildIndex(all), null).at(-1)
   const res = insertAt(all, ctx, { parentId: null, afterId: last?.id ?? null }, name)
   const node = res.rows[res.newId]!
-  return { rows: { ...res.rows, [node.id]: { ...node, pad: true } }, padId: node.id }
+  return { rows: { ...res.rows, [node.id]: { ...node, pad: true, padType: stored(type) } }, padId: node.id }
+}
+
+// A type as the row holds it: a Project is no word at all, as every pad from before is.
+const stored = (type: PadType): string | null => (type === 'project' ? null : type)
+
+// Make a pad a Project, a List or a Habit. It goes to the end of the root, so it is the last
+// of its new group. Returns `all` itself when nothing changes.
+export function setPadType(all: Rows, ctx: OpCtx, padId: string, type: PadType): Rows {
+  const r = all[padId]
+  if (!isPadNode(r) || isLegacyPad(r) || padTypeOf(r) === type) return all
+  const last = childrenOf(buildIndex(all), null).filter((x) => x.id !== padId).at(-1)
+  const moved = moveNodes(all, ctx, [padId], { parentId: null, afterId: last?.id ?? null })
+  return { ...moved, [padId]: { ...moved[padId]!, padType: stored(type), updatedAt: ctx.now() } }
 }
 
 // Turn a line into a pad of its own: it goes to the end of the root with the flag set,
@@ -201,7 +217,7 @@ export function padToLine(all: Rows, ctx: OpCtx, padId: string, into: Place): Ro
   if (!isPadNode(all[padId]) || into.padId === padId || !isPlace(all, into)) return null
   const parentId = into.subId ?? into.padId
   const moved = moveNodes(all, ctx, [padId], { parentId, afterId: null })
-  return { ...moved, [padId]: { ...moved[padId]!, parentId, pad: false, updatedAt: ctx.now() } }
+  return { ...moved, [padId]: { ...moved[padId]!, parentId, pad: false, padType: null, updatedAt: ctx.now() } }
 }
 
 // ---- Fixed pads ----------------------------------------------------------------------
@@ -292,13 +308,14 @@ function drainLater(all: Rows, ctx: OpCtx): Rows {
   return out
 }
 
-// Move a pad one place left (-1) or right (1) among the pads. The fixed pads are always
+// Move a pad one place left (-1) or right (1) among the pads of its type (the list is
+// grouped by type, so a pad never passes one of another). The fixed pads are always
 // first and are not in this order. Only the moved pad's rank changes.
 export function movePad(all: Rows, ctx: OpCtx, padId: string, dir: -1 | 1): Rows {
   const root = childrenOf(buildIndex(all), null)
   // The fixed pads keep their places at the front of the tabs, wherever their rows sit.
   // The rows kept out of sight (the old Today and Later) are not tabs: not a step on the way.
-  const pads = root.filter((r) => r.pad && !isLegacyName(r.text))
+  const pads = root.filter((r) => r.pad && !isLegacyName(r.text) && padTypeOf(r) === padTypeOf(all[padId]))
   const i = pads.findIndex((r) => r.id === padId)
   const other = pads[i + dir]
   if (i < 0 || !other) return all
