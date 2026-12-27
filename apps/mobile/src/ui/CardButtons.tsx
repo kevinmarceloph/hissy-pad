@@ -30,7 +30,7 @@ export function CardButtons({ theme, slot, due, onHour, onBoomerang, onMove, onF
       </Pressable>
       {onMove && (
         <Pressable onPress={onMove} hitSlop={4} accessibilityRole="button" accessibilityLabel="Move to another pad or a sub-pad" style={round}>
-          <LineIcon icon="move" color={theme.inkSoft} ground={theme.paperRaised} />
+          <LineIcon icon="tag" color={theme.inkSoft} ground={theme.paperRaised} />
         </Pressable>
       )}
       {onFocus && (

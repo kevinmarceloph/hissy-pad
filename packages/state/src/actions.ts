@@ -2,7 +2,7 @@
 // buttons from LINE_ACTIONS, so a new action is one entry here plus its command, and it
 // shows up on both. Two widgets are not plain buttons and stay with each app: the line
 // type switcher (drawn after the 'mark' group) and the "Move to…" pad menu (a round button
-// with the 'move' icon, floating beside Hour… and Category…). Actions marked `more` sit in
+// with the 'tag' icon, floating beside Hour… and Category…). Actions marked `more` sit in
 // a dropdown (⋯) on both, and a group named in ACTION_MENUS (Duplicate, Copy, Cut, Paste) is
 // one dropdown on the bar: both draw `barItems(can)`. An action with an `icon` is drawn as that icon, by each app's own
 // icon set. Actions marked `floats` (Done, Hour…, Category…, Boomerang…) are not on the bar: both apps
@@ -101,7 +101,7 @@ export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'share
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'tag' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
 
 export interface LineAction {
   id: string

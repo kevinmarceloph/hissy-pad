@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
-import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged, cmdTick } from '@hissypad/state'
+import { apply, cmdAddChildOf, dayNow, heldTo, homeSaid, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged, cmdTick } from '@hissypad/state'
 import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, slotArchived, slotPast, toggleCollapsed, unread } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
@@ -64,6 +64,8 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
   const going = usePad((st) => heldTo(st, row.id))
+  // A sub item given a pad that has no icon to say it (or the Inbox): the pad's name.
+  const home = usePad((st) => (row.home ? homeSaid(st, row.id) : null))
   const laterPad = usePad((st) => (laterShown(st) && row.parentId === null ? padName(st.all, padOf(st.all, row.id)) : null))
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
@@ -300,6 +302,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
             {laterPad !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It is in ${laterPad}`}>{'\u2002'}{laterPad}</Text>}
             {repeat !== '' && <Text style={[s.slot, { color: theme.inkSoft }]}>{'\u2002'}{repeat}</Text>}
             {source !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It was in ${source}`}>{'\u2002'}{source}</Text>}
+            {home !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It is of ${home}`}>{'\u2002'}{home}</Text>}
             {folded && (
               // Nested so it sits right after the last word, wrapping with it. A nested Text
               // takes a background but no padding or radius on iOS, hence the spaces.

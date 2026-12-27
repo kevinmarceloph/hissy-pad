@@ -1,14 +1,14 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shape, idOf, listPads, setDone, setSlot } from '@hissypad/core'
+import { shape, idOf, listPads, lookKey, setDone, setSlot } from '@hissypad/core'
 import { apply, applyAll, dayNow, dayHeads, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
 import { cmdBoomerang } from './boomerang'
 import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
-import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdDedent, cmdIndent, cmdSetText, cmdSplit } from './commands'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, moveList, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -157,6 +157,59 @@ describe('pads in the store', () => {
     expect([...dayHeads()!.keys()]).toEqual([a])
     clearSelection()
     expect(shown().split('\n').map((l) => l.slice(-1))).toEqual(['B', '1', 'A'])
+  })
+
+  it('move to pad gives a sub item the pad and leaves it under its line', () => {
+    const w = cmdNewPad('Work')
+    cmdSetLook(w, { icon: '💻' })
+    openPad(null)
+    const b = idOf(usePad.getState().rows, 'B')
+    const b1 = idOf(usePad.getState().rows, 'B1')
+    select([b1], b1)
+    expect(moveList().map((p) => p.label)).toEqual(['Work'])
+    expect(cmdMoveToPad(w)).toBe(1)
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: b, home: w })
+    expect(lookKey(usePad.getState().all, b1)).toBe(w)
+    expect(heldTo(usePad.getState(), b1)).toBeNull()
+    expect(homeSaid(usePad.getState(), b1)).toBeNull() // Work has an icon to say it
+    clearSelection()
+    expect(main()).toBe('A\nB\n  B1\nC')
+    // The same pad again changes nothing; the pad shown is offered now, and takes it off.
+    select([b1], b1)
+    expect(cmdMoveToPad(w)).toBe(0)
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
+    expect(cmdMoveToPad(null)).toBe(1)
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: b, home: null })
+    undo()
+    expect(usePad.getState().all[b1]!.home).toBe(w)
+    // Its line moves as ever, and takes it along, still of its own pad.
+    const g = cmdNewPad('Garden')
+    openPad(null)
+    select([b, b1], b)
+    expect(cmdMoveToPad(g)).toBe(2)
+    clearSelection()
+    expect(usePad.getState().all[b]).toMatchObject({ parentId: g, home: null })
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: b, home: w })
+    // Garden has no icon, so a sub item given it says it in words.
+    openPad(w)
+    importOutline('w1\n\tw2', 'top')
+    const w2 = idOf(usePad.getState().rows, 'w2')
+    select([w2], w2)
+    cmdMoveToPad(g)
+    expect(homeSaid(usePad.getState(), w2)).toBe('Garden')
+    expect(usePad.getState().all[w2]!.parentId).toBe(idOf(usePad.getState().rows, 'w1'))
+  })
+
+  it('a sub item brought to the top level is of the pad it is in', () => {
+    const w = cmdNewPad('Work')
+    openPad(null)
+    const b1 = idOf(usePad.getState().rows, 'B1')
+    select([b1], b1)
+    cmdMoveToPad(w)
+    cmdDedent()
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: null, home: null })
+    undo()
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: idOf(usePad.getState().rows, 'B'), home: w })
   })
 
   it('move to pad takes the selection with subtrees to the top of the other pad', () => {

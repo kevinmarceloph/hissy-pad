@@ -3,7 +3,7 @@ import { CatMark } from './CatMark'
 import { createPortal } from 'react-dom'
 import { kindOf, sharedState, type LineState } from '@hissypad/core'
 import {
-  actionFace, barGroup, barItems, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, stopEditing, usePad, type PlaceItem,
+  actionFace, barGroup, barItems, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, moveSaid, targetsHomed, stopEditing, usePad, type PlaceItem,
   LINE_ACTIONS, LINE_KINDS, type LineAction, type LineActionGroup,
 } from '@hissypad/state'
 import { showToast } from '../app/toast'
@@ -205,7 +205,9 @@ export function SelectionBar() {
   // included); in an open hour, a day or the Archive, every pad (`moveList`).
   const later = usePad((s) => s.later)
   const everything = usePad((s) => s.everything)
-  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything])
+  // (A sub item with a pad of its own is offered the pad shown too: its way back to its line's.)
+  const homed = usePad((s) => targetsHomed(s))
+  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }, homed), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything, homed])
   const ids = selection.length > 0 ? selection : editing ? [editing.id] : []
   const can = useMemo(() => lineAbilities(rows, ids), [rows, ids])
   const ref = useRef<HTMLDivElement>(null)
@@ -235,7 +237,7 @@ export function SelectionBar() {
   const n = selection.length
   function moveTo(place: PlaceItem) {
     const moved = cmdMoveTo(place)
-    if (moved) showToast(`Moved ${lineCount(moved)} to “${place.label}”.`)
+    if (moved) showToast(moveSaid(moved, place.label))
   }
   // What an action says back: a plain line (Paste could not read the clipboard) is shown as
   // it is; anything that changed the pad also says how to undo it.
@@ -317,7 +319,7 @@ export function SelectionBar() {
             menuLabel="Move to pad"
             items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => moveTo(p) }))}
           >
-            <LineIcon icon="move" />
+            <LineIcon icon="tag" />
           </BarMenu>
         )}
         {/* Three sides, each its own button: • (open), a dot in a ring (doing), × (crossed

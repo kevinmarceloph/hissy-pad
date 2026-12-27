@@ -14,7 +14,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
 import { CancelledMark } from '@hissypad/ui'
-import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, lineAbilities, moveList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
+import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, lineAbilities, moveList, targetsHomed, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { serif, type Theme } from '../theme'
@@ -54,7 +54,9 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   // included); in an open hour, a day or the Archive, every pad (`moveList`).
   const later = usePad((s) => s.later)
   const everything = usePad((s) => s.everything)
-  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything])
+  // (A sub item with a pad of its own is offered the pad shown too: its way back to its line's.)
+  const homed = usePad((s) => targetsHomed(s))
+  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }, homed), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything, homed])
   const targets = selection.length > 0 ? selection : editing ? [editing.id] : []
   const can = useMemo(() => lineAbilities(rows, targets), [rows, selection, editing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -163,7 +165,7 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
       ))}
       {places.length > 0 && (
         <Round theme={theme} label="Move to another pad or a sub-pad" onPress={() => moveTo()}>
-          <LineIcon icon="move" color={theme.ink} ground={theme.paperRaised} />
+          <LineIcon icon="tag" color={theme.ink} ground={theme.paperRaised} />
         </Round>
       )}
       {/* Three sides, each its own button: • (open), a dot in a ring (doing), × (crossed

@@ -22,7 +22,7 @@ export function CardFab({ slot, due, onHour, onBoomerang, places, onMove, onFocu
       <button type="button" className="round" onClick={onBoomerang} title="Later: remind me now or on a later day" aria-label={due ? `In Later until ${dueWords(due)}, change` : 'Later: remind me now or on a later day'}><LineIcon icon="boomerang" /></button>
       {places.length > 0 && (
         <BarMenu className="fab-menu" below buttonClass="round" name="Move to…" title="Move to another pad or a sub-pad" menuLabel="Move to pad" items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => onMove(p) }))}>
-          <LineIcon icon="move" />
+          <LineIcon icon="tag" />
         </BarMenu>
       )}
       {onFocus && <button type="button" className="round" onClick={onFocus} title="Focus: this line and what is under it, alone on the screen" aria-label="Focus"><LineIcon icon="focus" /></button>}

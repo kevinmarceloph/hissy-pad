@@ -2,7 +2,7 @@
 // selected lines, or the line under the cursor. The letters are the registry's (`key` on
 // LINE_ACTIONS in state's actions.ts), so a letter runs what the toolbar's button runs and
 // says what it says.
-import { cmdMoveTo, cmdSetKind, lineAbilities, lineActionById, lineCount, lineKeyAction, LINE_KINDS, moveList, targets, usePad, type LineAction } from '@hissypad/state'
+import { cmdMoveTo, cmdSetKind, lineAbilities, lineActionById, lineKeyAction, moveSaid, LINE_KINDS, moveList, targets, usePad, type LineAction } from '@hissypad/state'
 import { kindOf } from '@hissypad/core'
 import { showToast } from '../app/toast'
 import { MOD } from '../platform/os'
@@ -39,7 +39,7 @@ export function moveChoices(): KeyChoice[] {
     sub: p.subId !== null,
     run: () => {
       const moved = cmdMoveTo(p)
-      if (moved) showToast(`Moved ${lineCount(moved)} to “${p.label}”.`)
+      if (moved) showToast(moveSaid(moved, p.label))
     },
   }))
 }

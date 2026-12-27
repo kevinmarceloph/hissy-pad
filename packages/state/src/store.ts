@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, keepUnread, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, keepUnread, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins, settleHomes,
   sameOutline, wordsOnly, slotArchived, keepSlotView, kindByPrefix, typedKind,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeEverything, unscopeEverything, groupSections, type EverythingView, scopeNode, scopeFocus, unscopeFocus, focusRoots, doingRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
@@ -736,6 +736,9 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
   // a drag or a paste that breaks that is put right in the same step, so one undo takes it back.
   const moved = placed(all, diff(edited))
   let nextAll = moved.length ? settlePins(edited, ctx, moved) : edited
+  // Only a sub item has a pad of its own (core's home.ts): one brought to the top level of a
+  // place is of that place, in the same step.
+  if (moved.length) nextAll = settleHomes(nextAll, ctx, moved)
   // A line typed (or made) with a pad's emoji in front goes to that pad, and one
   // with an hour in front in that hour, in the same step (moveByEmoji in core, handed in from the hours side).
   if (classifiers.size) {
@@ -916,7 +919,7 @@ async function loadPadOnce() {
 export function settleFixed() {
   const { all, padId, load } = get()
   if (load !== 'ready') return
-  const next = settleRepeats(settlePins(settleFixedPads(retireDividers(all, ctx), ctx, dayClock().day), ctx), ctx)
+  const next = settleRepeats(settleHomes(settlePins(settleFixedPads(retireDividers(all, ctx), ctx, dayClock().day), ctx), ctx), ctx)
   refreshDay()
   if (next === all) return afterSettle?.()
   log('pad:settle', { changed: changedRows(all, next).length })
