@@ -43,6 +43,22 @@ describe('keys while editing a line', () => {
     expect(picked()).toEqual(['A', 'B'])
   })
 
+  it('Alt+Enter in the middle of a line\'s words puts the words after the caret in the sub item', async () => {
+    const user = userEvent.setup()
+    await mount('a\nbread and jam\n  b1\nc')
+    const ta = await editLine('bread and jam')
+    ta.setSelectionRange(5, 5)
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    expect(texts()).toBe('a\nbread\n  b1\n   and jam\nc')
+    expect(usePad.getState().editing).toMatchObject({ id: id(' and jam'), caret: 0 })
+    // Selected words are typed over, as Enter does: what is after them goes down.
+    const tb = await editLine('a')
+    await user.keyboard('{Backspace}one two three')
+    tb.setSelectionRange(3, 7)
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    expect(texts()).toBe('one\n   three\nbread\n  b1\n   and jam\nc')
+  })
+
   it('Alt+Enter starts a sub item under the line, after its last one, and unfolds it', async () => {
     const user = userEvent.setup()
     await mount('a\nb\n  b1\nc')
@@ -51,7 +67,7 @@ describe('keys while editing a line', () => {
     await user.keyboard('b2')
     expect(texts()).toBe('a\nb\n  b1\n  b2\nc')
     expect(usePad.getState().editing?.id).toBe(id('b2'))
-    // On a line with nothing under it, with the caret in the middle: the words stay whole.
+    // On a line with nothing under it, with the caret at the start: the words stay whole.
     const ta = await editLine('c')
     ta.setSelectionRange(0, 0)
     await user.keyboard('{Alt>}{Enter}{/Alt}')
