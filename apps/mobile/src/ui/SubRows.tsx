@@ -11,7 +11,7 @@
 import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, focusCards, homeNumbers, hourCard, listNumbers, slotArchived, slotShown } from '@hissypad/core'
-import { cmdFocus, cmdMoveLineTo, cmdPickBoomerang, dayHeads, focusShown, laterShown, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
+import { cmdFocus, cmdMoveLineTo, cmdPickBoomerang, dayHeads, focusShown, laterShown, moveFace, moveList, todayShown, usePad, visibleIds } from '@hissypad/state'
 import { categoryPrefix, cmdPickSlot } from '@hissypad/state/hours'
 import { menu } from './Menu'
 import { CardButtons } from './CardButtons'
@@ -77,6 +77,7 @@ export function SubRows({ id = null, slot = null, today = false, later = false, 
             due={subs[sub]!.due}
             onHour={() => cmdPickSlot([sub])}
             onBoomerang={() => cmdPickBoomerang([sub])}
+            face={moveFace(usePad.getState().all, [sub])}
             onMove={() => menu('Move to', undefined, [
               ...moveList().map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdMoveLineTo(sub, p) })),
               { text: 'Cancel', style: 'cancel' as const },

@@ -111,7 +111,7 @@ export interface DemoRow {
   numbered: boolean; header: boolean; divider: boolean; checkbox: boolean; pad: boolean; slot: string | null
   pinned: boolean; count_hidden: boolean; due: null; out_until: string | null
   fresh: boolean; repeat: null; repeat_rule: string | null; origin: string | null; trashed: boolean
-  icon: string | null; color: string | null; hidden: boolean; pad_type: string | null
+  icon: string | null; color: string | null; hidden: boolean; pad_type: string | null; home: string | null
   updated_at: string; deleted_at: string | null
 }
 
@@ -142,7 +142,7 @@ export async function demoRows(
         out_until: rule ? '9999-12-31' : s.later !== undefined ? addDays(today, s.later) : null,
         fresh: false, repeat: null, repeat_rule: rule,
         origin: s.key === 'plants-today' ? await demoId(user, 'plants') : null,
-        trashed: false, icon: null, color: s.color ?? null, hidden: false, pad_type: null, updated_at: now.toISOString(),
+        trashed: false, icon: null, color: s.color ?? null, hidden: false, pad_type: null, home: null, updated_at: now.toISOString(),
         deleted_at: s.archived !== undefined ? ago(s.archived) : null,
       })
       if (s.kids) await walk(s.kids, id)

@@ -12,7 +12,7 @@ import { Row } from './Row'
 import { byKeys } from '../app/areas'
 import { CardFab } from './CardFab'
 import { setAddHandle } from './addHandle'
-import { cmdAddAfterParent, cmdAddChild, cmdFocus, cmdMoveLineTo, focusShown, cmdPickBoomerang, moveList } from '@hissypad/state'
+import { cmdAddAfterParent, cmdAddChild, cmdFocus, cmdMoveLineTo, focusShown, cmdPickBoomerang, moveFace, moveList } from '@hissypad/state'
 import { cmdPickSlot } from '@hissypad/state/hours'
 import { showToast } from '../app/toast'
 import { ArchiveHead, SectionHead } from './Boomerangs'
@@ -421,6 +421,7 @@ export function Pad({ embedded = false, undo: ownUndo = true }: { embedded?: boo
                 onHour={() => cmdPickSlot([id])}
                 onBoomerang={() => cmdPickBoomerang([id])}
                 places={moveList()}
+                face={moveFace(table, [id])}
                 onMove={(p) => { if (cmdMoveLineTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
                 onFocus={() => showToast(cmdFocus([id]) ?? null)}
               />

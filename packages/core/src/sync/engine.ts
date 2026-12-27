@@ -110,7 +110,8 @@ export const CURSOR_KEY = 'sync.cursor'
 // on 2026-12-09. The load no longer marks those rows dirty, so this re-read is the first that
 // can repair them.
 // 18: 2026-12-27. The `pad_type` column (a pad is a Project, a List or a Habit), the same as 3-9.
-export const PULL_EPOCH = '18'
+// 19: 2026-12-27. The `home` column (a sub item's own pad), the same as 3-9.
+export const PULL_EPOCH = '19'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
