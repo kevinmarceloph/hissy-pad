@@ -44,6 +44,7 @@ export interface WireNode {
   cancelled?: boolean // same: added 2026-12-01
   trashed?: boolean // same: added 2026-12-01
   checkbox?: boolean // same: added 2026-12-23
+  pad_type?: string | null // same: added 2026-12-27
   updated_at: string
   deleted_at: string | null
   synced_at?: string
@@ -72,6 +73,7 @@ export function toWire(raw: NodeRow): WireNode {
     icon: r.icon,
     color: r.color,
     hidden: r.hidden,
+    pad_type: r.padType,
     later_until: r.due,
     later_rank: r.laterRank,
     fresh: r.fresh,
@@ -109,6 +111,8 @@ export function fromWire(w: WireNode): { row: NodeRow; syncedAt: string } {
       color: w.color || null,
       // The server clears it on a row that is not a pad; an old row may lack it.
       hidden: w.hidden === true && w.pad === true,
+      // The same: only a pad row has a type, and one from before has none (a Project).
+      padType: w.pad === true ? (w.pad_type || null) : null,
       due: w.later_until ?? w.out_until ?? w.due ?? null,
       laterRank: (w.later_until ?? w.out_until ?? w.due ?? null) === null ? null : (w.later_rank ?? null),
       fresh: w.fresh === true,

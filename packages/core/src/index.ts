@@ -104,7 +104,9 @@ export {
   isLegacyName,
   isLegacyPad,
   scopeNode,
+  setPadType,
 } from './pads'
+export { PAD_TYPES, PAD_TYPE_TITLE, PAD_TYPE_NAME, isPadType, padTypeOf, byPadType, padTypeGroups, type PadType } from './padtype'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { scopeFocus, unscopeFocus, focusRoots, doingRoots, focusTrail, focusAfter, focusCards, type FocusView } from './focus'
 export { FOREVER, NOW, isBoomeranged, isAway, isBack, laterGroup, laterOrder, laterRankFor, boomerang, clearLater, hideAway, boomerangGroups, dayStartAt, clearFresh, dueLabel, dueHeads, type BoomerangGroup } from './boomerang'

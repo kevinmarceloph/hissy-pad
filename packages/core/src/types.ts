@@ -22,6 +22,7 @@ export interface NodeRow {
   icon: string | null       // a pad's or a sub-pad's own icon, one emoji (look.ts, 2026-12-09): the pad is the category; null for none, and on any other row
   color: string | null      // a pad's or a sub-pad's own color, a palette key, never a hex; null for none, and on any other row
   hidden: boolean           // a pad row left out of the list of pads; only ever true on a pad row
+  padType: string | null    // a pad row's type, a word of PAD_TYPES (padtype.ts, 2026-12-27): the list of pads is grouped by it. null on a Project, which is what every pad from before is, and on any other row; read it through padTypeOf
   due: string | null        // a reminder: the day the line is in Later until, 'YYYY-MM-DD' (boomerang.ts); from that day on it is in Later's Now. The line stays in its pad
   slotRank: string | null   // the line's place among the lines of its hour and of its day (slot.ts: an hour and Today keep their own order); null until it is moved there, and with no slot
   laterRank: string | null  // the line's place in Later's own order (later.ts): among Now's lines, or among its day's; null with no reminder
@@ -58,6 +59,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
     icon: r.icon || null,
     color: r.color || null,
     hidden: r.hidden === true && r.pad === true,
+    padType: r.pad === true ? (r.padType || null) : null,
     due: r.due ?? null,
     laterRank: (r.due ?? null) === null ? null : (r.laterRank ?? null),
     fresh: r.fresh === true,
@@ -73,7 +75,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
 // new NodeRow field is added here too, which is what keeps sameRow honest.
 const ROW_FIELDS: Record<keyof NodeRow, true> = {
   id: true, parentId: true, rank: true, text: true, done: true, doneAt: true, doing: true, cancelled: true, collapsed: true,
-  numbered: true, header: true, divider: true, checkbox: true, pad: true, slot: true, slotRank: true, pinned: true, countHidden: true, icon: true, color: true, hidden: true, due: true, laterRank: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true, trashed: true,
+  numbered: true, header: true, divider: true, checkbox: true, pad: true, slot: true, slotRank: true, pinned: true, countHidden: true, icon: true, color: true, hidden: true, padType: true, due: true, laterRank: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true, trashed: true,
 }
 export const ROW_KEYS = Object.keys(ROW_FIELDS) as (keyof NodeRow)[]
 

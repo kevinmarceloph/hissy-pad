@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
-import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padMoves, padSections, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { PAD_TYPES, PAD_TYPE_NAME, PAD_TYPE_TITLE, padTypeOf, type PadType } from '@hissypad/core'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
@@ -48,6 +49,8 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   const input = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [name, setName] = useState('')
+  // A new pad's type; a pad that exists has its own, changed as it is picked.
+  const [type, setType] = useState<PadType>('project')
   const [confirming, setConfirming] = useState(false)
   const [into, setInto] = useState('')
   const places = useMemo(() => placeList(all), [all])
@@ -56,6 +59,7 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   useEffect(() => {
     if (!sheet) return
     setName(sheet.mode === 'edit' ? (all[sheet.padId]?.text ?? '') : '')
+    setType('project')
     setConfirming(false)
     setInto('')
     dialog.current?.showModal()
@@ -68,8 +72,8 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
     e.preventDefault()
     if (!sheet) return
     if (sheet.mode === 'new') {
-      if (side) side.go(() => cmdNewPad(name))
-      else cmdNewPad(name)
+      if (side) side.go(() => cmdNewPad(name, type))
+      else cmdNewPad(name, type)
     } else cmdRenamePad(sheet.padId, name)
     dialog.current?.close()
   }
@@ -96,6 +100,7 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   const foldTargets = sheet?.mode === 'edit' ? places.filter((p) => p.padId !== sheet.padId) : []
 
   const lines = sheet?.mode === 'edit' ? padTopLines(all, sheet.padId) : 0
+  const shownType = sheet?.mode === 'edit' ? padTypeOf(all[sheet.padId]) : type
 
   const sheetDialog = (
       <dialog ref={dialog} className="import pad-sheet" aria-labelledby="pad-title" onClose={() => setSheet(null)}>
@@ -105,15 +110,27 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
             <span>Name</span>
             <input ref={input} value={name} onChange={(e) => setName(e.target.value)} placeholder={sheet?.mode === 'new' ? 'Work, Ideas, a trip…' : ''} aria-label="Pad name" />
           </label>
+          {/* The pad's type (Kevin, 2026-12-27): the list of pads is grouped by it. */}
+          {sheet && (
+            <div className="field order" role="radiogroup" aria-label="Type">
+              <span>Type</span>
+              <div className="pad-types">
+                {PAD_TYPES.map((t) => (
+                  <label key={t}>
+                    <input type="radio" name="pad-type" checked={shownType === t} onChange={() => (sheet.mode === 'new' ? setType(t) : cmdSetPadType(sheet.padId, t))} /> {PAD_TYPE_NAME[t]}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           {sheet?.mode === 'edit' && (() => {
-            const i = pads.findIndex((p) => p.id === sheet.padId)
-            const first = pads.findIndex((p) => !p.fixed && p.id !== null)
+            const can = padMoves(pads, sheet.padId)
             return (
               <div className="field order">
-                <span>Place among the pads</span>
+                <span>Place among the {PAD_TYPE_TITLE[shownType].toLowerCase()}</span>
                 <div>
-                  <button type="button" onClick={() => cmdMovePad(sheet.padId, -1)} disabled={i <= first} aria-label="Move pad up">↑ Move up</button>
-                  <button type="button" onClick={() => cmdMovePad(sheet.padId, 1)} disabled={i < 0 || i >= pads.length - 1} aria-label="Move pad down">Move down ↓</button>
+                  <button type="button" onClick={() => cmdMovePad(sheet.padId, -1)} disabled={!can.up} aria-label="Move pad up">↑ Move up</button>
+                  <button type="button" onClick={() => cmdMovePad(sheet.padId, 1)} disabled={!can.down} aria-label="Move pad down">Move down ↓</button>
                 </div>
               </div>
             )
@@ -162,47 +179,57 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   )
 
   if (side) {
+    const padRow = (p: PadItem) => {
+      const Glyph = p.fixed ? FIXED_ICON[p.fixed] : null
+      const here = side.active && isOpen(p)
+      return (
+        <div key={padKey(p)} className="side-group">
+          {/* The row carries the look of one item; in it, the pad's button, then its menu,
+              then the count, which stays at the right edge whether the menu is there or not. */}
+          <div className={here ? 'side-row is-here' : 'side-row'}>
+            <button
+              type="button"
+              className="side-item"
+              aria-current={here ? 'page' : undefined}
+              title={`Open ${p.name}` + (p.count > 0 ? `: ${p.count} open ${p.count === 1 ? 'line' : 'lines'}` : '')}
+              onClick={() => side.go(() => openPadItem(p))}
+            >
+              <span className="glyph" aria-hidden="true">{Glyph ? <Glyph /> : <CatMark id={p.category} />}</span>
+              <span className="name">{p.name}</span>
+            </button>
+            {here && p.id !== null && !p.fixed && (
+              <button type="button" className="edit" aria-label={`Rename, fold in or delete ${p.name}`} title="Rename, fold in or delete this pad" onClick={() => setSheet({ mode: 'edit', padId: p.id! })}>…</button>
+            )}
+            {p.countShown && p.count > 0 && <span className="n" aria-hidden="true" onClick={() => side.go(() => openPadItem(p))}>{p.count}</span>}
+          </div>
+          {/* The sub-pads hang from a rule under the pad's icon. Each has the icon's place
+              when any of them has an icon, so their names line up; none has it otherwise. */}
+          {p.subs.length > 0 && (
+            <div className={p.subs.some((sp) => sp.category) ? 'side-subs has-marks' : 'side-subs'}>
+              {p.subs.map((sp) => (
+                <button key={sp.id} type="button" className="side-item is-sub" title={`${p.name}: ${sp.name}`} onClick={() => side.go(() => { openPad(p.id); openSubPad(sp.id) })}>
+                  <span className="glyph" aria-hidden="true"><CatMark id={sp.category} /></span>
+                  <span className="name">{sp.name}</span>
+                  {p.countShown && sp.count > 0 && <span className="n" aria-hidden="true">{sp.count}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )
+    }
+    const grouped = padSections(pads)
     return (
       <nav className="side-pads" aria-label="Pads">
-        {pads.map((p) => {
-          const Glyph = p.fixed ? FIXED_ICON[p.fixed] : null
-          const here = side.active && isOpen(p)
-          return (
-            <div key={padKey(p)} className="side-group">
-              {/* The row carries the look of one item; in it, the pad's button, then its menu,
-                  then the count, which stays at the right edge whether the menu is there or not. */}
-              <div className={here ? 'side-row is-here' : 'side-row'}>
-                <button
-                  type="button"
-                  className="side-item"
-                  aria-current={here ? 'page' : undefined}
-                  title={`Open ${p.name}` + (p.count > 0 ? `: ${p.count} open ${p.count === 1 ? 'line' : 'lines'}` : '')}
-                  onClick={() => side.go(() => openPadItem(p))}
-                >
-                  <span className="glyph" aria-hidden="true">{Glyph ? <Glyph /> : <CatMark id={p.category} />}</span>
-                  <span className="name">{p.name}</span>
-                </button>
-                {here && p.id !== null && !p.fixed && (
-                  <button type="button" className="edit" aria-label={`Rename, fold in or delete ${p.name}`} title="Rename, fold in or delete this pad" onClick={() => setSheet({ mode: 'edit', padId: p.id! })}>…</button>
-                )}
-                {p.countShown && p.count > 0 && <span className="n" aria-hidden="true" onClick={() => side.go(() => openPadItem(p))}>{p.count}</span>}
-              </div>
-              {/* The sub-pads hang from a rule under the pad's icon. Each has the icon's place
-                  when any of them has an icon, so their names line up; none has it otherwise. */}
-              {p.subs.length > 0 && (
-                <div className={p.subs.some((sp) => sp.category) ? 'side-subs has-marks' : 'side-subs'}>
-                  {p.subs.map((sp) => (
-                    <button key={sp.id} type="button" className="side-item is-sub" title={`${p.name}: ${sp.name}`} onClick={() => side.go(() => { openPad(p.id); openSubPad(sp.id) })}>
-                      <span className="glyph" aria-hidden="true"><CatMark id={sp.category} /></span>
-                      <span className="name">{sp.name}</span>
-                      {p.countShown && sp.count > 0 && <span className="n" aria-hidden="true">{sp.count}</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        {/* The Inbox, then the pads under their types' headings: Projects, Lists, Habits
+            (Kevin, 2026-12-27). A type with no pad in the list has no heading. */}
+        {grouped.fixed.map(padRow)}
+        {grouped.sections.map((g) => (
+          <div key={g.type} className="side-type" role="group" aria-label={g.title}>
+            <h3 aria-hidden="true">{g.title}</h3>
+            {g.pads.map(padRow)}
+          </div>
+        ))}
         {hiddenCount > 0 && (
           <button type="button" className="side-item" aria-pressed={hiddenShown} title="Pads hidden from this list" onClick={() => setHiddenPadsShown(!hiddenShown)}>
             <span className="glyph" aria-hidden="true" />
