@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
+import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, takeCaptured, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -25,7 +25,7 @@ import {
 import { showToast } from './toast'
 import { SIDE, useDesk, useDeskSide } from './deskSide'
 import { MOD, isMacApp } from '../platform/os'
-import { CAPTURE_DONE, CAPTURE_WINDOW } from '../capture/share'
+import { CAPTURE_DONE, CAPTURE_WINDOW, expectedCard } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // The address says where the app is (core/spot.ts): the mode, the pad, the hour. A link, a
@@ -314,16 +314,20 @@ function Shell() {
   // answer the keys.
   // It holds the undo depth the card opened at.
   const [creating, setCreating] = useState<{ depth: number; edit?: string } | null>(null)
-  // ?card=<id>: where the capture page goes once the line is saved (src/capture/main.ts).
-  // The server has it before this page opens, so it is waited for, then its card opens. In
+  // A captured line's card. The capture page (src/capture/main.ts) starts the app in its
+  // own page while it sends the line, and says what to wait for (expectedCard): the line's
+  // id and its rows as the server stored them, which are put in the table here with no sync
+  // (takeCaptured). ?card=<id> is the same asked by the address, by a capture page that
+  // could not start the app: the server has the line, so it is waited for (a sync). In
   // the window the bookmarklet or the Chrome extension opened, closing the card closes the
   // window (the extension closes its own, on CAPTURE_DONE).
   // The Mac app's quick capture asks the same with an event (platform/mac.ts).
   const captured = useRef(false)
+  const expected = useRef(false)
   // A card was asked for by the address: until it opens (or cannot), the page is a quiet
   // line and nothing of the app, so the mode the app starts on is not seen for a moment
   // first (Kevin, 2026-12-25: the Chrome extension flashed Hours before the card).
-  const [awaited, setAwaited] = useState(() => cardIdFrom(location.search) !== null)
+  const [awaited, setAwaited] = useState(() => cardIdFrom(location.search) !== null || expectedCard() !== null)
   useEffect(() => {
     if (load !== 'ready') return
     const openCard = (id: string, inWindow: boolean) => void whenLineHere(id).then((here) => {
@@ -335,6 +339,13 @@ function Shell() {
       captured.current = inWindow
       setCreating({ depth, edit: id })
     })
+    if (!expected.current) {
+      expected.current = true
+      void expectedCard()?.then(async (line) => {
+        await takeCaptured(line.rows)
+        openCard(line.id, window.name === CAPTURE_WINDOW)
+      })
+    }
     const id = cardIdFrom(location.search)
     if (id) {
       history.replaceState(history.state, '', location.pathname + location.hash)

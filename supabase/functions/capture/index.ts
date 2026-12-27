@@ -5,7 +5,9 @@
 //   Authorization: Bearer <a session's access token, or a capture token (hp_...)>
 //   { "text": "a thought, or a page's title", "url": "https://...", "note": "what was selected" }
 //
-// text or url, or both. The answer is { id, text, duplicate }.
+// text or url, or both. The answer is { id, text, duplicate }, and for a session (an app,
+// never a token) `rows`: the line and its note as they are stored, so the app shows the
+// line's card with no sync in between.
 //
 // Where and when, all optional (2026-12-23; the rules are readPlace and when in shape.ts):
 //   "pad": "Work"            a pad, by name or id. Left out, or "Inbox": the Inbox.
@@ -50,17 +52,17 @@ const json = (body: unknown, status = 200) =>
 
 // Who is asking, and for a connect token that names its pads, which ones: such a token
 // puts a line in the Inbox or in a pad it reads, never in another.
-interface Who { user: string; pads: string[] | null }
+interface Who { user: string; pads: string[] | null; app: boolean }
 async function whoIs(admin: SupabaseClient, bearer: string): Promise<Who | null> {
   if (bearer.startsWith('hp_')) {
     const { data } = await admin.from('capture_tokens').select('id, user_id, pads')
       .eq('token_hash', await tokenHash(bearer)).is('revoked_at', null).maybeSingle()
     if (!data) return null
     await admin.from('capture_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', data.id)
-    return { user: data.user_id as string, pads: (data.pads as string[] | null) ?? null }
+    return { user: data.user_id as string, pads: (data.pads as string[] | null) ?? null, app: false }
   }
   const { data, error } = await admin.auth.getUser(bearer)
-  return error || !data?.user ? null : { user: data.user.id, pads: null }
+  return error || !data?.user ? null : { user: data.user.id, pads: null, app: true }
 }
 
 // The page's title, or '' when it cannot be had in a few seconds. Only the start of the
@@ -146,22 +148,26 @@ Deno.serve(watched('capture', async (req) => {
 
   try {
     const now = new Date().toISOString()
-    const addNote = async (parent: string) => {
-      if (!input.note) return
+    // The rows as they are stored go back to an app with the answer, so it can show the
+    // line's card at once, with no sync in between (state's takeCaptured). A token only adds
+    // lines and is handed none.
+    const rowsOf = (rows: unknown[]) => (who.app ? { rows } : {})
+    const addNote = async (parent: string): Promise<unknown[]> => {
+      if (!input.note) return []
       const { data } = await admin.from('nodes').select('rank').eq('user_id', user).eq('parent_id', parent).is('deleted_at', null)
       const rank = endRank((data ?? []).map((r) => r.rank as string), between)
-      const { error } = await admin.from('nodes').insert(line(crypto.randomUUID(), user, parent, rank, input.note, now))
+      const { data: noted, error } = await admin.from('nodes').insert(line(crypto.randomUUID(), user, parent, rank, input.note, now)).select('*')
       if (error) throw error
+      return noted ?? []
     }
 
     // A link caught before?
     const id = input.url ? await linkId(user, input.url) : crypto.randomUUID()
     const { data: had } = input.url
-      ? await admin.from('nodes').select('id, text, done, deleted_at').eq('id', id).eq('user_id', user).maybeSingle()
+      ? await admin.from('nodes').select('*').eq('id', id).eq('user_id', user).maybeSingle()
       : { data: null }
     if (had && !had.done && had.deleted_at === null) {
-      await addNote(id)
-      return json({ id, text: had.text, duplicate: true })
+      return json({ id, text: had.text, duplicate: true, ...rowsOf([had, ...(await addNote(id))]) })
     }
 
     // Where: the Inbox, or the pad that was named. A connect token that names its pads
@@ -194,24 +200,27 @@ Deno.serve(watched('capture', async (req) => {
     const row = line(id, user, pad?.id ?? null, rank, text, now, !at.later, at, laterAt)
 
     let written = false
+    let stored: unknown[] = []
     if (had) {
       // It comes back. No row comes out when a device's clock is ahead of the server's and
       // the old row wins (nodes_before_write); the capture is then a new line.
-      const { data } = await admin.from('nodes').update(row).eq('id', id).eq('user_id', user).select('id')
-      written = (data ?? []).length > 0
+      const { data } = await admin.from('nodes').update(row).eq('id', id).eq('user_id', user).select('*')
+      stored = data ?? []
+      written = stored.length > 0
     } else {
-      const { error } = await admin.from('nodes').insert(row)
+      const { data, error } = await admin.from('nodes').insert(row).select('*')
       if (error && error.code !== '23505') throw error // 23505: the id is taken by a row that is not this account's
       written = !error
+      stored = data ?? []
     }
     if (!written) {
       row.id = crypto.randomUUID()
-      const { error } = await admin.from('nodes').insert(row)
+      const { data, error } = await admin.from('nodes').insert(row).select('*')
       if (error) throw error
+      stored = data ?? []
     }
-    await addNote(row.id)
     return json({
-      id: row.id, text, duplicate: false,
+      id: row.id, text, duplicate: false, ...rowsOf([...stored, ...(await addNote(row.id))]),
       ...(pad ? { pad: pad.text } : {}), ...(at.slot ? { slot: at.slot } : {}), ...(at.later ? { later: at.later } : {}),
       ...(at.doing ? { doing: true } : {}), ...(at.done ? { done: true } : {}),
     })
