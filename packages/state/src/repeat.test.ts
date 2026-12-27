@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FOREVER, idOf, moveNodes, parseRepeat, shape } from '@hissypad/core'
 import { cmdRemindNow, cmdPickBoomerang, deliverBoomerangs, setBoomerangPickerOpener, stopBoomerangTimer, targetDue } from './boomerang'
 import { cmdMoveToPad, cmdNewPad } from './pads'
-import { cmdToggleDone } from './commands'
+import { cmdToggleCancelled, cmdToggleDone } from './commands'
 import { undo } from './history'
 import { resetHours } from './hours'
 import { cmdApplySlot, cmdPickSlot, cmdSetSlot, setSlotPickerOpener, slotPickerLines, targetSlot } from './hours/slots'
@@ -101,6 +101,29 @@ describe('recurring items', () => {
       select([a], a)
       cmdToggleDone()
       expect(all()[next[0]!.id]).toMatchObject({ deletedAt: null, trashed: false, slot: '2026-12-08', done: false })
+    } finally {
+      setDayClock(null)
+    }
+  })
+
+  it('the one made ahead, cancelled before its day, makes the one after it, in the same undo step', () => {
+    setDayClock(() => ({ day: '2026-12-01', start: 0 }))
+    try {
+      const a = id('A')
+      const t = cmdMakeRepeat(a, weekly, NOW)
+      select([a], a)
+      cmdToggleDone()
+      const open = () => Object.values(all()).filter((r) => r.origin === t && r.deletedAt === null && !r.done && r.parentId === null)
+      const first = open()[0]!.id
+      expect(all()[first]!.slot).toBe('2026-12-08')
+      select([first], first)
+      cmdToggleCancelled()
+      expect(all()[first]).toMatchObject({ done: true, cancelled: true, slot: '2026-12-08' })
+      expect(open().map((r) => r.slot)).toEqual(['2026-12-15'])
+      const second = open()[0]!.id
+      undo()
+      expect(all()[first]).toMatchObject({ done: false, cancelled: false })
+      expect(all()[second]!.deletedAt).not.toBeNull()
     } finally {
       setDayClock(null)
     }
