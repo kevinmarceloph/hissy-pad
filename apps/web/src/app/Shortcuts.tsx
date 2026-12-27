@@ -12,7 +12,7 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
     rows: [
       [['Enter'], 'A new line under this one. With the cursor on a line: type in it'],
       [['Shift', 'Enter'], 'A line break inside the line'],
-      [['Alt', 'Enter'], 'A new sub item under the line'],
+      [['Alt', 'Enter'], 'A new sub item under the line; in the middle of its words, the rest goes to the sub item'],
       [['Alt', 'Shift', 'Enter'], 'A new line one level out, after the line this one is under'],
       [['Tab'], 'Nest the line under the one above'],
       [['Shift', 'Tab'], 'Bring it back out'],

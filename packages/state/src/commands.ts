@@ -111,15 +111,20 @@ export function cmdAddChild() {
 }
 
 // A new sub item under one line of the view, after its last one, ready to type into: the
-// small button on a card's own line (an hour's current item).
-export function cmdAddChildOf(id: string) {
+// small button on a card's own line (an hour's current item). With a caret in the middle of
+// the line's words (Alt+Enter while typing, Kevin, 2026-12-27) the line splits there: the
+// words before the caret stay and the ones after it are the new sub item's, as Enter splits
+// a line. A caret at the start or the end splits nothing, so the line is never left blank.
+export function cmdAddChildOf(id: string, caret?: number) {
   const row = usePad.getState().rows[id]
   if (!row) return
+  const at = caret !== undefined && caret > 0 && caret < row.text.length ? caret : null
   let newId = ''
   apply((rows, ctx) => {
     const kids = childrenOf(buildIndex(rows), id)
-    const base = rows[id]!.collapsed ? setCollapsed(rows, ctx, id, false) : rows
-    const res = insertAt(base, ctx, { parentId: id, afterId: kids.at(-1)?.id ?? null }, '')
+    const open = rows[id]!.collapsed ? setCollapsed(rows, ctx, id, false) : rows
+    const base = at === null ? open : setTextOp(open, ctx, id, row.text.slice(0, at))
+    const res = insertAt(base, ctx, { parentId: id, afterId: kids.at(-1)?.id ?? null }, at === null ? '' : row.text.slice(at))
     newId = res.newId
     return res.rows
   }, { label: 'cmdAddChild' })

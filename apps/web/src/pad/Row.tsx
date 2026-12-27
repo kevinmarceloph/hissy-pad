@@ -149,9 +149,11 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
       e.preventDefault()
       cmdAddAfterParentOf(row.id)
     } else if (e.key === 'Enter' && e.altKey && !e.shiftKey && !mod(e)) {
-      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one.
+      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one. With
+      // the caret in the middle of the words, the ones after it go to the sub item.
       e.preventDefault()
-      cmdAddChildOf(row.id)
+      if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
+      cmdAddChildOf(row.id, selectionStart)
     } else if (e.key === 'Enter' && !e.shiftKey && !mod(e)) {
       e.preventDefault()
       if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
