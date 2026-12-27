@@ -21,6 +21,7 @@ import { createSupabaseRemote } from './remote';
 import { cmdSlotAdd } from './slots';
 import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from '@hissypad/core';
 import { syncPaused } from '../billing';
+import { isFollower, onPeer, postPeer } from '../peers';
 import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
 export * from './chime-log';
@@ -306,12 +307,35 @@ async function startEngine(stores: HoursStores, remote: Remote, userId: string) 
       void stores.flags.getState().refresh();
       void stores.day.getState().refresh();
     },
-    onStatus: (status) => syncStore.setState({ status }),
+    onStatus: (status) => {
+      syncStore.setState({ status });
+      postPeer({ kind: 'status', hours: status });
+    },
     mayPush: () => !syncPaused(),
   });
   syncStore.setState({ status: engine.status() });
   engine.start();
 }
+
+// Another window of this device wrote Hours' rows, or says how its sync of them stands
+// (peers.ts). The rows are taken as the storage has them; the window that syncs pushes the
+// ones that wait.
+onPeer((m) => {
+  if (m.kind === 'hours') {
+    void openHours().then((stores) => {
+      const took = stores.store.adopt(m.rows);
+      if (!took.changed) return;
+      followSettings(stores);
+      void stores.flags.getState().refresh();
+      void stores.day.getState().refresh();
+      if (took.dirty) engine?.requestSync();
+    }).catch(() => {});
+  } else if (m.kind === 'status' && isFollower() && m.hours !== undefined) {
+    syncStore.setState({ status: m.hours as SyncStatus | null });
+  } else if (m.kind === 'hello' && !isFollower() && engine) {
+    postPeer({ kind: 'status', hours: engine.status() });
+  }
+});
 
 // A session exists: sync the hours tables for this user. `makeRemote` is for tests.
 export function startHoursSync(client: SupabaseClient, userId: string, makeRemote: (c: SupabaseClient, u: string) => Remote = createSupabaseRemote) {
