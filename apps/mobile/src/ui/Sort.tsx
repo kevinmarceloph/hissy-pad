@@ -27,7 +27,7 @@ import { CardButtons } from './CardButtons'
 import { marked } from './Row'
 import { HoursIcon, PadIcon } from './TopIcons'
 import { CrossIcon, LineIcon } from './LineIcons'
-import { cmdFocus, cmdPickBoomerang, cmdSortMoveTo, focusShown } from '@hissypad/state'
+import { cmdFocus, cmdPickBoomerang, cmdSortMoveTo, focusShown, moveFace } from '@hissypad/state'
 
 const SLOP = 10 // px before a touch on the card becomes a drag
 
@@ -273,6 +273,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
               due={row.due}
               onHour={() => cmdPickSlot([id])}
               onBoomerang={() => cmdPickBoomerang([id])}
+              face={moveFace(all, [id])}
               {...(places.length > 0 && {
                 onMove: () => menu('Move to', undefined, [
                   ...places.map((p) => ({ text: categoryPrefix(p.category) + p.label, onPress: () => void cmdSortMoveTo(id, p) })),

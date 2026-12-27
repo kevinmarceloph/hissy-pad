@@ -227,6 +227,8 @@ test('Move to… on a sub item gives it the pad and leaves it under its line', a
   // The welcome's second line is under its first.
   await page.getByRole('button', { name: 'Select line' }).nth(1).click()
   const button = page.getByRole('button', { name: 'Move to…' })
+  // The button says where the line is now.
+  await expect(button).toHaveText('Inbox')
   await button.scrollIntoViewIfNeeded()
   await button.click()
   await page.getByRole('menuitem', { name: 'Work' }).click()
@@ -234,6 +236,7 @@ test('Move to… on a sub item gives it the pad and leaves it under its line', a
   await expect(page.locator('.row > .slot.going')).toHaveCount(0)
   const sub = page.locator('.row').nth(1)
   await expect(sub.locator('.slot.source')).toHaveText('Work')
+  await expect(button).toHaveText('Work')
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sub-item-pad-${info.project.name}.png` })
   await page.getByRole('button', { name: 'Clear selection' }).click()
   // Still the second line of the Inbox, under the first, with its pad said.

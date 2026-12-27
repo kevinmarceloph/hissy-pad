@@ -2,7 +2,7 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, isSubItem, setHome, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, isSubItem, setHome, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, lookRow, lookOfRow, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, everythingShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
@@ -342,6 +342,26 @@ export function homeSaid(s: Pick<ReturnType<typeof usePad.getState>, 'all'>, id:
   if (!r?.home) return null
   const place = homePlace(s.all, r)
   return place && lookKey(s.all, id) === null ? placeName(s.all, place) : null
+}
+
+// What Move to…'s button says (Kevin, 2026-12-27): where the lines are now. The category
+// they are of (a pad's or a sub-pad's look, a sub item's own pad included), by its name with
+// `category` for its icon; a pad with no look or the Inbox by its name, with no category (the
+// button draws the Inbox's icon); and `mixed`, "(mixed)", when the lines are not all of one.
+export interface MoveFace { label: string; category: string | null; mixed: boolean }
+export const MOVE_MIXED = '(mixed)'
+export function moveFace(all: Rows, ids: readonly string[]): MoveFace {
+  let face: (MoveFace & { key: string }) | null = null
+  for (const id of ids) {
+    const r = all[id]
+    if (!r) continue
+    const look = lookRow(all, id)
+    const padId = look ? null : (homePlace(all, r) ?? { padId: padOf(all, id) }).padId
+    const at = look ? { key: look.id, label: lookOfRow(look).label || 'Untitled pad', category: look.id, mixed: false } : { key: `pad:${padId ?? ''}`, label: padName(all, padId), category: null, mixed: false }
+    if (face && face.key !== at.key) return { label: MOVE_MIXED, category: null, mixed: true }
+    face = at
+  }
+  return face ? { label: face.label, category: face.category, mixed: false } : { label: MAIN_PAD_NAME, category: null, mixed: false }
 }
 
 // What the last cmdMoveTo did, for the words said after it: true when no line moved and sub

@@ -3,7 +3,7 @@ import { CatMark } from './CatMark'
 import { createPortal } from 'react-dom'
 import { kindOf, sharedState, type LineState } from '@hissypad/core'
 import {
-  actionFace, barGroup, barItems, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, moveSaid, targetsHomed, stopEditing, usePad, type PlaceItem,
+  actionFace, barGroup, barItems, clearSelection, cmdMoveTo, cmdSetState, countOf, cmdSetKind, lineAbilities, lineActions, lineCount, moveList, moveFace, moveSaid, targetsHomed, stopEditing, usePad, type MoveFace, type PlaceItem,
   LINE_ACTIONS, LINE_KINDS, type LineAction, type LineActionGroup,
 } from '@hissypad/state'
 import { showToast } from '../app/toast'
@@ -42,6 +42,17 @@ export function BarMenu({ name, title, menuLabel, className, buttonClass, items,
       <button ref={button} type="button" className={buttonClass} onClick={() => setOpen((m) => !m)} disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={name} title={title}>{children}</button>
       <PopMenu open={open} onClose={() => setOpen(false)} anchor={button} label={menuLabel} items={items} below={below} />
     </span>
+  )
+}
+
+// What Move to…'s button holds: the icon of the pad the lines are of (the Inbox's tray for
+// the Inbox, a pad with no look, or lines of several pads), then its name.
+export function MoveFaceMark({ face }: { face: MoveFace }) {
+  return (
+    <>
+      {face.category ? <CatMark id={face.category} /> : <LineIcon icon="move" />}
+      <span className="name">{face.label}</span>
+    </>
   )
 }
 
@@ -210,6 +221,8 @@ export function SelectionBar() {
   const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }, homed), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything, homed])
   const ids = selection.length > 0 ? selection : editing ? [editing.id] : []
   const can = useMemo(() => lineAbilities(rows, ids), [rows, ids])
+  // Move to…'s button says where the lines are: their pad's icon and name.
+  const face = moveFace(all, ids)
   const ref = useRef<HTMLDivElement>(null)
   const visible = ids.length > 0
 
@@ -313,13 +326,13 @@ export function SelectionBar() {
         {places.length > 0 && (
           <BarMenu
             className="fab-menu"
-            buttonClass="round"
+            buttonClass="round named"
             name="Move to…"
-            title="Move to another pad or a sub-pad"
+            title={`${face.mixed ? 'In several pads' : `In ${face.label}`}. Move to another pad or a sub-pad`}
             menuLabel="Move to pad"
             items={places.map((p) => ({ key: p.key, label: p.label, category: p.category, className: p.subId ? 'sub' : undefined, run: () => moveTo(p) }))}
           >
-            <LineIcon icon="tag" />
+            <MoveFaceMark face={face} />
           </BarMenu>
         )}
         {/* Three sides, each its own button: • (open), a dot in a ring (doing), × (crossed

@@ -2,7 +2,7 @@
 // package, the same list the web's SelectionBar draws. On the phone it is two rows
 // (as it is on the web at phone width), and Hour…, the open / doing / done
 // switch and "done editing" are the floating buttons at the bottom right (FloatingButtons.tsx), and so is
-// Move to… (the tag icon). The three dots open the less used actions (those marked `more`).
+// Move to… (the pad's icon and name). The three dots open the less used actions (those marked `more`).
 import { useEffect, useMemo } from 'react'
 import { Alert, Dimensions, Pressable, StyleSheet, Text, View } from 'react-native'
 import { menu } from './Menu'

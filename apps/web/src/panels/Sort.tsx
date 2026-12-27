@@ -21,7 +21,7 @@ import { caretFromPoint, Styled } from '../pad/Row'
 import { SelectionBar } from '../pad/SelectionBar'
 import { CardFab } from '../pad/CardFab'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, placeList, sortSessionBack, sortSessionCard, sortSessionInto, sortSessionOut, sortSubCount, sortOuterName, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, moveFace, placeList, sortSessionBack, sortSessionCard, sortSessionInto, sortSessionOut, sortSubCount, sortOuterName, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type SortDir, type SortSide,
 } from '@hissypad/state'
 
@@ -332,6 +332,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             onHour={() => cmdPickSlot([id])}
             onBoomerang={() => cmdPickBoomerang([id])}
             places={placeList(all).filter((p) => sortScope().kind !== 'pad' || sortTaking() || p.subId !== null || p.padId !== padId)}
+            face={moveFace(all, [id])}
             onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
             onFocus={() => showToast(cmdFocus([id]) ?? null)}
           />

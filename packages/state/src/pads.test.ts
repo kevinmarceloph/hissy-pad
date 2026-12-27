@@ -8,7 +8,7 @@ import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdDedent, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, moveList, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -198,6 +198,28 @@ describe('pads in the store', () => {
     cmdMoveToPad(g)
     expect(homeSaid(usePad.getState(), w2)).toBe('Garden')
     expect(usePad.getState().all[w2]!.parentId).toBe(idOf(usePad.getState().rows, 'w1'))
+  })
+
+  it('Move to… says where the lines are: the pad and its icon, the Inbox, or mixed', () => {
+    const w = cmdNewPad('Work')
+    cmdSetLook(w, { icon: '💻' })
+    const g = cmdNewPad('Garden')
+    openPad(null)
+    const { all } = usePad.getState()
+    const [a, b, b1, c] = ['A', 'B', 'B1', 'C'].map((t) => idOf(usePad.getState().rows, t)) as [string, string, string, string]
+    expect(moveFace(all, [a, b1])).toEqual({ label: 'Inbox', category: null, mixed: false })
+    expect(moveFace(all, [])).toEqual({ label: 'Inbox', category: null, mixed: false })
+    select([b1], b1)
+    cmdMoveToPad(w)
+    select([c], c)
+    cmdMoveToPad(g)
+    clearSelection()
+    const now = usePad.getState().all
+    expect(moveFace(now, [b1])).toEqual({ label: 'Work', category: w, mixed: false }) // a sub item's own pad
+    expect(moveFace(now, [b])).toEqual({ label: 'Inbox', category: null, mixed: false })
+    expect(moveFace(now, [c])).toEqual({ label: 'Garden', category: null, mixed: false }) // no look: its name, the Inbox's icon
+    expect(moveFace(now, [a, b1])).toEqual({ label: '(mixed)', category: null, mixed: true })
+    expect(moveFace(now, [a, c])).toEqual({ label: '(mixed)', category: null, mixed: true })
   })
 
   it('a sub item brought to the top level is of the pad it is in', () => {
