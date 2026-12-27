@@ -1071,6 +1071,9 @@ dialog.import input[type='email'], dialog.import input[type='text'] {
 /* The list of pads as the page: the sidebar's list, with rows a finger can press. */
 .pads-page-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: -1rem 0 0.6rem; }
 .pads-page-head h2 { margin: 0; font-size: 1.05rem; font-weight: 400; color: var(--ink); }
+/* Beside the sidebar's rail the title is where a pad's name is, and reads as it does. */
+.app.is-desk .pads-page-head { margin: -0.2rem 0 1rem; }
+.app.is-desk .pads-page-head h2 { font-size: 1.15rem; font-style: italic; letter-spacing: 0.01em; color: var(--ink-soft); }
 .pads-page .side-pads, .pads-page .side-group, .pads-page .side-subs { gap: 2px; }
 /* The icons start under the title and the counts end under Search. */
 .pads-page > .side-pads { margin: 0 -0.6rem; }

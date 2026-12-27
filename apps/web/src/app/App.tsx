@@ -83,12 +83,19 @@ function Shell() {
   // Where Settings was opened from: its Back goes there.
   const before = useRef<View>('pad')
   // Whether the Pads mode is on its list of pads, not on a pad. Only read where there is no
-  // sidebar. It starts on the list: the pad is the second screen.
+  // sidebar, or only its rail. It starts on the list: the pad is the second screen.
   const [listing, setListingState] = useState(() => listFor(asked.current ?? null))
   const listed = useRef(listing)
   const desk = useDesk()
   const wide = useRef(desk)
   wide.current = desk
+  // The Pads mode is a list and then a pad wherever the sidebar's list of pads is not on
+  // screen: with no sidebar, and with the sidebar folded down to its rail (Kevin,
+  // 2026-12-27: no way to another pad from the rail before).
+  const railed = useDeskSide((d) => d.closed)
+  const twoScreens = !desk || railed
+  const paged = useRef(twoScreens)
+  paged.current = twoScreens
   // G was pressed, and when: the next letter within GO_MS is where to go.
   const goKey = useRef<number | null>(null)
   const shown = useRef(view)
@@ -98,6 +105,13 @@ function Shell() {
     listed.current = on
     setListingState(on)
   }
+  // With the sidebar open a pad is what the Pads mode shows, so folding it (or a window
+  // made too narrow for it) leaves that pad up: the list is a press away.
+  const wasPaged = useRef(twoScreens)
+  useLayoutEffect(() => {
+    if (twoScreens && !wasPaged.current) setListing(false)
+    wasPaged.current = twoScreens
+  }, [twoScreens])
   // Going to the Pads mode shows a pad (a line found, a card's pad, Sort's way out), unless
   // `keep` says to leave the mode on whichever of its two screens it was (the nav's button).
   const setView = (asked: View, keep = false) => {
@@ -134,7 +148,7 @@ function Shell() {
       const scope = sortRootScope()
       return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
     }
-    if (!wide.current && listed.current) return { to: 'pads' }
+    if (paged.current && listed.current) return { to: 'pads' }
     return archiveShown(s) ? { to: 'archive' } : everythingShown(s) ? { to: 'all' } : { to: 'pad', pad: s.padId }
   }
   // The address follows the app: written after every render that moved it. A step of the
@@ -464,7 +478,7 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
   // The list of pads is the page: the Pads mode's first screen where there is no sidebar.
-  const padsList = !desk && view === 'pad' && listing
+  const padsList = twoScreens && view === 'pad' && listing
   const body = (
     <>
       {storageError && (
@@ -533,9 +547,9 @@ function Shell() {
           cmdOpenArchiveHit(id)
           setView('pad')
         }}
-        {...(desk ? { side: { go } } : { list: { on: listing, back: showPads, pads: showPads } })}
+        {...(desk ? { side: { go, ...(railed ? { pads: showPads, listing: padsList } : {}) } } : { list: { on: listing, back: showPads, pads: showPads } })}
       />
-      {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} />}{body}</div> : body}
+      {desk ? <div className="desk-main">{view === 'pad' && creating === null && !padsList && <DeskHead onSort={() => setView('sort')} {...(railed ? { onPads: showPads } : {})} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && view !== 'future' && view !== 'remind' && <footer className="foot"><Account /></footer>}
       <IntroDialog />
     </main>
