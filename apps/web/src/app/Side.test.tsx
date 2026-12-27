@@ -192,7 +192,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     delete (window as unknown as { webkit?: unknown }).webkit
   })
 
-  it("has the current task's card over Hours: the hour's first line left to do, crossed out from there", async () => {
+  it("has the current task's card over Hours: the hour's first line left to do, marked doing and then crossed out from there", async () => {
     const user = userEvent.setup()
     await mount('a\nb\nc')
     const card = () => within(screen.getByRole('region', { name: 'Current task' }))
@@ -206,8 +206,14 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     // It comes before Hours in the sidebar.
     const hours = screen.getByRole('button', { name: 'Hours' })
     expect(screen.getByRole('region', { name: 'Current task' }).compareDocumentPosition(hours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // A first click marks it as being done, and it stays the card's line.
+    await user.click(card().getByRole('button', { name: 'Mark as doing: b' }))
+    expect(usePad.getState().all[idOf(all, 'b')]).toMatchObject({ doing: true, done: false })
+    expect(card().getByText(/· doing$/)).toBeTruthy()
+    expect(card().getByText('+1 more this hour')).toBeTruthy()
+    // A second crosses it out, and the next one takes its place.
     await user.click(card().getByRole('button', { name: 'Mark as done: b' }))
-    expect(usePad.getState().all[idOf(all, 'b')]!.done).toBe(true)
+    expect(usePad.getState().all[idOf(all, 'b')]).toMatchObject({ doing: false, done: true })
     expect(card().getByText('c')).toBeTruthy()
     expect(card().queryByText(/more this hour/)).toBeNull()
     // The rest of the card opens Hours.
