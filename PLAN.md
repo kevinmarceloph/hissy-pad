@@ -1232,6 +1232,8 @@ Kevin: "let's switch from horizontal pad list display to having a two-tier list 
 - Gone: the web's row of tabs with its sub-pad chevrons and jump menu (`PadTabs`' third form), the phone's `PadChips.tsx` and `PadTools`. `jumpList` is still in `state/pads.ts`, drawn by nothing.
 - Not done: Android's hardware back does not go from a pad to the list. The phone was not run on a device: its two screens were drawn in a browser through react-native-web for the look, and typechecked.
 
+With the sidebar folded down to its rail the mode is the same two screens (Kevin, 2026-12-27: "when collapsed, I can't switch between projects without expanding the sidebar again"): the rail's Pads opens the list of pads as the page (`/pads`), a pad's name has All pads after Sort (`DeskHead` with `onPads`), and folding the sidebar while a pad is up leaves that pad up.
+
 ## One control for the hour and the day, 2026-12-10
 
 Kevin: "Combine / redesign the left/cal/right date switcher with the hour switcher". The one-hour screen (`FocusScreen`) had two: at the right of the date, a day back, the calendar and a day on; under the hour line, the hours before and after with the start of what each holds.

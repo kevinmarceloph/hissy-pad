@@ -53,7 +53,9 @@ const TODAY_ALONE = 'Today: the lines given to the day, the hourly schedule, ton
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
 // ends in the mode that shows it.
-export type Side = { go: (view: 'pad', open: () => void) => void }
+// `pads` (the rail only): the list of pads as the page, since the rail has none, and
+// `listing` whether that list is what is up.
+export type Side = { go: (view: 'pad', open: () => void) => void; pads?: () => void; listing?: boolean }
 
 // `onCreate` opens the new item's card (the + of the nav). `onArchived` opens the Archive
 // at one line: an archived line found in Search. With `side` (the Mac app, and a browser on a wide window: `useDesk`) the same
@@ -181,7 +183,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   // still says Pad. Deleted is no mode: nothing in the switcher is lit there.
   const mode = view === 'fresh' || view === 'sort' ? 'pad' : (view === 'future' || view === 'remind') && !side ? 'today' : view
   // A pad is on screen as itself: the Pads mode, and not its list of pads.
-  const onPad = view === 'pad' && list?.on !== true
+  const onPad = view === 'pad' && list?.on !== true && side?.listing !== true
   // Beside Today and Hours in the sidebar (Kevin, 2026-12-10): today's lines that wait for
   // an hour, and how many of the hours left today have a line to do. The day's key is read
   // so the numbers follow the day.
@@ -332,7 +334,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
               {railItem(REMIND)}
               {railItem(DOING)}
               <button type="button" className="icon" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
-              {railItem(MODES[2]!)}
+              {/* Pads: the list of pads as the page, since the rail has no list (Kevin, 2026-12-27). */}
+              <button type="button" className="icon" aria-label={MODES[2]!.label} aria-current={mode === 'pad' ? 'page' : undefined} title="Pads: the list of pads" onClick={side.pads ?? (() => onView('pad'))}><PadIcon /></button>
               <button type="button" className="icon" aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
             </nav>
           </div>

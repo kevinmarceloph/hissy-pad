@@ -235,6 +235,34 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     expect(useDeskSide.getState().closed).toBe(false)
   })
 
+  it('goes to another pad from the rail: the list of pads is the page, and a pad has the way back', async () => {
+    const user = userEvent.setup()
+    await mount('a')
+    act(() => { cmdNewPad('Work') })
+    act(() => { openPad(null) })
+    await user.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+    // Folding the sidebar leaves the pad up.
+    expect(screen.getByRole('heading', { name: 'Inbox' })).toBeTruthy()
+    expect(screen.getByRole('tree')).toBeTruthy()
+    // The pad's first row has All pads, and so has the rail's Pads.
+    await user.click(screen.getByRole('button', { name: 'All pads' }))
+    expect(screen.getByRole('heading', { name: 'Pads' })).toBeTruthy()
+    expect(screen.queryByRole('tree')).toBeNull()
+    expect(location.hash).toBe('#pads')
+    expect(screen.queryByRole('button', { name: /^Archive \d+ completed/ })).toBeNull()
+    await user.click(pads().getByRole('button', { name: /Work/ }))
+    expect(await screen.findByRole('heading', { name: 'Work' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Pads' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Pads' }))
+    await user.click(pads().getByRole('button', { name: /Inbox/ }))
+    expect(await screen.findByRole('heading', { name: 'Inbox' })).toBeTruthy()
+    // With the sidebar open again its list is the one list, and the pad stays.
+    await user.click(screen.getByRole('button', { name: 'Pads' }))
+    await user.click(screen.getByRole('button', { name: 'Show the sidebar' }))
+    expect(screen.getByRole('tree')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'All pads' })).toBeNull()
+  })
+
   it('makes the sidebar wider and narrower from its edge, within limits', async () => {
     await mount('a')
     const app = () => document.querySelector('main.app') as HTMLElement
