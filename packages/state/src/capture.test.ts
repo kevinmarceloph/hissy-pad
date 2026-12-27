@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadPad, usePad } from './store'
+import { getLocalStore, loadPad, usePad } from './store'
+import { JOINED_KEY, takeCaptured } from './sync'
 import { linkFieldsFollow, linkFieldsOf, linkLine } from './linkFields'
 import { captureSaid, cardIdFrom, cmdCapture, joinLink, splitLink, sharedFrom, sharedLine, shareTokenDue, whenLineHere } from './capture'
 import { cmdCreateEditBegin, cmdCreateEnd, cmdCreateSetText } from './create'
@@ -184,5 +185,72 @@ describe('the two fields of a captured line\'s card', () => {
     expect(linkLine(out)).toBe('A page')
     expect(linkFieldsFollow(out, 'A page')).toBe(out)
     expect(linkFieldsFollow(fields, 'just words')).toEqual({ name: 'just words', url: 'https://example.com/a', include: false })
+  })
+})
+
+// The rows the capture function answers an app with, put here with no sync (takeCaptured).
+describe('a captured line handed back by the server', () => {
+  const U = '11111111-1111-4111-8111-111111111111'
+  const ID = '22222222-2222-4222-8222-222222222222'
+  const NOTE = '33333333-3333-4333-8333-333333333333'
+  const wire = (over: Record<string, unknown> = {}) => ({
+    id: ID, user_id: U, parent_id: null, rank: 'a0', text: 'A page https://example.com/a', done: false, collapsed: false, numbered: false,
+    fresh: true, updated_at: '2026-12-27T20:00:00.000+00:00', deleted_at: null, synced_at: '2026-12-27T20:00:00.100+00:00', ...over,
+  })
+  const joined = (user = U) => getLocalStore().setMeta(JOINED_KEY, user)
+  beforeEach(async () => {
+    resetStore('A\nB')
+    await loadPad()
+  })
+
+  it('is in the table at once, as a clean row of the server\'s', async () => {
+    await joined()
+    expect(await takeCaptured([wire(), wire({ id: NOTE, parent_id: ID, text: 'what was selected', fresh: false })])).toBe(true)
+    const all = usePad.getState().all
+    expect(all[ID]).toMatchObject({ text: 'A page https://example.com/a', parentId: null, fresh: true, updatedAt: '2026-12-27T20:00:00.000Z' })
+    expect(all[NOTE]?.parentId).toBe(ID)
+    expect(await getLocalStore().dirtyIds()).not.toContain(ID)
+    expect((await getLocalStore().getAll()).some((r) => r.id === ID)).toBe(true)
+    expect(await whenLineHere(ID, 50)).toBe(true)
+  })
+
+  it('cmdCapture takes them from the answer', async () => {
+    await joined()
+    signIn()
+    usePad.setState({ session: { access_token: 'jwt', user: { id: U } } as never })
+    const got = await cmdCapture({ text: 'A page', url: 'https://example.com/a' }, { url: 'https://db.test', fetch: answer(200, { id: ID, duplicate: false, rows: [wire()] }) })
+    expect(got).toEqual({ outcome: 'added', id: ID })
+    expect(usePad.getState().all[ID]?.text).toBe('A page https://example.com/a')
+  })
+
+  it('leaves a row edited here since as it is', async () => {
+    await joined()
+    await takeCaptured([wire()])
+    const depth = cmdCreateEditBegin(ID)!
+    cmdCreateSetText(ID, 'Renamed')
+    cmdCreateEnd(depth, ID, true)
+    expect(await takeCaptured([wire()])).toBe(true)
+    expect(usePad.getState().all[ID]?.text).toBe('Renamed')
+  })
+
+  it('is left to the pull on a device that has not read that account, or whose place for it is not here', async () => {
+    expect(await takeCaptured([wire()])).toBe(false) // never joined
+    await joined('44444444-4444-4444-8444-444444444444')
+    expect(await takeCaptured([wire()])).toBe(false) // another account's table
+    await joined()
+    usePad.setState({ joining: true })
+    expect(await takeCaptured([wire()])).toBe(false)
+    usePad.setState({ joining: false })
+    expect(await takeCaptured([wire({ parent_id: NOTE })])).toBe(false) // under a line this device has not got
+    expect(ID in usePad.getState().all).toBe(false)
+  })
+
+  it('takes nothing that is no plain line of one account', async () => {
+    await joined()
+    for (const bad of [undefined, null, [], 'rows', [wire({ pad: true })], [wire({ repeat_plan: '{}' })], [wire({ deleted_at: '2026-12-27T20:00:00Z' })],
+      [wire({ id: 'x' })], [wire({ user_id: undefined })], [wire(), wire({ id: NOTE, user_id: '44444444-4444-4444-8444-444444444444' })], [wire({ updated_at: 'then' })]]) {
+      expect(await takeCaptured(bad)).toBe(false)
+    }
+    expect(ID in usePad.getState().all).toBe(false)
   })
 })

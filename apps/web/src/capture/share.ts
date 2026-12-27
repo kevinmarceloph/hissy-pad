@@ -65,6 +65,16 @@ export function bookmarklet(origin: string): string {
   return `javascript:(function(){${body}})()`
 }
 
-// Where the capture page goes for the card of the line it just saved: the app, asked for
-// that line (App.tsx reads ?card=).
+// The capture page starts the app in its own page while the line is being saved (Kevin,
+// 2026-12-27: one page instead of two, so the app is up by the time the server answers),
+// and says here what the app is to wait for: the saved line's id and its rows as the server
+// stored them (state's takeCaptured), once there are any. A capture that fails never
+// settles it: the capture page says why, over the app. App.tsx asks when it starts.
+export interface Saved { id: string; rows: unknown }
+let coming: Promise<Saved> | null = null
+export const expectCard = (saved: Promise<Saved>) => { coming = saved }
+export const expectedCard = (): Promise<Saved> | null => coming
+
+// Where the capture page goes for the card of the line it just saved when it could not
+// start the app in its own page: the app, asked for that line (App.tsx reads ?card=).
 export const cardUrl = (id: string) => `/?card=${encodeURIComponent(id)}`
