@@ -203,6 +203,14 @@ export class HoursStore implements EntryStore, FlagStore {
     return this.settings.get(key)?.row.value ?? null;
   }
 
+  // Every setting whose key starts with `prefix`: the hours given to a pad are a row each
+  // (core's timeblock.ts), so they are read as a set.
+  settingsUnder(prefix: string): Setting[] {
+    const out: Setting[] = [];
+    for (const [key, tracked] of this.settings) if (key.startsWith(prefix)) out.push(tracked.row);
+    return out;
+  }
+
   putSetting(key: string, value: string, updatedAt: number): Promise<void> {
     return this.write('settings', this.settings, key, { key, value, updatedAt });
   }

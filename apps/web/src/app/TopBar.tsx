@@ -23,7 +23,7 @@ import { showToast, useToast } from './toast'
 import { applyTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { CalendarIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
+import { BlocksIcon, CalendarIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard, useNow } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
@@ -31,11 +31,12 @@ import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideL
 // views only with the sidebar (Kevin, 2026-12-11): without one they are tabs of the Today
 // screen, and App turns the view into Today's.
 // 'doing' is the Focus view (Kevin, 2026-12-23): the lines being done (panels/Doing.tsx).
-export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
+// 'blocks' is Timeblock (Kevin, 2026-12-28): the day as blocks of hours, each given to a pad.
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
 
 // Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
 // the pads' (PadTabs; the column's title in the Mac app, DeskHead).
-type Mode = { view: 'pad' | 'hours' | 'today' | 'future' | 'remind' | 'doing'; label: string; title: string; icon: () => ReactNode }
+type Mode = { view: 'pad' | 'hours' | 'blocks' | 'today' | 'future' | 'remind' | 'doing'; label: string; title: string; icon: () => ReactNode }
 const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
@@ -49,6 +50,8 @@ const REMIND: Mode = { view: 'remind', label: 'Remind', title: 'Remind: the line
 // Focus, after them in the sidebar and after Today in the top bar (Kevin, 2026-12-23: "its own
 // top-level view"; web and Mac only for now).
 const DOING: Mode = { view: 'doing', label: 'Focus', title: 'Focus: every line that is being done, in any pad', icon: DoingIcon }
+// Timeblock, right after Hours, which it sits beside (Kevin, 2026-12-28; web and Mac only for now).
+const BLOCKS: Mode = { view: 'blocks', label: 'Timeblock', title: 'Timeblock: the day as blocks of hours, each given to one pad', icon: BlocksIcon }
 const TODAY_ALONE = 'Today: the lines given to the day, the hourly schedule, tonight and the late ones'
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
@@ -329,7 +332,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
             {fold}
             <button type="button" className="icon" aria-label="Search" title={SEARCH_TITLE} onClick={openSearch}><SearchIcon /></button>
             <nav className="side-modes" aria-label="Mode">
-              {MODES.slice(0, 2).map(railItem)}
+              {railItem(MODES[0]!)}
+              {railItem(BLOCKS)}
+              {railItem(MODES[1]!)}
               {railItem(FUTURE)}
               {railItem(REMIND)}
               {railItem(DOING)}
@@ -365,6 +370,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
         <div className="side-nav">
           <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
+          {item(BLOCKS)}
           {item(MODES[1]!)}
           {item(FUTURE)}
           {item(REMIND)}
@@ -383,7 +389,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     )
   }
 
-  const modeButton = (m: (typeof MODES)[number] | typeof DOING) => (
+  const modeButton = (m: (typeof MODES)[number] | Mode) => (
     <button key={m.view} type="button" aria-label={m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => (m.view === 'pad' && list ? list.pads() : onView(m.view))}>
       <m.icon />
     </button>
@@ -392,7 +398,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     <header className="top">
       {brand}
       <div className="modes" role="group" aria-label="Mode">
-        {MODES.slice(0, 2).map(modeButton)}
+        {modeButton(MODES[0]!)}
+        {modeButton(BLOCKS)}
+        {modeButton(MODES[1]!)}
         {modeButton(DOING)}
         <button type="button" className="create" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
         {modeButton(MODES[2]!)}
