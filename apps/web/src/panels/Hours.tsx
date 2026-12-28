@@ -58,12 +58,13 @@ const hourLines = () => (
 // so going from one to the other loads nothing. With the sidebar Future and Remind are screens
 // of their own beside Today (Kevin, 2026-12-11): `split` takes the tabs off.
 // `at` and `onAt`: the hour the Hours mode is on, which the shell keeps in the address.
-export function Hours({ screen = 'focus', split = false, at, onAt }: { screen?: 'focus' | 'today' | 'future' | 'remind'; split?: boolean; at: { day: string; hour: number } | null; onAt: (slot: { day: string; hour: number } | null) => void }) {
+// 'blocks' is Timeblock (Kevin, 2026-12-28), and `onPad` its way to a block's pad.
+export function Hours({ screen = 'focus', split = false, at, onAt, onPad }: { screen?: 'focus' | 'today' | 'future' | 'remind' | 'blocks'; split?: boolean; at: { day: string; hour: number } | null; onAt: (slot: { day: string; hour: number } | null) => void; onPad?: (pad: string | null) => void }) {
   const scheme = useScheme()
   return (
-    <section className="hours" aria-label={screen === 'future' ? 'Future' : screen === 'remind' ? 'Remind' : screen === 'today' ? 'Today' : 'Hours'}>
+    <section className="hours" aria-label={screen === 'blocks' ? 'Timeblock' : screen === 'future' ? 'Future' : screen === 'remind' ? 'Remind' : screen === 'today' ? 'Today' : 'Hours'}>
       <Suspense fallback={<p className="hint" aria-busy="true">Opening your hours…</p>}>
-        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} addDrag={addDragHost} at={at} onAt={onAt} />
+        <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} addDrag={addDragHost} at={at} onAt={onAt} {...(onPad ? { onPad } : {})} />
       </Suspense>
     </section>
   )

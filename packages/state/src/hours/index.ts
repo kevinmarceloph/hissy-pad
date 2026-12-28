@@ -12,6 +12,7 @@ import {
   type ChimeOutcome, type ChimeSleep, type DayKey, type HourSource, type HoursBackend,
 } from '@hissypad/core/hours';
 
+import { createBlockStore, type BlockStore } from './blocks';
 import { openChimeLog, resetChimeLog } from './chime-log';
 import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chime-store';
 import { createDayStore, type DayStore } from './day-store';
@@ -23,6 +24,7 @@ import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from
 import { syncPaused } from '../billing';
 import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
 
+export * from './blocks';
 export * from './chime-log';
 export * from './chime-store';
 export * from './day-store';
@@ -104,6 +106,8 @@ export interface HoursStores {
   day: DayStore;
   flags: FlagsStore;
   chimes: ChimeStore;
+  // Timeblock's hours: which pad each is given to.
+  blocks: BlockStore;
   sync: HoursSyncStore;
 }
 
@@ -143,6 +147,7 @@ async function open(): Promise<HoursStores> {
       saveStart: (start) => store.putSetting(DAY_START_KEY, String(start), Date.now()),
     });
     const flags = createFlagStore(store);
+    const blocks = createBlockStore(store);
     const platform = chimePlatform;
     const chimes = platform
       ? createChimeStore({
@@ -175,7 +180,7 @@ async function open(): Promise<HoursStores> {
       });
     });
     if (platform?.schedulesAhead) followFilled(chimes);
-    const stores: HoursStores = { store, day, flags, chimes, sync: syncStore };
+    const stores: HoursStores = { store, day, flags, chimes, blocks, sync: syncStore };
     ready = stores;
     // The pad's day is Hours' day: until now it was read with a day that starts at midnight.
     refreshDay();
@@ -303,6 +308,7 @@ async function startEngine(stores: HoursStores, remote: Remote, userId: string) 
     remote,
     onPulled: () => {
       followSettings(stores);
+      stores.blocks.getState().adopt();
       void stores.flags.getState().refresh();
       void stores.day.getState().refresh();
     },

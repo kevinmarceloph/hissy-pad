@@ -154,6 +154,18 @@ describe('top bar', () => {
     expect(screen.queryByRole('tree')).toBeNull()
   })
 
+  it('Timeblock is a mode after Hours, with an address of its own', async () => {
+    const user = userEvent.setup()
+    resetStore('a\nb')
+    render(<App />)
+    await screen.findByRole('group', { name: 'Mode' })
+    await user.click(button('Timeblock'))
+    expect(button('Timeblock')).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('region', { name: 'Timeblock' })).toBeInTheDocument()
+    expect(location.pathname).toBe('/timeblock')
+    expect(document.title).toBe('Timeblock · HissyPad')
+  })
+
   it('Hours comes first, and #hours, #pads and #sort open each mode and follow the switcher', async () => {
     const user = userEvent.setup()
     history.replaceState(null, '', '/#sort')
@@ -164,7 +176,7 @@ describe('top bar', () => {
     expect(button('Pads')).toHaveAttribute('aria-pressed', 'true')
     // The nav, in its order (Kevin, 2026-12-09): Search is no part of it.
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Today', 'Focus', 'New item', 'Pads', 'Settings'])
+    expect(modes).toEqual(['Hours', 'Timeblock', 'Today', 'Focus', 'New item', 'Pads', 'Settings'])
     // Search is no part of it: it is the app's name before the nav, on every screen.
     const name = screen.getByRole('button', { name: 'Search' })
     expect(name.textContent).toBe('HissyPad')

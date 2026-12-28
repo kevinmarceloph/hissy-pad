@@ -61,6 +61,8 @@ export function LineIcon({ icon }: { icon: LineIconId }) {
 export const PadIcon = () => <Icon d="M7.5 5h9M7.5 10h9M7.5 15h9M3.5 5h.01M3.5 10h.01M3.5 15h.01" />
 // Hours: a clock.
 export const HoursIcon = () => <LineIcon icon="hour" />
+// Timeblock: the day as blocks, a long one over a short one.
+export const BlocksIcon = () => <Icon><rect x="4" y="3" width="12" height="8" rx="1.5" /><rect x="4" y="13.5" width="12" height="3.5" rx="1.5" /></Icon>
 // Today: a calendar page with the day marked on it.
 export const TodayIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /><circle cx="10" cy="12.2" r="1.7" fill="currentColor" stroke="none" /></Icon>
 // Focus: a dot in a ring, the mark of a line that is being done.

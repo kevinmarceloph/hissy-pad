@@ -30,7 +30,7 @@ import { CARD_EVENT } from '../platform/mac'
 
 // The address says where the app is (core/spot.ts): the mode, the pad, the hour. A link, a
 // bookmark and a reload open the same screen, and the browser's Back goes through them.
-const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', all: 'pad', search: 'pad', focus: 'pad', doing: 'doing', sort: 'sort', deleted: 'deleted', settings: 'settings' }
+const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', all: 'pad', search: 'pad', focus: 'pad', doing: 'doing', blocks: 'blocks', sort: 'sort', deleted: 'deleted', settings: 'settings' }
 // In a browser a place is the address's path (/pad/inbox) since 2026-12-15 (Kevin: "No more
 // fragments"); after the # it was for two days, and such a link still opens: the # is read
 // first, then written away. The Mac app keeps the #: its page is a file the shell serves
@@ -50,7 +50,7 @@ const SETTLE_MS = 300
 // How long after G its letter is still a place to go.
 const GO_MS = 1500
 type Hour = { day: string; hour: number }
-const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus' }
+const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus', blocks: 'Timeblock' }
 
 // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12): the
 // shell is not mounted, so no key, address or timer of it runs on rows that are about to change.
@@ -141,6 +141,7 @@ function Shell() {
     // (Not the Focus view's own lines, the ones being done: that is a mode, said below.)
     if (focusShown(s) && !s.doing && s.focused!.length <= 50) return { to: 'focus', ids: [...s.focused!] }
     if (v === 'doing') return { to: 'doing' }
+    if (v === 'blocks') return { to: 'blocks' }
     if (v === 'hours') return { to: 'hours', at: hour.current }
     if (v === 'today') return !wide.current && laterShown(s) ? { to: s.laterPart } : { to: 'today' }
     if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'settings') return { to: v }
@@ -435,7 +436,7 @@ function Shell() {
   }
   // Going places by keyboard (the keyboard plan, phase 8), with no caret in a line and
   // nothing open: N is the new item's card; G and then a letter goes to a screen (H Hours,
-  // T Today, U Future, R Remind, F Focus, P Pads, I the Inbox, A the Archive, a comma
+  // T Today, U Future, R Remind, F Focus, B Timeblock, P Pads, I the Inbox, A the Archive, a comma
   // Settings); Shift+S is Sort for what is on screen; in Hours [ and ] are an hour back and
   // an hour on, and { and } a day. Caught on the way down, so the second letter of G never
   // reaches the lines' own letters.
@@ -458,6 +459,7 @@ function Shell() {
       else if (k === 'u') { took(); leave(); openLater('future'); setView(desk ? 'future' : 'today') }
       else if (k === 'r') { took(); leave(); openLater('remind'); setView(desk ? 'remind' : 'today') }
       else if (k === 'f') { took(); leave(); setView('doing') }
+      else if (k === 'b') { took(); leave(); setView('blocks') }
       else if (k === 'p') { took(); leave(); setView('pad', true) }
       else if (k === 'i') { took(); leave(); go('pad', () => openPad(null)) }
       else if (k === 'a') { took(); leave(); go('pad', openArchive) }
@@ -498,7 +500,7 @@ function Shell() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'blocks' ? <Hours screen="blocks" at={at} onAt={setAt} onPad={(pad) => go('pad', () => openPad(pad))} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'doing' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !focusing && !padsList && <SelectionBar />}
       {focusing && creating === null && <FocusDialog />}
