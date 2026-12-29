@@ -146,11 +146,11 @@ Since 2026-12-09 a pad and a category are becoming one thing (Kevin; four parts,
 
 ## The phone's nav is set per device
 
-Since 2026-12-29 which screens are cells of the phone's bottom nav is the device's choice (Kevin: "which goes in and which go on the settings as a half-width button"; `PLAN.md` under "The phone's nav is set per device"). The rules that bite:
+Since 2026-12-29 the phone's bottom nav is the device's choice (Kevin: "which goes in and which go on the settings as a half-width button", then "Ordering too, also the +, and which one gets the prominent styling"; `PLAN.md` under "The phone's nav is set per device"). The rules that bite:
 
-- The screens are `NAV_ITEMS` in `packages/core/src/nav.ts` (Hours, Timeblock, Today, Pads, the Diary), in that fixed order. Each is a cell of the nav or a half-width button at the top of Settings, never both and never neither (`navRest`); the + stays in the middle (`navSides`) and Settings last, and neither is a choice. With nothing kept the nav is as before (`NAV_DEFAULT`).
-- The choice is `useNavChoice` in `packages/state/src/nav.ts`, set by `cmdToggleNav` from the Bottom nav group of `MenuScreen.tsx`, kept per device where the theme is (`hissypad.nav`), never synced.
-- A new screen of the phone that should be reachable this way is a word in `NAV_ITEMS` with its two names, an icon in `NavIcon` (`TopIcons.tsx`) and a case in `goNav` (`Pad.tsx`): it needs no row of its own in the menu. The Diary is still a screen over the modes, not a `Mode`.
+- The items are `NAV_ITEMS` in `packages/core/src/nav.ts`: Hours, Timeblock, Today, the + (`'new'`), Pads and the Diary. Each is a cell of the nav or a half-width button at the top of Settings, never both and never neither (`navRest`). The cells are in the order the device has them (`moveNav`; one put in goes last), and one of them can be the big button, the filled circle, wherever it is (`navBig`: the chosen one only while it is in the nav). Settings is always the last cell and is no choice. With nothing kept the nav is as before (`NAV_DEFAULT`, the + big).
+- The choice is `useNavChoice` in `packages/state/src/nav.ts` (`items`, `big`), set by `cmdToggleNav`, `cmdMoveNav` and `cmdSetNavBig` from the Bottom nav group of `MenuScreen.tsx`, kept per device where the theme is (`NAV_KEYS`), never synced. `hissypad.nav` is what the first build of that day kept and is still read (`parseNav`'s `before`).
+- A new screen of the phone that should be reachable this way is a word in `NAV_ITEMS` with its two names, an icon in `NavIcon` (`TopIcons.tsx`) and a case in `goNav` (`Pad.tsx`): it needs no row of its own in the menu. The Diary is still a screen over the modes, not a `Mode`, and the + is no screen: it opens the new item's card.
 - The web and the Mac have no such setting.
 
 ## Pad Types
