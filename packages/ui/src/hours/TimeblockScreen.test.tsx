@@ -5,6 +5,9 @@ import { applyAll, loadPad, resetStore, usePad } from '@hissypad/state';
 import { cmdSetSlot, createDayStore, createFlagStore, createStaticBlockStore, type BlockStore } from '@hissypad/state/hours';
 
 import { act, fireEvent, render, screen, within } from '../testing/rntl';
+import { Text } from 'react-native';
+
+import { BrandContext } from './host';
 import { StoresProvider } from './provider';
 import { TimeblockScreen } from './TimeblockScreen';
 
@@ -55,6 +58,24 @@ describe('the Timeblock screen', () => {
     expect(screen.getByRole('button', { name: 'Pick a pad for 11pm' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pick a pad for 1pm' })).toBeNull();
     expect(screen.getByText('No hour of this day is given to a pad yet.')).toBeTruthy();
+  });
+
+  it('on the phone starts with the app\'s name, and still says its own', async () => {
+    resetStore('call the bank');
+    await loadPad();
+    const rows = new MemoryStore();
+    const flags = createFlagStore(rows);
+    await flags.getState().load();
+    await render(
+      <BrandContext.Provider value={<Text>HissyPad</Text>}>
+        <StoresProvider day={createDayStore(rows, clock)} flags={flags} blocks={createStaticBlockStore()}>
+          <TimeblockScreen clock={clock} />
+        </StoresProvider>
+      </BrandContext.Provider>,
+    );
+    expect(screen.getByText('HissyPad')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Timeblock' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pick a day' })).toBeTruthy();
   });
 
   it('gives an hour to a pad, and the block shows the top of that pad', async () => {
