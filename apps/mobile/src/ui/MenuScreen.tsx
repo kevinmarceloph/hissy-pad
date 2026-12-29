@@ -7,8 +7,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { FONT, pickColors, pickFont, pickScheme, serif, type Theme } from '../theme'
 import * as Updates from 'expo-updates'
-import { checkWords, colorTheme, COLOR_THEMES, fontChoice, phoneFonts, type BuildCheck } from '@hissypad/core'
-import { cmdClearWelcome, cmdFullRefresh, syncBrief, syncRowShown, usePad, useSyncPlan, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
+import { checkWords, colorTheme, COLOR_THEMES, fontChoice, phoneFonts, NAV_ITEMS, NAV_NAME, NAV_SAYS, navRest, type BuildCheck, type NavItem } from '@hissypad/core'
+import { cmdClearWelcome, cmdFullRefresh, cmdToggleNav, useNavChoice, syncBrief, syncRowShown, usePad, useSyncPlan, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { applyUpdate, buildWords, canCheck, checkBuild } from '../build'
 import { Account } from './Account'
@@ -17,10 +17,12 @@ import { openSync } from './Sync'
 import { openFeedback } from './Feedback'
 import { openDevices } from './Devices'
 import { menu } from './Menu'
+import { NavIcon } from './TopIcons'
 
 export interface MenuActions {
+  // To a screen that is a button here and no cell of the nav.
+  onGo(item: NavItem): void
   onDone(): void
-  onDiary(): void
   onDeleted(): void
   onSettings(): void
   onLog?: (() => void) | undefined // only where the debug log is on
@@ -83,6 +85,32 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
       <View style={[s.chevron, { borderColor: theme.inkMute }]} />
     </Pressable>
   )
+  // The screens that are not in the bottom nav, each a half-width button at the top, two to
+  // a row (Kevin, 2026-12-29); under "Bottom nav" each screen is put in the nav or left here.
+  const inNav = useNavChoice((st) => st.items)
+  const rest = navRest(inNav)
+  const pairs = rest.reduce<NavItem[][]>((rows, item, n) => (n % 2 === 0 ? [...rows, [item]] : [...rows.slice(0, -1), [...rows[rows.length - 1]!, item]]), [])
+  const half = (item: NavItem) => (
+    <Pressable key={item} accessibilityRole="button" accessibilityLabel={NAV_NAME[item]} accessibilityHint={NAV_SAYS[item]} onPress={() => actions.onGo(item)} style={({ pressed }) => [s.half, { backgroundColor: pressed ? theme.accentFaint : theme.paperRaised, borderColor: theme.rule }]}>
+      <NavIcon item={item} color={theme.ink} />
+      <Text numberOfLines={1} style={[s.label, s.halfLabel, { color: theme.ink }]}>{NAV_NAME[item]}</Text>
+    </Pressable>
+  )
+  const navRow = (item: NavItem, last: boolean) => {
+    const on = inNav.includes(item)
+    return (
+      <Pressable key={item} accessibilityRole="switch" accessibilityLabel={`${NAV_NAME[item]} in the bottom nav`} accessibilityState={{ checked: on }} onPress={() => cmdToggleNav(item)} style={({ pressed }) => [s.row, !last && { borderBottomColor: theme.rule, borderBottomWidth: StyleSheet.hairlineWidth }, pressed && { backgroundColor: theme.accentFaint }]}>
+        <NavIcon item={item} color={theme.inkSoft} />
+        <View style={s.rowText}>
+          <Text style={[s.label, { color: theme.ink }]}>{NAV_NAME[item]}</Text>
+          <Text style={[s.says, { color: theme.inkMute }]} numberOfLines={1}>{on ? 'In the bottom nav' : 'A button at the top of Settings'}</Text>
+        </View>
+        <View style={[s.box, { borderColor: on ? theme.ink : theme.inkMute, backgroundColor: on ? theme.ink : 'transparent' }]}>
+          {on && <Text style={[s.tick, { color: theme.paper }]}>✓</Text>}
+        </View>
+      </Pressable>
+    )
+  }
   const group = (title: string, children: ReactNode) => (
     <View style={s.group}>
       <Text accessibilityRole="header" style={[s.heading, { color: theme.inkMute }]}>{title.toUpperCase()}</Text>
@@ -91,9 +119,16 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
   )
   return (
     <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      {group('Write', <>
-        {row('Diary', 'Free writing, a paragraph at a time', actions.onDiary, true)}
-      </>)}
+      {pairs.length > 0 && (
+        <View style={s.halves}>
+          {pairs.map((pair) => (
+            <View key={pair[0]} style={s.pair}>
+              {pair.map(half)}
+              {pair.length === 1 && <View style={s.halfGap} />}
+            </View>
+          ))}
+        </View>
+      )}
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', actions.onDone, true)}
       </>)}
@@ -103,6 +138,9 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {/* What Delete took: in no pad, not in the Archive, not in Search. Restored from here. */}
         {row('Deleted', 'Lines you deleted: restore one from here', actions.onDeleted, !actions.onLog)}
         {actions.onLog && row('Debug log', 'Every op, selection and sync step', actions.onLog, true)}
+      </>)}
+      {group('Bottom nav', <>
+        {NAV_ITEMS.map((item, n) => navRow(item, n === NAV_ITEMS.length - 1))}
       </>)}
       {group('Theme', <>
         {row('Colors', colorTheme(choice.colors).name, colorsMenu)}
@@ -181,6 +219,13 @@ const s = StyleSheet.create({
   card: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth * 2, overflow: 'hidden' },
   row: { minHeight: 58, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, gap: 12 },
   rowText: { flex: 1 },
+  halves: { gap: 10 },
+  pair: { flexDirection: 'row', gap: 10 },
+  half: { flex: 1, minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth * 2 },
+  halfGap: { flex: 1 },
+  halfLabel: { flexShrink: 1 },
+  box: { width: 22, height: 22, borderRadius: 5, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  tick: { fontSize: 14, lineHeight: 18, fontWeight: '700' },
   label: { fontFamily: serif, fontSize: 17 },
   says: { fontFamily: serif, fontSize: 13, lineHeight: 17 },
   foot: { textAlign: 'center' },

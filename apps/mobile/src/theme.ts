@@ -2,7 +2,7 @@
 // (core/look.ts has the choices, state's `useThemeChoice` the choice; Settings sets it).
 import { Appearance, Platform, StatusBar, useColorScheme } from 'react-native'
 import { LINE_NATIVE, TEXT_SIZE, COLOR_THEMES, bootFont, mixColors, setBootFont, type ColorKey, type ThemeChoice, type ThemeColors } from '@hissypad/core'
-import { initThemeChoice, setThemeChoice, useThemeChoice } from '@hissypad/state'
+import { initNavChoice, initThemeChoice, setThemeChoice, useThemeChoice } from '@hissypad/state'
 
 // The choice is kept where it can be read at once, before a style is made (expo-sqlite's
 // key-value store; AsyncStorage answers too late). A build without it draws the default.
@@ -15,10 +15,13 @@ let kept: Kept | null = null
 try {
   kept = (require('expo-sqlite/kv-store') as { default: Kept }).default
 } catch { /* the default look */ }
-initThemeChoice({
-  get: (k) => kept?.getItemSync(k) ?? null,
-  set: (k, v) => (v === null ? kept?.removeItemSync(k) : kept?.setItemSync(k, v)),
-})
+const store = {
+  get: (k: string) => kept?.getItemSync(k) ?? null,
+  set: (k: string, v: string | null) => void (v === null ? kept?.removeItemSync(k) : kept?.setItemSync(k, v)),
+}
+initThemeChoice(store)
+// Which screens are in the bottom nav: kept the same way, so the nav is right at once.
+initNavChoice(store)
 
 // Light or dark: the system's own switch is told, so everything that asks the device (the
 // status bar, the keyboard, the shared screens, a category's ink) follows the choice.
