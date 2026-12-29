@@ -23,7 +23,7 @@ import { showToast, useToast } from './toast'
 import { applyTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { BlocksIcon, CalendarIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
+import { BlocksIcon, CalendarIcon, DiaryIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
 import { NowCard, useNow } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
@@ -32,11 +32,12 @@ import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideL
 // screen, and App turns the view into Today's.
 // 'doing' is the Focus view (Kevin, 2026-12-23): the lines being done (panels/Doing.tsx).
 // 'blocks' is Timeblock (Kevin, 2026-12-28): the day as blocks of hours, each given to a pad.
-export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
+// 'diary' is the Diary (Kevin, 2026-12-29): free writing, a paragraph at a time (panels/Diary.tsx).
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
 
 // Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
 // the pads' (PadTabs; the column's title in the Mac app, DeskHead).
-type Mode = { view: 'pad' | 'hours' | 'blocks' | 'today' | 'future' | 'remind' | 'doing'; label: string; title: string; icon: () => ReactNode }
+type Mode = { view: 'pad' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing'; label: string; title: string; icon: () => ReactNode }
 const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
@@ -52,6 +53,8 @@ const REMIND: Mode = { view: 'remind', label: 'Remind', title: 'Remind: the line
 const DOING: Mode = { view: 'doing', label: 'Focus', title: 'Focus: every line that is being done, in any pad', icon: DoingIcon }
 // Timeblock, right after Hours, which it sits beside (Kevin, 2026-12-28; web and Mac only for now).
 const BLOCKS: Mode = { view: 'blocks', label: 'Timeblock', title: 'Timeblock: the day as blocks of hours, each given to one pad', icon: BlocksIcon }
+// The Diary, after Focus (Kevin, 2026-12-29; web and Mac only for now).
+const DIARY: Mode = { view: 'diary', label: 'Diary', title: 'Diary: free writing to think things through, a paragraph at a time. Enter locks a paragraph', icon: DiaryIcon }
 const TODAY_ALONE = 'Today: the lines given to the day, the hourly schedule, tonight and the late ones'
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
@@ -338,6 +341,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
               {railItem(FUTURE)}
               {railItem(REMIND)}
               {railItem(DOING)}
+              {railItem(DIARY)}
               <button type="button" className="icon" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
               {/* Pads: the list of pads as the page, since the rail has no list (Kevin, 2026-12-27). */}
               <button type="button" className="icon" aria-label={MODES[2]!.label} aria-current={mode === 'pad' ? 'page' : undefined} title="Pads: the list of pads" onClick={side.pads ?? (() => onView('pad'))}><PadIcon /></button>
@@ -375,6 +379,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
           {item(FUTURE)}
           {item(REMIND)}
           {item(DOING)}
+          {item(DIARY)}
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
           <button type="button" className="side-item side-settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}>
@@ -402,6 +407,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
         {modeButton(BLOCKS)}
         {modeButton(MODES[1]!)}
         {modeButton(DOING)}
+        {modeButton(DIARY)}
         <button type="button" className="create" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
         {modeButton(MODES[2]!)}
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press stays there. */}
