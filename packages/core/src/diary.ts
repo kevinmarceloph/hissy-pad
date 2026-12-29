@@ -198,6 +198,21 @@ export function paraPieces(row: Pick<DiaryRow, 'text' | 'links'>): DiaryPiece[] 
   return out
 }
 
+// A text as the words and the spaces between them, each with where it is: for a screen that
+// has no selection to read (the phone) and lets words be tapped instead. Joined, the text.
+export interface DiaryWord { from: number; to: number; text: string; word: boolean }
+export function paraWords(text: string): DiaryWord[] {
+  const out: DiaryWord[] = []
+  const re = /\s+|\S+/g
+  for (let m = re.exec(text); m; m = re.exec(text)) out.push({ from: m.index, to: m.index + m[0].length, text: m[0], word: m[0].trim() !== '' })
+  return out
+}
+
+// The stretch two tapped words span, whichever was tapped first.
+export function wordSpan(a: Pick<DiaryWord, 'from' | 'to'>, b: Pick<DiaryWord, 'from' | 'to'>): { from: number; to: number } {
+  return { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) }
+}
+
 // The lines a paragraph names, each once, in the order they come in its words: the cards
 // beside it.
 export function paraLines(row: Pick<DiaryRow, 'links'>): string[] {

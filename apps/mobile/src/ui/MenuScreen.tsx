@@ -20,6 +20,7 @@ import { menu } from './Menu'
 
 export interface MenuActions {
   onDone(): void
+  onDiary(): void
   onDeleted(): void
   onSettings(): void
   onLog?: (() => void) | undefined // only where the debug log is on
@@ -90,6 +91,9 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
   )
   return (
     <ScrollView style={s.root} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      {group('Write', <>
+        {row('Diary', 'Free writing, a paragraph at a time', actions.onDiary, true)}
+      </>)}
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', actions.onDone, true)}
       </>)}
