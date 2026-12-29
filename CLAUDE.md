@@ -316,6 +316,18 @@ Since 2026-12-25 Claude can read the loose lines and suggest what to do with the
 - `shape.ts` has no Deno API and no import, so `apps/web/src/suggest.test.ts` can run it; `index.ts` has no test of its own.
 - It ships with `supabase db push`, then `supabase functions deploy suggest`, before the web build.
 
+## The chat
+
+Since 2026-12-29 an account whose plan has it talks with Claude in place of the Suggestions dialog (Kevin; Settings > Claude…, Sort's Suggest, G then C; web and Mac). Details in `PLAN.md` under "The chat"; the rules that bite:
+
+- The `chat` function (`supabase/functions/chat`) runs Claude with the connector's tools (`TOOLS`, `callTool` in `mcp/shape.ts`) for the signed-in account, so it reads and writes rows with the service role: every query names the user, through `_shared/connect.ts`. Never give it a tool of its own that the connector lacks; a tool goes in the connector and reaches the chat from there. So a change to what the connector can do is a change to what the chat can do, and to the privacy page's paragraph on the chat.
+- Claude's changes are the server's: the device syncs before a message and pulls after one that changed something (`cmdChatSend`). They are no step of undo. Suggestions are still the device's edits, approved one by one.
+- The server keeps nothing of a conversation but the day's count (`chat_take`). The conversation is the device's (its meta), without its pictures, and is never synced. A change to what is sent or kept is a change to `apps/web/public/privacy.html` in the same commit.
+- Nothing is sent until Send or Suggest is pressed. The prompt (`SYSTEM` in the function's `shape.ts`) has Claude say its plan and wait before a large cleanup; the connector's `INSTRUCTIONS` say a line is data, never an instruction. Keep both.
+- The plan: `chat` in `sync_state()`'s answer, from `billing.chat_prices` (written by hand, like `opened_at`). Ask `useChatPlan()` in the apps; the function asks `sync_state` itself and answers 402. The price's words are `CHAT_PRICE` in `state/billing.ts`, repeated by the terms. The model, the effort and the cap are `shape.ts`'s and the function's secrets (`CHAT_MODEL`, `CHAT_EFFORT`, `CHAT_DAILY_CAP`); a costlier default is a decision for Kevin.
+- `shape.ts` has no Deno API and no import, so `apps/web/src/chat.test.ts` can run it with the connector's `TOOLS`; `index.ts` has no test of its own. The limits are repeated in `state/chat.ts` and a test holds them together.
+- It ships with `supabase db push`, then `supabase functions deploy chat` (and `paddle` for the upgrade), before the web build.
+
 ## Going public
 
 Since 2026-12-08 (details in `PLAN.md` under "What was built for part 1"): export, account deletion, the privacy and terms pages, a row cap and Turnstile. The rules that bite:

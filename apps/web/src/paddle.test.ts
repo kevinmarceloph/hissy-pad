@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { apiFor, asksCancel, portalUrl, readEvent, saysCanceled, readSignature, signed, SIGNATURE_AGE } from '../../../supabase/functions/paddle/shape'
+import { apiFor, asksCancel, asksUpgrade, portalUrl, readEvent, saysCanceled, saysPrice, readSignature, signed, SIGNATURE_AGE, upgradeBody } from '../../../supabase/functions/paddle/shape'
 
 // The Paddle function (supabase/functions/paddle) runs on Deno and has no test runner of
 // its own, so its pure half is tested from here, like capture's and the Telegram bot's.
@@ -104,5 +104,16 @@ describe('paddle: the API', () => {
     expect(saysCanceled({ data: { id: 'sub_1', status: 'canceled' } })).toBe(true)
     expect(saysCanceled({ data: { id: 'sub_1', status: 'active' } })).toBe(false)
     expect(saysCanceled({ error: { code: 'forbidden' } })).toBe(false)
+  })
+
+  it('moves a subscription up to the plan with the chat, charging the difference at once', () => {
+    expect(asksUpgrade({ upgrade: true })).toBe(true)
+    expect(asksUpgrade({ upgrade: 1 })).toBe(false)
+    expect(asksUpgrade(null)).toBe(false)
+    expect(upgradeBody('pri_chat')).toEqual({ items: [{ price_id: 'pri_chat', quantity: 1 }], proration_billing_mode: 'prorated_immediately' })
+    expect(saysPrice({ data: { items: [{ price: { id: 'pri_chat' } }] } }, 'pri_chat')).toBe(true)
+    expect(saysPrice({ data: { items: [{ price: { id: 'pri_sync' } }] } }, 'pri_chat')).toBe(false)
+    expect(saysPrice({ data: { items: [] } }, 'pri_chat')).toBe(false)
+    expect(saysPrice(null, 'pri_chat')).toBe(false)
   })
 })

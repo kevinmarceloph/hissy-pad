@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canManage, canSubscribe, checkoutOrder, paddleKeys, paddleSandbox, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowShown, syncSaid, syncStatus } from './billing'
+import { canManage, canSubscribe, canUpgrade, CHAT_PRICE, checkoutOrder, paddleKeys, paddleSandbox, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowShown, syncSaid, syncStatus } from './billing'
 
 const NOW = Date.parse('2026-12-14T00:00:00Z')
 const rpc = (answer: { data: unknown; error: unknown }) => ({ rpc: async () => answer }) as never
@@ -7,10 +7,13 @@ const rpc = (answer: { data: unknown; error: unknown }) => ({ rpc: async () => a
 describe('Settings > Sync', () => {
   it('reads what the server says, and nothing it does not know', async () => {
     expect(await syncStatus(rpc({ data: { state: 'trial', until: '2026-12-20T00:00:00Z' }, error: null })))
-      .toEqual({ state: 'trial', until: '2026-12-20T00:00:00Z', ends: null, late: false })
+      .toEqual({ state: 'trial', until: '2026-12-20T00:00:00Z', ends: null, late: false, chat: false })
+    // The chat is a yes only when the server says so: one from before the tier says nothing.
+    expect(readSyncStatus({ state: 'active', chat: true })?.chat).toBe(true)
+    expect(readSyncStatus({ state: 'active', chat: 'yes' })?.chat).toBe(false)
     expect(await syncStatus(rpc({ data: null, error: { message: 'offline' } }))).toBeNull()
     expect(readSyncStatus({ state: 'gold' })).toBeNull()
-    expect(readSyncStatus({ state: 'active', until: 'soon', late: true })).toEqual({ state: 'active', until: null, ends: null, late: true })
+    expect(readSyncStatus({ state: 'active', until: 'soon', late: true })).toEqual({ state: 'active', until: null, ends: null, late: true, chat: false })
   })
 
   it('says each state in words', () => {
@@ -81,6 +84,30 @@ describe('Settings > Sync', () => {
       settings: { displayMode: 'overlay', allowLogout: false },
     })
     expect(checkoutOrder(keys, { id: 'u-1' })).not.toHaveProperty('customer')
+  })
+
+  it('offers the plan with the chat only where the build has its price', () => {
+    expect(paddleKeys('test_ab12', 'pri_01abc', 'pri_02chat')).toEqual({ token: 'test_ab12', price: 'pri_01abc', chat: 'pri_02chat' })
+    expect(paddleKeys('test_ab12', 'pri_01abc', 'nope')).toEqual({ token: 'test_ab12', price: 'pri_01abc' })
+    // The same price twice is one plan.
+    expect(paddleKeys('test_ab12', 'pri_01abc', 'pri_01abc')).toEqual({ token: 'test_ab12', price: 'pri_01abc' })
+    const both = paddleKeys('test_ab12', 'pri_01abc', 'pri_02chat')!
+    expect(checkoutOrder(both, { id: 'u-1' }, 'chat').items).toEqual([{ priceId: 'pri_02chat', quantity: 1 }])
+    expect(checkoutOrder(both, { id: 'u-1' }).items).toEqual([{ priceId: 'pri_01abc', quantity: 1 }])
+    expect(checkoutOrder(paddleKeys('test_ab12', 'pri_01abc')!, { id: 'u-1' }, 'chat').items).toEqual([{ priceId: 'pri_01abc', quantity: 1 }])
+  })
+
+  it('a subscription to sync alone can be moved up, unless it is on its way out or behind', () => {
+    const both = paddleKeys('test_ab12', 'pri_01abc', 'pri_02chat')!
+    const active = { state: 'active' as const, until: null, ends: null, late: false, chat: false }
+    expect(canUpgrade(active, both)).toBe(true)
+    expect(canUpgrade(active, paddleKeys('test_ab12', 'pri_01abc'))).toBe(false)
+    expect(canUpgrade({ ...active, chat: true }, both)).toBe(false)
+    expect(canUpgrade({ ...active, ends: '2027-01-01T00:00:00Z' }, both)).toBe(false)
+    expect(canUpgrade({ ...active, late: true }, both)).toBe(false)
+    expect(canUpgrade({ ...active, state: 'trial' }, both)).toBe(false)
+    expect(syncSaid({ ...active, chat: true }, NOW)).toBe(`Subscribed with Claude, ${CHAT_PRICE}.`)
+    expect(syncSaid(active, NOW)).toBe('Subscribed, $6.99 a month.')
   })
 
   it('the portal link is one of Paddle\'s own, or nothing', async () => {

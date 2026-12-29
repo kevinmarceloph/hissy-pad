@@ -326,6 +326,12 @@ test('G and a letter goes to a screen, N opens the new item\'s card, Shift+S is 
   await page.keyboard.press('i')
   await expect.poll(at).toMatch(/^\/pad\//)
   await expect(page.locator('.pad .row.is-cursor')).toHaveCount(1)
+  // G then C is Claude: its suggestions here, where no account's plan has the chat.
+  await page.keyboard.press('g')
+  await page.keyboard.press('c')
+  await expect(page.getByRole('dialog', { name: /Suggestions/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: /Suggestions/ })).toHaveCount(0)
 
   // A letter after G is no line action: H did not open the hour picker.
   await expect(page.getByRole('dialog', { name: 'Pick an hour' })).toHaveCount(0)

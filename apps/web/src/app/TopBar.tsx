@@ -6,7 +6,7 @@ import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
 import { SearchPanel } from '../panels/Search'
 import { HoursSettingsDialog } from '../panels/Hours'
-import { clearLog, dumpLog, holdEditing, resumeEditing, useThemeChoice } from '@hissypad/state'
+import { clearLog, dumpLog, holdEditing, resumeEditing, useChatPlan, useThemeChoice } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { Account, SignInDialog, signOut } from './Account'
 import { ShortcutsDialog } from './Shortcuts'
@@ -14,6 +14,7 @@ import { CaptureDialog } from './Capture'
 import { TelegramDialog } from './Telegram'
 import { FeedbackDialog } from './Feedback'
 import { SuggestDialog } from './Suggest'
+import { ChatDialog } from './Chat'
 import { DevicesDialog, LeftDialog } from './Devices'
 import { ConnectDialog } from './Connect'
 import { BillingDialog } from './Billing'
@@ -115,6 +116,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const [feedback, setFeedback] = useState(false)
   // Suggestions: of what Sort is on, or of the Inbox (Settings' row).
   const [suggest, setSuggest] = useState<'sort' | 'inbox' | null>(null)
+  // An account whose plan has the chat gets it, with suggestions inside it (app/Chat.tsx).
+  const chatPlan = useChatPlan()
   const [devices, setDevices] = useState(false)
   const [connectAi, setConnectAi] = useState(false)
   const [billing, setBilling] = useState(false)
@@ -260,7 +263,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => { setAssign(null); resumeEditing() }} />
       {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}
       {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
-      {suggest && <SuggestDialog where={suggest} onClose={() => setSuggest(null)} />}
+      {suggest && (chatPlan ? <ChatDialog where={suggest} onClose={() => setSuggest(null)} /> : <SuggestDialog where={suggest} onClose={() => setSuggest(null)} />)}
       {devices && <DevicesDialog onClose={() => setDevices(false)} />}
       <LeftDialog onSignIn={() => signInDialog.current?.showModal()} />
       {connectAi && <ConnectDialog onClose={() => setConnectAi(false)} />}
