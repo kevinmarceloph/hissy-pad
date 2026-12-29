@@ -32,6 +32,8 @@ export interface Line {
   later_rank?: string | null
   pad_type?: string | null
   hidden?: boolean
+  collapsed?: boolean
+  origin?: string | null
   trashed?: boolean
   deleted_at: string | null
 }
