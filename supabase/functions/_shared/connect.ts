@@ -30,7 +30,7 @@ export async function load(admin: SupabaseClient, who: Who): Promise<Table> {
   const rows: Line[] = []
   for (let from = 0; from < MAX_ROWS; from += 1000) {
     const { data, error } = await admin.from('nodes')
-      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, numbered, checkbox, pad, pad_type, hidden, slot, icon, color, pinned, later_until, later_rank, repeat_plan, home, trashed, deleted_at')
+      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, numbered, checkbox, pad, pad_type, hidden, slot, icon, color, pinned, later_until, later_rank, repeat_plan, origin, collapsed, home, trashed, deleted_at')
       .eq('user_id', who.user).order('id').range(from, from + 999)
     if (error) throw error
     // The tools read the day and the rule by their old names (see the bot's load).
