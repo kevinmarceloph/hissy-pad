@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { paraWords, wordSpan } from './diary'
+import { paraWords, wordSpan, paraRuns, diaryTotals, monthDays, readGoal, logText, logOf, diaryLogs, diaryLines, lineDids, paraLogs, paraCount } from './diary'
 import {
   EMPTY_DRAFT, atMention, cleanDiaryRow, cleanLinks, diaryAnswers, diaryGroups, diaryNotes, diaryParas, diaryText, linkPara, lockDraft, moveRefs, noteFolded, noteLong,
   paraLines, paraPieces, putMention, putRef, refLinks, reopenPara, runningTitle, titlePara, unlinkPara, writeDraft, type DiaryRow, type DiaryRows,
 } from './diary'
 
-const para = (id: string, at: number, text: string, more: Partial<DiaryRow> = {}): DiaryRow => ({ id, kind: 'para', at, text, about: null, title: null, links: [], deletedAt: null, updatedAt: at, ...more })
-const note = (id: string, at: number, about: string, text: string): DiaryRow => ({ id, kind: 'note', at, text, about, title: null, links: [], deletedAt: null, updatedAt: at })
+const para = (id: string, at: number, text: string, more: Partial<DiaryRow> = {}): DiaryRow => ({ id, kind: 'para', at, text, styles: {}, about: null, title: null, links: [], deletedAt: null, updatedAt: at, ...more })
+const note = (id: string, at: number, about: string, text: string): DiaryRow => ({ id, kind: 'note', at, text, styles: {}, about, title: null, links: [], deletedAt: null, updatedAt: at })
 const table = (...rows: DiaryRow[]): DiaryRows => Object.fromEntries(rows.map((r) => [r.id, r]))
 
 describe('the diary: locking', () => {
@@ -133,5 +133,55 @@ describe('the diary: titles, replies and comments', () => {
     const [call, , , , dentist] = words
     expect(wordSpan(dentist!, call!)).toEqual({ from: 0, to: 17 })
     expect(paraWords('')).toEqual([])
+  })
+
+  it('locks rich words as they are, and reads the Markdown of words typed in a plain field', () => {
+    const rich = lockDraft({ ...EMPTY_DRAFT, text: 'a bold word', styles: { bold: [[2, 6]] } }, 'r', 5)!
+    expect(rich.styles).toEqual({ bold: [[2, 6]] })
+    const draft = writeDraft({ ...EMPTY_DRAFT, refs: [] }, 'see **this** and @Buy milk now', 1)
+    const plain = lockDraft({ ...draft, refs: [{ words: '@Buy milk', line: 'L1', from: 17 }] }, 'p', 5, true)!
+    expect(plain.text).toBe('see this and @Buy milk now')
+    expect(plain.styles).toEqual({ bold: [[4, 8]] })
+    expect(plain.links).toEqual([{ from: 13, to: 22, line: 'L1' }])
+    // A plain change to styled words moves the styles with them.
+    expect(writeDraft({ ...EMPTY_DRAFT, text: 'a bold word', styles: { bold: [[2, 6]] } }, 'So a bold word', 9).styles).toEqual({ bold: [[5, 9]] })
+  })
+
+  it('draws a paragraph as lines of runs: signs, styles and links', () => {
+    const row = { text: 'Plan:\n- call the dentist\n  1. today', styles: { bold: [[13, 24] as [number, number]] }, links: [{ from: 8, to: 24, line: 'L1' }] }
+    const lines = paraRuns(row)
+    expect(lines.map((l) => [l.kind, l.depth, l.n])).toEqual([[null, 0, 0], ['bullet', 0, 0], ['number', 1, 1]])
+    expect(lines[1]!.runs).toEqual([
+      { from: 8, text: 'call ', styles: [], line: 'L1' },
+      { from: 13, text: 'the dentist', styles: ['bold'], line: 'L1' },
+    ])
+    expect(lines[2]!.runs.map((r) => r.text)).toEqual(['today'])
+  })
+
+  it('counts words by day, without signs, and knows a month', () => {
+    expect(paraCount({ text: '- one two\n  2. three' })).toBe(3)
+    const totals = diaryTotals([para('a', 1, 'one two'), para('b', 2, 'three'), para('c', 90, 'four five six')], (at) => (at < 50 ? '2026-12-28' : '2026-12-29'))
+    expect([...totals]).toEqual([['2026-12-28', 3], ['2026-12-29', 3]])
+    expect(monthDays('2026-02-11')).toHaveLength(28)
+    expect(monthDays('2026-12-29')[30]).toBe('2026-12-31')
+    expect([readGoal(null), readGoal('500'), readGoal('x'), readGoal('-3')]).toEqual([750, 500, 750, 750])
+  })
+
+  it('keeps what was done to a line as logs, shown from the paragraph that names it on', () => {
+    const line = { done: false, cancelled: false, doing: false, slot: null, due: null, deletedAt: null }
+    expect(lineDids(line, { ...line, done: true }, '9999-12-31')).toEqual([{ did: 'done', to: null }])
+    expect(lineDids({ ...line, done: true }, { ...line, done: true, cancelled: true }, '9999-12-31')).toEqual([{ did: 'cancelled', to: null }])
+    expect(lineDids(line, { ...line, doing: true, slot: '2026-12-29T14' }, '9999-12-31')).toEqual([{ did: 'doing', to: null }, { did: 'slot', to: '2026-12-29T14' }])
+    expect(lineDids({ ...line, due: '2026-12-31' }, line, '9999-12-31')).toEqual([{ did: 'unlater', to: null }])
+    expect(lineDids(line, { ...line, due: '9999-12-31' }, '9999-12-31')).toEqual([])
+    expect(lineDids(line, { ...line, done: true, deletedAt: 5 }, '9999-12-31')).toEqual([])
+    const p = para('p', 10, 'call the dentist', { links: [{ from: 0, to: 4, line: 'L1' }] })
+    const rows = table(p, note('n0', 5, 'L1', logText('doing')), note('n1', 20, 'L1', logText('slot', '2026-12-29T14')), note('n2', 30, 'L2', logText('done')), note('n3', 40, 'p', 'a comment'))
+    expect([...diaryLines(rows)]).toEqual(['L1'])
+    expect(logOf(rows.n1!)).toEqual({ id: 'n1', at: 20, line: 'L1', did: 'slot', to: '2026-12-29T14' })
+    expect(logOf(rows.n3!)).toBeNull()
+    expect(paraLogs(p, diaryLogs(rows)).map((l) => l.id)).toEqual(['n1'])
+    // A log is no comment.
+    expect([...diaryNotes(rows).keys()]).toEqual(['p'])
   })
 })

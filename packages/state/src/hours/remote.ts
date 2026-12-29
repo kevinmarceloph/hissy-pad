@@ -2,7 +2,7 @@
 // tables (supabase/migrations) live here and nowhere else.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { cleanLinks, type DiaryLink, type DiaryRow } from '@hissypad/core';
+import { cleanLinks, cleanStyles, type DiaryLink, type DiaryRow, type DocStyles } from '@hissypad/core';
 import { type Setting } from '@hissypad/core/hours';
 import { withState, type Entry } from '@hissypad/core/hours';
 import { cleanFlagIds, cleanOptions, type Flag, type FlagOption } from '@hissypad/core/hours';
@@ -51,6 +51,7 @@ type WireDiary = {
   about: string | null;
   title: string | null;
   links: DiaryLink[] | null;
+  styles?: DocStyles | null;
   deleted_at: number | null;
   updated_at: number;
   synced_at?: string;
@@ -64,6 +65,7 @@ export const diaryToWire = (r: DiaryRow): WireDiary => ({
   about: r.about,
   title: r.title,
   links: r.links,
+  styles: r.styles,
   deleted_at: r.deletedAt,
   updated_at: r.updatedAt,
 });
@@ -74,6 +76,7 @@ export const diaryFromWire = (w: WireDiary): Pulled<DiaryRow> => ({
     kind: w.kind === 'note' ? 'note' : 'para',
     at: Number(w.at),
     text: w.text,
+    styles: w.kind === 'note' ? {} : cleanStyles(w.styles, w.text.length),
     about: w.about ?? null,
     title: w.kind === 'note' ? null : w.title ?? null,
     links: w.kind === 'note' ? [] : cleanLinks(w.links, w.text.length),

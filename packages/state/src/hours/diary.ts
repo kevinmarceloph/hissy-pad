@@ -4,8 +4,8 @@
 // writes a row itself.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
-  EMPTY_DRAFT, cleanDraft, diaryParas, insertAt, linkPara, lockDraft, newUuid, putMention, putRef, reopenPara, titlePara, unlinkPara, writeDraft,
-  type DiaryDraft, type DiaryRow, type DiaryRows,
+  EMPTY_DRAFT, FOREVER, LOG_MARK, cleanDraft, diaryLines, diaryParas, insertAt, lineDids, linkPara, lockDraft, logText, newUuid, putMention, putRef, readGoal, reopenPara, titlePara, unlinkPara, writeDraft,
+  type DiaryDid, type DiaryDraft, type DiaryRow, type DiaryRows, type Doc, type DocStyles, type NodeRow, type Rows,
 } from '@hissypad/core';
 
 import { applyAll } from '../store';
@@ -23,10 +23,21 @@ export type DiaryState = {
   load(): Promise<void>;
   // Reads the rows again: after a pull brought some from another device.
   adopt(): void;
-  // The box's words, as typed.
-  write(text: string): void;
+  // How many words a day is for (agos's goal): the account's, a setting of the hours'.
+  goal: number;
+  setGoal(words: number): void;
+  // The box's words, as typed in a plain field, or (with `styles`) as a rich box has them.
+  write(text: string, styles?: DocStyles): void;
   // Enter: the draft becomes a locked paragraph. Its id, or null while it says nothing.
-  lock(): string | null;
+  // `tidy`: the words were typed in a plain field, so their Markdown and lists are read now.
+  lock(tidy?: boolean): string | null;
+  // A rich box locks a part of what was in it (Enter in the middle, or a paste of several
+  // paragraphs): these words become a paragraph, and the box says what stays with `write`.
+  lockDoc(doc: Doc): string | null;
+  // Something was done to a line the diary names.
+  log(line: string, did: DiaryDid, to: string | null): void;
+  // An edit of this device's to the pads: what it did to the lines the diary names is logged.
+  watch(prev: Rows, changed: readonly NodeRow[]): void;
   // Backspace in the empty box right after Enter: the paragraph is back in it. False when
   // there is none to take back.
   reopen(): boolean;
@@ -56,6 +67,13 @@ export type DiaryLocal = {
   listDiary(): DiaryRow[];
   putDiary(row: DiaryRow): Promise<void>;
 };
+// The hours' settings, for the ones that follow the account.
+export type DiarySettings = {
+  getSetting(key: string): string | null;
+  putSetting(key: string, value: string, updatedAt: number): Promise<void>;
+};
+const GOAL_KEY = 'diary.goal';
+
 export type DiaryMeta = {
   getMeta(key: string): Promise<string | null>;
   setMeta(key: string, value: string | null): Promise<void>;
@@ -67,14 +85,16 @@ const live = (list: readonly DiaryRow[]): DiaryRows => {
   return out;
 };
 
-export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () => number = Date.now, newId: () => string = newUuid): DiaryStore {
+export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () => number = Date.now, newId: () => string = newUuid, settings: DiarySettings | null = null): DiaryStore {
   // A stamp that is never the one before: two changes to a row in one millisecond are two.
   let last = 0;
   const now = () => (last = Math.max(clock(), last + 1));
   return createStore<DiaryState>((set, get) => {
     // Comments that have no words yet: on the page, in no storage.
     const fresh = new Map<string, DiaryRow>();
-    const read = () => set({ rows: { ...Object.fromEntries(fresh), ...live(local.listDiary()) } });
+    const read = () => set({ rows: { ...Object.fromEntries(fresh), ...live(local.listDiary()) }, goal: readGoal(settings?.getSetting(GOAL_KEY) ?? null) });
+    // The lines the diary names, for the rows they were read from.
+    let named: { rows: DiaryRows; lines: Set<string> } | null = null;
     const put = (row: DiaryRow) => {
       // The local store holds a row as soon as it is put, so the page is right before the
       // device has written it down.
@@ -94,6 +114,12 @@ export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () =
       rows: live(local.listDiary()),
       draft: EMPTY_DRAFT,
       justLocked: null,
+      goal: readGoal(settings?.getSetting(GOAL_KEY) ?? null),
+      setGoal(words) {
+        const goal = readGoal(String(Math.round(words)));
+        set({ goal });
+        void settings?.putSetting(GOAL_KEY, String(goal), now()).catch(() => {});
+      },
       async load() {
         const kept = await meta.getMeta(DRAFT_KEY).catch(() => null);
         if (kept === null) return;
@@ -104,17 +130,17 @@ export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () =
         }
       },
       adopt: read,
-      write(text) {
-        const draft = writeDraft(get().draft, text, now());
+      write(text, styles) {
+        const draft = writeDraft(get().draft, text, now(), styles);
         if (draft === get().draft) return;
         // Once a word is typed the last paragraph is locked for good.
         if (get().justLocked !== null) set({ justLocked: null });
         keep(draft);
       },
-      lock() {
+      lock(tidy = false) {
         const { draft, rows } = get();
         const at = now();
-        const row = lockDraft(draft, draft.reopened ?? newId(), at);
+        const row = lockDraft(draft, draft.reopened ?? newId(), at, tidy);
         if (!row) {
           // Opened again and emptied: the paragraph is gone, as an empty comment is.
           const old = draft.reopened === null ? undefined : rows[draft.reopened];
@@ -126,6 +152,31 @@ export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () =
         set({ justLocked: row.id });
         keep(EMPTY_DRAFT);
         return row.id;
+      },
+      lockDoc(doc) {
+        const { draft } = get();
+        const at = now();
+        const row = lockDraft({ ...draft, text: doc.text, styles: doc.styles }, draft.reopened ?? newId(), at);
+        if (!row) return null;
+        put(row);
+        set({ justLocked: row.id });
+        // What stays in the box is said next, with `write`: the references not used yet wait for it.
+        const used = new Set(row.links.map((l) => l.line));
+        keep({ ...EMPTY_DRAFT, refs: draft.refs.filter((r) => !used.has(r.line)) });
+        return row.id;
+      },
+      log(line, did, to) {
+        const at = now();
+        put({ id: newId(), kind: 'note', at, text: logText(did, to), styles: {}, about: line, title: null, links: [], deletedAt: null, updatedAt: at });
+      },
+      watch(prev, changed) {
+        const { rows } = get();
+        if (named?.rows !== rows) named = { rows, lines: diaryLines(rows) };
+        if (named.lines.size === 0) return;
+        for (const r of changed) {
+          if (!named.lines.has(r.id)) continue;
+          for (const d of lineDids(prev[r.id], r, FOREVER)) get().log(r.id, d.did, d.to);
+        }
       },
       reopen() {
         const { draft, justLocked, rows } = get();
@@ -175,7 +226,7 @@ export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () =
       },
       addNote(paraId) {
         const at = now();
-        const row: DiaryRow = { id: newId(), kind: 'note', at, text: '', about: paraId, title: null, links: [], deletedAt: null, updatedAt: at };
+        const row: DiaryRow = { id: newId(), kind: 'note', at, text: '', styles: {}, about: paraId, title: null, links: [], deletedAt: null, updatedAt: at };
         // Not written down until it has words: an empty comment is none.
         fresh.set(row.id, row);
         read();
@@ -183,7 +234,7 @@ export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () =
       },
       setNote(id, text) {
         const row = get().rows[id];
-        if (!row || row.kind !== 'note') return;
+        if (!row || row.kind !== 'note' || row.text.startsWith(LOG_MARK)) return;
         const at = now();
         const stored = !fresh.has(id);
         if (text.trim() === '') {
@@ -209,6 +260,7 @@ export function createStaticDiaryStore(clock?: () => number, newId?: () => strin
     { getMeta: async (key) => meta.get(key) ?? null, setMeta: async (key, value) => void (value === null ? meta.delete(key) : meta.set(key, value)) },
     clock,
     newId,
+    { getSetting: (key) => meta.get(`setting.${key}`) ?? null, putSetting: async (key, value) => void meta.set(`setting.${key}`, value) },
   );
 }
 
