@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { between, blockKey, blockPlace, fromWire, laterRankFor, ranksBetween, toWire, type NodeRow, type Rows } from '@hissypad/core'
+import { addUnits, between, blockKey, blockPlace, formatRepeat, fromWire, laterRankFor, makeRepeat, nextAfter, onOrAfter, parseRepeat, ranksBetween, setRepeat, shiftSlot, slotStartDay, stopRepeat, toWire, type NodeRow, type RepeatChoice, type Rows } from '@hissypad/core'
+import * as rule from '../../../supabase/functions/mcp/repeat'
 import { table, type Line } from '../../../supabase/functions/telegram/lines'
+import { repeatLine, readChoice, rowOf, type Repeated } from '../../../supabase/functions/mcp/shape'
 import { addLines, bearerOf, callTool, cancel, change, createPad, edit, handle, hoursOf, moveLines, pin, readOutline, remind, restore, schedule, setType, under, updatePad, INBOX, MAX_CHANGE, outline, scoped, TOOLS, VERSIONS, type Changes, type Context, type Hours, type NewRow, type OutlineItem, type Write } from '../../../supabase/functions/mcp/shape'
 
 // The MCP connector (supabase/functions/mcp) runs on Deno and has no test runner of its
@@ -549,6 +551,136 @@ describe('mcp: an outline in one call, and the pads', () => {
   })
 })
 
+describe('mcp: a recurring item', () => {
+  const CHOICES: RepeatChoice[] = [
+    { mode: 'every', n: 1, unit: 'd', keep: 'reuse' },
+    { mode: 'every', n: 3, unit: 'd', keep: 'add' },
+    { mode: 'every', n: 1, unit: 'w', keep: 'reuse' },
+    { mode: 'every', n: 2, unit: 'w', keep: 'replace', on: [1, 3, 0] },
+    { mode: 'every', n: 1, unit: 'm', keep: 'reuse' },
+    { mode: 'every', n: 1, unit: 'm', keep: 'reuse', on: [31, 15, -1] },
+    { mode: 'every', n: 2, unit: 'm', keep: 'reuse', weeks: [3, -1], days: [2, 5] },
+    { mode: 'every', n: 1, unit: 'y', keep: 'reuse' },
+    { mode: 'after', n: 2, unit: 'w', keep: 'reuse', on: [1] },
+    { mode: 'after', n: 1, unit: 'm', keep: 'reuse' },
+  ]
+  const DAYS = ['2026-12-23', '2026-12-31', '2027-01-31', '2028-02-29', '2027-03-01', '2026-11-30']
+
+  it('counts the days as core does', () => {
+    for (const unit of ['d', 'w', 'm', 'y'] as const) for (const from of DAYS) for (const n of [1, 2, 5, 13]) expect(rule.addUnits(from, n, unit)).toBe(addUnits(from, n, unit))
+    for (const c of CHOICES) for (const from of DAYS) for (const day of DAYS) {
+      const r = { ...rule.clean(c), from }
+      expect(rule.onOrAfter(r, day), JSON.stringify([c, from, day])).toBe(onOrAfter(r, day))
+      expect(rule.nextAfter(r, day), JSON.stringify([c, from, day])).toBe(nextAfter(r, day))
+    }
+    for (const slot of ['2026-12-23T14', '2026-12-23T22+4', '2026-12-23T02,2026-12-23T09+2', '2026-12-23', '2026-12-23N', null]) {
+      for (const days of [0, 1, -3, 40]) expect(rule.shiftSlot(slot, days)).toBe(shiftSlot(slot, days))
+      for (const start of [0, 6]) expect(rule.slotStartDay(slot, start)).toBe(slotStartDay(slot, start))
+    }
+  })
+
+  it('reads and writes a rule as core does, and leaves a later build\'s alone', () => {
+    for (const c of CHOICES) {
+      const made = rule.newRule(c, '2026-12-25T09+2', '2026-12-23', 6)
+      const text = rule.formatRule(made)
+      expect(parseRepeat(text)).toEqual(made)
+      expect(formatRepeat(parseRepeat(text)!)).toBe(text)
+      expect(rule.parseRule(text)).toEqual(made)
+    }
+    expect(rule.parseRule('{"v":3,"mode":"every"}')).toBe('newer')
+    expect(rule.parseRule('nope')).toBe(null)
+    expect(rule.ruleWords(rule.clean(CHOICES[3]!))).toBe('every 2 weeks on Sunday, Monday and Wednesday')
+    expect(rule.ruleWords(rule.clean(CHOICES[6]!))).toBe('every 2 months on the third and last Tuesday and Friday')
+    expect(rule.ruleWords(rule.clean(CHOICES[5]!))).toBe('every month on the 15th, the 31st and the last day')
+    expect(rule.ruleWords(rule.clean(CHOICES[9]!))).toBe('a month after the last one is done')
+  })
+
+  // A table as the server has it and the same one as a device has it.
+  const ranks = ranksBetween(null, null, 8)
+  const wire = (id: string, parent: string | null, i: number, text: string, more: Record<string, unknown> = {}) => rowOf(id, parent, ranks[i]!, text, '2026-12-01T00:00:00.000Z', more)
+  const WIRE = [
+    wire('i1', null, 0, 'water the plants', { slot: '2026-12-26T08', checkbox: true }),
+    wire('i2', null, 1, 'next in the inbox'),
+    wire('p', null, 2, 'Home', { pad: true }),
+    wire('h', 'p', 3, 'Chores', { header: true }),
+    wire('c1', 'h', 4, 'laundry'),
+    wire('c2', 'c1', 5, 'whites', { slot: '2026-12-23T10', collapsed: true }),
+    wire('c3', 'c2', 6, 'bleach'),
+    wire('c4', 'c1', 7, 'gone', { deleted_at: '2026-12-02T00:00:00.000Z' }),
+  ]
+  const lines = (rows: readonly Record<string, unknown>[]) => rows.map((r) => ({ ...r, out_until: r.later_until, repeat_rule: r.repeat_plan })) as unknown as Line[]
+  const core = (rows: readonly Record<string, unknown>[]): Rows => Object.fromEntries(rows.map((r) => [r.id, fromWire({ ...r, synced_at: NOW } as never).row]))
+  const applied = (rows: readonly Record<string, unknown>[], c: Repeated) =>
+    [...rows.map((r) => ({ ...r, ...Object.assign({}, ...c.writes.filter((w) => w.ids.includes(r.id as string)).map((w) => w.patch)) })), ...c.rows]
+  let k = 0
+  const ids = () => `t${++k}`
+  const octx = () => { let j = 0; return { now: () => NOW, newId: () => `t${++j}` } }
+
+  it('makes a line recurring as core\'s makeRepeat does: the template after it, the line the first one', () => {
+    for (const [id, choice] of [['i1', CHOICES[3]!], ['c1', CHOICES[0]!], ['c2', CHOICES[9]!]] as const) {
+      k = 0
+      const c = repeatLine(table(lines(WIRE)), { id, choice }, '2026-12-23', 6, NOW, ids) as Repeated
+      expect(c.made, id).toBe(true)
+      const want = makeRepeat(core(WIRE), octx(), id, choice, '2026-12-23', 6)
+      expect(c.template).toBe(want.templateId)
+      expect(core(applied(WIRE, c)), id).toEqual(want.rows)
+    }
+    // The template of a sub item goes after the top-level line it is under; what was archived under it is not copied.
+    k = 0
+    const c = repeatLine(table(lines(WIRE)), { id: 'c2', choice: CHOICES[0]! }, '2026-12-23', 6, NOW, ids) as Repeated
+    expect(c.rows.map((r) => [r.text, r.parent_id, r.slot])).toEqual([['whites', 'h', null], ['bleach', 't1', null]])
+    expect(c.rows[0]).toMatchObject({ later_until: '9999-12-31', collapsed: true })
+    expect(JSON.parse(c.rows[0]!.repeat_plan as string)).toMatchObject({ from: '2026-12-23', next: '2026-12-24', slot: '2026-12-23T10', at: '2026-12-23' })
+    expect(c.writes).toEqual([{ ids: ['c2'], patch: { origin: 't1', updated_at: NOW } }])
+  })
+
+  it('changes a rule and stops one as core\'s setRepeat and stopRepeat do, from the template or one of its lines', () => {
+    k = 0
+    const made = applied(WIRE, repeatLine(table(lines(WIRE)), { id: 'i1', choice: CHOICES[2]! }, '2026-12-23', 6, NOW, ids) as Repeated)
+    for (const id of ['i1', 't1']) {
+      const c = repeatLine(table(lines(made)), { id, choice: CHOICES[5]! }, '2026-12-28', 6, NOW, ids) as Repeated
+      expect(c).toMatchObject({ made: false, template: 't1', rows: [] })
+      expect(core(applied(made, c))).toEqual(setRepeat(core(made), octx(), 't1', CHOICES[5]!, '2026-12-28'))
+      const s = repeatLine(table(lines(made)), { id, stop: true }, '2026-12-28', 6, NOW, ids) as Repeated
+      expect(core(applied(made, s))).toEqual(stopRepeat(core(made), octx(), 't1'))
+    }
+    // The same rule again writes nothing.
+    const again = applied(made, repeatLine(table(lines(made)), { id: 't1', choice: CHOICES[5]! }, '2026-12-28', 6, NOW, ids) as Repeated)
+    expect((repeatLine(table(lines(again)), { id: 't1', choice: CHOICES[5]! }, '2026-12-28', 6, NOW, ids) as Repeated).writes).toEqual([])
+  })
+
+  it('refuses what is not a line to make recurring', () => {
+    const t = table(lines([...WIRE, wire('n', null, 7, 'from a later build', { repeat_plan: '{"v":9}', later_until: '9999-12-31' })]))
+    const why = (input: Parameters<typeof repeatLine>[1]) => (repeatLine(t, input, '2026-12-23', 6, NOW, ids) as { error: string }).error
+    expect(why({ id: 'nope', choice: CHOICES[0]! })).toMatch(/No line/)
+    expect(why({ id: 'p', choice: CHOICES[0]! })).toMatch(/pad/)
+    expect(why({ id: 'c4', choice: CHOICES[0]! })).toMatch(/archived/)
+    expect(why({ id: 'i2', stop: true })).toMatch(/not a recurring item/)
+    expect(why({ id: 'i2' })).toMatch(/rule/)
+    expect(why({ id: 'n', choice: CHOICES[0]! })).toMatch(/cannot read|newer/)
+    expect(why({ id: 'n', stop: true })).toMatch(/cannot read|newer|not a recurring/)
+  })
+
+  it('repeat_lines reads the rule it is asked for, inserts the template and says the rule', async () => {
+    expect(readChoice({ unit: 'week', every: 2, weekdays: [1, 3] })).toEqual({ mode: 'every', n: 2, unit: 'w', keep: 'reuse', on: [1, 3] })
+    expect(readChoice({ unit: 'months', month_weeks: [3], weekdays: [2] })).toEqual({ mode: 'every', n: 1, unit: 'm', keep: 'reuse', weeks: [3], days: [2] })
+    expect(readChoice({ unit: 'month', month_days: [-1, 15], keep: 'add' })).toEqual({ mode: 'every', n: 1, unit: 'm', keep: 'add', on: [-1, 15] })
+    expect(readChoice({ unit: 'day', every: 3, after_done: true })).toEqual({ mode: 'after', n: 3, unit: 'd', keep: 'reuse' })
+    for (const bad of [{}, { unit: 'hour' }, { unit: 'day', every: 0 }, { unit: 'day', weekdays: [1] }, { unit: 'week', weekdays: [7] }, { unit: 'week', month_days: [1] }, { unit: 'month', month_weeks: [1] }, { unit: 'month', month_weeks: [1], weekdays: [1], month_days: [2] }, { unit: 'week', weekdays: [1], after_done: true }, { unit: 'day', keep: 'drop' }])
+      expect(readChoice(bad), JSON.stringify(bad)).toHaveProperty('error')
+
+    const insert = vi.fn(async (rows: NewRow[]) => rows.map((r) => r.id))
+    const writes = vi.fn(async (w: Write[]) => w.flatMap((x) => x.ids))
+    const c = { ...ctx(lines(WIRE)), insert, writes, id: () => 'new' }
+    expect(await callTool('repeat_lines', { id: 'i1', unit: 'week', weekdays: [6] }, c)).toEqual({ repeats: 'water the plants', id: 'i1', rule: 'every week on Saturday', next: '2027-01-02', hours: '2026-12-26 08:00-09:00' })
+    expect(insert).toHaveBeenCalledTimes(1)
+    expect(writes).toHaveBeenCalledWith([{ ids: ['i1'], patch: { origin: 'new', updated_at: NOW } }])
+    expect(await callTool('repeat_lines', { id: 'i1', stop: true }, c)).toEqual({ error: 'It is not a recurring item' })
+    expect(await callTool('repeat_lines', { id: 'i1', unit: 'fortnight' }, c)).toMatchObject({ error: expect.stringMatching(/unit/) })
+    expect(await callTool('repeat_lines', { id: 'i1', unit: 'day' }, ctx(lines(WIRE)))).toMatchObject({ error: expect.stringMatching(/cannot make/) })
+  })
+})
+
 describe('mcp: Hours', () => {
   // Days that start at 6: 1am belongs to the day before, and is the next calendar day's hour.
   const ROWS6: Line[] = [
@@ -642,7 +774,7 @@ describe('mcp: the protocol', () => {
 
   it('lists the tools, each with a schema, and says which ones write', async () => {
     const { result } = await ask('tools/list')
-    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line', 'mark_done', 'mark_doing', 'archive_lines', 'mark_cancelled', 'move_lines', 'edit_line', 'schedule_lines', 'remind_lines', 'restore_lines', 'set_line_type', 'pin_lines', 'add_lines', 'create_pad', 'update_pad', 'read_day_hours', 'mark_hour_lost', 'set_block'])
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'add_line', 'mark_done', 'mark_doing', 'archive_lines', 'mark_cancelled', 'move_lines', 'edit_line', 'schedule_lines', 'repeat_lines', 'remind_lines', 'restore_lines', 'set_line_type', 'pin_lines', 'add_lines', 'create_pad', 'update_pad', 'read_day_hours', 'mark_hour_lost', 'set_block'])
     for (const t of TOOLS) {
       expect(t.inputSchema.type).toBe('object')
       expect(t.annotations.readOnlyHint).toBe(['list_pads', 'read_pad', 'search_lines', 'get_line', 'list_lines', 'lines_on_day', 'read_day_hours'].includes(t.name))

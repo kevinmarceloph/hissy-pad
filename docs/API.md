@@ -1,6 +1,6 @@
 # The HissyPad API
 
-A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen, archive or move a line. Since 2026-12-29 it can also call every tool of the MCP connector by name (see "Every tool"), which is all a person can do to their lines but delete one or change a recurring item: the connect page says so.
+A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen, archive or move a line. Since 2026-12-29 it can also call every tool of the MCP connector by name (see "Every tool"), which is all a person can do to their lines but delete one: the connect page says so.
 
 JSON in, JSON out, over HTTPS. Any origin may call it. There are no cookies.
 
@@ -98,7 +98,7 @@ curl -X POST -H "Authorization: Bearer hp_..." -H "Content-Type: application/jso
 - A tool that refuses answers 400 with `{ "error": "a sentence" }` (402 when sync is paused). A call that changed some lines and not others is a 200: `skipped` lists each line left alone and why.
 - A pad is named by its name here, as a person says it, not by its id.
 - A connection that names its pads changes lines and nothing else: `create_pad`, `update_pad`, `mark_hour_lost` and `set_block` need a connection to every pad.
-- The tools are: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `read_day_hours`, `add_line`, `add_lines`, `mark_done`, `mark_doing`, `mark_cancelled`, `archive_lines`, `restore_lines`, `move_lines`, `pin_lines`, `edit_line`, `set_line_type`, `schedule_lines`, `remind_lines`, `create_pad`, `update_pad`, `mark_hour_lost`, `set_block`. New ones are added; none is renamed.
+- The tools are: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `read_day_hours`, `add_line`, `add_lines`, `mark_done`, `mark_doing`, `mark_cancelled`, `archive_lines`, `restore_lines`, `move_lines`, `pin_lines`, `edit_line`, `set_line_type`, `schedule_lines`, `remind_lines`, `repeat_lines` (since 2026-12-29, later the same day: a line made a recurring item, its rule changed, or stopped), `create_pad`, `update_pad`, `mark_hour_lost`, `set_block`. New ones are added; none is renamed.
 
 ## When it says no
 
