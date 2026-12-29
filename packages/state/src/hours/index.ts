@@ -23,7 +23,7 @@ import { createSupabaseRemote } from './remote';
 import { cmdSlotAdd } from './slots';
 import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from '@hissypad/core';
 import { syncPaused } from '../billing';
-import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
+import { adoptFolded, refreshDay, setEditWatch, setFoldSaver, usePad } from '../store';
 
 export * from './blocks';
 export * from './diary';
@@ -152,7 +152,9 @@ async function open(): Promise<HoursStores> {
     });
     const flags = createFlagStore(store);
     const blocks = createBlockStore(store);
-    const diary = createDiaryStore(store, store.sync);
+    const diary = createDiaryStore(store, store.sync, undefined, undefined, store);
+    // What this device does to a line the diary names is logged in it.
+    setEditWatch((prev, changed) => diary.getState().watch(prev, changed));
     await diary.getState().load();
     const platform = chimePlatform;
     const chimes = platform

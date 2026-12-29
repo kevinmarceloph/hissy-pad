@@ -516,6 +516,14 @@ export function unlooped(all: Rows): Rows {
   return next
 }
 
+// Told of every edit this device makes (not of what a sync brings): the table before it and
+// the rows it changed. The Diary logs what was done to the lines it names. It runs on every
+// key typed, so it has to be cheap.
+let editWatch: ((prev: Rows, changed: readonly NodeRow[]) => void) | null = null
+export function setEditWatch(fn: ((prev: Rows, changed: readonly NodeRow[]) => void) | null) {
+  editWatch = fn
+}
+
 // Write whatever differs between two versions of the table to local storage as dirty.
 // `known`: the rows that differ, from a caller that has them and whose `next` has every row
 // of `prev` (commit); the two tables are not read then.
@@ -531,6 +539,7 @@ export function persist(prev: Rows, next: Rows, known?: readonly NodeRow[]) {
   }
   if (changed.length === 0) return
   for (const r of changed) clock.observe(r.updatedAt)
+  editWatch?.(prev, changed)
   local.upsertMany(changed, { dirty: true }).then(
     () => onLocalChange?.(),
     (e: unknown) => set({ storageError: `Could not save: ${(e as Error).message}` }),

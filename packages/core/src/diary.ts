@@ -12,10 +12,16 @@
 //         stretches of its words that are lines of the pads: an "@" reference typed while
 //         it was written, or words selected afterwards and linked to a line.
 //   note  a comment on a whole paragraph (`about`), which can be edited. An empty one is
-//         removed.
+//         removed. A note whose words start with `LOG_MARK` is a log instead (`logOf`):
+//         something that was done to a line of the pads, `about` being that line.
+//
+// A paragraph's words are rich text since 2026-12-29 (diarydoc.ts): `styles` are stretches of
+// the text, and a list's signs are in it.
 //
 // The paragraph being written is no row: it is a draft on its device (`DiaryDraft`) and is
 // sent nowhere until it locks. Rows are never hard-deleted: `deletedAt` is the tombstone.
+
+import { cleanStyles, docLines, docSplice, docTidy, docWords, stylesAt, type Doc, type DocSign, type DocStyle, type DocStyles } from './diarydoc'
 
 export type DiaryKind = 'para' | 'note'
 
@@ -27,6 +33,8 @@ export interface DiaryRow {
   kind: DiaryKind
   at: number
   text: string
+  // A paragraph only: the styles of its words (diarydoc.ts).
+  styles: DocStyles
   about: string | null
   // A paragraph only. null: it goes on under the title before it. Words: it starts a title,
   // which runs over the paragraphs after it. '': it ends the title before it and starts none.
@@ -44,6 +52,7 @@ export interface DiaryRef { words: string; line: string; from: number }
 
 export interface DiaryDraft {
   text: string
+  styles: DocStyles
   // When its first letter was typed: the paragraph's `at`. 0 while it is empty.
   at: number
   about: string | null
@@ -54,7 +63,7 @@ export interface DiaryDraft {
   reopened: string | null
 }
 
-export const EMPTY_DRAFT: DiaryDraft = { text: '', at: 0, about: null, title: null, refs: [], reopened: null }
+export const EMPTY_DRAFT: DiaryDraft = { text: '', styles: {}, at: 0, about: null, title: null, refs: [], reopened: null }
 
 export const DIARY_TEXT_MAX = 20_000
 export const DIARY_TITLE_MAX = 120
@@ -91,6 +100,7 @@ export function cleanDiaryRow(raw: unknown): DiaryRow | null {
     kind,
     at: whole(r.at) ? r.at : 0,
     text: r.text,
+    styles: kind === 'para' ? cleanStyles(r.styles, r.text.length) : {},
     about: typeof r.about === 'string' && ID.test(r.about) ? r.about : null,
     title: kind === 'para' && typeof r.title === 'string' ? r.title.slice(0, DIARY_TITLE_MAX) : null,
     links: kind === 'para' ? cleanLinks(r.links, r.text.length) : [],
@@ -106,7 +116,8 @@ export function cleanDraft(raw: unknown): DiaryDraft {
   const refs = Array.isArray(d.refs)
     ? d.refs.filter((x): x is DiaryRef => !!x && typeof x.words === 'string' && x.words !== '' && typeof x.line === 'string' && ID.test(x.line)).map((x) => ({ words: x.words, line: x.line, from: whole(x.from) ? x.from : 0 }))
     : []
-  return { text: d.text.slice(0, DIARY_TEXT_MAX), at: whole(d.at) ? d.at : 0, about: id(d.about), title: typeof d.title === 'string' ? d.title.slice(0, DIARY_TITLE_MAX) : null, refs, reopened: id(d.reopened) }
+  const text = d.text.slice(0, DIARY_TEXT_MAX)
+  return { text, styles: cleanStyles(d.styles, text.length), at: whole(d.at) ? d.at : 0, about: id(d.about), title: typeof d.title === 'string' ? d.title.slice(0, DIARY_TITLE_MAX) : null, refs, reopened: id(d.reopened) }
 }
 
 // ---- reading the diary ------------------------------------------------------------------
@@ -130,7 +141,7 @@ export function diaryNotes(rows: DiaryRows): Map<string, DiaryRow[]> {
   const out = new Map<string, DiaryRow[]>()
   for (const id in rows) {
     const r = rows[id]!
-    if (r.kind !== 'note' || r.deletedAt !== null || r.about === null) continue
+    if (r.kind !== 'note' || r.deletedAt !== null || r.about === null || r.text.startsWith(LOG_MARK)) continue
     const list = out.get(r.about)
     if (list) list.push(r)
     else out.set(r.about, [r])
@@ -260,7 +271,9 @@ export function putMention(draft: DiaryDraft, mention: { from: number; query: st
   const after = draft.text.slice(end)
   const text = draft.text.slice(0, mention.from) + words + (after.startsWith(' ') ? '' : ' ') + after
   const moved = moveRefs(draft.refs, draft.text, text)
-  return { draft: { ...draft, text, refs: [...moved, { words, line, from: mention.from }] }, caret: mention.from + words.length + 1 }
+  const put = text.length - after.length - mention.from
+  const { styles } = docSplice(draft, mention.from, end, 'x'.repeat(put))
+  return { draft: { ...draft, text, styles, refs: [...moved, { words, line, from: mention.from }] }, caret: mention.from + words.length + 1 }
 }
 
 // The draft with a stretch of its words made a reference to a line (words that were selected).
@@ -297,11 +310,24 @@ export function moveRefs(refs: readonly DiaryRef[], before: string, after: strin
   return out
 }
 
-// The draft with its text as typed.
-export function writeDraft(draft: DiaryDraft, text: string, now: number): DiaryDraft {
+// The draft with its text as typed (a plain field: the styles move with the words), or with
+// the words a rich box has (`styles` given).
+export function writeDraft(draft: DiaryDraft, text: string, now: number, styles?: DocStyles): DiaryDraft {
   const said = text.slice(0, DIARY_TEXT_MAX)
-  if (said === draft.text) return draft
-  return { ...draft, text: said, at: draft.at || now, refs: moveRefs(draft.refs, draft.text, said) }
+  if (said === draft.text && (styles === undefined || sameStyles(styles, draft.styles))) return draft
+  const next = styles !== undefined ? cleanStyles(styles, said.length) : moved(draft, said)
+  return { ...draft, text: said, styles: next, at: draft.at || (said === '' ? 0 : now), refs: said === draft.text ? draft.refs : moveRefs(draft.refs, draft.text, said) }
+}
+const sameStyles = (a: DocStyles, b: DocStyles) => JSON.stringify(a) === JSON.stringify(b)
+// The styles after a plain change to the text: what is between what stayed made way.
+function moved(doc: Doc, text: string): DocStyles {
+  if (Object.keys(doc.styles).length === 0) return doc.styles
+  let from = 0
+  const most = Math.min(doc.text.length, text.length)
+  while (from < most && doc.text[from] === text[from]) from++
+  let end = 0
+  while (end < most - from && doc.text[doc.text.length - 1 - end] === text[text.length - 1 - end]) end++
+  return docSplice(doc, from, doc.text.length - end, text.slice(from, text.length - end)).styles
 }
 
 // The links a draft's references make in its text as it locks: each at its words, none over
@@ -316,17 +342,19 @@ export function refLinks(text: string, refs: readonly DiaryRef[]): DiaryLink[] {
 }
 
 // Enter: the draft as a locked paragraph, or null while it says nothing. Empty lines at its
-// end are not kept. `id` is a new row's id, or the reopened row's.
-export function lockDraft(draft: DiaryDraft, id: string, now: number): DiaryRow | null {
-  const text = draft.text.replace(/\s+$/, '')
-  if (text.trim() === '') return null
-  const links = refLinks(text, draft.refs)
-  return { id, kind: 'para', at: draft.at || now, text, about: draft.about, title: draft.title, links, deletedAt: null, updatedAt: now }
+// end are not kept. `id` is a new row's id, or the reopened row's. `tidy`: the words were
+// typed in a plain field (the phone's), so their Markdown and lists are read now.
+export function lockDraft(draft: DiaryDraft, id: string, now: number, tidy = false): DiaryRow | null {
+  const cut = draft.text.replace(/\s+$/, '')
+  if (cut.trim() === '') return null
+  const doc = tidy && Object.keys(draft.styles).length === 0 ? docTidy(cut) : { text: cut, styles: cleanStyles(draft.styles, cut.length) }
+  const links = refLinks(doc.text, moveRefs(draft.refs, draft.text, doc.text))
+  return { id, kind: 'para', at: draft.at || now, text: doc.text, styles: doc.styles, about: draft.about, title: draft.title, links, deletedAt: null, updatedAt: now }
 }
 
 // A locked paragraph back in the box (Backspace right after Enter).
 export function reopenPara(row: DiaryRow): DiaryDraft {
-  return { text: row.text, at: row.at, about: row.about, title: row.title, refs: row.links.map((l) => ({ words: row.text.slice(l.from, l.to), line: l.line, from: l.from })), reopened: row.id }
+  return { text: row.text, styles: row.styles, at: row.at, about: row.about, title: row.title, refs: row.links.map((l) => ({ words: row.text.slice(l.from, l.to), line: l.line, from: l.from })), reopened: row.id }
 }
 
 // A stretch of a locked paragraph's words linked to a line. Its words stay as they are: a
@@ -356,6 +384,123 @@ export function groupSpan(group: DiaryGroup): { from: number; to: number } {
   const first = group.paras[0]!
   const last = group.paras[group.paras.length - 1]!
   return { from: first.at, to: last.at }
+}
+
+// A paragraph as it is drawn: its lines, each with how it starts (a list's sign, a heading)
+// and its words in runs that share their styles and their link. The runs' texts and the
+// signs, joined by line breaks, are the paragraph's text; `from` is a run's place in it.
+export interface DiaryRun { from: number; text: string; styles: DocStyle[]; line: string | null }
+export interface DiaryRunLine extends DocSign { from: number; runs: DiaryRun[] }
+export function paraRuns(row: Pick<DiaryRow, 'text' | 'styles' | 'links'>): DiaryRunLine[] {
+  const linkAt = (at: number) => row.links.find((l) => l.from <= at && l.to > at)?.line ?? null
+  return docLines(row.text).map((line) => {
+    const runs: DiaryRun[] = []
+    for (let at = line.start; at < line.to; ) {
+      const on = stylesAt(row.styles, at)
+      const link = linkAt(at)
+      let end = at + 1
+      while (end < line.to && linkAt(end) === link && stylesAt(row.styles, end).join() === on.join()) end++
+      runs.push({ from: at, text: row.text.slice(at, end), styles: on, line: link })
+      at = end
+    }
+    return { kind: line.kind, size: line.size, depth: line.depth, n: line.n, from: line.from, runs }
+  })
+}
+
+// ---- word counts ------------------------------------------------------------------------
+// A paragraph's words count; a title, a comment and a list's signs do not (as in agos).
+
+export const DIARY_GOAL = 750
+export const paraCount = (row: Pick<DiaryRow, 'text'>): number => docWords(row.text)
+
+// Every day's words. `dayOf` says which day a moment is of (Hours' day, with its day start).
+export function diaryTotals(paras: readonly DiaryRow[], dayOf: (at: number) => string): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const p of paras) {
+    const day = dayOf(p.at)
+    out.set(day, (out.get(day) ?? 0) + paraCount(p))
+  }
+  return out
+}
+
+// The days of a day's month, 'YYYY-MM-DD' each.
+export function monthDays(day: string): string[] {
+  const [y, m] = day.split('-').map(Number) as [number, number]
+  const n = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return Array.from({ length: n }, (_, i) => `${day.slice(0, 8)}${String(i + 1).padStart(2, '0')}`)
+}
+
+// A goal as kept in a setting: a whole number of words, or the usual one.
+export function readGoal(value: string | null): number {
+  const n = Number(value)
+  return value !== null && Number.isInteger(n) && n > 0 && n <= 100_000 ? n : DIARY_GOAL
+}
+
+// ---- logs -------------------------------------------------------------------------------
+// What was done to a line that the diary names (Kevin, 2026-12-29: "marking lines as
+// doing/done, assigning to hour/day/later ... as small logs on the comment stream"). A log is
+// a note row whose `about` is the line and whose words are `LOG_MARK` and what happened, so a
+// build from before, which knows no logs, draws nothing for it: no paragraph has that id.
+
+export const LOG_MARK = '~log '
+export type DiaryDid = 'done' | 'cancelled' | 'doing' | 'open' | 'slot' | 'unslot' | 'later' | 'unlater'
+const DIDS: readonly DiaryDid[] = ['done', 'cancelled', 'doing', 'open', 'slot', 'unslot', 'later', 'unlater']
+// `to`: the slot a line was given, or the day of its reminder.
+export interface DiaryLog { id: string; at: number; line: string; did: DiaryDid; to: string | null }
+
+export function logText(did: DiaryDid, to: string | null = null): string {
+  return `${LOG_MARK}${did}${to ? ` ${to}` : ''}`
+}
+export function logOf(row: DiaryRow): DiaryLog | null {
+  if (row.kind !== 'note' || row.about === null || row.deletedAt !== null || !row.text.startsWith(LOG_MARK)) return null
+  const [did, to] = row.text.slice(LOG_MARK.length).split(' ')
+  if (!DIDS.includes(did as DiaryDid)) return null
+  return { id: row.id, at: row.at, line: row.about, did: did as DiaryDid, to: to || null }
+}
+
+// Every line's logs, oldest first.
+export function diaryLogs(rows: DiaryRows): Map<string, DiaryLog[]> {
+  const out = new Map<string, DiaryLog[]>()
+  for (const id in rows) {
+    const log = logOf(rows[id]!)
+    if (!log) continue
+    const list = out.get(log.line)
+    if (list) list.push(log)
+    else out.set(log.line, [log])
+  }
+  for (const list of out.values()) list.sort((a, b) => a.at - b.at)
+  return out
+}
+
+// The lines the diary names, in any paragraph: the ones whose changes are logged.
+export function diaryLines(rows: DiaryRows): Set<string> {
+  const out = new Set<string>()
+  for (const id in rows) {
+    const r = rows[id]!
+    if (r.kind === 'para' && r.deletedAt === null) for (const l of r.links) out.add(l.line)
+  }
+  return out
+}
+
+// What changed on a line between two of its rows, as the logs to write: its state, the day or
+// hour it is given, its reminder. A line that left the pads or came into them says nothing.
+export interface LoggedLine { done: boolean; cancelled: boolean; doing: boolean; slot: string | null; due: string | null; deletedAt: unknown }
+export function lineDids(was: LoggedLine | undefined, now: LoggedLine | undefined, forever: string): { did: DiaryDid; to: string | null }[] {
+  if (!was || !now || was.deletedAt !== null || now.deletedAt !== null) return []
+  const out: { did: DiaryDid; to: string | null }[] = []
+  const state = (r: LoggedLine): DiaryDid => (r.done ? (r.cancelled ? 'cancelled' : 'done') : r.doing ? 'doing' : 'open')
+  if (state(was) !== state(now)) out.push({ did: state(now), to: null })
+  if (was.slot !== now.slot) out.push(now.slot ? { did: 'slot', to: now.slot } : { did: 'unslot', to: null })
+  const due = (r: LoggedLine) => (r.due === forever ? null : r.due)
+  if (due(was) !== due(now)) out.push(due(now) ? { did: 'later', to: due(now) } : { did: 'unlater', to: null })
+  return out
+}
+
+// The logs a paragraph's stream shows: of the lines it names, from when it was written on.
+export function paraLogs(row: Pick<DiaryRow, 'at' | 'links'>, logs: ReadonlyMap<string, DiaryLog[]>): DiaryLog[] {
+  const out: DiaryLog[] = []
+  for (const line of paraLines(row)) for (const log of logs.get(line) ?? []) if (log.at >= row.at) out.push(log)
+  return out.sort((a, b) => a.at - b.at)
 }
 
 // The diary as text to read elsewhere: a heading per title, a reply and a comment as quotes.
