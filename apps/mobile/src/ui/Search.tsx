@@ -84,6 +84,25 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
                   accessibilityRole="button"
                   style={({ pressed }) => [s.hit, { borderTopColor: theme.rule }, pressed && { backgroundColor: theme.accentSoft }]}
                 >
+                  <HitFace hit={h} theme={theme} />
+                </Pressable>
+              ))}
+            </View>
+          ))}
+          <Text style={[s.note, { color: theme.inkMute }]}>
+            {hour ? (!typed ? 'Lines from every pad. Tap one to put it in this hour, where it is in its pad.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? 'Lines from every pad, crossed-out and archived ones too. Tap one to go to it, or to an archived one in the Archive.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
+          </Text>
+        </ScrollView>
+      </View>
+    </Modal>
+  )
+}
+
+// A hit as it is drawn: its bullet and state, its pad's mark, its words, when it is for, how
+// many lines are under it, and under them where it lives. The Diary's cards draw the same.
+export function HitFace({ hit: h, theme }: { hit: SearchHit; theme: Theme }) {
+  return (
+    <>
                   <View style={s.line}>
                     <View style={s.mark}>
                       <HitMark hit={h} color={theme.inkSoft} doneColor={theme.inkMute} accent={theme.accent} />
@@ -101,16 +120,7 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
                   {hitNote(h) !== '' && (
                     <Text numberOfLines={1} style={[s.sub, { color: theme.inkMute }]}>{hitNote(h)}</Text>
                   )}
-                </Pressable>
-              ))}
-            </View>
-          ))}
-          <Text style={[s.note, { color: theme.inkMute }]}>
-            {hour ? (!typed ? 'Lines from every pad. Tap one to put it in this hour, where it is in its pad.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? 'Lines from every pad, crossed-out and archived ones too. Tap one to go to it, or to an archived one in the Archive.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
-          </Text>
-        </ScrollView>
-      </View>
-    </Modal>
+    </>
   )
 }
 

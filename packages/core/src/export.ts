@@ -48,6 +48,8 @@ export interface HoursExport {
   entries: readonly unknown[]
   flags: readonly unknown[]
   settings: readonly unknown[]
+  // The Diary's rows (2026-12-29). Absent in a file from before.
+  diary?: readonly unknown[]
 }
 
 export interface ExportFile {

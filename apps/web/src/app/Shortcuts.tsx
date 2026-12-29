@@ -66,12 +66,22 @@ title: 'Selecting and moving',
     ],
   },
   {
+    title: 'In the Diary',
+    rows: [
+      [['Enter'], 'Lock the paragraph. It cannot be changed after that'],
+      [['Shift', 'Enter'], 'A new line in the same paragraph'],
+      [['Backspace'], 'In the empty box right after Enter: take the paragraph back'],
+      [['@'], 'Name a line of your pads: type a few of its words, then Enter'],
+      [['Esc'], 'Leave the box, so G and a letter goes places'],
+    ],
+  },
+  {
     title: 'Going places',
     rows: [
       [['N'], 'A new item, on its card'],
       [[['G', 'H'], ['G', 'T']], 'Go to Hours, or Today'],
       [[['G', 'U'], ['G', 'R'], ['G', 'F']], 'Go to Future, Remind, or Focus'],
-      [['G', 'B'], 'Go to Timeblock'],
+      [[['G', 'B'], ['G', 'D']], 'Go to Timeblock, or the Diary'],
       [[['G', 'P'], ['G', 'I'], ['G', 'A']], 'Go to Pads, the Inbox, or the Archive'],
       [['G', ','], 'Go to Settings'],
       [['G', 'C'], 'Claude: the chat, or its suggestions'],

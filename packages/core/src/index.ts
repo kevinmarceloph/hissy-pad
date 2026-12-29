@@ -152,4 +152,9 @@ export { buildLines, checkWords, siteIsNewer, type BuildCheck, type BuildInfo } 
 export { DATA_VERSION, DATA_HEADER, dataSaid, dataHeaders, versionBefore, readFloor, blockFor, blockSaid, type Floor, type FloorPlatform, type ClientBuild, type Block } from './version'
 export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
 export { BLOCK_KEY, BLOCK_INBOX, blockKey, readBlock, blockMap, blockPad, blockPlace, blockKnown, dayBlocks, blockPreview, blockSpan, type BlockMap, type BlockSlot, type TimeBlock, type BlockPreview } from './timeblock'
+export {
+  EMPTY_DRAFT, DIARY_TEXT_MAX, DIARY_TITLE_MAX, NOTE_FOLD_CHARS, NOTE_FOLD_LINES, MENTION_MAX, cleanLinks, cleanDiaryRow, cleanDraft, diaryParas, diaryNotes, diaryAnswers, diaryGroups, runningTitle, gist as diaryGist,
+  paraPieces, paraWords, wordSpan, paraLines, noteLong, noteFolded, atMention, refWords, putMention, putRef, moveRefs, writeDraft, refLinks, lockDraft, reopenPara, linkPara, unlinkPara, titlePara, groupSpan, diaryText,
+  type DiaryKind, type DiaryLink, type DiaryRow, type DiaryRef, type DiaryDraft, type DiaryRows, type DiaryGroup, type DiaryPiece, type DiaryWord,
+} from './diary'
 export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'

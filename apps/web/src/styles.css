@@ -469,13 +469,13 @@ a.link-pill:hover { border-color: var(--ink-mute); color: var(--ink); }
 /* Cancelled, a way of being done (More, Cancelled): a slashed ring in place of the cross,
    and the strike in gray, not the accent. The mark carries it, not the color. */
 .row.is-cancelled .text { text-decoration-color: var(--ink-mute); }
-.row.is-cancelled:not(.is-header, .is-numbered) .bullet::before, dialog.search .hit-mark.kind-plain.state-cancelled::before, .fab .switch .s-cancelled::before {
+.row.is-cancelled:not(.is-header, .is-numbered) .bullet::before, :is(dialog.search, .diary) .hit-mark.kind-plain.state-cancelled::before, .fab .switch .s-cancelled::before {
   content: ''; width: 0.62rem; height: 0.62rem; box-sizing: border-box; border-radius: 50%;
   border: 1.5px solid currentColor; background: linear-gradient(-45deg, transparent calc(50% - 0.75px), currentColor calc(50% - 0.75px), currentColor calc(50% + 0.75px), transparent calc(50% + 0.75px));
   translate: -50% -50%; color: var(--ink-mute); font-size: inherit;
 }
-.row.is-cancelled:is(.is-header, .is-numbered) .bullet::before, dialog.search .hit-mark:is(.kind-header, .kind-numbered).state-cancelled::before { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--ink-mute); }
-dialog.search .hit-mark.kind-plain.state-cancelled::before { position: absolute; left: 50%; top: 50%; }
+.row.is-cancelled:is(.is-header, .is-numbered) .bullet::before, :is(dialog.search, .diary) .hit-mark:is(.kind-header, .kind-numbered).state-cancelled::before { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--ink-mute); }
+:is(dialog.search, .diary) .hit-mark.kind-plain.state-cancelled::before { position: absolute; left: 50%; top: 50%; }
 .fab .switch .s-cancelled::before { width: 14px; height: 14px; color: inherit; translate: none; }
 /* Inline marks, drawn with their symbols left in. Each decoration is set on the span, so
    an underline inside a crossed-out line shows both. */
@@ -1038,15 +1038,15 @@ dialog.search .hit .sub { padding-left: 1.6rem; }
 dialog.search .hit.is-header .txt { font-weight: 700; }
 /* The bullet, drawn as the pad draws its own: a dot, a dot in a ring (doing), a cross (done),
    a "#" for a header, the number for a numbered line. */
-dialog.search .hit-mark { flex: none; align-self: center; position: relative; width: 1.2rem; height: 1.2rem; color: var(--ink-soft); }
-dialog.search .hit-mark.kind-plain::before { content: ''; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 0.38rem; height: 0.38rem; border-radius: 50%; background: var(--ink-soft); }
-dialog.search .hit-mark.kind-plain.state-doing::before { outline: 1.5px solid var(--ink-soft); outline-offset: 2.5px; }
-dialog.search .hit-mark.kind-plain.state-done::before { content: '×'; width: auto; height: auto; background: none; border-radius: 0; color: var(--ink-mute); font-size: 1.15em; line-height: 1; translate: -50% -52%; }
-dialog.search .hit-mark:is(.kind-header, .kind-numbered)::before { content: attr(data-label); position: absolute; left: 50%; top: 50%; translate: -50% -52%; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-dialog.search .hit-mark.kind-header::before { font-weight: 700; }
-dialog.search .hit-mark.kind-numbered::before { font-size: 0.9em; }
-dialog.search .hit-mark:is(.kind-header, .kind-numbered).state-doing::before { outline: 1.5px solid var(--ink-soft); outline-offset: 1px; border-radius: 999px; padding: 0 0.2rem; }
-dialog.search .hit-mark:is(.kind-header, .kind-numbered).state-done::before { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--accent); }
+:is(dialog.search, .diary) .hit-mark { flex: none; align-self: center; position: relative; width: 1.2rem; height: 1.2rem; color: var(--ink-soft); }
+:is(dialog.search, .diary) .hit-mark.kind-plain::before { content: ''; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 0.38rem; height: 0.38rem; border-radius: 50%; background: var(--ink-soft); }
+:is(dialog.search, .diary) .hit-mark.kind-plain.state-doing::before { outline: 1.5px solid var(--ink-soft); outline-offset: 2.5px; }
+:is(dialog.search, .diary) .hit-mark.kind-plain.state-done::before { content: '×'; width: auto; height: auto; background: none; border-radius: 0; color: var(--ink-mute); font-size: 1.15em; line-height: 1; translate: -50% -52%; }
+:is(dialog.search, .diary) .hit-mark:is(.kind-header, .kind-numbered)::before { content: attr(data-label); position: absolute; left: 50%; top: 50%; translate: -50% -52%; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:is(dialog.search, .diary) .hit-mark.kind-header::before { font-weight: 700; }
+:is(dialog.search, .diary) .hit-mark.kind-numbered::before { font-size: 0.9em; }
+:is(dialog.search, .diary) .hit-mark:is(.kind-header, .kind-numbered).state-doing::before { outline: 1.5px solid var(--ink-soft); outline-offset: 1px; border-radius: 999px; padding: 0 0.2rem; }
+:is(dialog.search, .diary) .hit-mark:is(.kind-header, .kind-numbered).state-done::before { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--accent); }
 dialog.search .hit .line .txt { min-width: 0; }
 dialog.search .hit .line .cat-mark { flex: none; align-self: center; }
 dialog.search .hit .kids { flex: none; font-size: 0.82rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
@@ -1703,3 +1703,94 @@ dialog.connect .connect-pads .field { margin: 0.25rem 0; }
 dialog.connect .field.check-field { margin: 0.35rem 0; }
 dialog.connect textarea { font-family: ui-monospace, monospace; font-size: 0.8rem; word-break: break-all; }
 dialog.connect code { word-break: break-all; }
+
+/* The Diary (panels/Diary.tsx): free writing, a paragraph at a time. What is locked fades,
+   so the eye rests on the box at the end; pointing at a paragraph brings its ink back.
+   Beside each paragraph is its stream (the lines it names, its comments), under it where
+   the column is narrow. A title is a heading over its paragraphs and a rule down their left. */
+.app.is-diary { max-width: 66rem; --edge: max(16px, (100vw - 66rem) / 2 + 16px); }
+.app.is-desk.is-diary { max-width: none; --col: 68rem; }
+.diary { container-type: inline-size; --faded: color-mix(in oklab, var(--ink) 46%, var(--paper)); }
+.diary-head { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 1.25rem; }
+.diary-head h2 { margin: 0; font-size: 1.15rem; font-weight: 400; font-style: italic; letter-spacing: 0.01em; color: var(--ink-soft); }
+.diary-n { font-size: 0.85rem; color: var(--ink-mute); }
+.diary-none { margin-left: calc(0.9rem + 2px); max-width: 36rem; }
+.diary-group { padding-left: 0.9rem; border-left: 2px solid transparent; margin-bottom: 0.5rem; }
+.diary-group.is-titled { border-left-color: var(--rule); }
+.diary-group.is-draft.is-titled { border-left-color: var(--accent); }
+.diary-title { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 0.75rem; padding: 0.3rem 0 0.2rem; background: var(--paper); }
+.app.is-desk .diary-title { top: 28px; }
+.diary-title > button:first-child { padding: 0; font: inherit; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer; }
+.diary-title > button:first-child:hover { color: var(--accent); }
+.diary-times { font-size: 0.8rem; color: var(--ink-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.diary-title-field { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.2rem 0; }
+.diary-title-field input { flex: 1; min-width: 0; padding: 0.15rem 0.4rem; font: inherit; font-weight: 700; color: var(--ink); background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 4px; }
+.diary-para { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem 1.75rem; padding: 0.35rem 0; scroll-margin: 6rem 0; }
+@container (min-width: 46rem) {
+  .diary-para { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .diary-day { grid-column: 1 / -1; }
+}
+.diary-day { display: flex; align-items: center; gap: 0.75rem; margin: 0.6rem 0 0.2rem; font-size: 0.8rem; color: var(--ink-mute); letter-spacing: 0.02em; }
+.diary-day::after { content: ''; flex: 1; border-top: 1px solid var(--rule); }
+.diary-main { min-width: 0; max-width: 40rem; }
+.diary-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--faded); transition: color 120ms; }
+.diary-para:hover .diary-text, .diary-para:focus-within .diary-text, .diary-para.is-flashed .diary-text { color: var(--ink); }
+@media (hover: none), (prefers-contrast: more) { .diary-text { color: var(--ink-soft); } }
+.diary-para.is-flashed { animation: diary-flash 1.6s ease-out; }
+@keyframes diary-flash { from { background: var(--accent-soft); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .diary-para.is-flashed { animation: none; } .diary-text { transition: none; } }
+.diary-ref { color: var(--link); text-decoration: underline dotted; text-underline-offset: 0.18em; cursor: pointer; }
+.diary-ref.is-done { text-decoration: line-through; text-decoration-color: var(--accent); }
+.diary-ref.is-gone { color: inherit; cursor: default; }
+.diary-reply-to { display: block; max-width: 100%; margin: 0 0 0.1rem; padding: 0 0 0 0.6rem; border-left: 2px solid var(--rule); font: inherit; font-size: 0.85rem; font-style: italic; color: var(--ink-mute); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+button.diary-reply-to:hover:not(:disabled) { color: var(--accent); }
+.diary-reply-to.is-draft { display: flex; align-items: baseline; gap: 0.5rem; cursor: default; border-left-color: var(--accent); }
+.diary-reply-to.is-draft > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.diary-tools { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.9rem; min-height: 1.5rem; font-size: 0.8rem; color: var(--ink-mute); opacity: 0; transition: opacity 120ms; }
+.diary-tools time { font-variant-numeric: tabular-nums; }
+.diary-tools button.link { min-height: 1.5rem; padding: 0; color: var(--ink-soft); }
+.diary-tools button.link:hover { color: var(--accent); }
+.diary-para:hover .diary-tools, .diary-para:focus-within .diary-tools, .diary-tools.is-draft { opacity: 1; }
+/* A paragraph that has answers or comments says so without being pointed at. */
+.diary-tools:has(.diary-count, .diary-answer) { opacity: 1; }
+@media (hover: none) { .diary-tools { opacity: 1; } }
+.diary-count { font-variant-numeric: tabular-nums; font-weight: 700; }
+.diary-how { font-style: italic; }
+.diary-box { display: block; width: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; color: var(--ink); font: inherit; line-height: inherit; caret-color: var(--accent); }
+.diary-box::placeholder { color: var(--ink-mute); font-style: italic; }
+.diary { padding-bottom: 40vh; }
+.diary-stream { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; align-self: start; }
+.diary-stream:empty { display: none; }
+.diary-card { position: relative; display: grid; padding: 0.3rem 0.5rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper-raised); font-size: 0.9rem; }
+.diary-card-open { display: grid; min-width: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.diary-card:has(.diary-card-off) .diary-card-open { padding-right: 1.4rem; }
+.diary-card .line { display: flex; align-items: baseline; gap: 0.4rem; min-width: 0; }
+.diary-card .txt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.diary-card .sub { padding-left: 1.6rem; font-size: 0.78rem; color: var(--ink-mute); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.diary-card.is-gone .sub { padding-left: 0; font-style: italic; }
+.diary-card.is-done .txt { color: var(--ink-mute); text-decoration: line-through; text-decoration-color: var(--accent); text-decoration-thickness: 1px; }
+.diary-card.is-archived .txt { font-style: italic; }
+.diary-card .cat-mark { flex: none; align-self: center; }
+.diary-card .kids { flex: none; font-size: 0.8rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.diary-card .slot { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; padding: 0 0.35rem; border: 1px solid var(--rule); border-radius: 3px; color: var(--ink-soft); font-size: 0.72rem; white-space: nowrap; }
+.diary-card .slot.is-late { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.diary-card-open:hover .txt { color: var(--accent); }
+.diary-card-off { position: absolute; top: 0.1rem; right: 0.2rem; width: 1.4rem; height: 1.4rem; padding: 0; color: var(--ink-mute); cursor: pointer; }
+.diary-card-off:hover { color: var(--accent); }
+.diary-note { padding: 0.3rem 0.6rem; border-left: 2px solid var(--rule); font-size: 0.9rem; color: var(--ink-soft); }
+.diary-note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diary-note-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; font-size: 0.75rem; color: var(--ink-mute); }
+.diary-note-foot button.link { min-height: 1.4rem; padding: 0; color: var(--ink-soft); }
+.diary-note.is-editing { border-left-color: var(--accent); }
+.diary-note textarea { display: block; width: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; color: var(--ink); font: inherit; }
+.diary-pick { margin-top: 0.3rem; padding: 0.35rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); box-shadow: 0 6px 24px color-mix(in oklab, var(--ink) 14%, transparent); max-width: 30rem; }
+.diary-pick input { display: block; width: 100%; margin: 0 0 0.3rem; padding: 0.25rem 0.5rem; font: inherit; color: var(--ink); background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 4px; }
+.diary-pick-list { display: flex; flex-direction: column; gap: 0.15rem; }
+.diary-pick-list .diary-card { border-color: transparent; background: transparent; cursor: pointer; }
+.diary-pick-list .diary-card[aria-selected='true'] { background: var(--accent-soft); }
+.diary-pick-none { margin: 0.2rem 0.5rem; font-size: 0.85rem; font-style: italic; color: var(--ink-mute); }
+.diary-selbar { position: fixed; z-index: 6; display: flex; gap: 0.25rem; padding: 0.25rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-raised); box-shadow: 0 6px 24px color-mix(in oklab, var(--ink) 14%, transparent); }
+.diary-selbar > button { padding: 0.2rem 0.6rem; border-radius: 5px; font: inherit; font-size: 0.9rem; color: var(--ink); cursor: pointer; }
+.diary-selbar > button:hover { background: var(--accent-soft); }
+.diary-selbar.is-picking { padding: 0; border: 0; background: none; box-shadow: none; width: min(30rem, calc(100vw - 16px)); }
+.diary-selbar.is-picking .diary-pick { margin: 0; }
