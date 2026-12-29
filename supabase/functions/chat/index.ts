@@ -24,8 +24,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { nowLine } from '../telegram/shape.ts'
-import { slotWords, type Table } from '../telegram/lines.ts'
-import { capture, clock, load, write, writes, type Who } from '../_shared/connect.ts'
+import { context, type Who } from '../_shared/connect.ts'
 import { callTool, INSTRUCTIONS, TOOLS, type Context } from '../mcp/shape.ts'
 import {
   CAPPED, changes, DAILY_CAP, did, EFFORT, looking, MAX_STEPS, messages, MODEL, NO_ANSWER, NOT_IN_PLAN, OFF, OUT_OF_TIME, readAsk, result, SECONDS, sse, SYSTEM, tools,
@@ -67,30 +66,12 @@ Deno.serve(watched('chat', async (req) => {
   if (typeof left !== 'number' || left < 0) return json({ error: CAPPED, left: 0 }, 429)
 
   // The connector's tools for this account, all of its pads. The rows are read when a tool
-  // first asks and again after anything was written, since a turn is many tool calls.
+  // first asks and again after a tool that changes something, since a turn is many tool calls.
   const who: Who = { id: '', user: signed.user.id, label: 'chat', pads: null }
-  let rows: Promise<Table> | null = null
+  // The context is the connector's own (context() in _shared/connect.ts), so every tool the
+  // connector has works here. It reads the rows once, so it is made again after a change.
   let changed = false
-  const wrote = <T>(took: T): T => { rows = null; changed = true; return took }
-  const ctx: Context = {
-    rows: () => (rows ??= load(db, who)),
-    inbox: true,
-    clock: () => clock(db, who),
-    // As the connector's own (mcp/index.ts).
-    add: async (input) => {
-      const { status, body } = await capture(bearer, input)
-      if (status >= 400 || !body?.id) return { error: body?.error ?? 'Could not save the line' }
-      wrote(null)
-      if (body.duplicate) return { added: body.text, id: body.id, already_there: true }
-      return {
-        added: body.text, id: body.id, where: body.pad ?? 'Inbox',
-        ...(body.slot ? { scheduled: slotWords(body.slot) ?? body.slot } : {}), ...(body.later ? { later_until: body.later } : {}),
-        ...(body.doing ? { state: 'doing' } : {}), ...(body.done ? { state: 'done' } : {}),
-      }
-    },
-    write: async (w) => wrote(await write(db, who, w)),
-    writes: async (w) => wrote(await writes(db, who, w)),
-  }
+  let ctx: Context = context(db, who, bearer)
 
   const { tz, start } = await ctx.clock()
   const client = new Anthropic({ apiKey: env('ANTHROPIC_API_KEY') })
@@ -148,6 +129,7 @@ Deno.serve(watched('chat', async (req) => {
             if (!writing) send({ t: 'look', what: looking(tool, block.input) })
             const value = await callTool(block.name, block.input, ctx).catch(() => ({ error: 'That did not work just now. Try again.' }))
             const read = result(value)
+            if (writing) { changed = true; ctx = context(db, who, bearer) }
             if (writing && !read.failed) {
               const what = did(tool, value)
               if (what) send({ t: 'did', what })

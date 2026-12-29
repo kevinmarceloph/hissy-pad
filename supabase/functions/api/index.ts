@@ -9,6 +9,8 @@
 //   GET    /functions/v1/api/v1/lines/<id>
 //   PATCH  /functions/v1/api/v1/lines/<id>
 //   GET    /functions/v1/api/v1/connection        DELETE ends it
+//   GET    /functions/v1/api/v1/tools             every tool of the MCP connector
+//   POST   /functions/v1/api/v1/tools/<name>      calls one, with its input as the body
 //
 // Who is asking: a connect token, the MCP connector's (functions/mcp), with the same reach.
 // A site gets one from the connect page (apps/web/connect.html), where the person picks the
@@ -17,8 +19,7 @@
 //
 // The rules are in shape.ts, tested from apps/web/src/api.test.ts.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import type { Table } from '../telegram/lines.ts'
-import { capture, clock, load, whoIs, write } from '../_shared/connect.ts'
+import { capture, clock, context, whoIs, write } from '../_shared/connect.ts'
 import { bearerOf } from '../mcp/shape.ts'
 import { answer } from './shape.ts'
 import { watched } from '../_shared/report.ts'
@@ -46,7 +47,7 @@ Deno.serve(watched('api', async (req) => {
   if (!who) return json({ error: 'That connection has ended or never was. Connect again.' }, 401)
 
   const url = new URL(req.url)
-  let rows: Promise<Table> | null = null
+  const tools = context(admin, who, bearer) // the rows are read once, for the tools and the rest
   const { status, body } = await answer({
     method: req.method,
     path: url.pathname,
@@ -58,7 +59,8 @@ Deno.serve(watched('api', async (req) => {
     },
   }, {
     who,
-    rows: () => (rows ??= load(admin, who)),
+    rows: tools.rows,
+    tools,
     clock: () => clock(admin, who),
     add: async (input) => {
       const { status, body } = await capture(bearer, input)
