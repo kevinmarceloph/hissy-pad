@@ -11,7 +11,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from 'zustand'
 import {
-  atMention, diaryAnswers, diaryGist, diaryGroups, diaryLogs, diaryNotes, diaryParas, diaryTotals, docWords, groupSpan, monthDays, noteFolded, noteLong, paraLines, paraLogs, paraRuns, paraWords, refLinks, runningTitle, wordSpan,
+  atMention, bulletOf, diaryAnswers, diaryGist, diaryGroups, diaryLogs, diaryNotes, diaryParas, diaryTotals, docDrawn, docEnter, docInList, docLines, docUndrawn, docWords, groupSpan, monthDays, noteFolded, noteLong, paraLines, paraLogs, paraRuns, paraWords, refLinks, runningTitle, wordSpan,
   type DiaryGroup, type DiaryLog, type DiaryRow, type DiaryWord, type DocStyle, type Rows,
 } from '@hissypad/core'
 import { dayDate, dayOf } from '@hissypad/core/hours'
@@ -239,8 +239,17 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600)
   }
 
+  // Return locks the paragraph, but in a list it is the next item (numbers counted on), in an
+  // empty item under another one level out, and in an empty first-level item the list's end.
   const lock = () => {
     stick.current = true
+    const [from, to] = range
+    if (from <= draft.text.length && docInList(draft, from)) {
+      const next = docEnter({ text: draft.text, styles: {} }, from, to)
+      if (next.lock.length === 0 && next.doc.text !== draft.text) { act.write(next.doc.text); setCaretTo(next.at); return }
+      const line = docLines(draft.text).find((l) => l.from <= from && from <= l.to)
+      if (line && !draft.text.slice(line.start, line.to).trim()) act.write(draft.text.slice(0, Math.max(0, line.from - 1)) + draft.text.slice(line.to))
+    }
     act.lock(true)
   }
   const back = () => {
@@ -277,6 +286,18 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
       { text: p.title ? 'Change the title…' : 'A title from here…', onPress: ask },
       ...(under && p.title !== '' ? [{ text: 'No title from here', onPress: () => act.title(p.id, '') }] : []),
       ...(p.title !== null ? [{ text: p.title ? 'Take the title off' : 'Go on under the title before', onPress: () => act.title(p.id, null) }] : []),
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
+  }
+  // What can be done with a locked paragraph, from a tap on its words.
+  const paraMenu = (p: DiaryRow, group: DiaryGroup, notes: number, replies: readonly DiaryRow[], beside: number, open: boolean) => {
+    menu(`${dayDate(dayOf(new Date(p.at), start))}, ${clock(p.at)}`, diaryGist(p.text, 80), [
+      { text: 'Reply', onPress: () => { act.replyTo(p.id); toBox() } },
+      { text: notes ? `Comment (${notes} so far)` : 'Comment', onPress: () => { stick.current = false; show(p.id, true); setEditing(act.addNote(p.id)) } },
+      { text: 'Title…', onPress: () => titleMenu(p, group) },
+      { text: 'Link words to a line', onPress: () => setTapping({ id: p.id, a: null, b: null }) },
+      ...(beside > 0 ? [{ text: open ? 'Hide what is said about it' : 'Show what is said about it', onPress: () => show(p.id, !open) }] : []),
+      ...replies.map((r, i) => ({ text: replies.length === 1 ? 'Go to its reply' : `Go to reply ${i + 1}`, onPress: () => go(r.id) })),
       { text: 'Cancel', style: 'cancel' as const },
     ])
   }
@@ -328,10 +349,10 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
           </Text>
         ) : (
           // Locked words are quiet on purpose: what is being written is what is to be read.
-          <View>
+          <Pressable onPress={() => paraMenu(p, group, said.length, replies, beside, open)} accessibilityRole="button" accessibilityHint="Opens what can be done with this paragraph">
             {paraRuns(p).map((ln) => (
               <View key={ln.from} style={[s.line, ln.depth > 0 && { marginLeft: ln.depth * 20 }]}>
-                {ln.kind === 'bullet' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{ln.depth % 3 === 1 ? '◦' : ln.depth % 3 === 2 ? '▪' : '•'}</Text>}
+                {ln.kind === 'bullet' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{bulletOf(ln.depth)}</Text>}
                 {ln.kind === 'number' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{ln.n}.</Text>}
                 <Text style={[s.text, s.grow, { color: theme.inkMute }, ln.kind === 'heading' && { fontWeight: '700' }]}>
                   {ln.runs.map((run) => {
@@ -346,7 +367,7 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
                 </Text>
               </View>
             ))}
-          </View>
+          </Pressable>
         )}
         {tap ? (
           <View style={s.tools}>
@@ -361,17 +382,14 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
             <Tool label="Cancel" onPress={() => setTapping(null)} theme={theme} />
           </View>
         ) : (
-          <View style={s.tools}>
-            <Text style={[s.small, { color: theme.inkMute }]}>{clock(p.at)}</Text>
-            <Tool label="Reply" onPress={() => { act.replyTo(p.id); toBox() }} theme={theme} />
-            <Tool label="Title" onPress={() => titleMenu(p, group)} theme={theme} />
-            <Tool label={said.length ? `Comment ${said.length}` : 'Comment'} said={said.length ? `Comment. ${said.length} so far` : 'Comment'} onPress={() => { stick.current = false; show(p.id, true); setEditing(act.addNote(p.id)) }} theme={theme} />
-            {beside > 0 && <Tool label={open ? 'Hide' : streamSays(lines.length, said.length, done.length)} said={open ? 'Hide what is said about this paragraph' : `Show ${streamSays(lines.length, said.length, done.length)}`} onPress={() => show(p.id, !open)} theme={theme} />}
-            <Tool label="Link words" said="Link words of this paragraph to a line" onPress={() => setTapping({ id: p.id, a: null, b: null })} theme={theme} />
-            {replies.map((r, i) => (
-              <Tool key={r.id} label={replies.length === 1 ? '1 reply' : `Reply ${i + 1}`} onPress={() => go(r.id)} theme={theme} />
-            ))}
-          </View>
+          // No buttons under a paragraph (Kevin, 2026-12-29: they made it "look more like a
+          // feed than a diary"): a tap on its words opens its menu, and all that is under it
+          // is one quiet line when something was said about it or in answer to it.
+          (beside > 0 || replies.length > 0) ? (
+            <Pressable onPress={() => (beside > 0 ? show(p.id, !open) : go(replies[0]!.id))} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityLabel={beside > 0 ? (open ? 'Hide what is said about this paragraph' : `Show ${streamSays(lines.length, said.length, done.length)}`) : 'Go to the reply'}>
+              <Text style={[s.small, s.italic, { color: theme.inkMute }]}>{[beside > 0 && streamSays(lines.length, said.length, done.length), replies.length > 0 && (replies.length === 1 ? '1 reply' : `${replies.length} replies`)].filter(Boolean).join(' · ')}{beside > 0 ? (open ? '  ▴' : '  ▾') : ''}</Text>
+            </Pressable>
+          ) : null
         )}
         {beside > 0 && open && (
           <View style={s.stream} accessibilityLabel="Lines and comments">
@@ -463,13 +481,13 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
               multiline
               scrollEnabled={false}
               autoCorrect
-              // Return locks the paragraph, as Enter does on the web; a new line in it is the
-              // button under the box.
+              // Return locks the paragraph, as Enter does on the web, or goes on with a list; a
+              // new line in it is the button under the box. A bullet's sign is shown as its mark.
               submitBehavior="submit"
               onSubmitEditing={lock}
-              value={ANDROID ? undefined : draft.text}
+              value={ANDROID ? undefined : docDrawn(draft.text)}
               selection={caretTo === null ? undefined : { start: caretTo, end: caretTo }}
-              onChangeText={(text) => { stick.current = true; act.write(text) }}
+              onChangeText={(text) => { stick.current = true; act.write(docUndrawn(text)) }}
               onSelectionChange={(e) => { setRange([e.nativeEvent.selection.start, e.nativeEvent.selection.end]); if (caretTo !== null) setCaretTo(null) }}
               onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && draft.text === '') back() }}
               onFocus={() => { stick.current = true; setTimeout(() => { if (stick.current) scroller.current?.scrollToEnd({ animated: true }) }, 250) }}
@@ -479,7 +497,7 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
               accessibilityHint="Return locks the paragraph. @ names a line."
               style={[s.text, s.input, { color: theme.ink }]}
             >
-              {ANDROID ? <Text style={s.textLine}>{draft.text}</Text> : null}
+              {ANDROID ? <Text style={s.textLine}>{docDrawn(draft.text)}</Text> : null}
             </TextInput>
             {mention && (
               <View style={s.stream}>

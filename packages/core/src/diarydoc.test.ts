@@ -142,3 +142,12 @@ test('code and links hold no marks', () => {
   assert.deepEqual(show('https://x.com/_a_/b and _e_'), ['italic:_e_']);
   assert.deepEqual(links('**see https://x.com/a_b** or (https://y.org/c), `https://no.pe`.'), ['https://x.com/a_b', 'https://y.org/c']);
 });
+
+test('a plain field shows each bullet as its level\'s mark, in the same places, and it is read back', () => {
+  const text = 'Plan\n- one\n  - two\n    - three\n1. four\nno - sign'
+  const shown = d.docDrawn(text)
+  assert.equal(shown, 'Plan\n• one\n  ◦ two\n    ▪ three\n1. four\nno - sign')
+  assert.equal(shown.length, text.length)
+  assert.equal(d.docUndrawn(shown), text)
+  assert.equal(d.docUndrawn('a • b'), 'a • b')
+})
