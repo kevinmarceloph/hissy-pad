@@ -214,6 +214,17 @@ export function docSign(line: string): DocSign {
 const item = (line: DocSign) => line.kind === 'bullet' || line.kind === 'number'
 const signOf = (kind: DocKind, depth: number, n: number) => '  '.repeat(depth) + (kind === 'number' ? `${n}. ` : '- ')
 
+// A plain field cannot draw a sign, so it shows a bullet's as the mark a locked paragraph has
+// for its level, in the sign's own two places: a place in what is shown is a place in the text.
+export const BULLETS = ['•', '◦', '▪'] as const
+export const bulletOf = (depth: number): string => BULLETS[depth % 3]!
+export const docDrawn = (text: string): string => text.split('\n').map((line) => {
+  const s = docSign(line)
+  return s.kind === 'bullet' ? `${line.slice(0, s.size - 2)}${bulletOf(s.depth)} ${line.slice(s.size)}` : line
+}).join('\n')
+const DRAWN = new RegExp(`^((?:  ){0,${DEEP}})[${BULLETS.join('')}] `)
+export const docUndrawn = (shown: string): string => shown.split('\n').map((line) => line.replace(DRAWN, '$1- ')).join('\n')
+
 export function docLines(text: string): DocLine[] {
   let at = 0
   return text.split('\n').map((line) => {

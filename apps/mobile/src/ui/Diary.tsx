@@ -11,7 +11,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from 'zustand'
 import {
-  atMention, diaryAnswers, diaryGist, diaryGroups, diaryLogs, diaryNotes, diaryParas, diaryTotals, docWords, groupSpan, monthDays, noteFolded, noteLong, paraLines, paraLogs, paraRuns, paraWords, refLinks, runningTitle, wordSpan,
+  atMention, bulletOf, diaryAnswers, diaryGist, diaryGroups, diaryLogs, diaryNotes, diaryParas, diaryTotals, docDrawn, docEnter, docInList, docLines, docUndrawn, docWords, groupSpan, monthDays, noteFolded, noteLong, paraLines, paraLogs, paraRuns, paraWords, refLinks, runningTitle, wordSpan,
   type DiaryGroup, type DiaryLog, type DiaryRow, type DiaryWord, type DocStyle, type Rows,
 } from '@hissypad/core'
 import { dayDate, dayOf } from '@hissypad/core/hours'
@@ -239,8 +239,17 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600)
   }
 
+  // Return locks the paragraph, but in a list it is the next item (numbers counted on), in an
+  // empty item under another one level out, and in an empty first-level item the list's end.
   const lock = () => {
     stick.current = true
+    const [from, to] = range
+    if (from <= draft.text.length && docInList(draft, from)) {
+      const next = docEnter({ text: draft.text, styles: {} }, from, to)
+      if (next.lock.length === 0 && next.doc.text !== draft.text) { act.write(next.doc.text); setCaretTo(next.at); return }
+      const line = docLines(draft.text).find((l) => l.from <= from && from <= l.to)
+      if (line && !draft.text.slice(line.start, line.to).trim()) act.write(draft.text.slice(0, Math.max(0, line.from - 1)) + draft.text.slice(line.to))
+    }
     act.lock(true)
   }
   const back = () => {
@@ -343,7 +352,7 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
           <Pressable onPress={() => paraMenu(p, group, said.length, replies, beside, open)} accessibilityRole="button" accessibilityHint="Opens what can be done with this paragraph">
             {paraRuns(p).map((ln) => (
               <View key={ln.from} style={[s.line, ln.depth > 0 && { marginLeft: ln.depth * 20 }]}>
-                {ln.kind === 'bullet' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{ln.depth % 3 === 1 ? '◦' : ln.depth % 3 === 2 ? '▪' : '•'}</Text>}
+                {ln.kind === 'bullet' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{bulletOf(ln.depth)}</Text>}
                 {ln.kind === 'number' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{ln.n}.</Text>}
                 <Text style={[s.text, s.grow, { color: theme.inkMute }, ln.kind === 'heading' && { fontWeight: '700' }]}>
                   {ln.runs.map((run) => {
@@ -472,13 +481,13 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
               multiline
               scrollEnabled={false}
               autoCorrect
-              // Return locks the paragraph, as Enter does on the web; a new line in it is the
-              // button under the box.
+              // Return locks the paragraph, as Enter does on the web, or goes on with a list; a
+              // new line in it is the button under the box. A bullet's sign is shown as its mark.
               submitBehavior="submit"
               onSubmitEditing={lock}
-              value={ANDROID ? undefined : draft.text}
+              value={ANDROID ? undefined : docDrawn(draft.text)}
               selection={caretTo === null ? undefined : { start: caretTo, end: caretTo }}
-              onChangeText={(text) => { stick.current = true; act.write(text) }}
+              onChangeText={(text) => { stick.current = true; act.write(docUndrawn(text)) }}
               onSelectionChange={(e) => { setRange([e.nativeEvent.selection.start, e.nativeEvent.selection.end]); if (caretTo !== null) setCaretTo(null) }}
               onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && draft.text === '') back() }}
               onFocus={() => { stick.current = true; setTimeout(() => { if (stick.current) scroller.current?.scrollToEnd({ animated: true }) }, 250) }}
@@ -488,7 +497,7 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
               accessibilityHint="Return locks the paragraph. @ names a line."
               style={[s.text, s.input, { color: theme.ink }]}
             >
-              {ANDROID ? <Text style={s.textLine}>{draft.text}</Text> : null}
+              {ANDROID ? <Text style={s.textLine}>{docDrawn(draft.text)}</Text> : null}
             </TextInput>
             {mention && (
               <View style={s.stream}>
