@@ -269,7 +269,8 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
     el.focus({ preventScroll: true })
     el.scrollIntoView?.({ block: 'center', behavior: smooth ? 'smooth' : 'auto' })
   }, [])
-  useEffect(() => { toBox() }, [toBox])
+  // With the commit, not after it: the caret is there as soon as the box is.
+  useLayoutEffect(() => { toBox() }, [toBox])
 
   const go = (id: string) => {
     const el = document.getElementById(`diary-${id}`)
