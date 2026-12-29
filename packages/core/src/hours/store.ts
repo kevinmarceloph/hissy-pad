@@ -1,3 +1,4 @@
+import { cleanDiaryRow, type DiaryRow } from '../diary';
 import type { DayKey } from './day';
 import { withState, type Entry } from './entry';
 import type { Flag } from './flags';
@@ -38,6 +39,8 @@ export interface SyncLocal {
   settings: SyncTable<Setting>;
   entries: SyncTable<Entry>;
   flags: SyncTable<Flag>;
+  // The Diary's paragraphs and comments (core's diary.ts).
+  diary: SyncTable<DiaryRow>;
   getMeta(key: string): Promise<string | null>;
   // null removes the key.
   setMeta(key: string, value: string | null): Promise<void>;
@@ -48,7 +51,7 @@ type Tracked<Row> = { row: Row; dirty: boolean };
 // (A device may still hold rows of a table named 'recurring', the recurring plans removed on
 // 2026-11-30, or 'categories', Hours' own list until a pad became the category on
 // 2026-12-09: open() leaves a row of a table it does not know alone.)
-export type HoursTable = 'entries' | 'flags' | 'settings';
+export type HoursTable = 'entries' | 'flags' | 'settings' | 'diary';
 
 // One stored row as the backend keeps it: which table, its key there, the row as JSON-able
 // data and whether sync still has to push it.
@@ -131,6 +134,7 @@ export class HoursStore implements EntryStore, FlagStore {
   private rows = new Map<string, Tracked<Entry>>();
   private flags = new Map<string, Tracked<Flag>>();
   private settings = new Map<string, Tracked<Setting>>();
+  private diary = new Map<string, Tracked<DiaryRow>>();
   private backend: HoursBackend;
   private onLocalChange: () => void;
 
@@ -144,6 +148,7 @@ export class HoursStore implements EntryStore, FlagStore {
       settings: syncTable(this.settings, (r) => r.key, (keys) => this.save('settings', this.settings, keys)),
       entries: syncTable(this.rows, (e) => slotKey(e.day, e.hour), (keys) => this.save('entries', this.rows, keys)),
       flags: syncTable(this.flags, (f) => f.id, (keys) => this.save('flags', this.flags, keys)),
+      diary: syncTable(this.diary, (r) => r.id, (keys) => this.save('diary', this.diary, keys)),
       getMeta: (name) => backend.getMeta(name),
       setMeta: (name, value) => backend.setMeta(name, value),
     };
@@ -155,10 +160,12 @@ export class HoursStore implements EntryStore, FlagStore {
       entries: this.rows as Map<string, Tracked<never>>,
       flags: this.flags as Map<string, Tracked<never>>,
       settings: this.settings as Map<string, Tracked<never>>,
+      diary: this.diary as Map<string, Tracked<never>>,
     };
     for (const stored of await this.backend.load()) {
       // An hour saved before hours had a state has none.
-      const row = stored.table === 'entries' ? withState(stored.row as Entry) : stored.row;
+      const row = stored.table === 'entries' ? withState(stored.row as Entry) : stored.table === 'diary' ? cleanDiaryRow(stored.row) : stored.row;
+      if (row === null) continue;
       maps[stored.table]?.set(stored.key, { row: row as never, dirty: stored.dirty });
     }
   }
@@ -215,10 +222,19 @@ export class HoursStore implements EntryStore, FlagStore {
     return this.write('settings', this.settings, key, { key, value, updatedAt });
   }
 
+  // Every row of the Diary, deleted ones too: the diary store reads them as a set.
+  listDiary(): DiaryRow[] {
+    return [...this.diary.values()].map((t) => t.row);
+  }
+
+  putDiary(row: DiaryRow): Promise<void> {
+    return this.write('diary', this.diary, row.id, row);
+  }
+
   // Every row of every table, as kept: what an export writes out (core/export.ts).
-  snapshot(): { entries: Entry[]; flags: Flag[]; settings: Setting[] } {
+  snapshot(): { entries: Entry[]; flags: Flag[]; settings: Setting[]; diary: DiaryRow[] } {
     const rows = <Row>(map: Map<string, Tracked<Row>>) => [...map.values()].map((t) => t.row);
-    return { entries: rows(this.rows), flags: rows(this.flags), settings: rows(this.settings) };
+    return { entries: rows(this.rows), flags: rows(this.flags), settings: rows(this.settings), diary: rows(this.diary) };
   }
 }
 
