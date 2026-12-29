@@ -170,15 +170,21 @@ export function TimeblockScreen({ clock = realClock, onPad }: Props) {
   return (
     <View style={[styles.screen, { backgroundColor: theme.paper }]}>
       <View style={styles.column}>
-        <View style={styles.top}>
+        {/* On the phone the row starts with the app's name and is as tall as every other
+            screen's first row there, so the name does not move between modes. */}
+        <View style={[styles.top, brand ? styles.topBrand : null]}>
           {brand ?? (
             <Text role="heading" aria-level={1} style={[styles.title, { color: theme.ink }]}>Timeblock</Text>
           )}
           <View style={styles.topRight}>{dayControl}</View>
         </View>
-        <Text style={[styles.small, styles.count, { color: theme.inkSoft }]}>
-          {planned === 0 ? 'No hour of this day is given to a pad yet.' : `${hoursSaid(planned)} given to a pad.`}
-        </Text>
+        {/* With the app's name in the first row (the phone) the screen's own name is here. */}
+        <View style={styles.countRow}>
+          {brand ? <Text role="heading" aria-level={1} style={[styles.small, styles.bold, { color: theme.ink }]}>Timeblock</Text> : null}
+          <Text numberOfLines={1} style={[styles.small, styles.grow, { color: theme.inkSoft }]}>
+            {planned === 0 ? 'No hour of this day is given to a pad yet.' : `${hoursSaid(planned)} given to a pad.`}
+          </Text>
+        </View>
 
         <ScrollView contentContainerStyle={styles.body}>
           {nowRow && (
@@ -389,6 +395,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: GUTTER },
   top: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
+  topBrand: { minHeight: 48 },
   topRight: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end' },
   title: { fontFamily: serif, fontSize: 30, lineHeight: 38, fontWeight: '700' },
   dayControl: { flexDirection: 'row', alignItems: 'center', marginRight: -6 },
@@ -396,7 +403,7 @@ const styles = StyleSheet.create({
   dayButton: { minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 8, borderRadius: 4 },
   day: { fontFamily: serif, fontSize: SIZE, lineHeight: 22, fontWeight: '700', textAlign: 'right' },
   date: { fontFamily: serif, fontSize: SMALL, lineHeight: 18, textAlign: 'right' },
-  count: { paddingBottom: 8 },
+  countRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingBottom: 8 },
   body: { paddingTop: 4, paddingBottom: 120, gap: 10 },
   heading: { fontFamily: serif, fontSize: 13, lineHeight: 18, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', marginTop: 10 },
   small: { fontFamily: serif, fontSize: SMALL, lineHeight: 20 },
