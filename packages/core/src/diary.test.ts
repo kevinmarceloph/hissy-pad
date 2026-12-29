@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { paraWords, wordSpan } from './diary'
 import {
   EMPTY_DRAFT, atMention, cleanDiaryRow, cleanLinks, diaryAnswers, diaryGroups, diaryNotes, diaryParas, diaryText, linkPara, lockDraft, moveRefs, noteFolded, noteLong,
   paraLines, paraPieces, putMention, putRef, refLinks, reopenPara, runningTitle, titlePara, unlinkPara, writeDraft, type DiaryRow, type DiaryRows,
@@ -122,5 +123,15 @@ describe('the diary: titles, replies and comments', () => {
 
   it('reads as text with its titles, replies and comments', () => {
     expect(diaryText(table(a, b, e, note('n1', 10, 'b', 'a comment')))).toBe('one\n\n## Plans\n\ntwo\n\n> a comment\n\n## Later\n\n> Reply to: two\n\nfive\n')
+  })
+
+  it('splits a text into words that can be tapped, each with its place', () => {
+    const text = 'Call  the dentist\nsoon'
+    const words = paraWords(text)
+    expect(words.map((w) => w.text).join('')).toBe(text)
+    expect(words.filter((w) => w.word).map((w) => text.slice(w.from, w.to))).toEqual(['Call', 'the', 'dentist', 'soon'])
+    const [call, , , , dentist] = words
+    expect(wordSpan(dentist!, call!)).toEqual({ from: 0, to: 17 })
+    expect(paraWords('')).toEqual([])
   })
 })
