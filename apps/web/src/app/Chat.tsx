@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  chatWhere, cmdChatClear, cmdChatSend, cmdSuggest, cmdSuggestClear, loadChat, loadSuggest, setSuggestDaily, suggestOutline, suggestSeen, suggestSource,
-  CHAT_MAX_PICTURES, CHAT_MAX_SAID, useChat, usePad, useSuggest, type ChatMessage, type SuggestItem,
+  chatPadMode, chatWhere, cmdChatAnswerAsk, cmdChatClear, cmdChatGuidelines, cmdChatPadMode, cmdChatSend, cmdSuggest, cmdSuggestClear, loadChat, loadChatSettings, loadSuggest,
+  setSuggestDaily, suggestOutline, suggestSeen, suggestSource, tabList,
+  CHAT_MAX_GUIDELINES, CHAT_MAX_PICTURES, CHAT_MAX_SAID, CHAT_PAD_MODE_NAMES, CHAT_PAD_MODES, useChat, useChatSettings, usePad, useSuggest,
+  type ChatMessage, type ChatPadAsk, type ChatPadMode, type SuggestItem,
 } from '@hissypad/state'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '../platform/supabase'
@@ -16,10 +18,15 @@ import { Card } from './Suggest'
 // and each suggestion can be approved, dismissed or talked over. The top bar mounts this in
 // place of the suggestions' own dialog for an account whose plan has the chat.
 //
+// Two things are the account's and kept on the server (state/chat.ts, useChatSettings):
+// the guidelines, which Claude reads with every message and can rewrite when asked, and
+// which pads Claude reads. A pad set to Ask first is opened from the conversation: Claude
+// asks, and Allow or Not now under its message answers.
+//
 // Nothing is sent until Send or Suggest is pressed. `prepare` makes a picked file small
 // enough to send (platform/pictures.ts; a test hands in its own).
 
-function Said({ m }: { m: ChatMessage }) {
+function Said({ m, onAsk }: { m: ChatMessage; onAsk?: ((pad: ChatPadAsk, allow: boolean) => void) | undefined }) {
   const mine = m.who === 'me'
   return (
     <li className={mine ? 'is-me' : 'is-claude'}>
@@ -35,6 +42,13 @@ function Said({ m }: { m: ChatMessage }) {
         </ul>
       )}
       {m.failed && <span className="chat-failed" role="status">{m.failed}</span>}
+      {(m.asks ?? []).map((pad) => (
+        <span key={pad.key} className="chat-ask">
+          <span>Claude asks to read <b>{pad.name}</b></span>
+          {onAsk && <button type="button" onClick={() => onAsk(pad, true)}>Allow</button>}
+          {onAsk && <button type="button" onClick={() => onAsk(pad, false)}>Not now</button>}
+        </span>
+      ))}
     </li>
   )
 }
@@ -60,11 +74,17 @@ export function ChatDialog({ where, onClose, client = supabase, prepare = prepar
   // Where in the conversation the suggestions were asked for: they are drawn there. The
   // ones kept from before open the conversation.
   const [suggestedAt, setSuggestedAt] = useState(0)
+  const set = useChatSettings()
+  const padId = usePad((p) => p.padId)
+  // The guidelines as they are being typed, or null while they are the saved ones.
+  const [draft, setDraft] = useState<string | null>(null)
   const here = isMacApp() ? 'this Mac' : 'this browser'
 
   useEffect(() => {
     dialog.current?.showModal?.()
     void Promise.all([loadChat(), loadSuggest()]).then(() => { setLoaded(true); suggestSeen() })
+    void loadChatSettings(client, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the dialog opens
   }, [])
 
   const sending = chat.status === 'sending'
@@ -81,6 +101,8 @@ export function ChatDialog({ where, onClose, client = supabase, prepare = prepar
   const source = suggestSource(where)
   const outline = suggestOutline(all, source.ids)
   const kept = s.status === 'ready' && (where === 'inbox' || s.scope === source.scope)
+  // A pad Claude never reads is not sent to it by Suggest either.
+  const shut = chatPadMode(set.pads, where === 'inbox' ? null : padId) === 'never'
   const suggest = () => {
     setSuggestedAt(chat.messages.length)
     void cmdSuggest(client, where)
@@ -110,6 +132,10 @@ export function ChatDialog({ where, onClose, client = supabase, prepare = prepar
       setShots((now) => (now.length ? now : sent))
     })
   }
+  const answerAsk = (pad: ChatPadAsk, allow: boolean) => void cmdChatAnswerAsk(client, pad, allow, chatWhere())
+  const guidelines = draft ?? set.guidelines
+  const saveGuidelines = () => void cmdChatGuidelines(client, guidelines).then((saved) => { if (saved) setDraft(null) })
+  const pads = tabList(all, true)
   const discuss = (item: SuggestItem) => {
     setText(`About your suggestion “${item.title}”: `)
     field.current?.focus()
@@ -154,9 +180,9 @@ export function ChatDialog({ where, onClose, client = supabase, prepare = prepar
             </p>
           )}
           <ol className="suggest-chat" aria-label="The conversation">
-            {chat.messages.slice(0, at).map((m, n) => <Said key={n} m={m} />)}
+            {chat.messages.slice(0, at).map((m, n) => <Said key={n} m={m} onAsk={!busy && n === chat.messages.length - 1 ? answerAsk : undefined} />)}
             {suggestions}
-            {chat.messages.slice(at).map((m, n) => <Said key={at + n} m={m} />)}
+            {chat.messages.slice(at).map((m, n) => <Said key={at + n} m={m} onAsk={!busy && at + n === chat.messages.length - 1 ? answerAsk : undefined} />)}
           </ol>
           {sending && <p role="status" className="chat-working">{chat.looking ? `${chat.looking}…` : last?.text ? 'Claude is working…' : 'Claude is thinking…'}</p>}
         </div>
@@ -199,7 +225,7 @@ export function ChatDialog({ where, onClose, client = supabase, prepare = prepar
         <details className="chat-about">
           <summary>What is sent, and what Claude can do</summary>
           <p className="settings-says">
-            What you say, the pictures you attach and the lines Claude reads are sent to Anthropic, whose Claude reads them. HissyPad's server keeps none of it, and the conversation stays on {here}. Claude changes a line only when you ask, and what it changed is listed under its answer; Undo does not take those back, so ask it to. It cannot delete a line.
+            What you say, the pictures you attach and the lines Claude reads are sent to Anthropic, whose Claude reads them. HissyPad's server keeps none of it, and the conversation stays on {here}. Claude reads only the pads you let it (below), changes a line only when you ask, and what it changed is listed under its answer; Undo does not take those back, so ask it to. It cannot delete a line.
           </p>
           {signedIn && (
             <label className="suggest-daily">
@@ -208,11 +234,58 @@ export function ChatDialog({ where, onClose, client = supabase, prepare = prepar
             </label>
           )}
         </details>
+        {signedIn && (
+          <details className="chat-about">
+            <summary>Guidelines</summary>
+            <p className="settings-says">
+              Standing notes Claude reads with every message, in every conversation: how you like your lines written, what your pads are for, what it may do without asking. Claude adds to them when you tell it something that should hold from now on.
+            </p>
+            <textarea
+              className="chat-guidelines"
+              value={guidelines}
+              onChange={(e) => setDraft(e.target.value)}
+              rows={5}
+              maxLength={CHAT_MAX_GUIDELINES}
+              aria-label="Guidelines for Claude"
+              placeholder={set.status === 'reading' ? 'Reading…' : 'For example: Keep lines short, no full stops. Job leads go in Job hunt, under the site they came from.'}
+              disabled={set.status !== 'ready'}
+            />
+            <div className="chat-set-actions">
+              <button type="button" onClick={saveGuidelines} disabled={draft === null || draft.trim() === set.guidelines || set.saving}>{set.saving ? 'Saving…' : 'Save guidelines'}</button>
+            </div>
+          </details>
+        )}
+        {signedIn && (
+          <details className="chat-about">
+            <summary>Pads Claude can read</summary>
+            <p className="settings-says">
+              Read: Claude reads the pad when it needs to. Ask first: it has to ask you in the conversation, and your yes lasts until New chat. Never: it is not told the pad exists. New pads start on Read.
+            </p>
+            <ul className="chat-pads">
+              {pads.map((p) => (
+                <li key={p.id ?? 'inbox'}>
+                  <label>
+                    <span>{p.name}</span>
+                    <select
+                      value={chatPadMode(set.pads, p.id)}
+                      onChange={(e) => void cmdChatPadMode(client, p.id, e.target.value as ChatPadMode)}
+                      disabled={set.status !== 'ready' || set.saving}
+                      aria-label={`Whether Claude reads ${p.name}`}
+                    >
+                      {CHAT_PAD_MODES.map((m) => <option key={m} value={m}>{CHAT_PAD_MODE_NAMES[m]}</option>)}
+                    </select>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {signedIn && set.error && <p role="status">{set.error}</p>}
         <div className="actions">
           {(chat.messages.length > 0 || kept) && <button type="button" onClick={fresh} disabled={busy}>New chat</button>}
           <button type="submit">Close</button>
           {signedIn && loaded && (
-            <button type="button" onClick={suggest} disabled={busy || outline.shown === 0} title={outline.shown === 0 ? 'There is nothing loose to look at here' : `Claude reads the loose lines of ${source.scope} and suggests where to start`}>
+            <button type="button" onClick={suggest} disabled={busy || shut || outline.shown === 0} title={shut ? `Claude is set never to read ${source.scope}` : outline.shown === 0 ? 'There is nothing loose to look at here' : `Claude reads the loose lines of ${source.scope} and suggests where to start`}>
               {asking ? 'Reading…' : kept ? 'Suggest again' : 'Suggest'}
             </button>
           )}

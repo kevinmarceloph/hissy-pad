@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_MAX_PICTURE, CHAT_MAX_PICTURES, CHAT_MAX_SAID, CHAT_MAX_TURNS, CHAT_NOT_IN_PLAN, CHAT_PICTURE_TYPES, readChatEvent } from '@hissypad/state'
+import { CHAT_INBOX_KEY, CHAT_MAX_GUIDELINES, CHAT_PAD_MODES, CHAT_MAX_PICTURE, CHAT_MAX_PICTURES, CHAT_MAX_SAID, CHAT_MAX_TURNS, CHAT_NOT_IN_PLAN, CHAT_PICTURE_TYPES, readChatEvent } from '@hissypad/state'
 import {
-  changes, did, looking, MAX_PICTURE, MAX_PICTURES, MAX_RESULT, MAX_SAID, MAX_TURNS, messages, NOT_IN_PLAN, PICTURE_TYPES, readAsk, result, sse, SYSTEM, tools,
+  ASK_TO_READ_PAD, changes, cleanPads, cleanSettings, closedPad, did, INBOX_KEY, looking, MAX_GUIDELINES, MAX_PICTURE, MAX_PICTURES, MAX_RESULT, MAX_SAID, MAX_TURNS, messages, NOT_IN_PLAN,
+  OWN_TOOLS, PAD_MODES, PICTURE_TYPES, reach, readAsk, readSettingsAsk, result, sse, standing, SYSTEM, tools, UPDATE_GUIDELINES,
   type Ask, type Event,
 } from '../../../supabase/functions/chat/shape'
-import { INSTRUCTIONS, TOOLS } from '../../../supabase/functions/mcp/shape'
+import { INBOX, INSTRUCTIONS, scoped, TOOLS } from '../../../supabase/functions/mcp/shape'
 
 // The chat function (supabase/functions/chat) runs on Deno and has no test runner of its
 // own: its rules are in shape.ts, which has nothing of Deno's in it, and are held here,
@@ -149,5 +150,77 @@ describe('chat: what is said back', () => {
     expect(readChatEvent('data: {"t":"later"}')).toBeNull()
     expect(readChatEvent(': keep-alive')).toBeNull()
     expect(readChatEvent('data: {nope')).toBeNull()
+  })
+})
+
+describe('the account\'s settings for the chat', () => {
+  const A = '11111111-1111-4111-8111-111111111111'
+  const B = '22222222-2222-4222-8222-222222222222'
+  const C = '33333333-3333-4333-8333-333333333333'
+  const pads = [{ id: A, name: 'Job hunt' }, { id: B, name: 'Journal' }, { id: C, name: 'Health' }]
+
+  it('repeats its limits and words in the app', () => {
+    expect(CHAT_MAX_GUIDELINES).toBe(MAX_GUIDELINES)
+    expect([...CHAT_PAD_MODES]).toEqual([...PAD_MODES])
+    expect(CHAT_INBOX_KEY).toBe(INBOX_KEY)
+  })
+
+  it('reads a request about the settings, and tells it from a message', () => {
+    expect(readSettingsAsk({ text: 'Hello' })).toBeNull()
+    expect(readSettingsAsk({ settings: true })).toEqual({ read: true })
+    expect(readSettingsAsk({ settings: { guidelines: '  Short lines\r\nNo full stops ' } })).toEqual({ save: { guidelines: 'Short lines\nNo full stops' } })
+    expect(readSettingsAsk({ settings: { pads: { [A]: 'ask', inbox: 'never', [B]: 'auto', nonsense: 'never', [C]: 'always' } } })).toEqual({ save: { pads: { [A]: 'ask', inbox: 'never' } } })
+    expect(readSettingsAsk({ settings: { guidelines: 'x'.repeat(MAX_GUIDELINES + 1) } })).toHaveProperty('error')
+    expect(readSettingsAsk({ settings: {} })).toHaveProperty('error')
+    expect(readSettingsAsk({ settings: 'yes' })).toHaveProperty('error')
+    expect(cleanSettings(null)).toEqual({ guidelines: '', pads: {} })
+    expect(cleanPads(['never'])).toEqual({})
+  })
+
+  it('keeps only granted pads the device may name', () => {
+    expect((readAsk(ask({ granted: [A, 'inbox', 'drop table', 7] })) as Ask).granted).toEqual([A, 'inbox'])
+    expect((readAsk(ask()) as Ask).granted).toEqual([])
+  })
+
+  it('reads the whole account while nothing is kept from Claude', () => {
+    expect(reach(pads, {}, [], INBOX)).toEqual({ open: null, closed: [] })
+  })
+
+  it('leaves a pad set to never out, and one set to ask until it is opened', () => {
+    const r = reach(pads, { [B]: 'ask', [C]: 'never', inbox: 'ask' }, [], INBOX)
+    expect(r.open).toEqual([A])
+    expect(r.closed).toEqual([{ key: 'inbox', name: 'Inbox' }, { key: B, name: 'Journal' }])
+    const opened = reach(pads, { [B]: 'ask', [C]: 'never' }, [B, C], INBOX)
+    // A yes opens a pad kept for asking, never one set to never.
+    expect(opened.open).toEqual([INBOX, A, B])
+    expect(opened.closed).toEqual([])
+    expect(closedPad(r, ' journal ')).toEqual({ key: B, name: 'Journal' })
+    expect(closedPad(r, 'Health')).toBeUndefined()
+    expect(closedPad(r, 4)).toBeUndefined()
+  })
+
+  it('is what the connector\'s rows are cut to', () => {
+    const row = (id: string, parent_id: string | null, pad = false) => ({ id, parent_id, pad, text: id }) as never
+    const rows = [row(A, null, true), row('a1', A), row(B, null, true), row('b1', B), row('loose', null)]
+    const r = reach(pads, { [B]: 'never', inbox: 'ask' }, [], INBOX)
+    expect(scoped(rows, r.open).map((x: { id: string }) => x.id)).toEqual([A, 'a1'])
+  })
+
+  it('tells Claude the guidelines and the pads to ask for, and nothing of a pad set to never', () => {
+    const r = reach(pads, { [B]: 'ask', [C]: 'never' }, [], INBOX)
+    const told = standing('Short lines', r)
+    expect(told).toContain('<guidelines>\nShort lines\n</guidelines>')
+    expect(told).toContain('Journal')
+    expect(told).not.toContain('Health')
+    expect(told).toContain(ASK_TO_READ_PAD)
+    const none = standing('', reach(pads, {}, [], INBOX))
+    expect(none).toContain(UPDATE_GUIDELINES)
+    expect(none).not.toContain('closed')
+  })
+
+  it('has two tools of its own, named apart from the connector\'s', () => {
+    expect(OWN_TOOLS.map((t) => t.name)).toEqual([UPDATE_GUIDELINES, ASK_TO_READ_PAD])
+    for (const t of OWN_TOOLS) expect(TOOLS.some((c: { name: string }) => c.name === t.name)).toBe(false)
+    expect(tools([...TOOLS, ...OWN_TOOLS])).toHaveLength(TOOLS.length + 2)
   })
 })

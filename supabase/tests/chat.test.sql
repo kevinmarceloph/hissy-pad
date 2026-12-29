@@ -1,7 +1,7 @@
 -- pgTAP: the chat's tier (billing.chat_prices, `chat` in sync_state()) and its daily count
 -- (chat_runs, chat_take()). Run with `supabase test db`.
 begin;
-select plan(17);
+select plan(21);
 
 -- A is a week old, B is two months old.
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -54,7 +54,16 @@ select throws_ok('select * from public.chat_runs', '42501', null, 'the account c
 select throws_ok($$select public.chat_take('11111111-1111-1111-1111-111111111111', 1000)$$, '42501', null, 'nor count for itself');
 reset role;
 
+-- The chat's settings: the function's alone.
+insert into public.chat_settings (user_id, guidelines, pads) values ('22222222-2222-2222-2222-222222222222', 'Short lines', '{"inbox":"never"}');
+select throws_ok($$insert into public.chat_settings (user_id, guidelines) values ('11111111-1111-1111-1111-111111111111', repeat('x', 4001))$$, '23514', null, 'guidelines have a length');
+select throws_ok($$insert into public.chat_settings (user_id, pads) values ('11111111-1111-1111-1111-111111111111', '[]')$$, '23514', null, 'the pads are an object');
+select pg_temp.become('22222222-2222-2222-2222-222222222222');
+select throws_ok('select * from public.chat_settings', '42501', null, 'the account cannot read its settings as a table');
+reset role;
+
 delete from auth.users where id = '22222222-2222-2222-2222-222222222222';
+select is((select count(*)::int from public.chat_settings where user_id = '22222222-2222-2222-2222-222222222222'), 0, 'a deleted account takes its settings with it');
 select is((select count(*)::int from public.chat_runs where user_id = '22222222-2222-2222-2222-222222222222'), 0, 'a deleted account takes its count with it');
 
 select * from finish();

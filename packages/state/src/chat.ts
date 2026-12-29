@@ -34,7 +34,8 @@ export type ChatEvent =
   | { t: 'say'; text: string }
   | { t: 'look'; what: string }
   | { t: 'did'; what: string }
-  | { t: 'end'; left: number; changed: boolean }
+  | { t: 'ask'; key: string; name: string }
+  | { t: 'end'; left: number; changed: boolean; guided?: boolean }
   | { t: 'fail'; error: string; left?: number }
 
 // One event off the stream, or null for anything else: read by key, so a server that says
@@ -50,7 +51,8 @@ export function readChatEvent(line: string): ChatEvent | null {
     case 'say': return s('text') ? { t: 'say', text: s('text') } : null
     case 'look': return s('what') ? { t: 'look', what: s('what') } : null
     case 'did': return s('what') ? { t: 'did', what: s('what') } : null
-    case 'end': return { t: 'end', left: typeof o.left === 'number' ? o.left : -1, changed: o.changed === true }
+    case 'ask': return s('key') && s('name') ? { t: 'ask', key: s('key'), name: s('name') } : null
+    case 'end': return { t: 'end', left: typeof o.left === 'number' ? o.left : -1, changed: o.changed === true, ...(o.guided === true ? { guided: true } : {}) }
     case 'fail': return { t: 'fail', error: s('error') || NO_ANSWER, ...(typeof o.left === 'number' ? { left: o.left } : {}) }
     default: return null
   }
@@ -65,7 +67,9 @@ export interface ChatMessage {
   shown?: string[]    // me: those pictures, to draw (this session only, never kept)
   did?: string[]      // claude: the changes it made, as the server said each
   failed?: string     // claude: why the answer stopped short
+  asks?: ChatPadAsk[] // claude: the pads it asked to read (the last message's are answered with Allow or Not now)
 }
+export interface ChatPadAsk { key: string; name: string }
 
 export interface ChatStore {
   messages: ChatMessage[]
@@ -73,17 +77,21 @@ export interface ChatStore {
   looking: string       // what Claude is reading just now
   error: string         // why the last message did not go out
   left: number | null   // messages left today, as the server last said
+  granted: string[]     // the pads kept for asking that were opened in this conversation
 }
 
-const EMPTY: ChatStore = { messages: [], status: 'idle', looking: '', error: '', left: null }
+const EMPTY: ChatStore = { messages: [], status: 'idle', looking: '', error: '', left: null, granted: [] }
 export const useChat = create<ChatStore>(() => ({ ...EMPTY }))
 
 const KEY = 'chat'
+const GRANTED_KEY = 'chat.granted'
 const KEPT = 80 // messages kept on the device
 
 function keep() {
   const kept = useChat.getState().messages.slice(-KEPT).map(({ shown: _shown, ...m }) => m)
   void getLocalStore().setMeta(KEY, kept.length ? JSON.stringify(kept) : '').catch(() => {})
+  const { granted } = useChat.getState()
+  void getLocalStore().setMeta(GRANTED_KEY, granted.length ? JSON.stringify(granted) : '').catch(() => {})
 }
 
 // What this device kept of the conversation.
@@ -101,12 +109,19 @@ export async function loadChat(): Promise<void> {
           ...(typeof o.saw === 'number' && o.saw > 0 ? { saw: o.saw } : {}),
           ...(Array.isArray(o.did) ? { did: o.did.filter((d): d is string => typeof d === 'string') } : {}),
           ...(typeof o.failed === 'string' ? { failed: o.failed } : {}),
+          ...(Array.isArray(o.asks) ? { asks: o.asks.filter((a): a is ChatPadAsk => typeof a?.key === 'string' && typeof a?.name === 'string') } : {}),
         }]
       })
     }
   } catch { /* a bad value reads as nothing kept */ }
   // (A message sent while this was read is not written over.)
-  if (useChat.getState().messages.length === 0 && useChat.getState().status === 'idle') useChat.setState({ messages })
+  if (useChat.getState().messages.length !== 0 || useChat.getState().status !== 'idle') return
+  let granted: string[] = []
+  try {
+    const g = JSON.parse((await getLocalStore().getMeta(GRANTED_KEY).catch(() => null)) || '[]') as unknown
+    if (Array.isArray(g)) granted = g.filter((k): k is string => typeof k === 'string')
+  } catch { /* nothing was opened */ }
+  if (useChat.getState().messages.length === 0 && useChat.getState().status === 'idle') useChat.setState({ messages, granted: messages.length ? granted : [] })
 }
 
 // Start over: the conversation is forgotten here, which is the only place it was.
@@ -206,12 +221,13 @@ export async function cmdChatSend(
   useChat.setState({ status: 'sending', error: '', looking: '', messages: [...s.messages, mine, { who: 'claude', text: '' }] })
   let changed = false
   let ended = false
+  let guided = false
   try {
     // Claude reads the server's rows: what this device has not sent yet goes first.
     await sync().catch(() => {})
     const { data, error } = await client.functions.invoke('chat', {
       method: 'POST',
-      body: { said, text: words, pictures, where },
+      body: { said, text: words, pictures, where, granted: useChat.getState().granted },
     })
     if (error || !(data instanceof Response)) {
       const why = (error ? await refusal(error) : null) ?? { error: OFFLINE }
@@ -227,6 +243,8 @@ export async function cmdChatSend(
       else if (e.t === 'did') {
         changed = true
         answer((m) => ({ ...m, did: [...(m.did ?? []), e.what] }))
+      } else if (e.t === 'ask') {
+        answer((m) => ((m.asks ?? []).some((a) => a.key === e.key) ? m : { ...m, asks: [...(m.asks ?? []), { key: e.key, name: e.name }] }))
       } else if (e.t === 'fail') {
         ended = true
         answer((m) => ({ ...m, failed: e.error }))
@@ -234,6 +252,7 @@ export async function cmdChatSend(
       } else {
         ended = true
         changed = changed || e.changed
+        guided = e.guided === true
         if (e.left >= 0) useChat.setState({ left: e.left })
       }
     }
@@ -246,5 +265,96 @@ export async function cmdChatSend(
   keep()
   // What Claude changed is on the server: bring it here.
   if (changed) await sync().catch(() => {})
+  // Claude rewrote the guidelines: read them as they are now.
+  if (guided) await loadChatSettings(client, true)
   return true
+}
+
+// The person's answer to Claude's ask to read a pad (the buttons under its message). A yes
+// opens the pad for the rest of this conversation: New chat closes it again.
+export function cmdChatAnswerAsk(client: Client | null, pad: ChatPadAsk, allow: boolean, where = '', sync: () => Promise<void> = refresh): Promise<boolean> {
+  const s = useChat.getState()
+  if (s.status === 'sending') return Promise.resolve(false)
+  if (allow && !s.granted.includes(pad.key)) useChat.setState({ granted: [...s.granted, pad.key] })
+  return cmdChatSend(client, allow ? `Yes, you can read ${pad.name}.` : `Not now: leave ${pad.name} closed.`, [], where, [], sync)
+}
+
+// ---- the account's settings for the chat ---------------------------------------------------
+//
+// Kept on the server with the account (chat_settings), read and saved through the chat
+// function: the guidelines, which Claude reads with every message and can rewrite when
+// asked, and which pads Claude reads. The function's shape.ts has the rules; the limits are
+// repeated here.
+
+export const CHAT_MAX_GUIDELINES = 4_000
+export const CHAT_PAD_MODES = ['auto', 'ask', 'never'] as const
+export type ChatPadMode = typeof CHAT_PAD_MODES[number]
+export const CHAT_PAD_MODE_NAMES: Record<ChatPadMode, string> = { auto: 'Read', ask: 'Ask first', never: 'Never' }
+export const CHAT_INBOX_KEY = 'inbox'
+// A pad's key in the settings: its row id, or the Inbox's word.
+export const chatPadKey = (padId: string | null): string => padId ?? CHAT_INBOX_KEY
+
+export interface ChatSettingsStore {
+  guidelines: string
+  pads: Record<string, 'ask' | 'never'>
+  status: 'unread' | 'reading' | 'ready' | 'failed'
+  saving: boolean
+  error: string
+}
+const NO_SETTINGS: ChatSettingsStore = { guidelines: '', pads: {}, status: 'unread', saving: false, error: '' }
+export const useChatSettings = create<ChatSettingsStore>(() => ({ ...NO_SETTINGS }))
+export const resetChatSettings = () => useChatSettings.setState({ ...NO_SETTINGS })
+export const chatPadMode = (pads: Record<string, 'ask' | 'never'>, padId: string | null): ChatPadMode => pads[chatPadKey(padId)] ?? 'auto'
+
+const SETTINGS_FAILED = 'Could not reach the server for the chat\'s settings.'
+function readSettings(v: unknown): Pick<ChatSettingsStore, 'guidelines' | 'pads'> | null {
+  if (typeof v !== 'object' || v === null) return null
+  const o = v as { guidelines?: unknown; pads?: unknown }
+  if (typeof o.guidelines !== 'string') return null
+  const pads: Record<string, 'ask' | 'never'> = {}
+  if (typeof o.pads === 'object' && o.pads !== null) for (const [k, m] of Object.entries(o.pads)) if (m === 'ask' || m === 'never') pads[k] = m
+  return { guidelines: o.guidelines, pads }
+}
+async function askSettings(client: Client, settings: true | { guidelines?: string; pads?: Record<string, 'ask' | 'never'> }) {
+  const { data, error } = await client.functions.invoke('chat', { method: 'POST', body: { settings } })
+  if (error) return { error: (await refusal(error))?.error ?? SETTINGS_FAILED }
+  return readSettings(data) ?? { error: SETTINGS_FAILED }
+}
+
+// Reads the settings once a session of the app, or again when `again`.
+export async function loadChatSettings(client: Client | null, again = false): Promise<void> {
+  const s = useChatSettings.getState()
+  if (!client || usePad.getState().session === null || s.status === 'reading' || (s.status === 'ready' && !again)) return
+  useChatSettings.setState({ status: 'reading', error: '' })
+  const got = await askSettings(client, true).catch(() => ({ error: SETTINGS_FAILED }))
+  if ('error' in got) useChatSettings.setState({ status: s.status === 'ready' ? 'ready' : 'failed', error: got.error })
+  else useChatSettings.setState({ ...got, status: 'ready', error: '' })
+}
+
+async function saveSettings(client: Client | null, change: { guidelines?: string; pads?: Record<string, 'ask' | 'never'> }): Promise<boolean> {
+  if (!client || usePad.getState().session === null) return false
+  useChatSettings.setState({ saving: true, error: '' })
+  const got = await askSettings(client, change).catch(() => ({ error: SETTINGS_FAILED }))
+  if ('error' in got) {
+    useChatSettings.setState({ saving: false, error: got.error })
+    return false
+  }
+  useChatSettings.setState({ ...got, status: 'ready', saving: false, error: '' })
+  return true
+}
+
+export const cmdChatGuidelines = (client: Client | null, text: string) => saveSettings(client, { guidelines: text.trim().slice(0, CHAT_MAX_GUIDELINES) })
+
+// Whether Claude reads a pad: at once, only after asking, or never. A pad that stops being
+// read at once is closed for this conversation too.
+export function cmdChatPadMode(client: Client | null, padId: string | null, mode: ChatPadMode): Promise<boolean> {
+  const key = chatPadKey(padId)
+  const pads = { ...useChatSettings.getState().pads }
+  if (mode === 'auto') delete pads[key]
+  else pads[key] = mode
+  if (mode !== 'auto') {
+    useChat.setState({ granted: useChat.getState().granted.filter((g) => g !== key) })
+    keep()
+  }
+  return saveSettings(client, { pads })
 }

@@ -19,16 +19,22 @@
 // ../_shared/connect.ts's, with the service role, so every query names the user. A new line
 // is the capture function's, asked with the session's own token.
 //
+// The account's settings for the chat (chat_settings) are read and saved here too: its
+// guidelines, which Claude is told with every message and may rewrite when asked, and which
+// pads Claude reads (each read, asked for first, or never). A request with `settings` is
+// about those and is no message.
+//
 // Secrets (supabase secrets set): ANTHROPIC_API_KEY (the Telegram bot's). Optional:
 // CHAT_MODEL, CHAT_EFFORT, CHAT_DAILY_CAP, CHAT_SECONDS (shape.ts has each default).
 import Anthropic from 'npm:@anthropic-ai/sdk'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { nowLine } from '../telegram/shape.ts'
 import { context, type Who } from '../_shared/connect.ts'
-import { callTool, INSTRUCTIONS, TOOLS, type Context } from '../mcp/shape.ts'
+import { callTool, INBOX, INSTRUCTIONS, TOOLS, type Context } from '../mcp/shape.ts'
 import {
-  CAPPED, changes, DAILY_CAP, did, EFFORT, looking, MAX_STEPS, messages, MODEL, NO_ANSWER, NOT_IN_PLAN, OFF, OUT_OF_TIME, readAsk, result, SECONDS, sse, SYSTEM, tools,
-  type Event,
+  ASK_TO_READ_PAD, ASKED, CAPPED, changes, cleanGuidelines, cleanSettings, closedPad, DAILY_CAP, did, EFFORT, GUIDELINES_SAVED, looking, MAX_GUIDELINES, MAX_STEPS, messages, MODEL,
+  NO_ANSWER, NOT_IN_PLAN, OFF, OUT_OF_TIME, OWN_TOOLS, reach, readAsk, readSettingsAsk, result, SECONDS, sse, standing, SYSTEM, tools, UPDATE_GUIDELINES,
+  type Event, type Reach, type Settings,
 } from './shape.ts'
 import { report, watched } from '../_shared/report.ts'
 
@@ -53,25 +59,62 @@ Deno.serve(watched('chat', async (req) => {
   if (error || !signed?.user) return json({ error: 'Sign in first' }, 401)
   if (!env('ANTHROPIC_API_KEY')) return json({ error: OFF }, 503)
 
-  const ask = readAsk(await req.json().catch(() => null))
-  if ('error' in ask) return json(ask, 400)
+  const sent: unknown = await req.json().catch(() => null)
+  const user = signed.user.id
 
   // The chat is a tier of its own: sync_state() says whether the account's plan has it
   // (the chat migration). A server from before that migration says nothing, which is a no.
-  const { data: plan } = await db.rpc('sync_state', { uid: signed.user.id })
-  if ((plan as { chat?: unknown } | null)?.chat !== true) return json({ error: NOT_IN_PLAN }, 402)
+  const { data: plan } = await db.rpc('sync_state', { uid: user })
+  const inPlan = (plan as { chat?: unknown } | null)?.chat === true
+
+  // What the account set for the chat (chat_settings): read and saved here, for the
+  // signed-in account alone, since no client touches the table.
+  const settings = async (): Promise<Settings> => {
+    const { data, error: failed } = await db.from('chat_settings').select('guidelines, pads').eq('user_id', user).maybeSingle()
+    if (failed) throw new Error(`chat_settings: ${failed.code ?? 'failed'}`)
+    return cleanSettings(data)
+  }
+  const save = async (change: Partial<Settings>): Promise<Settings> => {
+    const next = { ...(await settings()), ...change }
+    const { error: failed } = await db.from('chat_settings').upsert({ user_id: user, guidelines: next.guidelines, pads: next.pads, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    if (failed) throw new Error(`chat_settings: ${failed.code ?? 'failed'}`)
+    return next
+  }
+  const about = readSettingsAsk(sent)
+  if (about) {
+    if ('error' in about) return json(about, 400)
+    if (!inPlan) return json({ error: NOT_IN_PLAN }, 402)
+    return json('read' in about ? await settings() : await save(about.save))
+  }
+
+  const ask = readAsk(sent)
+  if ('error' in ask) return json(ask, 400)
+  if (!inPlan) return json({ error: NOT_IN_PLAN }, 402)
   const cap = Number(env('CHAT_DAILY_CAP')) || DAILY_CAP
-  const { data: left, error: refused } = await db.rpc('chat_take', { p_user: signed.user.id, p_cap: cap })
+  const { data: left, error: refused } = await db.rpc('chat_take', { p_user: user, p_cap: cap })
   if (refused) throw new Error(`chat_take: ${refused.code ?? 'failed'}`)
   if (typeof left !== 'number' || left < 0) return json({ error: CAPPED, left: 0 }, 429)
 
-  // The connector's tools for this account, all of its pads. The rows are read when a tool
-  // first asks and again after a tool that changes something, since a turn is many tool calls.
-  const who: Who = { id: '', user: signed.user.id, label: 'chat', pads: null }
-  // The context is the connector's own (context() in _shared/connect.ts), so every tool the
-  // connector has works here. It reads the rows once, so it is made again after a change.
+  // The connector's tools for this account, over the pads the person lets Claude read
+  // (reach() in shape.ts): a pad kept from it is not in the rows at all, as for a connection
+  // that names its pads. The context is the connector's own (context() in
+  // _shared/connect.ts), so every tool the connector has works here; it is the account's
+  // own chat, so it may make a pad and write to Hours whatever it reads. It reads the rows
+  // once, so it is made again after a change, with the pads as they are then.
+  const set = await settings()
+  let guidelines = set.guidelines
+  const modes = set.pads
   let changed = false
-  let ctx: Context = context(db, who, bearer)
+  let guided = false
+  const around = async (): Promise<{ ctx: Context; open: Reach }> => {
+    const { data, error: failed } = await db.from('nodes').select('id, text').eq('user_id', user).eq('pad', true).is('parent_id', null)
+    if (failed) throw new Error(`pads: ${failed.code ?? 'failed'}`)
+    const open = reach((data ?? []).map((r) => ({ id: r.id as string, name: (r.text as string).split('\n')[0]!.trim() })), modes, ask.granted, INBOX)
+    const who: Who = { id: '', user, label: 'chat', pads: open.open }
+    return { ctx: { ...context(db, who, bearer), whole: true }, open }
+  }
+  let { ctx, open: reached } = await around()
+  const all = [...TOOLS, ...OWN_TOOLS]
 
   const { tz, start } = await ctx.clock()
   const client = new Anthropic({ apiKey: env('ANTHROPIC_API_KEY') })
@@ -98,8 +141,9 @@ Deno.serve(watched('chat', async (req) => {
             max_tokens: 32000,
             betas: ['server-side-fallback-2026-07-01'],
             fallbacks: 'default',
-            system: [{ type: 'text', text: `${SYSTEM}\n\nThe tools:\n${INSTRUCTIONS}`, cache_control: { type: 'ephemeral' } }],
-            tools: tools(TOOLS) as Anthropic.Beta.BetaToolUnion[],
+            // The account's own part goes after the cached prompt, so a change to it costs little.
+            system: [{ type: 'text', text: `${SYSTEM}\n\nThe tools:\n${INSTRUCTIONS}`, cache_control: { type: 'ephemeral' } }, { type: 'text', text: standing(guidelines, reached) }],
+            tools: tools(all) as Anthropic.Beta.BetaToolUnion[],
             output_config: { effort: (env('CHAT_EFFORT') || EFFORT) as 'high' },
             messages: convo,
           }, { timeout: 300_000 })
@@ -124,12 +168,33 @@ Deno.serve(watched('chat', async (req) => {
           const answers: Anthropic.Beta.BetaToolResultBlockParam[] = []
           for (const block of message.content) {
             if (block.type !== 'tool_use') continue
+            const input = (typeof block.input === 'object' && block.input !== null ? block.input : {}) as Record<string, unknown>
+            // The chat's own two tools (shape.ts, OWN_TOOLS).
+            if (block.name === UPDATE_GUIDELINES) {
+              const text = typeof input.text === 'string' ? input.text.trim() : ''
+              const over = text.length > MAX_GUIDELINES
+              if (!over) {
+                guidelines = (await save({ guidelines: cleanGuidelines(text) })).guidelines
+                guided = true
+                send({ t: 'did', what: GUIDELINES_SAVED })
+              }
+              const read = result(over ? { error: `Guidelines can be ${MAX_GUIDELINES} characters at most` } : { saved: true })
+              answers.push({ type: 'tool_result', tool_use_id: block.id, content: read.text, ...(read.failed ? { is_error: true } : {}) })
+              continue
+            }
+            if (block.name === ASK_TO_READ_PAD) {
+              const pad = closedPad(reached, input.pad)
+              if (pad) send({ t: 'ask', key: pad.key, name: pad.name })
+              const read = result(pad ? { asked: ASKED } : { error: 'That is not a pad the person keeps for asking' })
+              answers.push({ type: 'tool_result', tool_use_id: block.id, content: read.text, ...(read.failed ? { is_error: true } : {}) })
+              continue
+            }
             const tool = TOOLS.find((t) => t.name === block.name)
             const writing = changes(TOOLS, block.name)
             if (!writing) send({ t: 'look', what: looking(tool, block.input) })
             const value = await callTool(block.name, block.input, ctx).catch(() => ({ error: 'That did not work just now. Try again.' }))
             const read = result(value)
-            if (writing) { changed = true; ctx = context(db, who, bearer) }
+            if (writing) { changed = true; ({ ctx, open: reached } = await around()) }
             if (writing && !read.failed) {
               const what = did(tool, value)
               if (what) send({ t: 'did', what })
@@ -138,7 +203,7 @@ Deno.serve(watched('chat', async (req) => {
           }
           convo.push({ role: 'user', content: answers })
         }
-        send({ t: 'end', left, changed })
+        send({ t: 'end', left, changed, ...(guided ? { guided } : {}) })
       } catch (e) {
         // Said by its kind, never by its words: the request holds the account's lines.
         const kind = e instanceof Anthropic.RateLimitError ? 'rate'
@@ -149,7 +214,7 @@ Deno.serve(watched('chat', async (req) => {
         await report(new Error(`Chat: the turn stopped (${kind})`), 'chat', 'claude')
         // What was changed before it stopped is still changed: the app is told to look.
         send({ t: 'fail', error: NO_ANSWER, left })
-        if (changed) send({ t: 'end', left, changed })
+        if (changed) send({ t: 'end', left, changed, ...(guided ? { guided } : {}) })
       } finally {
         if (open) try { out.close() } catch { /* already closed */ }
       }

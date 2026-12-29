@@ -88,3 +88,19 @@ $$;
 
 revoke all on function public.chat_take(uuid, integer) from public, anon, authenticated;
 grant execute on function public.chat_take(uuid, integer) to service_role;
+
+-- What an account has set for the chat: its guidelines (words Claude reads with every
+-- message, written by the person and by Claude when asked) and which pads Claude may read
+-- (`pads`: a pad's row id, or 'inbox', to 'ask' or 'never'; a pad with no word is read).
+-- The chat function reads and writes it for the signed-in account with the service role;
+-- no client touches the table.
+create table public.chat_settings (
+  user_id     uuid primary key references auth.users (id) on delete cascade,
+  guidelines  text not null default '' check (char_length(guidelines) <= 4000),
+  pads        jsonb not null default '{}'::jsonb check (jsonb_typeof(pads) = 'object'),
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.chat_settings enable row level security;
+revoke all on public.chat_settings from anon, authenticated;
+grant select, insert, update on public.chat_settings to service_role;

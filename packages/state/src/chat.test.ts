@@ -1,7 +1,10 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadPad, usePad } from './store'
-import { chatSaid, cmdChatClear, cmdChatSend, CHAT_SIGN_IN, loadChat, useChat, type ChatEvent, type ChatMessage } from './chat'
+import {
+  chatPadMode, chatSaid, cmdChatAnswerAsk, cmdChatClear, cmdChatGuidelines, cmdChatPadMode, cmdChatSend, CHAT_SIGN_IN, loadChat, loadChatSettings, resetChatSettings, useChat, useChatSettings,
+  type ChatEvent, type ChatMessage,
+} from './chat'
 
 const signIn = (on = true) => usePad.setState({ session: on ? ({ user: { id: 'u1' } } as never) : null })
 // The function's answer: a stream of events, cut into pieces wherever `cut` says, as a
@@ -33,7 +36,8 @@ const sync = async () => { synced.push(useChat.getState().status) }
 beforeEach(async () => {
   mem = resetStore('Call the bank')
   await loadPad()
-  useChat.setState({ messages: [], status: 'idle', looking: '', error: '', left: null })
+  useChat.setState({ messages: [], status: 'idle', looking: '', error: '', left: null, granted: [] })
+  resetChatSettings()
   synced = []
   signIn()
 })
@@ -55,7 +59,7 @@ describe('saying something to Claude', () => {
     expect(invoke.mock.calls[0]![0]).toBe('chat')
     expect(invoke.mock.calls[0]![1].body).toEqual({
       said: [{ who: 'me', text: 'Earlier', saw: 1 }, { who: 'claude', text: 'An answer' }],
-      text: 'Tidy this pad', pictures: [], where: 'the pad Job hunt',
+      text: 'Tidy this pad', pictures: [], where: 'the pad Job hunt', granted: [],
     })
     // Once, before the message: nothing was changed, so nothing is pulled after.
     expect(synced).toEqual(['sending'])
@@ -147,5 +151,67 @@ describe('the conversation on the device', () => {
     await mem.setMeta('chat', JSON.stringify([{ who: 'me', text: 'ok' }, { who: 'other', text: 'x' }, null, { who: 'claude', text: 'fine', did: ['A', 3] }]))
     await loadChat()
     expect(messages()).toEqual([{ who: 'me', text: 'ok' }, { who: 'claude', text: 'fine', did: ['A'] }])
+  })
+})
+
+describe('the account\'s settings for the chat', () => {
+  // The function's settings half: reads and saves what it is asked.
+  const settingsServer = (kept: { guidelines: string; pads: Record<string, string> }) => {
+    const invoke = vi.fn(async (_name: string, opts: { body: Record<string, unknown> }) => {
+      const asked = opts.body.settings
+      if (asked !== undefined && asked !== true) Object.assign(kept, asked)
+      return asked === undefined ? { data: stream([{ t: 'ask', key: 'p1', name: 'Journal' }, { t: 'end', left: 3, changed: false }]), error: null } : { data: { ...kept }, error: null }
+    })
+    return { client: { functions: { invoke } } as never, invoke, kept }
+  }
+
+  it('reads them once, and saves the guidelines and a pad\'s mode', async () => {
+    const { client, invoke, kept } = settingsServer({ guidelines: 'Short lines', pads: { p1: 'ask' } })
+    await loadChatSettings(client)
+    await loadChatSettings(client)
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(useChatSettings.getState()).toMatchObject({ guidelines: 'Short lines', pads: { p1: 'ask' }, status: 'ready' })
+    expect(await cmdChatGuidelines(client, '  No full stops  ')).toBe(true)
+    expect(kept.guidelines).toBe('No full stops')
+    expect(await cmdChatPadMode(client, null, 'never')).toBe(true)
+    expect(kept.pads).toEqual({ p1: 'ask', inbox: 'never' })
+    expect(await cmdChatPadMode(client, 'p1', 'auto')).toBe(true)
+    expect(kept.pads).toEqual({ inbox: 'never' })
+    expect(chatPadMode(useChatSettings.getState().pads, null)).toBe('never')
+    expect(chatPadMode(useChatSettings.getState().pads, 'p1')).toBe('auto')
+  })
+
+  it('says so when the server cannot be reached, and asks nothing signed out', async () => {
+    const down = { functions: { invoke: vi.fn(async () => ({ data: null, error: new Error('down') })) } } as never
+    await loadChatSettings(down)
+    expect(useChatSettings.getState().status).toBe('failed')
+    expect(await cmdChatGuidelines(down, 'x')).toBe(false)
+    expect(useChatSettings.getState().error).not.toBe('')
+    signIn(false)
+    const { client, invoke } = settingsServer({ guidelines: '', pads: {} })
+    resetChatSettings()
+    await loadChatSettings(client)
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it('opens a pad Claude asked for until the chat is cleared, and closes it when its mode changes', async () => {
+    const { client, invoke } = settingsServer({ guidelines: '', pads: { p1: 'ask' } })
+    await cmdChatSend(client, 'What did I write this week?', [], '', [], sync)
+    const last = messages()[messages().length - 1]!
+    expect(last.asks).toEqual([{ key: 'p1', name: 'Journal' }])
+    expect(await cmdChatAnswerAsk(client, last.asks![0]!, false, '', sync)).toBe(true)
+    expect(useChat.getState().granted).toEqual([])
+    expect(invoke.mock.calls[1]![1].body).toMatchObject({ text: 'Not now: leave Journal closed.', granted: [] })
+    await cmdChatAnswerAsk(client, last.asks![0]!, true, '', sync)
+    expect(invoke.mock.calls[2]![1].body).toMatchObject({ text: 'Yes, you can read Journal.', granted: ['p1'] })
+    // Kept with the conversation on the device.
+    useChat.setState({ messages: [], granted: [] })
+    await loadChat()
+    expect(useChat.getState().granted).toEqual(['p1'])
+    await cmdChatPadMode(client, 'p1', 'never')
+    expect(useChat.getState().granted).toEqual([])
+    await cmdChatAnswerAsk(client, last.asks![0]!, true, '', sync)
+    cmdChatClear()
+    expect(useChat.getState().granted).toEqual([])
   })
 })
