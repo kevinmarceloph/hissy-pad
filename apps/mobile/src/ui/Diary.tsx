@@ -280,6 +280,18 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
       { text: 'Cancel', style: 'cancel' as const },
     ])
   }
+  // What can be done with a locked paragraph, from a tap on its words.
+  const paraMenu = (p: DiaryRow, group: DiaryGroup, notes: number, replies: readonly DiaryRow[], beside: number, open: boolean) => {
+    menu(`${dayDate(dayOf(new Date(p.at), start))}, ${clock(p.at)}`, diaryGist(p.text, 80), [
+      { text: 'Reply', onPress: () => { act.replyTo(p.id); toBox() } },
+      { text: notes ? `Comment (${notes} so far)` : 'Comment', onPress: () => { stick.current = false; show(p.id, true); setEditing(act.addNote(p.id)) } },
+      { text: 'Title…', onPress: () => titleMenu(p, group) },
+      { text: 'Link words to a line', onPress: () => setTapping({ id: p.id, a: null, b: null }) },
+      ...(beside > 0 ? [{ text: open ? 'Hide what is said about it' : 'Show what is said about it', onPress: () => show(p.id, !open) }] : []),
+      ...replies.map((r, i) => ({ text: replies.length === 1 ? 'Go to its reply' : `Go to reply ${i + 1}`, onPress: () => go(r.id) })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
+  }
   const draftTitle = () => askText('Title', 'For the paragraph being written and the ones after it.', draft.title ?? '', (text) => act.titleDraft(text))
 
   const draftSel: Picked | null = range[1] > range[0] && draft.text.slice(range[0], range[1]).trim() !== '' ? { id: null, from: range[0], to: range[1], words: draft.text.slice(range[0], range[1]) } : null
@@ -328,7 +340,7 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
           </Text>
         ) : (
           // Locked words are quiet on purpose: what is being written is what is to be read.
-          <View>
+          <Pressable onPress={() => paraMenu(p, group, said.length, replies, beside, open)} accessibilityRole="button" accessibilityHint="Opens what can be done with this paragraph">
             {paraRuns(p).map((ln) => (
               <View key={ln.from} style={[s.line, ln.depth > 0 && { marginLeft: ln.depth * 20 }]}>
                 {ln.kind === 'bullet' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{ln.depth % 3 === 1 ? '◦' : ln.depth % 3 === 2 ? '▪' : '•'}</Text>}
@@ -346,7 +358,7 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
                 </Text>
               </View>
             ))}
-          </View>
+          </Pressable>
         )}
         {tap ? (
           <View style={s.tools}>
@@ -361,17 +373,14 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
             <Tool label="Cancel" onPress={() => setTapping(null)} theme={theme} />
           </View>
         ) : (
-          <View style={s.tools}>
-            <Text style={[s.small, { color: theme.inkMute }]}>{clock(p.at)}</Text>
-            <Tool label="Reply" onPress={() => { act.replyTo(p.id); toBox() }} theme={theme} />
-            <Tool label="Title" onPress={() => titleMenu(p, group)} theme={theme} />
-            <Tool label={said.length ? `Comment ${said.length}` : 'Comment'} said={said.length ? `Comment. ${said.length} so far` : 'Comment'} onPress={() => { stick.current = false; show(p.id, true); setEditing(act.addNote(p.id)) }} theme={theme} />
-            {beside > 0 && <Tool label={open ? 'Hide' : streamSays(lines.length, said.length, done.length)} said={open ? 'Hide what is said about this paragraph' : `Show ${streamSays(lines.length, said.length, done.length)}`} onPress={() => show(p.id, !open)} theme={theme} />}
-            <Tool label="Link words" said="Link words of this paragraph to a line" onPress={() => setTapping({ id: p.id, a: null, b: null })} theme={theme} />
-            {replies.map((r, i) => (
-              <Tool key={r.id} label={replies.length === 1 ? '1 reply' : `Reply ${i + 1}`} onPress={() => go(r.id)} theme={theme} />
-            ))}
-          </View>
+          // No buttons under a paragraph (Kevin, 2026-12-29: they made it "look more like a
+          // feed than a diary"): a tap on its words opens its menu, and all that is under it
+          // is one quiet line when something was said about it or in answer to it.
+          (beside > 0 || replies.length > 0) ? (
+            <Pressable onPress={() => (beside > 0 ? show(p.id, !open) : go(replies[0]!.id))} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityLabel={beside > 0 ? (open ? 'Hide what is said about this paragraph' : `Show ${streamSays(lines.length, said.length, done.length)}`) : 'Go to the reply'}>
+              <Text style={[s.small, s.italic, { color: theme.inkMute }]}>{[beside > 0 && streamSays(lines.length, said.length, done.length), replies.length > 0 && (replies.length === 1 ? '1 reply' : `${replies.length} replies`)].filter(Boolean).join(' · ')}{beside > 0 ? (open ? '  ▴' : '  ▾') : ''}</Text>
+            </Pressable>
+          ) : null
         )}
         {beside > 0 && open && (
           <View style={s.stream} accessibilityLabel="Lines and comments">
