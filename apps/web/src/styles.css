@@ -1698,10 +1698,28 @@ dialog.connect code { word-break: break-all; }
 .diary-times { font-size: 0.8rem; color: var(--ink-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .diary-title-field { display: flex; align-items: baseline; gap: 0.75rem; margin: 0.2rem 0; }
 .diary-title-field input { flex: 1; min-width: 0; padding: 0.15rem 0.4rem; font: inherit; font-weight: 700; color: var(--ink); background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 4px; }
-.diary-para { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem 1.75rem; padding: 0.35rem 0; scroll-margin: 6rem 0; }
+.diary-para { position: relative; padding: 0.35rem 0; scroll-margin: 6rem 0; }
+/* Sidenotes (Kevin, 2026-12-29): in a wide column a paragraph's stream is in the margin at
+   its right, out of the flow, so a paragraph is only ever as tall as its own words. Diary.tsx
+   (`layStreams`) moves a stream down by `--push` when the one before it is in the way. In a
+   narrow column there is no margin: the stream is shut until its count is pressed. */
+.diary { --margin: 19rem; --gutter: 1.75rem; }
+.diary-end { height: var(--tail, 0px); }
+.diary-more { font-variant-numeric: tabular-nums; }
 @container (min-width: 46rem) {
-  .diary-para { grid-template-columns: minmax(0, 1fr) 19rem; }
-  .diary-day { grid-column: 1 / -1; }
+  .diary .diary-main, .diary .diary-day, .diary .diary-title, .diary .diary-title-field { margin-right: calc(var(--margin) + var(--gutter)); }
+  .diary-group { max-width: calc(40rem + var(--gutter) + var(--margin) + 0.9rem); }
+  .diary-para > .diary-stream { position: absolute; top: 0.35rem; right: 0; width: var(--margin); transform: translateY(var(--push, 0px)); }
+  .diary-para:has(> .diary-day) > .diary-stream { top: 2.6rem; }
+  .diary-more { display: none; }
+  /* A stream that had to move down says which paragraph it is of when either is pointed at. */
+  .diary-para:hover > .diary-stream.is-pushed, .diary-para:focus-within > .diary-stream.is-pushed { box-shadow: -3px 0 0 var(--accent); }
+  /* And it starts with the words of its paragraph, since it is no longer beside them. */
+  .diary-stream.is-pushed::before { content: '↑ ' attr(data-of); font-size: 0.75rem; font-style: italic; color: var(--ink-mute); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+@container (max-width: 45.999rem) {
+  .diary-para > .diary-stream { margin-top: 0.25rem; }
+  .diary-para:not(.is-draft) > .diary-stream.is-shut { display: none; }
 }
 .diary-day { display: flex; align-items: center; gap: 0.75rem; margin: 0.6rem 0 0.2rem; font-size: 0.8rem; color: var(--ink-mute); letter-spacing: 0.02em; }
 .diary-day::after { content: ''; flex: 1; border-top: 1px solid var(--rule); }
@@ -1732,7 +1750,7 @@ button.diary-reply-to:hover:not(:disabled) { color: var(--accent); }
 .diary-box { display: block; width: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; color: var(--ink); font: inherit; line-height: inherit; caret-color: var(--accent); }
 .diary-box::placeholder { color: var(--ink-mute); font-style: italic; }
 .diary { padding-bottom: 40vh; }
-.diary-stream { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; align-self: start; }
+.diary-stream { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .diary-stream:empty { display: none; }
 .diary-card { position: relative; display: grid; padding: 0.3rem 0.5rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper-raised); font-size: 0.9rem; }
 .diary-card-open { display: grid; min-width: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }

@@ -19,6 +19,9 @@ import { showToast } from '../app/toast'
 
 const PICK_MAX = 7
 
+// What a shut stream says it holds.
+const streamSays = (lines: number, notes: number) => [lines > 0 && `${lines} ${lines === 1 ? 'line' : 'lines'}`, notes > 0 && `${notes} ${notes === 1 ? 'comment' : 'comments'}`].filter(Boolean).join(', ')
+
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 // The lines a picker offers for some words: live ones, of every pad, no pad's own row.
@@ -216,6 +219,37 @@ function selectionIn(): { id: string; from: number; to: number; rect: DOMRect } 
   return { id, from, to, rect: range.getBoundingClientRect() }
 }
 
+// The streams are sidenotes (Kevin, 2026-12-29: "like Tufte CSS / sidenotes.js", so that
+// "the comment lengths/counts doesn't affect / add padding to the main stream"). Where the
+// column is wide a paragraph's stream is out of the flow, in the margin beside it, and this
+// puts each one at its paragraph's top or, when the one before it is still in the way,
+// right under that one: `--push` is how far down it had to go. A paragraph is as tall as
+// its own words whatever is said about it. Measured here, not CSS anchor positioning: the
+// Mac app's WebKit does not have it on every macOS it runs on.
+const NOTE_GAP = 8
+function layStreams(root: HTMLElement) {
+  let floor = -Infinity
+  let top = 0
+  for (const para of root.querySelectorAll<HTMLElement>('.diary-para')) {
+    const aside = para.querySelector<HTMLElement>(':scope > .diary-stream')
+    if (!aside) continue
+    if (getComputedStyle(aside).position !== 'absolute' || aside.childElementCount === 0) {
+      aside.style.removeProperty('--push')
+      continue
+    }
+    const main = para.querySelector<HTMLElement>(':scope > .diary-main') ?? para
+    top = main.getBoundingClientRect().top
+    const push = Math.max(0, Math.ceil(floor - top))
+    aside.style.setProperty('--push', `${push}px`)
+    aside.classList.toggle('is-pushed', push > 0)
+    floor = top + push + aside.offsetHeight + NOTE_GAP
+  }
+  // The last streams may reach under the last paragraph: the page keeps room for them.
+  const end = root.querySelector<HTMLElement>('.diary-end')
+  const over = end ? Math.max(0, Math.ceil(floor - end.getBoundingClientRect().top)) : 0
+  root.style.setProperty('--tail', `${over}px`)
+}
+
 type Picked = { id: string | null; from: number; to: number; words: string; top: number; left: number }
 
 function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: string) => void }) {
@@ -234,6 +268,10 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
   const running = useMemo(() => runningTitle(paras), [paras])
 
   const box = useRef<HTMLTextAreaElement>(null)
+  const page = useRef<HTMLElement>(null)
+  // The streams a narrow column shows: there a stream is shut until it is asked for.
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
+  const show = (id: string, on: boolean) => setShown((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next })
   const [caret, setCaret] = useState(0)
   const [range, setRange] = useState<[number, number]>([0, 0])
   const [pickAt, setPickAt] = useState(0)
@@ -261,6 +299,25 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
       caretTo.current = null
     }
   }, [draft.text])
+
+  // The sidenotes are laid again after every render, and when anything in the page changes
+  // its size (a comment unfolded, the window, a font that arrived).
+  useLayoutEffect(() => {
+    const root = page.current
+    if (root) layStreams(root)
+  })
+  useEffect(() => {
+    const root = page.current
+    if (!root || typeof ResizeObserver === 'undefined') return
+    let frame = 0
+    const seen = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => layStreams(root))
+    })
+    seen.observe(root)
+    for (const el of root.querySelectorAll('.diary-stream, .diary-main')) seen.observe(el)
+    return () => { cancelAnimationFrame(frame); seen.disconnect() }
+  }, [rows, draft.refs.length])
 
   // The screen opens on the box: writing something new comes first.
   const toBox = useCallback((smooth = false) => {
@@ -351,6 +408,7 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
     const said = notes.get(p.id) ?? []
     const back = answers.get(p.id) ?? []
     const lines = paraLines(p)
+    const beside = lines.length + said.length
     return (
       <article key={p.id} id={`diary-${p.id}`} className="diary-para" aria-label={`Paragraph, ${clock(p.at)}`}>
         {newDay && <div className="diary-day"><span>{dayDate(day)}</span></div>}
@@ -382,13 +440,16 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
             <time dateTime={new Date(p.at).toISOString()}>{clock(p.at)}</time>
             <button type="button" className="link" onClick={() => { act.replyTo(p.id); toBox(true) }}>Reply</button>
             <button type="button" className="link" onClick={() => setTitling(p.id)}>Title</button>
-            <button type="button" className="link" aria-label={said.length ? `Comment. ${said.length} so far` : 'Comment'} onClick={() => setEditing(act.addNote(p.id))}>Comment{said.length > 0 && <span className="diary-count"> {said.length}</span>}</button>
+            <button type="button" className="link" aria-label={said.length ? `Comment. ${said.length} so far` : 'Comment'} onClick={() => { show(p.id, true); setEditing(act.addNote(p.id)) }}>Comment{said.length > 0 && <span className="diary-count"> {said.length}</span>}</button>
+            {beside > 0 && (
+              <button type="button" className="link diary-more" aria-expanded={shown.has(p.id)} onClick={() => show(p.id, !shown.has(p.id))}>{shown.has(p.id) ? 'Hide' : streamSays(lines.length, said.length)}</button>
+            )}
             {back.map((r, i) => (
               <button key={r.id} type="button" className="link diary-answer" title={diaryGist(r.text, 120)} onClick={() => go(r.id)}>{back.length === 1 ? '1 reply' : `Reply ${i + 1}`}</button>
             ))}
           </div>
         </div>
-        <aside className="diary-stream" aria-label="Lines and comments">
+        <aside className={shown.has(p.id) ? 'diary-stream' : 'diary-stream is-shut'} aria-label="Lines and comments" data-of={diaryGist(p.text, 40)}>
           {lines.map((id) => (
             <LineCard key={id} all={all} id={id} onOpen={onLine} onUnlink={() => { for (const l of p.links) if (l.line === id) store.getState().unlink(p.id, l.from) }} />
           ))}
@@ -401,7 +462,7 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
   }
 
   return (
-    <section className="diary" aria-label="Diary">
+    <section ref={page} className="diary" aria-label="Diary">
       <div className="diary-head">
         <h2>Diary</h2>
         {paras.length > 0 && <span className="diary-n">{paras.length} {paras.length === 1 ? 'paragraph' : 'paragraphs'}</span>}
@@ -480,6 +541,8 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
           </aside>
         </div>
       </div>
+
+      <div className="diary-end" aria-hidden="true" />
 
       {picked && picked.id !== null && !linking && (
         <div className="diary-selbar" role="toolbar" aria-label="The selected words" style={{ top: picked.top, left: picked.left }} onMouseDown={(e) => e.preventDefault()}>
