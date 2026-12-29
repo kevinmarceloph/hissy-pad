@@ -2,6 +2,7 @@
 // tables (supabase/migrations) live here and nowhere else.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { cleanLinks, type DiaryLink, type DiaryRow } from '@hissypad/core';
 import { type Setting } from '@hissypad/core/hours';
 import { withState, type Entry } from '@hissypad/core/hours';
 import { cleanFlagIds, cleanOptions, type Flag, type FlagOption } from '@hissypad/core/hours';
@@ -41,6 +42,46 @@ type WireSetting = {
   updated_at: number;
   synced_at?: string;
 };
+
+type WireDiary = {
+  id: string;
+  kind: string;
+  at: number;
+  text: string;
+  about: string | null;
+  title: string | null;
+  links: DiaryLink[] | null;
+  deleted_at: number | null;
+  updated_at: number;
+  synced_at?: string;
+};
+
+export const diaryToWire = (r: DiaryRow): WireDiary => ({
+  id: r.id,
+  kind: r.kind,
+  at: r.at,
+  text: r.text,
+  about: r.about,
+  title: r.title,
+  links: r.links,
+  deleted_at: r.deletedAt,
+  updated_at: r.updatedAt,
+});
+
+export const diaryFromWire = (w: WireDiary): Pulled<DiaryRow> => ({
+  row: {
+    id: w.id,
+    kind: w.kind === 'note' ? 'note' : 'para',
+    at: Number(w.at),
+    text: w.text,
+    about: w.about ?? null,
+    title: w.kind === 'note' ? null : w.title ?? null,
+    links: w.kind === 'note' ? [] : cleanLinks(w.links, w.text.length),
+    deletedAt: w.deleted_at === null || w.deleted_at === undefined ? null : Number(w.deleted_at),
+    updatedAt: Number(w.updated_at),
+  },
+  syncedAt: new Date(w.synced_at ?? 0).toISOString(),
+});
 
 export const settingToWire = (r: Setting): WireSetting => ({ key: r.key, value: r.value, updated_at: r.updatedAt });
 
@@ -127,6 +168,13 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string): Re
       },
       pull: async (since, limit) => (await pull<WireFlag>('hour_flags', since, limit)).map(flagFromWire),
     },
+    diary: {
+      async push(rows) {
+        const { error } = await client.from('diary_entries').upsert(rows.map(diaryToWire), { onConflict: 'user_id,id' });
+        if (error) throw new Error(error.message);
+      },
+      pull: async (since, limit) => (await pull<WireDiary>('diary_entries', since, limit)).map(diaryFromWire),
+    },
     subscribe(nudge) {
       const mine = { event: '*', schema: 'public', filter: `user_id=eq.${userId}` } as const;
       const channel = client
@@ -134,6 +182,7 @@ export function createSupabaseRemote(client: SupabaseClient, userId: string): Re
         .on('postgres_changes', { ...mine, table: 'hour_entries' }, () => nudge())
         .on('postgres_changes', { ...mine, table: 'hour_flags' }, () => nudge())
         .on('postgres_changes', { ...mine, table: 'hour_settings' }, () => nudge())
+        .on('postgres_changes', { ...mine, table: 'diary_entries' }, () => nudge())
         .subscribe();
       return () => {
         void client.removeChannel(channel);

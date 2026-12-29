@@ -320,6 +320,12 @@ test('G and a letter goes to a screen, N opens the new item\'s card, Shift+S is 
   await expect.poll(at).toBe('/timeblock')
   await expect(page.getByRole('heading', { name: 'Timeblock' })).toBeVisible()
   await page.keyboard.press('g')
+  await page.keyboard.press('d')
+  await expect.poll(at).toBe('/diary')
+  // The Diary opens with the caret in its box; Esc leaves it, and the letters go places again.
+  await expect(page.getByRole('textbox', { name: 'Write' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('g')
   await page.keyboard.press(',')
   await expect.poll(at).toBe('/settings')
   await page.keyboard.press('g')
