@@ -25,6 +25,13 @@ export interface Line {
   pinned?: boolean
   out_until?: string | null
   repeat_rule?: string | null
+  // What the connector's tools write and so have to read (mcp/shape.ts, 2026-12-29); the
+  // bot's own lookups do not use them.
+  numbered?: boolean
+  checkbox?: boolean
+  later_rank?: string | null
+  pad_type?: string | null
+  hidden?: boolean
   trashed?: boolean
   deleted_at: string | null
 }
