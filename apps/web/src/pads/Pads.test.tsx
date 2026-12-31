@@ -383,7 +383,7 @@ describe('the modes', () => {
   it('has no Categories mode: a pad is the category', async () => {
     await mount('a\n  a1\nb')
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Timeblock', 'Today', 'Focus', 'Diary', 'New item', 'Pads', 'Settings'])
+    expect(modes).toEqual(['Hours', 'Timeblock', 'Today', 'Focus', 'Diary', 'Sort view', 'New item', 'Pads', 'Settings'])
     expect(screen.queryByRole('button', { name: 'Categories' })).toBeNull()
   })
 })

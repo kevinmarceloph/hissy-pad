@@ -4,7 +4,7 @@ import { NAV_DEFAULT, NAV_ITEMS, formatNav, navRest, navSides, parseNav, toggleN
 describe('the phone nav as set', () => {
   it('is Hours, Today and Pads when nothing was kept', () => {
     expect(parseNav(null)).toEqual(['hours', 'today', 'pad'])
-    expect(navRest(NAV_DEFAULT)).toEqual(['blocks', 'diary'])
+    expect(navRest(NAV_DEFAULT)).toEqual(['blocks', 'diary', 'sort'])
   })
 
   it('reads what it wrote, in the fixed order, without words it does not know', () => {
@@ -31,7 +31,7 @@ describe('the phone nav as set', () => {
 
   it('keeps the + in the middle, the extra cell before it', () => {
     expect(navSides(NAV_DEFAULT)).toEqual({ before: ['hours', 'today'], after: ['pad'] })
-    expect(navSides(NAV_ITEMS)).toEqual({ before: ['hours', 'blocks', 'today'], after: ['pad', 'diary'] })
+    expect(navSides(NAV_ITEMS)).toEqual({ before: ['hours', 'blocks', 'today'], after: ['pad', 'diary', 'sort'] })
     expect(navSides([])).toEqual({ before: [], after: [] })
   })
 })

@@ -325,6 +325,11 @@ test('G and a letter goes to a screen, N opens the new item\'s card, Shift+S is 
   // The Diary opens with the caret in its box; Esc leaves it, and the letters go places again.
   await expect(page.getByRole('textbox', { name: 'Write' })).toBeFocused()
   await page.keyboard.press('Escape')
+  // The Sort view: a place of the nav, which G leaves like any other.
+  await page.keyboard.press('g')
+  await page.keyboard.press('s')
+  await expect.poll(at).toBe('/sort/mix')
+  await expect(page.getByRole('heading', { name: 'Sort' })).toBeVisible()
   await page.keyboard.press('g')
   await page.keyboard.press(',')
   await expect.poll(at).toBe('/settings')
