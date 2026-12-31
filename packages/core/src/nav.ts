@@ -3,10 +3,11 @@
 // The + (a new item) and Settings itself are always in the nav and are no choice. The order
 // is fixed, the web's: only which ones are in is chosen. Kept per device.
 
-export const NAV_ITEMS = ['hours', 'blocks', 'today', 'pad', 'diary'] as const
+// (Sort since 2026-12-31: the Sort view, which deals every pad's lines or the pads picked.)
+export const NAV_ITEMS = ['hours', 'blocks', 'today', 'pad', 'diary', 'sort'] as const
 export type NavItem = (typeof NAV_ITEMS)[number]
 
-export const NAV_NAME: Record<NavItem, string> = { hours: 'Hours', blocks: 'Timeblock', today: 'Today', pad: 'Pads', diary: 'Diary' }
+export const NAV_NAME: Record<NavItem, string> = { hours: 'Hours', blocks: 'Timeblock', today: 'Today', pad: 'Pads', diary: 'Diary', sort: 'Sort' }
 // What each is, for a screen reader and under a button.
 export const NAV_SAYS: Record<NavItem, string> = {
   hours: 'The day, one hour at a time',
@@ -14,6 +15,7 @@ export const NAV_SAYS: Record<NavItem, string> = {
   today: 'The lines given to the day, and what is to come',
   pad: 'The Inbox and each pad',
   diary: 'Free writing, a paragraph at a time',
+  sort: 'Lines of every pad or the pads picked, one card at a time',
 }
 
 // The nav as it was before it could be set: Hours, Today, +, Pads, Settings.
