@@ -6,7 +6,7 @@ import { Animated, Keyboard, LayoutAnimation, Modal, Platform, Pressable, Refres
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow, type NavItem } from '@hissypad/core'
+import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow, type NavItem, navBig } from '@hissypad/core'
 import { cmdSortMix, sortMixing, focusShown, isFirstRun, openPad, useNavChoice, apply, dayHeads, archiveOnScreen, archiveShown, everythingShown, laterShown, cmdOpenArchiveHit, cmdOpenHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
@@ -121,6 +121,7 @@ export function Pad() {
   // is: this screen mounts once the rows are loaded, so the store can be asked here.
   // Which screens have a cell in the nav is this device's choice (Settings > Bottom nav).
   const navItems = useNavChoice((st) => st.items)
+  const navBigKept = useNavChoice((st) => st.big)
   const [mode, setModeState] = useState<Mode>(() => (isFirstRun() ? 'pad' : 'hours'))
   // Sort: a screen of the open pad, over the Pad mode (Kevin, 2026-12-04: a mode with a pad of
   // its own until then). The button is at the pad's top right; the nav still says Pad.
@@ -613,13 +614,14 @@ export function Pad() {
     setDiary(false)
     setMenuOpen(true)
   }
-  // A cell of the nav, or a screen's button on Settings: the Diary is a screen over the
-  // modes, the others are modes.
+  // A cell of the nav, or a button on Settings: the + opens the new item's card over
+  // whatever is up, the Diary is a screen over the modes, the others are modes.
   // Sort is the Sort view (Kevin, 2026-12-31): the screen a pad's Sort button opens, over the
   // Pad mode, dealing every pad's lines or the pads picked. A tap while it is up leaves the cards.
   const [dealt, setDealt] = useState(0)
   function goNav(item: NavItem) {
-    if (item === 'diary') openDiary()
+    if (item === 'new') openCreate()
+    else if (item === 'diary') openDiary()
     else if (item === 'sort') {
       if (under === 'sort' && sortMixing()) return
       stopEditing()
@@ -899,7 +901,7 @@ export function Pad() {
           toolbar sits on the keyboard as before. */}
       <Intro theme={theme} />
       {kb === 0 && !creating && !focusing && <SyncNudge theme={theme} onSignIn={openMenu} />}
-      {kb === 0 && !focusing && <BottomNav items={navItems} at={deleted || menuOpen ? null : diary ? 'diary' : under === 'sort' && sortMixing() ? 'sort' : mode} onGo={goNav} onNew={() => openCreate()} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
+      {kb === 0 && !focusing && <BottomNav items={navItems} big={navBig(navItems, navBigKept)} at={deleted || menuOpen ? null : diary ? 'diary' : under === 'sort' && sortMixing() ? 'sort' : mode} onGo={goNav} onMenu={openMenu} menuOn={menuOpen && !deleted} theme={theme} />}
     </View>
   )
 }

@@ -30,6 +30,24 @@ describe('selection and editing', () => {
     expect(picked()).toEqual(['B1'])
   })
 
+  it('a command leaves alone a selected line that is not on screen, and writes no row for it', () => {
+    // (2026-12-31: Backspace in Future with such a line still selected made a row with no id,
+    // and every screen that read the table went blank.)
+    const before = usePad.getState().all
+    usePad.setState({ selection: ['gone'] })
+    expect(targets()).toEqual([])
+    cmdDeleteSelection()
+    expect(usePad.getState().all).toBe(before)
+    const a = id('A')
+    usePad.setState({ selection: ['gone', a] })
+    expect(targets()).toEqual([a])
+    cmdDeleteSelection()
+    const all = usePad.getState().all
+    expect(Object.keys(all).sort()).toEqual(Object.keys(before).sort())
+    for (const key in all) expect(all[key]!.id).toBe(key)
+    expect(all[a]!.deletedAt).not.toBeNull()
+  })
+
   it('a dialog gives the caret back where it was, unless something else was gone to meanwhile', () => {
     setCaretReader(() => 1)
     edit(id('B1'), 2)
