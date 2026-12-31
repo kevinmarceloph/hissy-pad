@@ -170,6 +170,35 @@ export class HoursStore implements EntryStore, FlagStore {
     }
   }
 
+  // Rows another window of this device wrote to the same backend (state's peers.ts): taken
+  // into memory as they are kept there, waiting to be pushed or not, and not written again.
+  // One that is older than the row held here is left. Answers whether anything changed, and
+  // whether a row that landed still waits to be pushed.
+  adopt(stored: readonly StoredRow[]): { changed: boolean; dirty: boolean } {
+    const maps: Partial<Record<string, Map<string, Tracked<{ updatedAt: number }>>>> = {
+      entries: this.rows as Map<string, Tracked<{ updatedAt: number }>>,
+      flags: this.flags as Map<string, Tracked<{ updatedAt: number }>>,
+      settings: this.settings as Map<string, Tracked<{ updatedAt: number }>>,
+      diary: this.diary as Map<string, Tracked<{ updatedAt: number }>>,
+    };
+    const out = { changed: false, dirty: false };
+    for (const s of stored) {
+      const map = maps[s.table];
+      const given = s.row as { updatedAt?: unknown } | null;
+      if (!map || typeof s.key !== 'string' || !given || typeof given.updatedAt !== 'number') continue;
+      const row = (s.table === 'entries' ? withState(s.row as Entry) : s.table === 'diary' ? cleanDiaryRow(s.row) : s.row) as { updatedAt: number } | null;
+      if (row === null) continue;
+      const local = map.get(s.key);
+      if (local && row.updatedAt < local.row.updatedAt) continue;
+      const dirty = s.dirty === true;
+      if (local && local.dirty === dirty && JSON.stringify(local.row) === JSON.stringify(row)) continue;
+      map.set(s.key, { row, dirty });
+      out.changed = true;
+      if (dirty) out.dirty = true;
+    }
+    return out;
+  }
+
   private async save<Row>(table: HoursTable, map: Map<string, Tracked<Row>>, keys: readonly string[]): Promise<void> {
     if (keys.length === 0) return;
     const list: StoredRow[] = [];

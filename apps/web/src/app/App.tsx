@@ -25,7 +25,7 @@ import {
 } from '@hissypad/state/hours'
 import { showToast } from './toast'
 import { SIDE, useDesk, useDeskSide } from './deskSide'
-import { MOD, isMacApp } from '../platform/os'
+import { MOD, isMacApp, macShell } from '../platform/os'
 import { CAPTURE_DONE, CAPTURE_WINDOW, expectedCard } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
@@ -329,7 +329,7 @@ function Shell() {
   // card draws the pad's own rows and toolbar for the sub items, and two pads would both
   // answer the keys.
   // It holds the undo depth the card opened at.
-  const [creating, setCreating] = useState<{ depth: number; edit?: string } | null>(null)
+  const [creating, setCreating] = useState<{ depth: number; edit?: string; n?: number } | null>(null)
   // A captured line's card. The capture page (src/capture/main.ts) starts the app in its
   // own page while it sends the line, and says what to wait for (expectedCard): the line's
   // id and its rows as the server stored them, which are put in the table here with no sync
@@ -374,7 +374,17 @@ function Shell() {
     window.addEventListener(CARD_EVENT, onCard)
     return () => window.removeEventListener(CARD_EVENT, onCard)
   }, [load])
+  // A window of the Mac app that is the new item's card and nothing else (File > New Item
+  // Window, `card` on the shell's word): it opens on a card, and when that one is added or
+  // cancelled the next opens, so there is always one to type in. The card's Open, which goes
+  // to the line in its pad, makes it a window like the others.
+  const [standing, setStanding] = useState(() => macShell()?.card === true)
+  const cards = useRef(0)
+  useEffect(() => {
+    if (standing && load === 'ready' && !awaited && creating === null) setCreating({ depth: cmdCreateBegin(), n: ++cards.current })
+  }, [standing, load, awaited]) // eslint-disable-line react-hooks/exhaustive-deps -- only for the first card: endCreating opens the ones after
   const endCreating = () => {
+    if (standing) return setCreating({ depth: cmdCreateBegin(), n: ++cards.current })
     setCreating(null)
     if (captured.current) {
       window.dispatchEvent(new Event(CAPTURE_DONE))
@@ -524,7 +534,7 @@ function Shell() {
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'doing' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !focusing && !padsList && <SelectionBar />}
       {focusing && creating === null && <FocusDialog />}
-      {creating !== null && <CreateDialog key={creating.edit ?? 'new'} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setCreating(null); setView(home()) }} />}
+      {creating !== null && <CreateDialog key={creating.edit ?? `new${creating.n ?? ''}`} depth={creating.depth} {...(creating.edit ? { edit: creating.edit } : {})} onClose={endCreating} onOpen={() => { setStanding(false); setCreating(null); setView(home()) }} />}
       {picking && (
         <SlotDialog
           value={picking.value}
@@ -569,7 +579,7 @@ function Shell() {
 
   if (awaited && !storageError) return <main className="card-wait" aria-busy="true"><h1>{CARD_WAIT}</h1></main>
   return (
-    <main className={(view === 'fresh' ? 'app is-wide' : view === 'diary' ? 'app is-diary' : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '')} style={desk ? ({ '--side': `${sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
+    <main className={(view === 'fresh' ? 'app is-wide' : view === 'diary' ? 'app is-diary' : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '') + (standing ? ' is-card' : '')} style={desk ? ({ '--side': `${standing ? 0 : sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
       <PullToRefresh />
       <TopBar
         view={view}
