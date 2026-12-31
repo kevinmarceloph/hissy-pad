@@ -153,6 +153,14 @@ Since 2026-12-29 the phone's bottom nav is the device's choice (Kevin: "which go
 - A new screen of the phone that should be reachable this way is a word in `NAV_ITEMS` with its two names, an icon in `NavIcon` (`TopIcons.tsx`) and a case in `goNav` (`Pad.tsx`): it needs no row of its own in the menu. The Diary is still a screen over the modes, not a `Mode`, and the + is no screen: it opens the new item's card.
 - The web and the Mac have no such setting.
 
+## The pads as one tree
+
+Since 2026-12-31 the pads are being made one tree (Kevin: "the full setup becomes workflowy internally"; the build order and his calls in `PLAN.md` under "The pads as one tree"; step 1 is built). The rules that bite:
+
+- `listed` on the row is to be what makes a row a pad: shown in the lists of pads and a place lines can be moved to, whatever its depth. It is true, false or null, and null is "not said", which every row from before is: read it through `isListed` (`core/listed.ts`), which takes such a row as listed when it is a pad's row or a sub-pad. Never read the column alone.
+- Nothing is filled in, and nothing may be: a step that stamps every pad's row for the column's sake writes this device's copy over what another device changed on that row. A row gets `listed` only when a person lists it or takes it off the lists.
+- Nothing writes the column or draws from it yet. Until step 2, the lists and the places are still `listPads`, `isSubPad` and `placeOf`.
+
 ## Pad Types
 
 Since 2026-12-27 a pad is a Project, a List or a Habit, and the lists of pads are grouped by that, in that order (Kevin; details in `PLAN.md` under "Pad Types"). The rules that bite:
