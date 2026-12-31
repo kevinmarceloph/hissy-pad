@@ -3,7 +3,7 @@
 // native build. Each sits in a Pressable that carries the name for VoiceOver.
 import { SortMark } from '@hissypad/ui'
 import { Pressable, StyleSheet, View, Text } from 'react-native'
-import { NAV_NAME, NAV_SAYS, navSides, type NavItem } from '@hissypad/core'
+import { NAV_NAME, NAV_SAYS, type NavItem } from '@hissypad/core'
 import { serif, type Theme } from '../theme'
 import { LineIcon } from './LineIcons'
 
@@ -54,8 +54,10 @@ export function DiaryIcon({ color }: { color: string }) {
   )
 }
 
-// A screen's icon, in the nav or on its button in Settings.
-export function NavIcon({ item, color }: { item: NavItem; color: string }) {
+// An item's icon, in the nav or on its button in Settings. `big` is the size for the nav's
+// big button, where only the + is drawn larger.
+export function NavIcon({ item, color, big = false }: { item: NavItem; color: string; big?: boolean }) {
+  if (item === 'new') return big ? <PlusIcon color={color} size={18} stroke={2} /> : <PlusIcon color={color} />
   return item === 'sort' ? <SortMark color={color} /> : item === 'pad' ? <PadIcon color={color} /> : item === 'hours' ? <HoursIcon color={color} /> : item === 'blocks' ? <BlocksIcon color={color} /> : item === 'diary' ? <DiaryIcon color={color} /> : <TodayIcon color={color} />
 }
 
@@ -144,11 +146,12 @@ export function PlusIcon({ color, size = 14, stroke = W }: { color: string; size
 
 // The bottom nav (Kevin, 2026-11-27; five cells since 2026-12-09): Hours, Today, + (a new
 // item), Pads and Settings, across the foot of the screen in place of the top bar. Since
-// 2026-12-29 which screens have a cell is the device's own choice (`items`, state's
-// `useNavChoice`; the rest are buttons on Settings): the + stays in the middle and Settings
-// last. The open one is a raised cell with a line of the accent over it and full ink, so
-// which one is open does not rest on color alone. `at` is null on a screen that has no cell
-// (Deleted, or one that is a button on Settings): nothing is lit.
+// 2026-12-29 that is only the default: which items have a cell, in what order, and which
+// one is the big button are the device's own choice (`items` and `big`, state's
+// `useNavChoice`; the rest are buttons on Settings). Settings is always last. The open
+// screen is a raised cell with a line of the accent over it and full ink, so which one is
+// open does not rest on color alone. `at` is null on a screen that has no cell (Deleted, or
+// one that is a button on Settings): nothing is lit.
 // The app's name, at the left of every screen's first row (Kevin, 2026-11-28): each mode's
 // own control sits at the right of the same row. It is Search's button since 2026-12-16
 // (Kevin: the Pads' rows and Settings had Search before): the name, then a search icon,
@@ -163,39 +166,38 @@ export function Brand({ theme, onSearch }: { theme: Theme; onSearch: () => void 
 }
 
 // `menuOn`: the menu's screen is up; its cell is lit and no other is.
-export function BottomNav({ items, at, onGo, onNew, onMenu, menuOn = false, theme }: { items: readonly NavItem[]; at: NavItem | null; onGo: (item: NavItem) => void; onNew: () => void; onMenu: () => void; menuOn?: boolean; theme: Theme }) {
+export function BottomNav({ items, big, at, onGo, onMenu, menuOn = false, theme }: { items: readonly NavItem[]; big: NavItem | null; at: NavItem | null; onGo: (item: NavItem) => void; onMenu: () => void; menuOn?: boolean; theme: Theme }) {
   const cell = (item: NavItem) => {
     const on = item === at
+    // The + opens the new item's card over whichever screen is open: a button, no tab.
+    const a11y = item === 'new'
+      ? { accessibilityRole: 'button' as const, accessibilityLabel: NAV_NAME.new, accessibilityHint: NAV_SAYS.new }
+      : { accessibilityRole: 'tab' as const, accessibilityLabel: `${NAV_NAME[item]}: ${NAV_SAYS[item]}`, accessibilityState: { selected: on } }
+    // The big button (Kevin, 2026-12-10, for the +; any one cell since 2026-12-29): a filled
+    // circle of the accent, larger than the icons beside it and raised a little over the
+    // nav's top line. The whole cell still takes the tap. While its screen is open the
+    // circle has a ring of ink and the cell its line, as any open cell has.
+    if (item === big) {
+      return (
+        <Pressable key={item} {...a11y} onPress={() => onGo(item)} style={[i.navCell, { backgroundColor: theme.paper, borderTopColor: on ? theme.accent : 'transparent' }]}>
+          {({ pressed }) => (
+            <View style={[i.navCreate, { backgroundColor: theme.accent, borderColor: on ? theme.ink : theme.paper, opacity: pressed ? 0.85 : 1 }]}>
+              <NavIcon item={item} color={theme.paper} big />
+            </View>
+          )}
+        </Pressable>
+      )
+    }
     const color = on ? theme.ink : theme.inkMute
-    const ground = on ? theme.paperRaised : theme.paper
     return (
-      <Pressable
-        key={item}
-        accessibilityRole="tab"
-        accessibilityLabel={`${NAV_NAME[item]}: ${NAV_SAYS[item]}`}
-        accessibilityState={{ selected: on }}
-        onPress={() => onGo(item)}
-        style={[i.navCell, { backgroundColor: ground, borderTopColor: on ? theme.accent : 'transparent' }]}
-      >
+      <Pressable key={item} {...a11y} onPress={() => onGo(item)} style={[i.navCell, { backgroundColor: on ? theme.paperRaised : theme.paper, borderTopColor: on ? theme.accent : 'transparent' }]}>
         <NavIcon item={item} color={color} />
       </Pressable>
     )
   }
-  const { before, after } = navSides(items)
   return (
     <View accessibilityRole="tablist" style={[i.nav, { borderTopColor: theme.rule, backgroundColor: theme.paper }]}>
-      {before.map(cell)}
-      {/* The + is no mode: it opens the new item's card over whichever is open. It is the create
-          button (Kevin, 2026-12-10): a filled circle of the accent, larger than the icons beside
-          it and raised a little over the nav's top line. The whole cell still takes the tap. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="New item" accessibilityHint="A line with its pad and hour" onPress={onNew} style={[i.navCell, { backgroundColor: theme.paper, borderTopColor: 'transparent' }]}>
-        {({ pressed }) => (
-          <View style={[i.navCreate, { backgroundColor: theme.accent, borderColor: theme.paper, opacity: pressed ? 0.85 : 1 }]}>
-            <PlusIcon color={theme.paper} size={18} stroke={2} />
-          </View>
-        )}
-      </Pressable>
-      {after.map(cell)}
+      {items.map(cell)}
       <Pressable accessibilityRole="tab" accessibilityState={{ selected: menuOn }} accessibilityLabel="Settings: the lists and the settings" onPress={onMenu} style={[i.navCell, { backgroundColor: menuOn ? theme.paperRaised : theme.paper, borderTopColor: menuOn ? theme.accent : 'transparent' }]}>
         <GearIcon color={menuOn ? theme.ink : theme.inkMute} ground={menuOn ? theme.paperRaised : theme.paper} />
       </Pressable>
