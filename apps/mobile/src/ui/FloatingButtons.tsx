@@ -1,8 +1,8 @@
 // The round buttons floating at the bottom right of the pad, above the toolbar and the
-// keyboard. While editing, Hour… and Later (LINE_ACTIONS marked `floats`) and Move to… come first
-// (on a line that is scheduled or has a reminder, that button is two halves in one pill: its
-// icon, and a × that takes the schedule or the reminder off),
-// (five round buttons and the switch fit a 375pt phone with a gap of 6). With nothing targeted: + adds a line at the top when tapped, or where it is
+// keyboard. While editing, Hour… and Later (LINE_ACTIONS marked `floats`) come first, as one
+// pill of two sides (on a line that is scheduled or has a reminder, that side is filled and a
+// third side, a ×, takes the schedule or the reminder off), then Move to…, whose pad's name
+// is cut short so the row fits a 360pt phone (the Oppo) with the pill at its widest. With nothing targeted: + adds a line at the top when tapped, or where it is
 // dropped when dragged onto the pad (like the + in Things). While a line is being edited
 // (or lines are selected): a switch of three sides, each a button that puts it in that state
 // (• open, a dot in a ring for doing, × crossed out; the side the line is on is filled), and a
@@ -126,49 +126,53 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
     stopEditing()
     Keyboard.dismiss()
   }
+  // The floating actions whose × is due: the lines have what they give.
+  const cleared = FLOATING.filter((a) => a.clear?.when(can))
   return (
     <View style={s.wrap} pointerEvents="box-none">
-      {/* Hour… and Later: the actions marked `floats` that have an icon. */}
-      {FLOATING.map((a) => a.clear?.when(can) ? (
-        // Scheduled, or with a reminder: the icon's half is filled (the line has it) and
-        // opens the picker; the × takes it off.
-        <View key={a.id} style={[s.round, s.split, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
+      {/* Hour… and Later, the actions marked `floats` that have an icon, as one pill (Kevin,
+          2026-12-31): a side each, which opens its picker and is filled while the lines have
+          what it gives, and then a third side, a ×, that takes it off. A line is scheduled
+          or in Later, never both, so the pill reads as a switch of the two. */}
+      <View style={[s.round, s.when, cleared.length > 0 && s.whenOff, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
+        {FLOATING.map((a) => {
+          const on = !!a.clear?.when(can)
+          return (
+            <Pressable
+              key={a.id}
+              accessibilityRole="button"
+              accessibilityLabel={a.name}
+              accessibilityState={{ selected: on }}
+              hitSlop={{ top: 6, bottom: 6 }}
+              onPress={() => {
+                void Haptics.selectionAsync().catch(() => {})
+                void a.run()
+              }}
+              style={({ pressed }) => [s.side, on && { backgroundColor: theme.accentSoft, borderColor: theme.accent }, pressed && !on && { backgroundColor: theme.accentFaint }]}
+            >
+              <LineIcon icon={a.icon!} color={theme.ink} ground={on ? theme.accentSoft : theme.paperRaised} />
+            </Pressable>
+          )
+        })}
+        {cleared.length > 0 && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={a.name}
+            accessibilityLabel={cleared.map((a) => a.clear!.name).join(', ')}
             hitSlop={{ top: 6, bottom: 6 }}
             onPress={() => {
               void Haptics.selectionAsync().catch(() => {})
-              void a.run()
-            }}
-            style={[s.side, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]}
-          >
-            <LineIcon icon={a.icon!} color={theme.ink} ground={theme.accentSoft} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={a.clear.name}
-            hitSlop={{ top: 6, bottom: 6 }}
-            onPress={() => {
-              void Haptics.selectionAsync().catch(() => {})
-              a.clear!.run()
+              // (Lines from before 2026-12-11 can have both: the × takes off what is there.)
+              for (const a of cleared) a.clear!.run()
             }}
             style={({ pressed }) => [s.side, pressed && { backgroundColor: theme.accentFaint }]}
           >
             <Text style={[s.glyph, s.mark, { color: theme.inkMute }]}>×</Text>
           </Pressable>
-        </View>
-      ) : (
-        <Round key={a.id} theme={theme} label={a.name} onPress={() => {
-          void Haptics.selectionAsync().catch(() => {})
-          void a.run()
-        }}>
-          <LineIcon icon={a.icon!} color={theme.ink} ground={theme.paperRaised} />
-        </Round>
-      ))}
+        )}
+      </View>
       {places.length > 0 && (
         <Round named theme={theme} label={`${face.mixed ? 'In several pads' : `In ${face.label}`}. Move to another pad or a sub-pad`} onPress={() => moveTo()}>
-          <MoveFaceMark face={face} theme={theme} color={theme.ink} max={NARROW ? 52 : 96} />
+          <MoveFaceMark face={face} theme={theme} color={theme.ink} max={NARROW ? 44 : 80} />
         </Round>
       )}
       {/* Three sides, each its own button: • (open), a dot in a ring (doing), × (crossed
@@ -229,21 +233,25 @@ const FLOATING = LINE_ACTIONS.filter((a) => a.floats && a.icon)
 const SIDES: LineState[] = ['open', 'doing', 'done']
 const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', done: 'Done', cancelled: 'Cancelled' }
 
-// The row at its widest (four buttons, the switch, the chevron) is 366pt with its margin:
-// on a phone narrower than that (the app is portrait only) it sits closer together.
+// The row at its widest (the pill of three, Move to… with a long name, the switch, the
+// chevron) is 351pt on a narrow phone, which sits closer together and has a shorter name
+// (under 380pt; the app is portrait only), and wider than a 390pt one. The row is as wide as
+// the screen less its margins and Move to… is the one button that gives: its name is cut
+// shorter still before anything is pushed off the left edge.
 const NARROW = Dimensions.get('window').width < 380
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', bottom: 12, right: NARROW ? 8 : 12, zIndex: 5, flexDirection: 'row', gap: NARROW ? 4 : 6 },
+  wrap: { position: 'absolute', bottom: 12, left: NARROW ? 8 : 12, right: NARROW ? 8 : 12, zIndex: 5, flexDirection: 'row', justifyContent: 'flex-end', gap: NARROW ? 4 : 6 },
   round: {
     width: 44, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
-  named: { width: undefined, flexDirection: 'row', gap: 6, paddingLeft: NARROW ? 8 : 10, paddingRight: NARROW ? 9 : 12 },
+  named: { width: undefined, minWidth: 44, flexShrink: 1, flexDirection: 'row', gap: 6, paddingLeft: NARROW ? 8 : 10, paddingRight: NARROW ? 9 : 12 },
   glyph: { fontFamily: serif, fontSize: 21, lineHeight: 26 },
   mark: { fontSize: 24, lineHeight: 26 },
   switch: { width: 104, flexDirection: 'row', padding: 3, gap: 2 },
-  split: { width: NARROW ? 72 : 78, flexDirection: 'row', padding: 3, gap: 2 },
+  when: { width: 78, flexDirection: 'row', padding: 3, gap: 2 },
+  whenOff: { width: 104 },
   ring: { width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 5, height: 5, borderRadius: 2.5 },
   side: { flex: 1, alignSelf: 'stretch', borderRadius: 19, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
