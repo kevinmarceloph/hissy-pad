@@ -13,7 +13,8 @@
 //   #line/<id>                a line, wherever it lives now: its pad, Today or the Archive
 //   #archive                  the Archive
 //   #all                      All Items: every pad's lines, pad after pad
-//   #sort/inbox  #sort/<id>   Sort over a pad (#sort alone: the open pad; #sort/today: today's lines; #sort/all: every pad's)
+//   #sort/inbox  #sort/<id>   Sort over a pad (#sort alone: the open pad; #sort/today: today's lines; #sort/all: every pad's;
+//                             #sort/mix: the Sort view of the nav, dealing what the device has it set to)
 //   #search                   Search, over whatever was open
 //   #focus/<id>,<id>          those lines alone on the screen, each with what is under it
 //   #focus                    the Focus view: every line that is being done
@@ -31,12 +32,13 @@ export type Spot =
   | { to: 'today' | 'future' | 'remind' | 'pads' | 'archive' | 'all' | 'deleted' | 'settings' | 'search' | 'doing' | 'blocks' | 'diary' }
   | { to: 'pad'; pad?: string | null }
   | { to: 'line'; id: string }
-  | { to: 'sort'; pad?: string | null; day?: boolean; all?: boolean }
+  | { to: 'sort'; pad?: string | null; day?: boolean; all?: boolean; mix?: boolean }
   | { to: 'focus'; ids: string[] }
 
 export const INBOX_WORD = 'inbox'
 const TODAY_WORD = 'today'
 const ALL_WORD = 'all'
+const MIX_WORD = 'mix'
 // A row's id: a UUID, or whatever a test or an old build made. Nothing an address would break on.
 const ID = /^[\w-]{1,64}$/
 // The most lines an address focuses on: past that it says none, and the app stays where it is.
@@ -90,6 +92,7 @@ export function parseSpot(hash: string): Spot | null {
     if (rest === undefined) return { to: 'sort' }
     if (rest === TODAY_WORD) return { to: 'sort', day: true }
     if (rest === ALL_WORD) return { to: 'sort', all: true }
+    if (rest === MIX_WORD) return { to: 'sort', mix: true }
     const pad = padOf(rest)
     return pad === undefined ? { to: 'sort' } : { to: 'sort', pad }
   }
@@ -112,7 +115,7 @@ export function spotHash(place: Spot): string {
   if (place.to === 'focus') return `#focus/${place.ids.join(',')}`
   if (place.to === 'doing') return '#focus'
   if (place.to === 'blocks') return '#timeblock'
-  if (place.to === 'sort') return place.day ? `#sort/${TODAY_WORD}` : place.all ? `#sort/${ALL_WORD}` : place.pad === undefined ? '#sort' : `#sort/${place.pad ?? INBOX_WORD}`
+  if (place.to === 'sort') return place.day ? `#sort/${TODAY_WORD}` : place.all ? `#sort/${ALL_WORD}` : place.mix ? `#sort/${MIX_WORD}` : place.pad === undefined ? '#sort' : `#sort/${place.pad ?? INBOX_WORD}`
   return `#${place.to}`
 }
 
