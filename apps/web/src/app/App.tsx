@@ -493,6 +493,8 @@ function Shell() {
       else if (k === 'i') { took(); leave(); go('pad', () => openPad(null)) }
       else if (k === 'a') { took(); leave(); go('pad', openArchive) }
       else if (k === ',') { took(); leave(); setView('settings') }
+      // Claude: the chat, or the suggestions where the plan has no chat (the dialogs are the top bar's).
+      else if (k === 'c') { took(); window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'suggest' })) }
       return
     }
     goKey.current = null

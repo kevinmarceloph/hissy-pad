@@ -2,7 +2,7 @@
 // the app asks Claude about the Inbox once a day, the first time it is open and in front,
 // and says so in a toast. Nothing runs while the page is in the background, and nothing is
 // asked without an account.
-import { cmdSuggestDaily, loadSuggest, suggestOpen, usePad } from '@hissypad/state'
+import { cmdSuggestDaily, loadSuggest, suggestOpen, usePad, useSyncPlan } from '@hissypad/state'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { showToast } from '../app/toast'
 
@@ -19,7 +19,7 @@ export function bindSuggest(client: SupabaseClient | null): () => void {
     void loaded.then(() => cmdSuggestDaily(client)).then((fresh) => {
       if (!fresh) return
       const n = suggestOpen()
-      showToast(`Claude has ${n} ${n === 1 ? 'suggestion' : 'suggestions'} for your Inbox: Settings > Suggestions…`)
+      showToast(`Claude has ${n} ${n === 1 ? 'suggestion' : 'suggestions'} for your Inbox: Settings > ${useSyncPlan.getState().status?.chat ? 'Claude' : 'Suggestions'}…`)
     }).catch(() => {}).finally(() => { busy = false })
   }
   const timer = setTimeout(run, START_MS)

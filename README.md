@@ -178,6 +178,7 @@ Setting it up, once (each script step prints the `supabase secrets set` line for
 supabase db push
 supabase functions deploy telegram
 supabase functions deploy suggest   # Suggestions: uses the same ANTHROPIC_API_KEY
+supabase functions deploy chat      # The chat: the same key; CHAT_MODEL, CHAT_DAILY_CAP are optional
 supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... ANTHROPIC_API_KEY=...
 ANTHROPIC_API_KEY=... node scripts/telegram.mjs agent
 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/telegram.mjs demo

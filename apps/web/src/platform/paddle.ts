@@ -1,11 +1,13 @@
 // Paddle's checkout on the web (packages/state/src/billing.ts has the rules). Paddle.js
 // has to come from Paddle's own address, so it is a script tag, added only when someone
 // presses Subscribe: until then nothing of Paddle's is loaded and nothing is sent to it.
-import { checkoutOrder, paddleKeys, paddleSandbox, type PaddleKeys } from '@hissypad/state'
+import { checkoutOrder, paddleKeys, paddleSandbox, type PaddleKeys, type Tier } from '@hissypad/state'
 
 export const PADDLE_KEYS: PaddleKeys | null = paddleKeys(
   import.meta.env.VITE_PADDLE_CLIENT_TOKEN as string | undefined,
   import.meta.env.VITE_PADDLE_PRICE_ID as string | undefined,
+  // The plan with the chat (Render): without it that plan is not offered.
+  import.meta.env.VITE_PADDLE_CHAT_PRICE_ID as string | undefined,
 )
 
 const SRC = 'https://cdn.paddle.com/paddle/v2/paddle.js'
@@ -43,11 +45,11 @@ function load(keys: PaddleKeys): Promise<PaddleJs> {
 // Opens Paddle's checkout over the page for this account. `done` is called when the
 // payment went through: the server hears of it from Paddle a moment later, not from here.
 // False when Paddle.js could not be had.
-export async function openCheckout(keys: PaddleKeys, user: { id: string; email?: string | null }, done: () => void): Promise<boolean> {
+export async function openCheckout(keys: PaddleKeys, user: { id: string; email?: string | null }, done: () => void, tier: Tier = 'sync'): Promise<boolean> {
   try {
     const paddle = await load(keys)
     onDone = done
-    paddle.Checkout.open(checkoutOrder(keys, user))
+    paddle.Checkout.open(checkoutOrder(keys, user, tier))
     return true
   } catch {
     return false

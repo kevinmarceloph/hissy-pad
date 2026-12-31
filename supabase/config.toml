@@ -451,3 +451,8 @@ verify_jwt = false
 # function checks itself.
 [functions.suggest]
 verify_jwt = false
+
+# The chat (functions/chat) is called by the app with a session's token, which the function
+# checks itself, as suggest does.
+[functions.chat]
+verify_jwt = false
