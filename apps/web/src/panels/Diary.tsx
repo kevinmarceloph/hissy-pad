@@ -39,7 +39,7 @@ function logSays(log: DiaryLog): string {
     case 'open': return 'Open again'
     case 'slot': return log.to ? `Given ${slotWords(log.to)}` : 'Given a time'
     case 'unslot': return 'Not scheduled any more'
-    case 'later': return log.to ? `Remind ${shortDay(log.to)}` : 'Given a reminder'
+    case 'later': return log.to ? `Later ${shortDay(log.to)}` : 'Given a reminder'
     case 'unlater': return 'Reminder taken off'
   }
 }

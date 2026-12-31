@@ -606,7 +606,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   private let modes: [(title: String, hash: String)] = [("Hours", "#hours"), ("Today", "#today"), ("Focus", "#focus"), ("Pads", "#pads")]
-  private let places: [(title: String, hash: String)] = [("Future", "#future"), ("Remind", "#remind"), ("Inbox", "#pad/inbox"), ("Archive", "#archive"), ("Sort", "#sort")]
+  private let places: [(title: String, hash: String)] = [("Future", "#future"), ("Later", "#remind"), ("Inbox", "#pad/inbox"), ("Archive", "#archive"), ("Sort", "#sort")]
   // The page's line actions by their ids (packages/state/src/actions.ts), `move` and `type`
   // for its two lists; an empty id is a rule between groups.
   private let lineActions: [(title: String, id: String)] = [

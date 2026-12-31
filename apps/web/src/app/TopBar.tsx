@@ -49,7 +49,7 @@ const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; ic
 // "three tabs now after Hours"; one item, Later, for a few hours before: "a separate
 // sidebar item"; a tab of the Today screen where there is no sidebar).
 const FUTURE: Mode = { view: 'future', label: 'Future', title: 'Future: the lines given to a later day and the recurring items', icon: CalendarIcon }
-const REMIND: Mode = { view: 'remind', label: 'Remind', title: 'Remind: the lines with a reminder, the ones that came and each day ahead', icon: RemindIcon }
+const REMIND: Mode = { view: 'remind', label: 'Later', title: 'Later: the lines with a reminder, the ones that came and each day ahead', icon: RemindIcon }
 // Focus, after them in the sidebar and after Today in the top bar (Kevin, 2026-12-23: "its own
 // top-level view"; web and Mac only for now).
 const DOING: Mode = { view: 'doing', label: 'Focus', title: 'Focus: every line that is being done, in any pad', icon: DoingIcon }
