@@ -6,7 +6,7 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, keepUnread, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins, settleHomes,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, isScreen, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, keepUnread, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins, settleHomes,
   sameOutline, wordsOnly, slotArchived, keepSlotView, kindByPrefix, typedKind,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeEverything, unscopeEverything, groupSections, type EverythingView, scopeNode, scopeFocus, unscopeFocus, focusRoots, doingRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
@@ -820,13 +820,17 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
     if (key !== null && was!.rows === from!.rows) keepSlotView(nextAll, key, { ...was!, rows: from!.next })
   }
   if (!asTyped) followDoing(nextAll)
-  const shown = asTyped ? from!.next : view(nextAll, padId)
+  // A sub-pad on screen as itself can be taken off the lists or out of the pads by the edit
+  // (2026-12-31): the Inbox is on screen then, as after a sync that took the open pad away.
+  const open = asTyped || padId === null || isScreen(nextAll, nextAll[padId]) ? padId : null
+  const shown = asTyped ? from!.next : view(nextAll, open)
   // A line an edit took out of the view (given a day in the Inbox, say) is let go of.
   const { selection, anchorId, focusId, editing, doing } = get()
   const gone = selection.some((id) => !(id in shown))
   // (In the Focus view the line being typed in too: marked done or open, it has left the screen.)
   const left = doing && editing !== null && !(editing.id in shown)
-  set({ all: nextAll, rows: shown, past: newPast, future: [], ...(left ? { editing: null } : null), ...(gone ? { selection: selection.filter((id) => id in shown), anchorId: anchorId && anchorId in shown ? anchorId : null, focusId: focusId && focusId in shown ? focusId : null } : null) })
+  if (open !== padId) void local.setMeta(PAD_KEY, '').catch(() => {})
+  set({ all: nextAll, ...(open !== padId ? { padId: open } : null), rows: shown, past: newPast, future: [], ...(left ? { editing: null } : null), ...(gone ? { selection: selection.filter((id) => id in shown), anchorId: anchorId && anchorId in shown ? anchorId : null, focusId: focusId && focusId in shown ? focusId : null } : null) })
   log(`op:${label}`, {
     changed: changed.map((r) => ({ before: rowBrief(all[r.id]), after: rowBrief(nextAll[r.id]) })),
     merged: merge,
@@ -904,7 +908,7 @@ async function loadPadOnce() {
     }
     // Reopen the pad this device had open, if it still exists; else the Inbox (the root).
     const remembered = await local.getMeta(PAD_KEY)
-    const padId = remembered && isPadNode(state[remembered]) ? remembered : null
+    const padId = remembered && isScreen(state, state[remembered]) ? remembered : null
     sortMode = false
     const archivedShown = (await local.getMeta(ARCHIVED_KEY)) !== '0'
     // (A device that never set Today's own starts from the one it had for both.)
@@ -936,7 +940,7 @@ export function settleFixed() {
   refreshDay()
   if (next === all) return afterSettle?.()
   log('pad:settle', { changed: changedRows(all, next).length })
-  const shown = padId === null || isPadNode(next[padId]) ? padId : null
+  const shown = padId === null || isScreen(next, next[padId]) ? padId : null
   set({ all: next, padId: shown, rows: view(next, shown) })
   if (shown !== padId) void local.setMeta(PAD_KEY, '').catch(() => {})
   persist(all, next)
@@ -983,7 +987,7 @@ function adoptLegacyCounts() {
 // The choice is remembered per device. Returns false when the pad does not exist.
 export function openPad(padId: PadId): boolean {
   const { all } = get()
-  if (padId !== null && !isPadNode(all[padId])) return false
+  if (padId !== null && !isScreen(all, all[padId])) return false
   log('pad:open', { padId: padId?.slice(0, 8) ?? 'main' })
   todayTab = false
   set({ padId, zoomId: null, slotId: null, dayId: null, partId: null, archive: false, later: false, everything: false, rows: padView(all, padId), editing: null, selection: [], anchorId: null, focusId: null })
@@ -1390,7 +1394,7 @@ export function keepInView(id: string) {
 export function setAll(all: Rows, extra: Partial<PadState> = {}) {
   const { padId } = get()
   // The open pad may have been deleted on another device: fall back to the Inbox.
-  const stillThere = padId === null || isPadNode(all[padId])
+  const stillThere = padId === null || isScreen(all, all[padId])
   const nextPad = stillThere ? padId : null
   // The same for a zoomed line (an undo can take a new item away while its card is open).
   // The focused lines that are still there stay focused; with none left the focus is over.

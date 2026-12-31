@@ -9,7 +9,7 @@
 import { useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
-import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padMoves, padSections, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { ALL_ITEMS, subScreen, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padMoves, padSections, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge, SortMark } from '@hissypad/ui'
 import { COLORS } from '@hissypad/core/hours'
@@ -155,7 +155,7 @@ export function PadList({ theme, onOpen }: { theme: Theme; onOpen: () => void })
                     key={sp.id}
                     accessibilityRole="button"
                     accessibilityLabel={`${p.name}: ${sp.name}`}
-                    onPress={() => go(() => { openPad(p.id); openSubPad(sp.id) })}
+                    onPress={() => go(() => openSubPad(sp.id))}
                     style={({ pressed }) => [s.item, s.sub, pressed && { backgroundColor: theme.paperRaised }]}
                   >
                     {marks && <View style={s.glyph}><PadCategory id={sp.category} size={18} /></View>}
@@ -213,21 +213,28 @@ export function PadHead({ theme, onBack, onSearch, onSort }: { theme: Theme; onB
   const { pads, isOpen, inArchive, inEverything, manage } = usePads()
   const open = inArchive || inEverything ? null : pads.find(isOpen)
   const own = open && open.id !== null && !open.fixed ? open : null
-  const name = inArchive ? 'Archive' : inEverything ? ALL_ITEMS : (open?.name ?? 'Pad')
+  // A sub-pad on screen as itself (2026-12-31) is no item of the list: its own name, and a
+  // tap on it is the way up, to the listed line over it or to its pad.
+  const all = usePad((st) => st.all)
+  const padId = usePad((st) => st.padId)
+  const timed = usePad((st) => st.dayId !== null || st.later)
+  const sub = useMemo(() => (inArchive || inEverything || timed ? null : subScreen(all, padId)), [all, padId, timed, inArchive, inEverything])
+  const name = inArchive ? 'Archive' : inEverything ? ALL_ITEMS : sub ? sub.name : (open?.name ?? 'Pad')
   return (
     <View style={s.head}>
       <Brand theme={theme} onSearch={onSearch} />
       <View style={s.headGap} />
       <View style={[s.headRule, { backgroundColor: theme.rule }]} />
       <Pressable
-        accessibilityRole={own ? 'button' : 'header'}
+        accessibilityRole={own || sub ? 'button' : 'header'}
         accessibilityLabel={name}
-        accessibilityHint={own ? 'Rename, move, fold in or archive this pad' : undefined}
-        disabled={!own}
-        onPress={() => own && manage(own.id!, own.name)}
+        accessibilityHint={sub ? `Up to ${sub.up.name}` : own ? 'Rename, move, fold in or archive this pad' : undefined}
+        disabled={!own && !sub}
+        onPress={() => (sub ? openPad(sub.up.id) : own && manage(own.id!, own.name))}
         style={s.headName}
       >
-        {!inArchive && !inEverything && <PadCategory id={open?.category ?? null} size={20} />}
+        {sub && <Text style={[s.headMore, { color: theme.inkMute }]}>‹ </Text>}
+        {!inArchive && !inEverything && <PadCategory id={sub ? sub.category : (open?.category ?? null)} size={20} />}
         <Text style={[s.headText, { color: theme.ink }]} numberOfLines={1}>{name}</Text>
         {own && <Text style={[s.headMore, { color: theme.inkMute }]}>…</Text>}
       </Pressable>

@@ -1,6 +1,6 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shape, idOf, listPads, placeOf, lookKey, setDone, setSlot } from '@hissypad/core'
+import { shape, idOf, listPads, placeOf, setListed, lookKey, setDone, setSlot } from '@hissypad/core'
 import { apply, applyAll, dayNow, dayHeads, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
 import { cmdBoomerang } from './boomerang'
@@ -8,7 +8,7 @@ import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdDedent, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdUnlist, cmdPadToLine, cmdMoveTo, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, subScreen, padName, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdUnlist, cmdPadToLine, cmdMoveTo, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 import { lineAbilities } from './actions'
 
@@ -388,11 +388,31 @@ describe('pads in the store', () => {
     expect(main()).toBe('#B\n  A\n  C\n  w1\n  B1')
     undo()
     expect(main()).toBe('A\n#B\n  w1\n  B1\nC')
-    // Jumping: the pad opens and the header is the row to scroll to.
-    expect(openSubPad(id('w2'))).toBe(true)
-    expect(usePad.getState().padId).toBe(w)
-    expect(usePad.getState().reveal?.id).toBe(id('w2'))
+    // A sub-pad opens as a screen of its own: its lines are what is under it.
+    expect(openSubPad(id('B'))).toBe(true)
+    expect(usePad.getState().padId).toBe(id('B'))
+    expect(shown()).toBe('w1\nB1')
+    expect(padName(usePad.getState().all, id('B'))).toBe('B')
+    expect(subScreen(usePad.getState().all, id('B'))).toMatchObject({ name: 'B', up: { id: null, name: 'Inbox' } })
+    expect(subScreen(usePad.getState().all, w)).toBeNull()
+    expect(subScreen(usePad.getState().all, null)).toBeNull()
+    // A line typed there is a line under it, and a move to the place on screen is none.
+    importOutline('new', 'top')
+    expect(usePad.getState().all[id('new')]!.parentId).toBe(id('B'))
+    select([id('new')], id('new'))
+    expect(cmdMoveTo({ padId: null, subId: id('B') })).toBe(0)
+    clearSelection()
+    // One listed under another: the way up is the nearest listed line.
+    select([id('B1')], id('B1'))
+    cmdLineToPad()
+    expect(openSubPad(id('B1'))).toBe(true)
+    expect(subScreen(usePad.getState().all, id('B1'))!.up).toEqual({ id: id('B'), name: 'B' })
+    // Taken off the lists while it is on screen, the Inbox is.
+    applyAll((all, ctx) => setListed(all, ctx, id('B1'), false))
+    expect(usePad.getState().padId).toBeNull()
     expect(openSubPad(id('A'))).toBe(false)
+    expect(openSubPad(id('w2'))).toBe(true)
+    expect(usePad.getState().padId).toBe(id('w2'))
   })
 
   it('Make pad lists the one selected line where it is, whatever its depth and type, and undoes in one step', () => {

@@ -3,7 +3,7 @@ import { pad, shape, idOf, testCtx } from './testing'
 import { buildIndex, countLines } from './tree'
 import { toggleDone } from './ops'
 import { todayKey } from './slot'
-import { createPad, FIXED_PADS, ROW_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, settleFixedPads, freshStart, padOver, setListed, padToLine, MAIN_PLACE, isPlace, isSubPad, listSubPads, moveToPlace, placeOf, listPads, padCounts, padLines, movePad, moveToPad, resolveSides, scopePad, sendTo, sideRows, unscopeRow } from './pads'
+import { createPad, FIXED_PADS, ROW_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, settleFixedPads, freshStart, isScreen, padOver, setListed, padToLine, MAIN_PLACE, isPlace, isSubPad, listSubPads, moveToPlace, placeOf, listPads, padCounts, padLines, movePad, moveToPad, resolveSides, scopePad, sendTo, sideRows, unscopeRow } from './pads'
 import { dedent, duplicate, insertAt, kindByPrefix, remove, setKind, setText } from './ops'
 import { changedRows } from './sync/store'
 import type { NodeRow } from './types'
@@ -483,5 +483,24 @@ describe('fixed pads', () => {
     expect(order()).toEqual(['Two', 'One'])
     rows = movePad(rows, ctx, listPads(rows).find((p) => p.text === 'Two')!.id, 1)
     expect(order()).toEqual(['One', 'Two'])
+  })
+})
+
+describe('a sub-pad opens as a screen', () => {
+  it('scopes to what is under it, at any depth, and a row that is not listed scopes to nothing', () => {
+    const t = table()
+    const [w2, w2a] = [idOf(t.rows, 'W2'), idOf(t.rows, 'W2a')]
+    expect(isScreen(t.rows, t.rows[t.w])).toBe(true)
+    expect(isScreen(t.rows, t.rows[w2])).toBe(false)
+    expect(scopePad(t.rows, w2)).toEqual({})
+    let rows = setListed(t.rows, t.ctx, w2, true)
+    expect(isScreen(rows, rows[w2])).toBe(true)
+    expect(shape(scopePad(rows, w2))).toBe('W2a')
+    expect(scopePad(rows, w2)[w2a]!.parentId).toBeNull()
+    // In its pad it is still a line with its lines under it.
+    expect(shape(scopePad(rows, t.w))).toBe('W1\nW2\n  W2a')
+    rows = setListed(rows, t.ctx, w2a, true)
+    expect(shape(scopePad(rows, w2a))).toBe('')
+    expect(isScreen(rows, undefined)).toBe(false)
   })
 })

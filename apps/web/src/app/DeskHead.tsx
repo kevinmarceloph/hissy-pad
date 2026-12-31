@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, isPadItemOpen, padList, usePad } from '@hissypad/state'
+import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, isPadItemOpen, padList, subScreen, usePad } from '@hissypad/state'
+import { UpCrumb } from '../pads/PadTabs'
 import { CatMark } from '../pad/CatMark'
 import { AllPadsIcon, SortIcon } from './icons'
 
@@ -18,6 +19,8 @@ export function DeskHead({ onSort, onPads }: { onSort?: () => void; onPads?: () 
   // Today's item has no id, like the Inbox's: which is open goes by the day on screen.
   const later = usePad((s) => s.later)
   const pad = useMemo(() => padList(all).find((p) => isPadItemOpen(p, { padId, dayId, later })), [all, padId, dayId, later])
+  // A sub-pad on screen as itself (2026-12-31) is in no item of the list: its own name, after the way up.
+  const sub = useMemo(() => (inArchive || dayId !== null || later ? null : subScreen(all, padId)), [all, padId, dayId, later, inArchive])
   // All Items stands where the pad does: its name, and Sort deals every pad's lines.
   const everything = usePad(everythingShown)
   const pads = onPads && (
@@ -38,7 +41,8 @@ export function DeskHead({ onSort, onPads }: { onSort?: () => void; onPads?: () 
   }
   return (
     <div className="desk-head">
-      <h2><CatMark id={pad?.category ?? null} />{pad?.name ?? 'Pad'}</h2>
+      {sub && <UpCrumb up={sub.up} />}
+      <h2><CatMark id={sub ? sub.category : (pad?.category ?? null)} />{sub ? sub.name : (pad?.name ?? 'Pad')}</h2>
       {onSort && !inArchive && (
         <button type="button" className="icon desk-sort" aria-label="Sort" title="Sort this pad: one line at a time. Left for later, right for today, up for done, down to come round again" onClick={onSort}>
           <SortIcon />

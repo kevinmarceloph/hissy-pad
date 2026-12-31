@@ -138,7 +138,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | pads (the tabs under the title) | |
 |---|---|
 | the small number on a tab | the pad's open top-level lines; nothing at zero. Blank lines are never counted, here or in any other count |
-| the chevron beside a tab | the pad's sub-pads: its lines made a pad (and its top-level header lines from before 2026-12-31). Pick one to open the pad at that header. Sub-pads also show as "Pad → Sub-pad" wherever pads are listed (Move to…, Sort…, Fold into). A header with an em dash in it is listed by the text before the dash, so the rest can be a description |
+| the chevron beside a tab | the pad's sub-pads: its lines made a pad (and its top-level header lines from before 2026-12-31). Pick one to open it as a screen of its own, with the way up before its name. Sub-pads also show as "Pad → Sub-pad" wherever pads are listed (Move to…, Sort…, Fold into). A header with an em dash in it is listed by the text before the dash, so the rest can be a description |
 | + (after the last pad) | a new pad; also the last choice of the list of every pad |
 | click the open tab | rename it, move it left or right, fold it into another pad (it becomes a line there, its lines under it), or archive it with its lines (Restore in the Archive panel brings the pad back and opens it). Today, Inbox and Later stay first and have no sheet |
 
