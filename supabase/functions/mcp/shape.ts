@@ -938,7 +938,7 @@ export type NewRow = Record<string, unknown> & { id: string; parent_id: string |
 export const rowOf = (id: string, parent: string | null, rank: string, text: string, now: string, more: Record<string, unknown> = {}): NewRow => ({
   id, parent_id: parent, rank, text, done: false, done_at: null, doing: false, collapsed: false,
   numbered: false, header: false, divider: false, checkbox: false, pad: false, slot: null, pinned: false,
-  count_hidden: false, due: null, fresh: false, repeat: null, origin: null, cancelled: false, trashed: false, icon: null, color: null, hidden: false, pad_type: null, home: null, later_until: null, later_rank: null, slot_rank: null, repeat_plan: null, updated_at: now, deleted_at: null,
+  count_hidden: false, due: null, fresh: false, repeat: null, origin: null, cancelled: false, trashed: false, icon: null, color: null, hidden: false, pad_type: null, listed: null, home: null, later_until: null, later_rank: null, slot_rank: null, repeat_plan: null, updated_at: now, deleted_at: null,
   ...more,
 })
 
