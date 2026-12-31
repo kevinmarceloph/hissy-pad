@@ -308,6 +308,8 @@ export function remove(rows: Rows, ctx: OpCtx, ids: Iterable<string>, trashed = 
   const index = buildIndex(rows)
   const victims = new Set<string>()
   for (const id of topmost(index, ids)) {
+    // (A line the table does not have is not made: the row would have no id.)
+    if (!rows[id]) continue
     victims.add(id)
     for (const d of descendantIds(index, id)) victims.add(d)
   }

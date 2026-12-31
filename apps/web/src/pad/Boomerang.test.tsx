@@ -26,7 +26,7 @@ const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (e
 // its Later tab for a day before).
 async function goLater(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Today' }))
-  await user.click(await screen.findByRole('tab', { name: /^Remind/ }, { timeout: 8000 }))
+  await user.click(await screen.findByRole('tab', { name: /^Later/ }, { timeout: 8000 }))
 }
 const goPads = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Pads' }))
 const drawn = () => screen.queryAllByRole('treeitem').map((el) => el.querySelector('.text')?.firstChild?.textContent ?? '')
@@ -64,7 +64,7 @@ describe('Later', () => {
     expect(screen.getByRole('status').textContent).toMatch(/1 line is in Later, under Now\./)
     expect(screen.getByRole('button', { name: 'Now, 1 line' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.queryByRole('button', { name: 'Tomorrow, 1 line' })).toBeNull()
-    expect(screen.getByRole('tab', { name: 'Remind, 1 now' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Later, 1 now' })).toHaveAttribute('aria-selected', 'true')
 
     // Back in the Inbox, where it was: underlined, with the flag that says Now.
     await goPads(user)

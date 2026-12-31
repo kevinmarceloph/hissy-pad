@@ -51,7 +51,7 @@ const SETTLE_MS = 300
 // How long after G its letter is still a place to go.
 const GO_MS = 1500
 type Hour = { day: string; hour: number }
-const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus', blocks: 'Timeblock', diary: 'Diary' }
+const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Later', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus', blocks: 'Timeblock', diary: 'Diary' }
 
 // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12): the
 // shell is not mounted, so no key, address or timer of it runs on rows that are about to change.

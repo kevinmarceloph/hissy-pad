@@ -216,7 +216,7 @@ export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = 
   if (scope.kind === 'future') return 'Future'
   if (scope.kind === 'everything') return ALL_ITEMS
   if (scope.kind === 'mix') return `${sortSourceName(all)}${useSortSource.getState().random ? ', random' : ''}`
-  if (scope.kind === 'later') return scope.group === undefined ? 'Remind' : `Remind, ${dueLabel(scope.group, dayNow().day)}`
+  if (scope.kind === 'later') return scope.group === undefined ? 'Later' : `Later, ${dueLabel(scope.group, dayNow().day)}`
   const name = placeName(all, { padId, subId: null })
   if (scope.take) return `${name}, Take ${TAKE}`
   return scope.section ? `${name}, ${SECTION_TITLE[scope.section]}` : name
