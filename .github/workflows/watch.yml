@@ -1,0 +1,55 @@
+name: watch
+
+# The Apple Watch app is Swift that no other job reads: `ci` builds and tests the packages, and
+# the watch target is only compiled when EAS builds the phone app. So this checks it on a Mac:
+# the tests of its row logic (apps/mobile/watch-tests, held to core's own answers by
+# apps/web/src/watch.test.ts in `ci`), and a typecheck of the watch target against the watchOS
+# SDK, of the widget target and of the phone's own native sources against the iOS one.
+# A macOS runner is slow to start and counts ten times a Linux one, so like `mac` it runs by
+# hand (`gh workflow run watch --ref <branch>`) and on its own only when those files change.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/targets/watch/**
+      - apps/mobile/targets/widget/**
+      - apps/mobile/targets/_shared/**
+      - apps/mobile/native/**
+      - apps/mobile/watch-tests/**
+      - .github/workflows/watch.yml
+  pull_request:
+    paths:
+      - apps/mobile/targets/watch/**
+      - apps/mobile/targets/widget/**
+      - apps/mobile/targets/_shared/**
+      - apps/mobile/native/**
+      - apps/mobile/watch-tests/**
+      - .github/workflows/watch.yml
+
+jobs:
+  watch:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The row logic's tests
+        run: swift test
+        working-directory: apps/mobile/watch-tests
+      - name: Typecheck the watch target
+        run: |
+          xcrun --sdk watchos swiftc -typecheck -parse-as-library \
+            -target arm64-apple-watchos10.0 -sdk "$(xcrun --sdk watchos --show-sdk-path)" \
+            apps/mobile/targets/watch/*.swift apps/mobile/targets/_shared/*.swift
+      - name: Typecheck the widget target
+        run: |
+          xcrun --sdk iphoneos swiftc -typecheck -parse-as-library \
+            -target arm64-apple-ios17.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            apps/mobile/targets/widget/*.swift apps/mobile/targets/_shared/*.swift
+      # (What plugins/withNativeSources.js compiles into the app itself: the bridge to the
+      # watch and Siri's commands, with the watch's Remote.swift and Rows.swift.)
+      - name: Typecheck the phone's native sources
+        run: |
+          xcrun --sdk iphoneos swiftc -typecheck -parse-as-library \
+            -target arm64-apple-ios17.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            apps/mobile/native/*.swift apps/mobile/targets/watch/Remote.swift apps/mobile/targets/watch/Rows.swift \
+            apps/mobile/targets/widget/Shared.swift apps/mobile/targets/widget/AddControlIntent.swift apps/mobile/targets/_shared/*.swift
