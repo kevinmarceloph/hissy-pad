@@ -120,7 +120,7 @@ const NO_TIME: When = { slot: null, later: null, doing: false, done: false }
 const line = (id: string, user: string, parent: string | null, rank: string, text: string, now: string, fresh = false, at: When = NO_TIME, laterRank: string | null = null) => ({
   id, user_id: user, parent_id: parent, rank, text, done: at.done, done_at: at.done ? now : null, doing: at.doing, collapsed: false,
   numbered: false, header: false, divider: false, checkbox: false, pad: false, slot: at.slot, pinned: false,
-  count_hidden: false, due: null, fresh, repeat: null, origin: null, cancelled: false, trashed: false, icon: null, color: null, hidden: false, pad_type: null, home: null, later_until: at.later, later_rank: laterRank, slot_rank: null, repeat_plan: null, updated_at: now, deleted_at: null,
+  count_hidden: false, due: null, fresh, repeat: null, origin: null, cancelled: false, trashed: false, icon: null, color: null, hidden: false, pad_type: null, listed: null, home: null, later_until: at.later, later_rank: laterRank, slot_rank: null, repeat_plan: null, updated_at: now, deleted_at: null,
 })
 
 Deno.serve(watched('capture', async (req) => {
