@@ -20,7 +20,6 @@ export interface Device {
   label: string | null // the name the person gave it
   own: string // what its app calls it, or what signed in
   ip: string | null // where it last asked from
-  country: string | null // two letters, as the network in front of the server read the address
   signedIn: number | null // ms
   seen: number | null // ms: when it last got a new token, so within the hour
   here: boolean // the device that asked
@@ -75,7 +74,6 @@ export function readDevices(data: unknown): Device[] | null {
       label,
       own,
       ip: typeof d.ip === 'string' && d.ip.trim() ? d.ip.trim() : null,
-      country: typeof d.country === 'string' && /^[A-Za-z]{2}$/.test(d.country) ? d.country.toUpperCase() : null,
       signedIn: ms(d.signed_in),
       seen: ms(d.seen),
       here: d.here === true,
@@ -137,29 +135,36 @@ export function deviceAgo(at: number | null, now = Date.now()): string {
   return deviceDay(at, now)
 }
 
-// The line under a device's name: when it was last active, then when it signed in.
+// When a device was last active: "Active now" for this one, "Last active 3 hours ago".
+export function deviceActive(d: Device, now = Date.now()): string {
+  if (d.here) return 'Active now'
+  return d.seen === null ? '' : `Last active ${deviceAgo(d.seen, now)}`
+}
+
+// The quiet line under it: when it signed in, then its address.
+export function deviceDetail(d: Device, now = Date.now()): string {
+  return [d.signedIn === null ? '' : `Signed in ${deviceDay(d.signedIn, now)}`, deviceWhere(d)].filter(Boolean).join(' · ')
+}
+
+// The two in one line, for where there is only one.
 export function deviceSays(d: Device, now = Date.now()): string {
-  const parts: string[] = []
-  if (d.here) parts.push('Active now')
-  else if (d.seen !== null) parts.push(`Last active ${deviceAgo(d.seen, now)}`)
+  const parts = [deviceActive(d, now)].filter(Boolean)
   if (d.signedIn !== null) parts.push(`${parts.length ? 'signed in' : 'Signed in'} ${deviceDay(d.signedIn, now)}`)
   return parts.join(', ')
 }
 
-// A country's name from its two letters, where the platform can say it; the letters otherwise.
-export function countryName(code: string | null): string {
-  if (!code) return ''
-  try {
-    const names = new (Intl as unknown as { DisplayNames: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames(['en'], { type: 'region' })
-    return names.of(code) ?? code
-  } catch {
-    return code
-  }
+// The list in its two groups: this device, then the others.
+export function deviceGroups(list: Device[]): { title: string; devices: Device[] }[] {
+  return [
+    { title: 'This device', devices: list.filter((d) => d.here) },
+    { title: 'Other devices', devices: list.filter((d) => !d.here) },
+  ].filter((g) => g.devices.length > 0)
 }
 
-// Where a device last asked from: its country, then its address. '' when neither is known.
+// Where a device last asked from: its IP address, '' when it is not known. No place is
+// worked out from it (Kevin, 2026-12-31: no location).
 export function deviceWhere(d: Device): string {
-  return [countryName(d.country), d.ip].filter(Boolean).join(' · ')
+  return d.ip ?? ''
 }
 
 // The person names a device; nothing typed takes the name off, back to the device's own.

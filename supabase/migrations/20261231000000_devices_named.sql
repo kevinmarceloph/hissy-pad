@@ -1,19 +1,17 @@
--- Devices, round 2 (PLAN.md, "Devices, round 2"): the list also says where a device is (its
--- IP address and its country) and a device can be given a name by the person.
+-- Devices, round 2 (PLAN.md, "Devices, round 2"): the list also says the IP address a
+-- device last asked from, and a device can be given a name by the person.
 --
 -- `label` is the name the person gave it; `name` stays what the app calls itself, so
--- clearing the label goes back to that. `ip` and `country` are noted when the app names its
--- session, which it does at every start and every new token, from what the request came
--- with: the address it came from, and the country the network in front of the API read off
--- that address (the `cf-ipcountry` header). Nothing is looked up anywhere else. A session
--- that never named itself (a build from before, the watch) has the address the auth server
--- noted when it signed in, and no country.
+-- clearing the label goes back to that. `ip` is noted when the app names its session, which
+-- it does at every start and every new token, from the request itself. No place is worked
+-- out from it and nothing is looked up (Kevin, 2026-12-31: no location). A session that
+-- never named itself (a build from before, the watch) has the address the auth server noted
+-- when it signed in.
 --
 -- The privacy page says what is kept, so a new column here is a change to that page too.
 alter table public.devices
   add column label   text check (label is null or char_length(label) between 1 and 80),
-  add column ip      text check (ip is null or char_length(ip) <= 45),
-  add column country text check (country is null or country ~ '^[A-Z]{2}$');
+  add column ip      text check (ip is null or char_length(ip) <= 45);
 
 -- A session the person named before its app ever did has a row with no name of the app's.
 alter table public.devices drop constraint devices_name_check;
@@ -48,35 +46,10 @@ exception when others then
 end;
 $$;
 
--- The country the request came from, as two letters, where the network in front says one.
-create or replace function public.request_country()
-returns text
-language plpgsql
-stable
-set search_path = ''
-as $$
-declare
-  headers text := nullif(current_setting('request.headers', true), '');
-  said text;
-begin
-  if headers is null then
-    return null;
-  end if;
-  said := upper(coalesce(headers::json ->> 'cf-ipcountry', ''));
-  -- XX is "unknown" and T1 is Tor: neither is a country.
-  if said ~ '^[A-Z]{2}$' and said not in ('XX', 'T1') then
-    return said;
-  end if;
-  return null;
-exception when others then
-  return null;
-end;
-$$;
 grant execute on function public.request_ip() to authenticated;
-grant execute on function public.request_country() to authenticated;
 
--- As before, and it notes where the request came from. An address or a country that
--- cannot be read leaves the one noted before.
+-- As before, and it notes the address the request came from. One that cannot be read
+-- leaves the one noted before.
 create or replace function public.name_device(name text)
 returns uuid
 language plpgsql
@@ -88,7 +61,6 @@ declare
   sid uuid := public.my_session();
   said text := left(btrim(coalesce(name, '')), 80);
   at_ip text := public.request_ip();
-  at_country text := public.request_country();
 begin
   if me is null then
     raise exception 'Not signed in' using errcode = '42501';
@@ -98,12 +70,11 @@ begin
   end if;
   delete from public.devices d
   where d.user_id = me and not exists (select 1 from auth.sessions s where s.id = d.session_id);
-  insert into public.devices as d (session_id, user_id, name, ip, country) values (sid, me, said, at_ip, at_country)
+  insert into public.devices as d (session_id, user_id, name, ip) values (sid, me, said, at_ip)
   on conflict (session_id) do update set
     name = case when excluded.name <> '' then excluded.name else d.name end,
     named_at = now(),
-    ip = coalesce(excluded.ip, d.ip),
-    country = case when excluded.ip is not null then excluded.country else d.country end
+    ip = coalesce(excluded.ip, d.ip)
   where d.user_id = me;
   return sid;
 end;
@@ -136,7 +107,7 @@ $$;
 revoke all on function public.rename_device(uuid, text) from public, anon;
 grant execute on function public.rename_device(uuid, text) to authenticated;
 
--- The list, with each device's given name, its address and its country.
+-- The list, with each device's given name, and its address.
 create or replace function public.my_devices()
 returns jsonb
 language plpgsql
@@ -154,12 +125,12 @@ begin
   end if;
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', x.id, 'name', x.name, 'label', x.label, 'agent', x.agent,
-           'ip', x.ip, 'country', x.country,
+           'ip', x.ip,
            'signed_in', x.created_at, 'seen', x.seen, 'here', x.here
          ) order by x.here desc, x.seen desc nulls last, x.id), '[]'::jsonb) into list
   from (
     select s.id, nullif(d.name, '') as name, d.label, left(coalesce(s.user_agent, ''), 300) as agent,
-           coalesce(d.ip, host(s.ip)) as ip, d.country, s.created_at,
+           coalesce(d.ip, host(s.ip)) as ip, s.created_at,
            greatest(s.refreshed_at at time zone 'utc', s.updated_at, s.created_at) as seen,
            s.id is not distinct from sid as here
     from auth.sessions s

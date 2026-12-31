@@ -19,9 +19,10 @@ it('Settings > Devices lists where the account is signed in and signs one out af
   const leave = vi.fn(async () => {})
   await act(async () => { render(<DevicesDialog onClose={() => {}} client={{ rpc } as never} leave={leave} />) })
   const items = screen.getAllByRole('listitem')
-  expect(items.map((li) => li.querySelector('.device-name')!.textContent)).toEqual(['Chrome on Mac · this device', 'iPhone', 'An Android device'])
-  expect(items[1]!.textContent).toContain('Last active just now, signed in today')
-  expect(items[0]!.textContent).toContain('Active now, signed in today')
+  expect(items.map((li) => li.querySelector('.device-name')!.textContent)).toEqual(['Chrome on Mac', 'iPhone', 'An Android device'])
+  expect(items[1]!.textContent).toContain('Last active just now')
+  expect(items[0]!.textContent).toContain('Active now')
+  expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['This device', 'Other devices'])
 
   // The first press asks; nothing is signed out yet.
   fireEvent.click(screen.getByLabelText('Sign out iPhone'))
@@ -56,7 +57,7 @@ it('says so when the list cannot be read', async () => {
 it('says where a device is, and names one in place', async () => {
   let list: Record<string, unknown>[] = [
     devices[0]!,
-    { ...devices[1]!, ip: '203.0.113.7', country: 'PH', seen: new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString() },
+    { ...devices[1]!, ip: '203.0.113.7', seen: new Date(Date.now() - 3 * 3_600_000 - 60_000).toISOString() },
   ]
   const rpc = vi.fn(async (fn: string, args?: { device: string; label: string }) => {
     if (fn === 'my_devices') return { data: { devices: list }, error: null }
@@ -66,7 +67,7 @@ it('says where a device is, and names one in place', async () => {
   await act(async () => { render(<DevicesDialog onClose={() => {}} client={{ rpc } as never} />) })
   const phone = () => screen.getAllByRole('listitem')[1]!
   expect(phone().textContent).toContain('Last active 3 hours ago')
-  expect(phone().querySelector('.device-where')!.textContent).toMatch(/^(Philippines|PH) · 203\.0\.113\.7$/)
+  expect(phone().querySelector('.device-where')!.textContent).toBe('Signed in today · 203.0.113.7')
 
   fireEvent.click(screen.getByLabelText('Rename iPhone'))
   const field = screen.getByLabelText('A name for iPhone') as HTMLInputElement

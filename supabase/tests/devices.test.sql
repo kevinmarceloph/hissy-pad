@@ -1,7 +1,7 @@
 -- pgTAP: devices (name_device(), my_devices(), sign_out_device(), session_revoked() and the
 -- "live sessions" policies). Run with `supabase test db`.
 begin;
-select plan(39);
+select plan(38);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -62,23 +62,22 @@ begin
   perform set_config('request.headers', headers, true);
 end $$;
 select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
-select pg_temp.from_where('{"x-forwarded-for":"203.0.113.7, 10.0.0.1","cf-ipcountry":"ph"}');
+select pg_temp.from_where('{"x-forwarded-for":"203.0.113.7, 10.0.0.1"}');
 select public.name_device('iPhone 17');
 reset role;
-select is((select ip || ' ' || country from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7 PH', 'naming a session notes the address and the country it came from');
+select is((select ip from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7', 'naming a session notes the address it came from');
 select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
-select pg_temp.from_where('{"x-forwarded-for":"not an address","cf-ipcountry":"XX"}');
+select pg_temp.from_where('{"x-forwarded-for":"not an address"}');
 select public.name_device('iPhone 17');
 reset role;
-select is((select ip || ' ' || country from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7 PH', 'what cannot be read leaves what was noted');
+select is((select ip from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7', 'what cannot be read leaves what was noted');
 select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
 select pg_temp.from_where('{"x-forwarded-for":"2001:db8::1"}');
 select public.name_device('iPhone 17');
 reset role;
 select is((select ip from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '2001:db8::1', 'a new address is taken');
-select is((select country from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), null, 'and the old country does not stay with it');
 select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
-select pg_temp.from_where('{"x-forwarded-for":"198.51.100.9, 203.0.113.7","cf-connecting-ip":"203.0.113.7","cf-ipcountry":"PH"}');
+select pg_temp.from_where('{"x-forwarded-for":"198.51.100.9, 203.0.113.7","cf-connecting-ip":"203.0.113.7"}');
 select public.name_device('iPhone 17');
 reset role;
 select is((select ip from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7', 'the address the front took the request from wins over one a client can write');

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { cmdLeaveDevice, DEVICE_NAME_MAX, DEVICES_SAY, deviceSays, deviceWhere, LEFT_SAYS, myDevices, RENAME_FAILED, renameDevice, signedOutSaid, signOutAsks, signOutDevice, takeLeftNote, type Device } from '@hissypad/state'
+import { cmdLeaveDevice, DEVICE_NAME_MAX, DEVICES_SAY, deviceActive, deviceDetail, deviceGroups, LEFT_SAYS, myDevices, RENAME_FAILED, renameDevice, signedOutSaid, signOutAsks, signOutDevice, takeLeftNote, type Device } from '@hissypad/state'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '../platform/supabase'
 
 // Settings > Devices…: where the account is signed in (packages/state/src/devices.ts), this
-// device first, each with when it was last active, where it last asked from (its country
-// and its address), a way to name it (2026-12-31: a field in place; nothing typed goes back
+// device first, each with when it was last active, the IP address it last asked
+// from, a way to name it (2026-12-31: a field in place; nothing typed goes back
 // to the device's own name) and a way to sign it out. Signing one out also empties it: the
 // button asks once more in place, and the device itself is emptied the next time it asks
 // the server (at once if it is open). This device's own row signs out and empties here.
@@ -54,9 +54,11 @@ export function DevicesDialog({ onClose, client = supabase, leave = cmdLeaveDevi
         <p>{DEVICES_SAY}</p>
         {list === null && <p role="status">Reading…</p>}
         {list === 'failed' && <p role="alert">Could not read the list. Are you online?</p>}
-        {Array.isArray(list) && (
-          <ul className="devices-list" aria-label="Devices">
-            {list.map((d) => (
+        {Array.isArray(list) && deviceGroups(list).map((g) => (
+          <section key={g.title} className="devices-group">
+          <h3>{g.title}</h3>
+          <ul className="devices-list" aria-label={g.title}>
+            {g.devices.map((d) => (
               <li key={d.id}>
                 <span className="device-text">
                   {naming?.id === d.id ? (
@@ -77,11 +79,11 @@ export function DevicesDialog({ onClose, client = supabase, leave = cmdLeaveDevi
                       <button type="button" className="link" onClick={() => setNaming(null)} disabled={busy}>Cancel</button>
                     </span>
                   ) : (
-                    <span className="device-name">{d.name}{d.here && <span className="device-here"> · this device</span>}</span>
+                    <span className="device-name">{d.name}</span>
                   )}
                   {d.label && naming?.id !== d.id && <span className="settings-says">{d.own}</span>}
-                  <span className="settings-says">{deviceSays(d)}</span>
-                  {deviceWhere(d) && <span className="settings-says device-where">{deviceWhere(d)}</span>}
+                  <span className="device-active">{deviceActive(d)}</span>
+                  {deviceDetail(d) && <span className="settings-says device-where">{deviceDetail(d)}</span>}
                   {asking === d.id && <span className="device-asks" role="alert">{signOutAsks(d)}</span>}
                 </span>
                 {asking === d.id ? (
@@ -98,7 +100,8 @@ export function DevicesDialog({ onClose, client = supabase, leave = cmdLeaveDevi
               </li>
             ))}
           </ul>
-        )}
+          </section>
+        ))}
         {said && <p role="status">{said}</p>}
         <div className="actions">
           <button type="submit" className="primary">Close</button>

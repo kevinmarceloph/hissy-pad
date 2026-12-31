@@ -1,6 +1,6 @@
 // The menu's Devices… row: where the account is signed in, as a screen of its own since
 // 2026-12-31 (a list in a menu before). Each device has its name, when it was last active,
-// where it last asked from (its country and its address), a way to name it and a way to
+// the IP address it last asked from, a way to name it and a way to
 // sign it out, which also empties it (packages/state/src/devices.ts; the web's is
 // apps/web/src/app/Devices.tsx). This phone's own entry signs out and empties here;
 // `phoneDevice` is also what the phone does when it was signed out from another device
@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import * as Updates from 'expo-updates'
 import { create } from 'zustand'
-import { cmdLeaveDevice, DEVICES_SAY, deviceSays, deviceWhere, myDevices, RENAME_FAILED, renameDevice, signedOutSaid, signOutAsks, signOutDevice, type Device, type DevicePlatform } from '@hissypad/state'
+import { cmdLeaveDevice, DEVICES_SAY, deviceActive, deviceDetail, deviceGroups, myDevices, RENAME_FAILED, renameDevice, signedOutSaid, signOutAsks, signOutDevice, type Device, type DevicePlatform } from '@hissypad/state'
 import { supabase } from '../supabase'
 import { signOutOthers } from '../widget'
 import { clearShareToken } from '../capture'
@@ -109,42 +109,53 @@ export function DevicesHost() {
               <Pressable onPress={() => void load()} style={[s.btn, { borderColor: theme.rule, alignSelf: 'flex-start' }]} accessibilityRole="button"><Text style={[s.btnText, { color: theme.ink }]}>Try again</Text></Pressable>
             </View>
           )}
-          {Array.isArray(list) && list.map((d) => {
-            const where = deviceWhere(d)
-            return (
-              <View key={d.id} style={[s.card, { borderColor: theme.rule, backgroundColor: theme.paperRaised }]}>
-                <View style={s.nameRow}>
-                  <Text style={[s.name, { color: theme.ink }]}>{d.name}</Text>
-                  {d.here && <Text style={[s.here, { color: theme.inkSoft, borderColor: theme.rule }]}>This device</Text>}
-                </View>
-                {d.label ? <Text style={[s.small, { color: theme.inkMute }]}>{d.own}</Text> : null}
-                <Text style={[s.small, { color: theme.inkSoft }]}>{deviceSays(d)}</Text>
-                {where ? <Text selectable style={[s.small, { color: theme.inkSoft }]}>{where}</Text> : null}
-                <View style={s.actions}>
-                  <Pressable onPress={() => askName(d)} style={[s.btn, { borderColor: theme.rule }]} accessibilityRole="button" accessibilityLabel={`Rename ${d.name}`}><Text style={[s.btnText, { color: theme.ink }]}>Rename</Text></Pressable>
-                  <Pressable onPress={() => askOut(d)} style={[s.btn, { borderColor: theme.rule }]} accessibilityRole="button" accessibilityLabel={`Sign out ${d.here ? 'this device' : d.name}`}><Text style={[s.btnText, { color: theme.accent, fontWeight: '600' }]}>Sign out</Text></Pressable>
-                </View>
+          {Array.isArray(list) && deviceGroups(list).map((g) => (
+            <View key={g.title} style={s.group}>
+              <Text accessibilityRole="header" style={[s.heading, { color: theme.inkMute }]}>{g.title.toUpperCase()}</Text>
+              <View style={[s.card, { backgroundColor: theme.paperRaised, borderColor: theme.rule }]}>
+                {g.devices.map((d, i) => {
+                  const detail = deviceDetail(d)
+                  return (
+                    <View key={d.id} style={[s.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: theme.rule }]}>
+                      <View style={s.rowText}>
+                        <Text style={[s.name, { color: theme.ink }]}>{d.name}</Text>
+                        {d.label ? <Text style={[s.small, { color: theme.inkMute }]}>{d.own}</Text> : null}
+                        <Text style={[s.small, { color: theme.inkSoft }]}>{deviceActive(d)}</Text>
+                        {detail ? <Text selectable style={[s.small, { color: theme.inkMute }]}>{detail}</Text> : null}
+                      </View>
+                      <View style={s.actions}>
+                        <Pressable onPress={() => askName(d)} hitSlop={6} style={s.act} accessibilityRole="button" accessibilityLabel={`Rename ${d.name}`}><Text style={[s.actText, { color: theme.link }]}>Rename</Text></Pressable>
+                        <Pressable onPress={() => askOut(d)} hitSlop={6} style={s.act} accessibilityRole="button" accessibilityLabel={`Sign out ${d.here ? 'this device' : d.name}`}><Text style={[s.actText, { color: theme.accent, fontWeight: '600' }]}>Sign out</Text></Pressable>
+                      </View>
+                    </View>
+                  )
+                })}
               </View>
-            )
-          })}
+            </View>
+          ))}
         </ScrollView>
       </View>
     </Modal>
   )
 }
 
+// The groups are the menu's own (MenuScreen.tsx): a small heading over a framed card of rows.
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 48, gap: 16 },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, minHeight: 48, gap: 16 },
   title: { fontFamily: serif, fontSize: 22, flex: 1 },
   topBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
-  body: { padding: 16, gap: 12, paddingBottom: 40 },
+  body: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 40, gap: 22 },
   p: { fontFamily: serif, fontSize: 15, lineHeight: 22 },
-  card: { borderWidth: 1, borderRadius: 6, padding: 12, gap: 4 },
-  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  name: { fontFamily: serif, fontSize: 18, lineHeight: 24, flexShrink: 1 },
-  here: { fontFamily: serif, fontSize: 12, borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1, overflow: 'hidden' },
-  small: { fontFamily: serif, fontSize: 14, lineHeight: 20 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  group: { gap: 8 },
+  heading: { fontFamily: serif, fontSize: 12, letterSpacing: 0.8, paddingHorizontal: 4 },
+  card: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth * 2, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 14, paddingVertical: 12, gap: 12 },
+  rowText: { flex: 1, gap: 2 },
+  name: { fontFamily: serif, fontSize: 17, lineHeight: 23 },
+  small: { fontFamily: serif, fontSize: 13, lineHeight: 19 },
+  actions: { alignItems: 'flex-end', gap: 4 },
+  act: { minHeight: 32, justifyContent: 'center' },
+  actText: { fontFamily: serif, fontSize: 15 },
   btn: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, minHeight: 40, justifyContent: 'center' },
   btnText: { fontFamily: serif, fontSize: 16 },
 })
