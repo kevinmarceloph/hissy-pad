@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { pad, testCtx } from './testing'
 import { isListed } from './listed'
-import { createPad, lineToPad, padToLine } from './pads'
+import { createPad, padToLine, setListed } from './pads'
 import { insertAt, remove, setKind } from './ops'
 import { fromWire, toWire } from './sync/wire'
 import { normalizeRow, type Rows } from './types'
 
-// The Inbox with a header and a line under it, and a pad with a header, a line under that
-// header and a header under that line.
+// Rows as a build from before left them, with nothing said of being listed: the Inbox with a
+// header and a line under it, and a pad with a header, a line under that header and a header
+// under that line.
 function table() {
   const ctx = testCtx()
   let rows: Rows = pad('A', ctx)
@@ -21,6 +22,7 @@ function table() {
   const ids = { work: made.padId, inboxHead: add(null, 'Someday', true), clients: add(made.padId, 'Clients', true), line: '', deep: '' }
   ids.line = add(ids.clients, 'call')
   ids.deep = add(ids.line, 'notes', true)
+  rows = Object.fromEntries(Object.values(rows).map((r) => [r.id, { ...r, listed: null }]))
   return { ctx, rows, ids }
 }
 const listed = (rows: Rows) => Object.values(rows).filter((r) => isListed(rows, r)).map((r) => r.text).sort()
@@ -49,19 +51,25 @@ describe('listed', () => {
     expect(listed(rows)).toEqual(['Someday', 'Work', 'notes'])
   })
 
-  it('a header turned back, and a pad folded into another place, are no longer listed', () => {
+  it('a header from before turned back, and a pad folded into another place, are no longer listed', () => {
     const t = table()
     let rows = setKind(t.rows, t.ctx, [t.ids.inboxHead], 'plain')
     expect(isListed(rows, rows[t.ids.inboxHead])).toBe(false)
     // Work goes under the Inbox as a line: its header is two levels down and no sub-pad any more.
     rows = padToLine(rows, t.ctx, t.ids.work, { padId: null, subId: null })!
     expect(listed(rows)).toEqual([])
+    // A pad made by this build says it is listed, and says it is not once it is folded.
+    const made = createPad(rows, t.ctx, 'Play')
+    expect(made.rows[made.padId]!.listed).toBe(true)
+    expect(padToLine(made.rows, t.ctx, made.padId, { padId: null, subId: null })![made.padId]!.listed).toBe(false)
   })
 
-  it('a line made a pad is listed, with the headers right under it', () => {
+  it('a line that is listed is, where it is, and a pad stays listed whatever its row says', () => {
     const t = table()
-    const rows = lineToPad(t.rows, t.ctx, t.ids.line)!.rows
-    expect(listed(rows)).toEqual(['Clients', 'Someday', 'Work', 'call', 'notes'])
+    const rows = setListed(t.rows, t.ctx, t.ids.line, true)
+    expect(listed(rows)).toEqual(['Clients', 'Someday', 'Work', 'call'])
+    const odd = { ...rows, [t.ids.work]: { ...rows[t.ids.work]!, listed: false } }
+    expect(isListed(odd, odd[t.ids.work])).toBe(true)
   })
 
   it('the pad rows of before and a row out of the pads are not listed', () => {

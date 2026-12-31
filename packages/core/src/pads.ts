@@ -20,16 +20,40 @@ export function isPadNode(r: NodeRow | undefined): r is NodeRow {
   return isLive(r) && r.pad && r.parentId === null
 }
 
-// A sub-pad is a header line at the top level of a pad (main included). It is not stored
-// as anything more than that: making a top-level line a header makes it a sub-pad, and
-// its sub items are the sub-pad's lines. Lines can be sent to it and the pad switcher can
-// jump to it, but it is still shown as a header inside its pad.
+// A sub-pad is a row that is listed and is no pad's own row: lines can be sent to it and the
+// lists of pads show it under the pad it is in, and it is still a line where it is, at any
+// depth (2026-12-31, the pads as one tree, step 2: listing is a flag and moves nothing).
+// `listed` on the row says it (setListed). A row that says nothing is one from before, which
+// was a sub-pad for being a header at the top level of the Inbox or of a pad; a header made
+// since says false (ops.ts), so the type alone lists nothing any more.
 export function isSubPad(all: Rows, r: NodeRow | undefined): boolean {
-  return isLive(r) && r.header && !r.pad && (r.parentId === null || isPadNode(all[r.parentId]))
+  if (!isLive(r) || (r.pad && r.parentId === null)) return false
+  if (r.listed === true) return true
+  if (r.listed === false) return false
+  return r.header && !r.pad && (r.parentId === null || isPadNode(all[r.parentId]))
 }
 
-export function listSubPads(index: TreeIndex, padId: PadId): NodeRow[] {
-  return childrenOf(index, padId).filter((r) => r.header && !r.pad)
+// The pad a row is in: the pad's row at the top of its parents, null for the Inbox (and for
+// a row whose parents end at one that is gone).
+export function padOver(all: Rows, r: NodeRow | undefined): PadId {
+  let cur = r
+  for (let n = 0; cur && cur.parentId !== null && n < 256; n++) cur = all[cur.parentId]
+  return cur && r && cur.id !== r.id && isPadNode(cur) ? cur.id : null
+}
+
+// A pad's sub-pads, in the order its lines are in, whatever their depth.
+export function listSubPads(all: Rows, padId: PadId): NodeRow[] {
+  const index = buildIndex(all)
+  const out: NodeRow[] = []
+  const walk = (id: string | null) => {
+    for (const r of childrenOf(index, id)) {
+      if (r.pad && r.parentId === null) continue
+      if (isSubPad(all, r)) out.push(r)
+      walk(r.id)
+    }
+  }
+  walk(padId)
+  return out
 }
 
 // A place lines can be sent to: a pad (null is main), or one of its sub-pads.
@@ -44,14 +68,27 @@ export const MAIN_PLACE: Place = { padId: null, subId: null }
 export function placeOf(all: Rows, id: string): Place | null {
   const r = all[id]
   if (!r) return null
-  if (isSubPad(all, r)) return { padId: r.parentId, subId: id }
+  if (isSubPad(all, r)) return { padId: padOver(all, r), subId: id }
   return isPadNode(r) ? { padId: id, subId: null } : null
 }
 
-// True while the place is still there (a pad can be deleted, a header turned back).
+// True while the place is still there (a pad can be deleted, a line taken off the lists).
 export function isPlace(all: Rows, place: Place): boolean {
   if (place.padId !== null && !isPadNode(all[place.padId])) return false
-  return place.subId === null || (isSubPad(all, all[place.subId]) && all[place.subId]!.parentId === place.padId)
+  return place.subId === null || (isSubPad(all, all[place.subId]) && padOver(all, all[place.subId]) === place.padId)
+}
+
+// Put a line on the lists of pads, or take it off, where it is: nothing moves and nothing
+// else of the row changes (Kevin, 2026-12-31: "No move, listing is a flag"). It is then a
+// sub-pad of the pad it is in, of the Inbox for a line there. A pad's own row is not taken
+// off this way: it is folded into a place (padToLine). Returns `all` itself when nothing
+// changes.
+export function setListed(all: Rows, ctx: OpCtx, id: string, on: boolean): Rows {
+  const r = all[id]
+  if (!isLive(r)) return all
+  const pad: boolean = isPadNode(r)   // (a type guard: asked in the if, it would narrow `r` away)
+  if (pad || r.trashed || isSubPad(all, r) === on) return all
+  return { ...all, [id]: { ...r, listed: on, updatedAt: ctx.now() } }
 }
 
 // The pads other than the main one, grouped by type (padtype.ts: Projects, Lists, Habits),
@@ -177,7 +214,7 @@ export function createPad(all: Rows, ctx: OpCtx, name: string, type: PadType = '
   const last = childrenOf(buildIndex(all), null).at(-1)
   const res = insertAt(all, ctx, { parentId: null, afterId: last?.id ?? null }, name)
   const node = res.rows[res.newId]!
-  return { rows: { ...res.rows, [node.id]: { ...node, pad: true, padType: stored(type) } }, padId: node.id }
+  return { rows: { ...res.rows, [node.id]: { ...node, pad: true, listed: true, padType: stored(type) } }, padId: node.id }
 }
 
 // A type as the row holds it: a Project is no word at all, as every pad from before is.
@@ -193,23 +230,7 @@ export function setPadType(all: Rows, ctx: OpCtx, padId: string, type: PadType):
   return { ...moved, [padId]: { ...moved[padId]!, padType: stored(type), updatedAt: ctx.now() } }
 }
 
-// Turn a line into a pad of its own: it goes to the end of the root with the flag set,
-// its text (on one line) is the pad's name and everything under it is the pad's content.
-// Line-only marks (crossed out, numbered, header, folded) are dropped. Refused for a pad
-// node or a missing row. Returns the new rows and the pad's name.
-export function lineToPad(all: Rows, ctx: OpCtx, id: string): { rows: Rows; name: string } | null {
-  const row = all[id]
-  if (!isLive(row) || (row.pad && row.parentId === null)) return null
-  if (isLegacyName(row.text.replace(/\s*\n\s*/g, ' '))) return null
-  const last = childrenOf(buildIndex(all), null).filter((r) => r.id !== id).at(-1)
-  const moved = moveNodes(all, ctx, [id], { parentId: null, afterId: last?.id ?? null })
-  const name = row.text.replace(/\s*\n\s*/g, ' ').trim() || 'Untitled pad'
-  const node = moved[id]!
-  const pad: NodeRow = { ...node, parentId: null, text: name, pad: true, done: false, doneAt: null, doing: false, numbered: false, header: false, divider: false, checkbox: false, collapsed: false, updatedAt: ctx.now() }
-  return { rows: { ...moved, [id]: pad }, name }
-}
-
-// The opposite of lineToPad: fold a pad back into another place (a pad or a sub-pad) as a
+// The opposite of what Make pad was until 2026-12-31 (a line moved to the root as a pad): fold a pad back into another place (a pad or a sub-pad) as a
 // line at its top. The pad's name is the line's text and its lines become the sub items. Only
 // that one row is written. Refused for a row that is not a pad, or a target that is the
 // pad itself, one of its own sub-pads, or gone.
@@ -217,7 +238,7 @@ export function padToLine(all: Rows, ctx: OpCtx, padId: string, into: Place): Ro
   if (!isPadNode(all[padId]) || into.padId === padId || !isPlace(all, into)) return null
   const parentId = into.subId ?? into.padId
   const moved = moveNodes(all, ctx, [padId], { parentId, afterId: null })
-  return { ...moved, [padId]: { ...moved[padId]!, parentId, pad: false, padType: null, updatedAt: ctx.now() } }
+  return { ...moved, [padId]: { ...moved[padId]!, parentId, pad: false, padType: null, listed: false, updatedAt: ctx.now() } }
 }
 
 // ---- Fixed pads ----------------------------------------------------------------------

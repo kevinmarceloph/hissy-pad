@@ -32,6 +32,11 @@ async function goLater(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Today' }))
   await user.click(await screen.findByRole('tab', { name: /^Later/ }, { timeout: 8000 }))
 }
+// A top-level line of the Inbox as a pad of its own, its sub items its lines: a pad's row.
+const rootPad = (text: string) => act(() => applyAll((all) => {
+  const r = Object.values(all).find((x) => x.text === text && x.parentId === null)!
+  return { ...all, [r.id]: { ...r, pad: true, listed: true, updatedAt: new Date().toISOString() } }
+}))
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
 
 describe('pads', () => {
@@ -278,9 +283,7 @@ describe('pads', () => {
     const user = userEvent.setup()
     await mount('keep\n\ntrip\n  flights\n  hotel')
     expect(await onList(user, listCounts)).toEqual(['2'])
-    await user.click(within(rowByText('trip')).getByRole('button', { name: 'Select line' }))
-    await user.click(screen.getByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Make pad' }))
+    rootPad('trip')
     expect(await onList(user, listCounts)).toEqual(['1', '2'])
     await newPad(user, 'Empty')
     expect(await onList(user, listCounts)).toEqual(['1', '2', ''])
@@ -289,11 +292,7 @@ describe('pads', () => {
   it('the pad sheet turns the count beside the pad off and back on, for that pad only; the More menu has no count switch', async () => {
     const user = userEvent.setup()
     await mount('keep\ntrip\n  flights\nwork\n  mail')
-    for (const name of ['trip', 'work']) {
-      await user.click(within(rowByText(name)).getByRole('button', { name: 'Select line' }))
-      await user.click(screen.getByRole('button', { name: 'More actions' }))
-      await user.click(screen.getByRole('menuitem', { name: 'Make pad' }))
-    }
+    for (const name of ['trip', 'work']) rootPad(name)
     expect(await onList(user, listCounts)).toEqual(['1', '1', '1'])
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     expect(screen.queryByRole('checkbox')).toBeNull()
@@ -324,11 +323,13 @@ describe('pads', () => {
     expect(await onList(user, listCounts)).toEqual(['2'])
   })
 
-  it('a top-level header is a sub-pad: Move to lists it as "Pad → Sub-pad", and the list of pads has it under its pad, which jumps to it', async () => {
+  it('a line made a pad is a sub-pad: Move to lists it as "Pad → Sub-pad", and the list of pads has it under its pad, which jumps to it', async () => {
     const user = userEvent.setup()
     await mount('keep\ntrip\n  flights\nlater')
     await user.click(within(rowByText('trip')).getByRole('button', { name: 'Select line' }))
     await user.click(screen.getByRole('button', { name: 'Header' }))
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Make pad' }))
     await user.click(within(rowByText('trip')).getByRole('button', { name: 'Deselect line' }))
     // Send a line of the same pad into the sub-pad.
     await user.click(within(rowByText('later')).getByRole('button', { name: 'Select line' }))
@@ -348,9 +349,7 @@ describe('pads', () => {
   it('Fold in turns the open pad back into a line of the pad picked, with its lines under it', async () => {
     const user = userEvent.setup()
     await mount('keep\ntrip\n  flights\n  hotel')
-    await user.click(within(rowByText('trip')).getByRole('button', { name: 'Select line' }))
-    await user.click(screen.getByRole('button', { name: 'More actions' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Make pad' }))
+    rootPad('trip')
     await openPad(user, 'trip')
     await editPad(user)
     await user.selectOptions(screen.getByLabelText('Fold into'), 'main')
@@ -360,17 +359,24 @@ describe('pads', () => {
     expect(screen.getByText(/“trip” is a line in Inbox now/)).toBeInTheDocument()
   })
 
-  it('Make pad in the toolbar turns a line into a pad of the list with its sub items inside', async () => {
+  it('Make pad in the toolbar lists a line where it is, under its pad, and Not a pad takes it off', async () => {
     const user = userEvent.setup()
     await mount('keep\ntrip\n  flights\n  hotel')
-    await user.click(within(rowByText('trip')).getByRole('button', { name: 'Select line' }))
+    await user.click(within(rowByText('flights')).getByRole('button', { name: 'Select line' }))
     await user.click(screen.getByRole('button', { name: 'More actions' }))
     await user.click(screen.getByRole('menuitem', { name: 'Make pad' }))
-    expect(await onList(user, listNames)).toEqual(['Inbox', 'trip'])
-    expect(texts()).toBe('keep')
-    expect(screen.getByText(/“trip” is a pad now/)).toBeInTheDocument()
-    await openPad(user, 'trip')
-    expect(texts()).toBe('flights\nhotel')
+    expect(screen.getByText(/“flights” is a pad under Inbox now/)).toBeInTheDocument()
+    // Nothing moved, and no pad was made: the line is listed under the Inbox.
+    expect(texts()).toBe('keep\ntrip\n  flights\n  hotel')
+    expect(await onList(user, listNames)).toEqual(['Inbox'])
+    await toList(user)
+    expect(within(screen.getByRole('navigation', { name: 'Pads' })).getByRole('button', { name: 'flights' })).toBeInTheDocument()
+    await openPad(user, 'Inbox')
+    if (!screen.queryByRole('button', { name: 'More actions' })) await user.click(within(rowByText('flights')).getByRole('button', { name: 'Select line' }))
+    await user.click(screen.getByRole('button', { name: 'More actions' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Not a pad' }))
+    await toList(user)
+    expect(within(screen.getByRole('navigation', { name: 'Pads' })).queryByRole('button', { name: 'flights' })).toBeNull()
   })
 })
 

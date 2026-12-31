@@ -155,11 +155,13 @@ Since 2026-12-29 the phone's bottom nav is the device's choice (Kevin: "which go
 
 ## The pads as one tree
 
-Since 2026-12-31 the pads are being made one tree (Kevin: "the full setup becomes workflowy internally"; the build order and his calls in `PLAN.md` under "The pads as one tree"; step 1 is built). The rules that bite:
+Since 2026-12-31 the pads are being made one tree (Kevin: "the full setup becomes workflowy internally"; the build order and his calls in `PLAN.md` under "The pads as one tree"; steps 1 and 2 are built). The rules that bite:
 
-- `listed` on the row is to be what makes a row a pad: shown in the lists of pads and a place lines can be moved to, whatever its depth. It is true, false or null, and null is "not said", which every row from before is: read it through `isListed` (`core/listed.ts`), which takes such a row as listed when it is a pad's row or a sub-pad. Never read the column alone.
-- Nothing is filled in, and nothing may be: a step that stamps every pad's row for the column's sake writes this device's copy over what another device changed on that row. A row gets `listed` only when a person lists it or takes it off the lists.
-- Nothing writes the column or draws from it yet. Until step 2, the lists and the places are still `listPads`, `isSubPad` and `placeOf`.
+- `listed` on the row is what makes a line a sub-pad: shown in the lists of pads under its pad and a place lines can be moved to, whatever its depth and its type. It is true, false or null, and null is "not said", which every row from before is: read it through `isSubPad` and `isListed` (`core/pads.ts`, `core/listed.ts`), which take such a row as listed when it is a pad's row or a header at the top level of the Inbox or of a pad. Never read the column alone, and never take a header for a sub-pad or a sub-pad for a header.
+- Nothing is filled in, and nothing may be: a step that stamps every pad's row for the column's sake writes this device's copy over what another device changed on that row. A row gets `listed` only when a person lists it or takes it off (`setListed`, the toolbar's Make pad and Not a pad), or makes it a header, which says false (`plainHeader` in `ops.ts`): a header is only a type of line. A new way to make a header does the same, and a new row says null.
+- Listing moves nothing: `setListed` writes the one column. A sub-pad's pad is the pad's row at the top of its parents (`padOver`), never its `parentId`: ask `placeOf`, and `listSubPads(all, padId)` for a pad's sub-pads at every depth.
+- A pad's own row is still `pad` at the root, and is listed whatever it says. Until the later steps, what is a pad and what opens as a screen are still `isPadNode` and `scopePad`.
+- The functions repeat the rule (`isSubPad` in `mcp/shape.ts`, `subPad` in `telegram/lines.ts`; the connector's `update_pad` with `listed` is `setListed`): change them with core's. The watch, the widgets and Siri do not know `listed`: a listed line is a line there.
 
 ## Pad Types
 

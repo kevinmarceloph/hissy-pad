@@ -3,7 +3,7 @@ import { addUnits, between, blockKey, blockPlace, formatRepeat, fromWire, laterR
 import * as rule from '../../../supabase/functions/mcp/repeat'
 import { table, type Line } from '../../../supabase/functions/telegram/lines'
 import { repeatLine, readChoice, rowOf, type Repeated } from '../../../supabase/functions/mcp/shape'
-import { addLines, bearerOf, callTool, cancel, change, createPad, edit, handle, hoursOf, moveLines, pin, readOutline, remind, restore, schedule, setType, under, updatePad, INBOX, MAX_CHANGE, outline, scoped, TOOLS, VERSIONS, type Changes, type Context, type Hours, type NewRow, type OutlineItem, type Write } from '../../../supabase/functions/mcp/shape'
+import { addLines, bearerOf, callTool, cancel, change, createPad, edit, handle, hoursOf, isSubPad, moveLines, pin, readOutline, remind, restore, schedule, setType, under, updatePad, INBOX, MAX_CHANGE, outline, scoped, TOOLS, VERSIONS, type Changes, type Context, type Hours, type NewRow, type OutlineItem, type Write } from '../../../supabase/functions/mcp/shape'
 
 // The MCP connector (supabase/functions/mcp) runs on Deno and has no test runner of its
 // own, so its pure half is tested from here, like capture's and the bot's.
@@ -425,7 +425,10 @@ describe('mcp: a time, a reminder, the Archive, a type and a pin', () => {
 
   it('changes a line\'s type as core\'s setKind does, a numbered list as a whole', () => {
     const flags = (type: string) => ({ numbered: type === 'numbered', header: type === 'header', divider: false, checkbox: type === 'checkbox', updated_at: NOW })
-    expect((setType(table(BASE), { ids: ['p2'], type: 'header' }, NOW) as { write: Write }).write).toEqual({ ids: ['p2'], patch: flags('header') })
+    // A header is only a type of line: one made now says it is not listed, and a line that is listed is left.
+    expect((setType(table(BASE), { ids: ['p2'], type: 'header' }, NOW) as { write: Write }).write).toEqual({ ids: ['p2'], patch: { ...flags('header'), listed: false } })
+    const on = table(BASE.map((r) => (r.id === 'p2' ? { ...r, listed: true } : r)))
+    expect(setType(on, { ids: ['p2'], type: 'header' }, NOW)).toMatchObject({ write: null, skipped: [{ id: 'p2', why: expect.stringMatching(/sub-pad/) }] })
     expect((setType(table(BASE), { ids: ['p2'], type: 'checkbox' }, NOW) as { write: Write }).write).toEqual({ ids: ['p2'], patch: flags('checkbox') })
     // Numbering one numbers the plain lines beside it; the template and the pinned... every plain one.
     expect((setType(table(BASE), { ids: ['p2'], type: 'numbered' }, NOW) as { write: Write }).write.ids.sort()).toEqual(['p1', 'p2', 'p4'])
@@ -506,6 +509,7 @@ describe('mcp: an outline in one call, and the pads', () => {
     const said = await callTool('add_lines', { outline: '# Waiting for replies\n- Acme', pad: 'work' }, { ...ctx(BASE), insert, id })
     expect(said).toEqual({ added: [{ id: 'n1', text: 'Waiting for replies' }], lines: 2, where: 'Work' })
     expect(insert.mock.calls[0]![0].map((r) => r.parent_id)).toEqual(['p', 'n1'])
+    expect(insert.mock.calls[0]![0].map((r) => r.listed)).toEqual([false, null])
     expect(await callTool('add_lines', { outline: 'x', pad: 'Nope' }, { ...ctx(BASE), insert, id })).toMatchObject({ error: expect.stringMatching(/No pad is named/) })
     expect(await callTool('add_lines', { outline: 'x' }, { ...ctx(BASE), insert, id, inbox: false })).toEqual({ error: 'This connection does not read the Inbox' })
     expect(await callTool('add_lines', { outline: 'x' }, ctx(BASE))).toMatchObject({ error: expect.stringMatching(/cannot add an outline/) })
@@ -515,7 +519,7 @@ describe('mcp: an outline in one call, and the pads', () => {
   it('makes a pad last in the list, with a type and a look, and never one named like another', () => {
     k = 0
     const made = createPad(table(BASE), { name: ' Job  hunt ', type: 'List', icon: '💼', color: 'Moss' }, NOW, id) as { row: NewRow }
-    expect(made.row).toMatchObject({ id: 'n1', parent_id: null, text: 'Job hunt', pad: true, pad_type: 'list', icon: '💼', color: 'moss' })
+    expect(made.row).toMatchObject({ id: 'n1', parent_id: null, text: 'Job hunt', pad: true, listed: true, pad_type: 'list', icon: '💼', color: 'moss' })
     expect(made.row.rank > BASE.at(-1)!.rank).toBe(true)
     expect((createPad(table(BASE), { name: 'Plain' }, NOW, id) as { row: NewRow }).row.pad_type).toBeNull()
     for (const name of ['work', 'Inbox', 'today', 'Later', '']) expect(createPad(table(BASE), { name }, NOW, id), name).toHaveProperty('error')
@@ -537,6 +541,31 @@ describe('mcp: an outline in one call, and the pads', () => {
     expect(updatePad(t, t.byId.get('h')!, { icon: '🌱', color: '' }, NOW)).toEqual({ write: { ids: ['h'], patch: { icon: '🌱', updated_at: NOW } } })
     expect(updatePad(t, t.byId.get('h')!, { name: 'x' }, NOW)).toHaveProperty('error')
     expect(updatePad(t, t.byId.get('p2')!, { icon: '🌱' }, NOW)).toHaveProperty('error')
+  })
+
+  it('lists a line as a sub-pad where it is, and takes it off, as core\'s setListed does', () => {
+    const t = table(BASE)
+    // One column, nothing moved; with a look in the same call for a line under a pad.
+    expect(updatePad(t, t.byId.get('p2')!, { listed: true }, NOW)).toEqual({ write: { ids: ['p2'], patch: { listed: true, updated_at: NOW } } })
+    expect(updatePad(t, t.byId.get('p2')!, { listed: true, icon: '🌱' }, NOW)).toEqual({ write: { ids: ['p2'], patch: { icon: '🌱', listed: true, updated_at: NOW } } })
+    expect(updatePad(t, t.byId.get('p2')!, { listed: false }, NOW)).toEqual({ write: null })
+    // A header from before is a sub-pad with nothing said; taken off, it says so and keeps its type.
+    expect(isSubPad(t, t.byId.get('h'))).toBe(true)
+    expect(updatePad(t, t.byId.get('h')!, { listed: true }, NOW)).toEqual({ write: null })
+    expect(updatePad(t, t.byId.get('h')!, { listed: false }, NOW)).toEqual({ write: { ids: ['h'], patch: { listed: false, updated_at: NOW } } })
+    expect(updatePad(t, t.byId.get('h')!, { listed: false, icon: '🌱' }, NOW)).toHaveProperty('error')
+    const off = table(BASE.map((r) => (r.id === 'h' ? { ...r, listed: false } : r)))
+    expect(isSubPad(off, off.byId.get('h'))).toBe(false)
+    expect(updatePad(off, off.byId.get('h')!, { icon: '🌱' }, NOW)).toHaveProperty('error')
+    // A line of the Inbox is listed too, with no look; a pad is always listed.
+    const inbox = BASE.find((r) => r.parent_id === null && !r.pad && r.deleted_at === null)!
+    expect(updatePad(t, t.byId.get(inbox.id)!, { listed: true }, NOW)).toEqual({ write: { ids: [inbox.id], patch: { listed: true, updated_at: NOW } } })
+    expect(updatePad(t, t.byId.get(inbox.id)!, { listed: true, icon: '🌱' }, NOW)).toEqual({ error: 'A sub-pad of the Inbox has no icon and no color' })
+    expect(updatePad(t, t.byId.get('p')!, { listed: false }, NOW)).toHaveProperty('error')
+    // Whatever its depth and its type.
+    const deep = table(BASE.map((r) => (r.id === 'p2' ? { ...r, parent_id: 'h', listed: true } : r)))
+    expect(isSubPad(deep, deep.byId.get('p2'))).toBe(true)
+    expect(updatePad(deep, deep.byId.get('p2')!, { color: 'moss' }, NOW)).toEqual({ write: { ids: ['p2'], patch: { color: 'moss', updated_at: NOW } } })
   })
 
   it('create_pad and update_pad are for a connection that reads every pad', async () => {

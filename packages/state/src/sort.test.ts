@@ -6,7 +6,7 @@ import { dayNow, loadPad, openPad, openToday, setSortMode, todayShown, usePad, z
 import { cmdApplyBoomerang, loadBoomerangDistance, stopBoomerangTimer } from './boomerang'
 import { select } from './selection'
 import { undo } from './history'
-import { cmdNewPad } from './pads'
+import { cmdLineToPad, cmdNewPad, cmdUnlist } from './pads'
 import { cmdAppendAtEnd, cmdSetKind, cmdSetText } from './commands'
 import { cmdOpenHit } from './search'
 import {
@@ -172,6 +172,7 @@ describe('sort', () => {
     const b = id('B')
     usePad.setState({ selection: [b] })
     cmdSetKind('header')
+    cmdLineToPad()
     usePad.setState({ selection: [] })
     setSortTarget(b)
     expect(sortTarget(all(), 'left')).toMatchObject({ padId: null, subId: b, name: 'Inbox → B', exists: true })
@@ -179,9 +180,12 @@ describe('sort', () => {
     expect(cmdSortSend(id('C'), 'left')).toMatchObject({ moved: true })
     expect(cmdSortSend(b, 'left')).toMatchObject({ moved: false })
     expect(whole()).toBe('#B\n  C\n  A\n  B1\n\nD')
-    // Turned back into a plain line, the choice falls back to the default.
+    // Its type is not what lists it: a plain line, it is still the target.
     usePad.setState({ selection: [b] })
     cmdSetKind('plain')
+    expect(sortTarget(all(), 'left')).toMatchObject({ subId: b, exists: true })
+    // Taken off the lists, the choice falls back to the default.
+    cmdUnlist()
     expect(sortTarget(all(), 'left')).toMatchObject({ name: 'Later', isDefault: true })
   })
 

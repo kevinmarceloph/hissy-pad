@@ -87,14 +87,14 @@ describe('setting a look', () => {
 
 describe('a pad\'s emoji in front of a line', () => {
   it('moves the line to that pad or sub-pad, with a reminder for now, and takes the emoji off', async () => {
-    const { moveByEmoji, createPad, insertAt, setKind, isBack, childrenOf, buildIndex } = await import('./index')
+    const { moveByEmoji, createPad, insertAt, setKind, setListed, isBack, childrenOf, buildIndex } = await import('./index')
     let n = 0
     const ctx = { now: () => `2026-12-09T00:00:00.${String(++n).padStart(3, '0')}Z`, newId: () => `id${++n}` }
     const made = createPad({}, ctx, 'Cook')
     let all = setLook(made.rows, ctx, made.padId, { icon: '🍳', color: 'cobalt' })
     const cook = made.padId
     let res = insertAt(all, ctx, { parentId: cook, afterId: null }, 'Sweets')
-    all = setLook(setKind(res.rows, ctx, [res.newId], 'header'), ctx, res.newId, { icon: '🍰' })
+    all = setLook(setListed(setKind(res.rows, ctx, [res.newId], 'header'), ctx, res.newId, true), ctx, res.newId, { icon: '🍰' })
     const sweets = res.newId
     res = insertAt(all, ctx, { parentId: null, afterId: null }, '🍳 adobo')
     const a = res.newId

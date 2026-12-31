@@ -346,7 +346,7 @@ export const TOOLS = [
   {
     name: 'set_line_type',
     title: 'Change lines\' type',
-    description: 'Makes lines plain bullets, numbered, headers or checkboxes. A header at the top level of a pad is a sub-pad: a section of the pad with lines under it. A list is numbered as a whole, so numbering a line numbers the plain lines beside it. A checkbox is ticked with mark_done. Only when the person asks for it. Takes ids from another tool, at most 50.',
+    description: 'Makes lines plain bullets, numbered, headers or checkboxes. A header is only a type of line: to make a line a sub-pad, a place of its pad that lines are moved to, use update_pad with listed. A list is numbered as a whole, so numbering a line numbers the plain lines beside it. A checkbox is ticked with mark_done. Only when the person asks for it. Takes ids from another tool, at most 50.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -406,12 +406,13 @@ export const TOOLS = [
   {
     name: 'update_pad',
     title: 'Change a pad',
-    description: 'Changes a pad: its name, its icon and color (an empty string takes one off), its type (project, list or habit) and whether the list of pads shows it (hidden). Give only what changes. With "id" in place of pad it gives a sub-pad (a header at the top level of a pad, from read_pad or list_lines) an icon and a color. Not the Inbox. Only when the person asks for it.',
+    description: 'Changes a pad: its name, its icon and color (an empty string takes one off), its type (project, list or habit) and whether the list of pads shows it (hidden). Give only what changes. With "id" in place of pad it works on a line: listed true makes the line a sub-pad where it is (it is shown with the pads under its pad and lines can be moved to it; nothing moves), listed false takes it off again, and a sub-pad of a pad can have an icon and a color. Not the Inbox. Only when the person asks for it.',
     inputSchema: {
       type: 'object',
       properties: {
         pad: { type: 'string', description: 'The pad, by its name as it is now.' },
-        id: { type: 'string', description: 'A sub-pad\'s id, for its icon and color. Not with pad.' },
+        id: { type: 'string', description: 'A line\'s id, to list it as a sub-pad or for a sub-pad\'s icon and color. Not with pad.' },
+        listed: { type: 'boolean', description: 'With id. true: the line is a sub-pad. false: it is a line and nothing else.' },
         name: { type: 'string', description: 'The pad\'s new name.' },
         icon: { type: 'string', description: 'One emoji; "" for none.' },
         color: { type: 'string', description: 'A color of the app\'s palette, as create_pad lists them; "" for none.' },
@@ -875,7 +876,9 @@ export function setType(t: Table, input: { ids: readonly string[]; type: LineTyp
   let numbered = false
   for (const id of ids) {
     const r = t.byId.get(id)
-    const why = kept(r) ?? (typeOf(r!) === input.type ? `It is a ${input.type} already` : null)
+    // A header made now says it is not listed (core's setKind), in the one patch: a line that
+    // is listed is not given that word.
+    const why = kept(r) ?? (typeOf(r!) === input.type ? `It is a ${input.type} already` : input.type === 'header' && r!.listed === true ? 'It is a sub-pad: take it off the lists first (update_pad with listed false), or change its type in the app' : null)
     if (why) { out.skipped.push({ id, why }); continue }
     rows.add(id)
     parents.add(r!.parent_id)
@@ -889,7 +892,7 @@ export function setType(t: Table, input: { ids: readonly string[]; type: LineTyp
   if (rows.size) {
     out.write = {
       ids: [...rows],
-      patch: { numbered: input.type === 'numbered', header: input.type === 'header', divider: false, checkbox: input.type === 'checkbox', updated_at: now },
+      patch: { numbered: input.type === 'numbered', header: input.type === 'header', divider: false, checkbox: input.type === 'checkbox', ...(input.type === 'header' ? { listed: false } : {}), updated_at: now },
     }
   }
   return out
@@ -1002,7 +1005,7 @@ export function addLines(t: Table, input: { items: readonly OutlineItem[]; pad?:
     const depth = Math.min(item.depth, parents.length)
     const parent = depth === 0 ? to : parents[depth - 1]!
     const row = rowOf(id(), parent, depth === 0 ? ranks[top++]! : '', item.text, now, {
-      numbered: item.type === 'numbered', header: item.type === 'header', checkbox: item.type === 'checkbox',
+      numbered: item.type === 'numbered', header: item.type === 'header', checkbox: item.type === 'checkbox', ...(item.type === 'header' ? { listed: false } : {}),
       done: item.done, done_at: item.done ? now : null, fresh: depth === 0 && !item.done,
     })
     if (depth === 0) out.lines.push({ id: row.id, text: item.text.slice(0, 120) })
@@ -1057,24 +1060,48 @@ export function createPad(t: Table, input: { name: string; type?: string | undef
   if (!(PAD_TYPES as readonly string[]).includes(type)) return { error: 'type is project, list or habit' }
   const look = lookOf(input)
   if ('error' in look) return look
-  return { row: rowOf(id(), null, ranksAt(t, null, 1, true)[0]!, name, now, { pad: true, pad_type: type === 'project' ? null : type, icon: look.icon ?? null, color: look.color ?? null }) }
+  return { row: rowOf(id(), null, ranksAt(t, null, 1, true)[0]!, name, now, { pad: true, listed: true, pad_type: type === 'project' ? null : type, icon: look.icon ?? null, color: look.color ?? null }) }
+}
+
+// A row that is listed and is no pad's own row (core's isSubPad): a line that says so, or,
+// with nothing said, a header at the top level of the Inbox or of a pad, as a row from before
+// 2026-12-31 was one.
+export function isSubPad(t: Table, r: Line | undefined): boolean {
+  if (!r || r.deleted_at !== null || (r.pad === true && r.parent_id === null)) return false
+  if (r.listed === true) return true
+  if (r.listed === false) return false
+  const up = r.parent_id === null ? undefined : t.byId.get(r.parent_id)
+  return r.header === true && !r.pad && (r.parent_id === null || (up?.pad === true && up.parent_id === null && up.deleted_at === null))
+}
+
+// The pad a row is in (core's padOver): undefined for the Inbox.
+function padOver(t: Table, r: Line): Line | undefined {
+  let cur: Line | undefined = r
+  for (let n = 0; cur && cur.parent_id !== null && n < 256; n++) cur = t.byId.get(cur.parent_id)
+  return cur && cur.id !== r.id && cur.pad === true && cur.deleted_at === null ? cur : undefined
 }
 
 // A pad's name, look, type and whether the list of pads shows it (core's setLook,
-// setPadType, setHidden), or a sub-pad's look alone: a sub-pad is a header at the top level
-// of a pad, and its name is its words (edit_line). A pad given another type goes last, so
-// it is the last of its new group.
-export function updatePad(t: Table, r: Line, input: { name?: string | undefined; type?: string | undefined; icon?: string | null | undefined; color?: string | null | undefined; hidden?: boolean | undefined }, now: string): { write: Write | null } | { error: string } {
+// setPadType, setHidden), or, for a line, whether it is listed as a sub-pad (core's
+// setListed: the one column, nothing moves) and a sub-pad's look: a sub-pad of the Inbox has
+// none, and its name is its words (edit_line). A pad given another type goes last, so it is
+// the last of its new group.
+export function updatePad(t: Table, r: Line, input: { name?: string | undefined; type?: string | undefined; icon?: string | null | undefined; color?: string | null | undefined; hidden?: boolean | undefined; listed?: boolean | undefined }, now: string): { write: Write | null } | { error: string } {
   const patch: Record<string, unknown> = {}
   const look = lookOf(input)
   if ('error' in look) return look
   if (look.icon !== undefined && look.icon !== (r.icon ?? null)) patch.icon = look.icon
   if (look.color !== undefined && look.color !== (r.color ?? null)) patch.color = look.color
-  if (!r.pad) {
-    const up = r.parent_id === null ? undefined : t.byId.get(r.parent_id)
-    if (!r.header || !up?.pad || r.deleted_at !== null) return { error: 'That is no pad and no sub-pad: a sub-pad is a header at the top level of a pad' }
+  if (!(r.pad === true && r.parent_id === null)) {
+    if (r.deleted_at !== null) return { error: 'That line is out of the pads' }
+    const sub = isSubPad(t, r)
+    if (!(input.listed ?? sub)) {
+      if (input.listed === undefined || look.icon !== undefined || look.color !== undefined) return { error: 'That is no pad and no sub-pad: a sub-pad is a line that is listed (update_pad with its id and listed true)' }
+    } else if ((patch.icon !== undefined || patch.color !== undefined) && !padOver(t, r)) return { error: 'A sub-pad of the Inbox has no icon and no color' }
     if (input.name !== undefined || input.type !== undefined || input.hidden !== undefined) return { error: 'A sub-pad has an icon and a color; its name is its words (edit_line)' }
+    if (input.listed !== undefined && input.listed !== sub) patch.listed = input.listed
   } else {
+    if (input.listed !== undefined) return { error: 'A pad is always listed: listed is for a line (id)' }
     if (input.name !== undefined) {
       const name = input.name.replace(/\s+/g, ' ').trim()
       const why = nameTaken(t, name, r.id)
@@ -1238,7 +1265,7 @@ export function repeatLine(t: Table, input: { id: string; choice?: Choice | unde
     if (parent === null) return true
     const p = t.byId.get(parent)
     if (!p || p.deleted_at !== null) return false
-    return p.pad === true || (p.header === true && (p.parent_id === null || t.byId.get(p.parent_id)?.pad === true))
+    return (p.pad === true && p.parent_id === null) || isSubPad(t, p)
   }
   let spot = r
   for (let hops = 0; hops < 1000 && !place(spot.parent_id); hops++) {
@@ -1433,7 +1460,7 @@ async function act(name: string, i: Record<string, unknown>, t: Table, ctx: Cont
     if (!r) return { error: str('id') ? 'No line has that id' : 'Name the pad' }
     if ('error' in r) return r
     const text = (k: string) => (typeof i[k] === 'string' ? (i[k] as string) : undefined)
-    const c = updatePad(t, r, { name: text('name'), type: text('type'), icon: text('icon'), color: text('color'), hidden: typeof i.hidden === 'boolean' ? i.hidden : undefined }, now)
+    const c = updatePad(t, r, { name: text('name'), type: text('type'), icon: text('icon'), color: text('color'), hidden: typeof i.hidden === 'boolean' ? i.hidden : undefined, listed: typeof i.listed === 'boolean' ? i.listed : undefined }, now)
     if ('error' in c) return c
     if (!c.write) return { changed: null, note: 'It is like that already' }
     const took = await ctx.write(c.write)

@@ -21,6 +21,7 @@ export interface Line {
   slot?: string | null
   icon?: string | null  // a pad's or a sub-pad's look (2026-12-09): the pad is the category
   color?: string | null
+  listed?: boolean | null // whether the row is listed with the pads (core's listed.ts, 2026-12-31): a line that says true is a sub-pad wherever it is; null is a row from before
   home?: string | null  // a sub item's own pad (2026-12-27): a pad's or a sub-pad's row id, or 'inbox'
   pinned?: boolean
   out_until?: string | null
@@ -93,20 +94,21 @@ export function placeOf(t: Table, r: Line): { pad: string; under: string[] } {
 }
 
 // A line's category (2026-12-09: the pad is the category): the name of the nearest sub-pad
-// over it that has an icon or a color (a header line at the top level of a pad; its name is
+// over it that has an icon or a color (a line that is listed, or a header from before at the top level of a pad; its name is
 // its first line up to an em dash, as the apps list it), else its pad's when the pad has a
 // look, else none. A pad row or a sub-pad itself says its own.
 export function categoryOf(t: Table, r: Line): string {
   const look = (x: Line) => !!x.icon || !!x.color
   const subName = (text: string) => { const line = text.split('\n')[0]!.trim(); return line.split('\u2014')[0]!.trim() || line }
   const top = (x: Line) => { const up = parentOf(t, x); return up === undefined || (up.pad === true && parentOf(t, up) === undefined) }
-  const subPad = (x: Line) => x.header === true && !x.pad && top(x)
+  // core's isSubPad: a line that is listed, or, with nothing said, a header at the top level.
+  const subPad = (x: Line) => !(x.pad && parentOf(t, x) === undefined) && (x.listed === true || (x.listed !== false && x.header === true && !x.pad && top(x)))
   const seen = new Set<string>()
   let x: Line | undefined = r
   while (x && !seen.has(x.id)) {
     seen.add(x.id)
     const up = parentOf(t, x)
-    if (look(x) && !archived(x) && ((x.pad && up === undefined && !isLegacy(x)) || (x.header && top(x)))) return x.pad ? x.text : subName(x.text)
+    if (look(x) && !archived(x) && ((x.pad && up === undefined && !isLegacy(x)) || subPad(x))) return x.pad && up === undefined ? x.text : subName(x.text)
     // A sub item given a pad of its own (core's home.ts, 2026-12-27): it is of that pad,
     // whatever line it is under. 'inbox' is the Inbox, which is no category.
     if (x.home && up && !up.pad && !subPad(up)) {

@@ -5,7 +5,7 @@
 // toolbar edit what is under it. Closing the card keeps the line; Cancel, or a line left
 // blank with nothing under it, takes back every op since the card opened.
 import { holdEditing } from './selection'
-import { buildIndex, childrenOf, descendantIds, insertAt, isBlank, isLive, isPlace, isSubPad, MAIN_PLACE, moveToPlace, remove, setSlot, setText, type Place, type Rows } from '@hissypad/core'
+import { buildIndex, childrenOf, descendantIds, insertAt, isBlank, isLive, isPlace, padOver, isSubPad, MAIN_PLACE, moveToPlace, remove, setSlot, setText, type Place, type Rows } from '@hissypad/core'
 import { applyAll, dayNow, usePad, zoomTo } from './store'
 import { dropLastOp } from './history'
 import { cmdOpenHit } from './search'
@@ -70,7 +70,7 @@ export function cmdCreateSetText(id: string, text: string) {
 export function createPlaceOf(all: Rows, id: string): Place {
   const parentId = all[id]?.parentId ?? null
   if (parentId === null) return MAIN_PLACE
-  return isSubPad(all, all[parentId]) ? { padId: all[parentId]!.parentId, subId: parentId } : { padId: parentId, subId: null }
+  return isSubPad(all, all[parentId]) ? { padId: padOver(all, all[parentId]), subId: parentId } : { padId: parentId, subId: null }
 }
 
 // Another place picked on the card: the line goes to its top, what is under it comes along.

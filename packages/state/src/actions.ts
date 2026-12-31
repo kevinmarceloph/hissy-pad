@@ -10,11 +10,11 @@
 // Hour… and Later… have a second half while a target has what they give (`clear`): the button
 // is then two in one, its icon, which opens the picker as ever, and a × that takes the
 // schedule or the reminder off (Kevin, 2026-12-11).
-import { buildIndex, childrenOf, FOREVER, isBoomeranged, isTemplate, topmost, type NodeKind, type Rows } from '@hissypad/core'
+import { buildIndex, childrenOf, FOREVER, isBoomeranged, isSubPad, isTemplate, topmost, type NodeKind, type Rows } from '@hissypad/core'
 import {
   cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCopyLink, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdInvertOrder, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
-import { cmdLineToPad } from './pads'
+import { cmdLineToPad, cmdUnlist } from './pads'
 import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
 import { clearSelection, stopEditing, targets } from './selection'
 import { archiveShown, everythingShown, focusShown, usePad } from './store'
@@ -45,6 +45,7 @@ export interface LineAbilities {
   reminded: boolean // some target has a reminder, so it is in Later (a template is out for good, which is no reminder)
   focused: boolean  // the rows are the focused lines' (so Focus reads Leave focus)
   invert: boolean   // two targets or more share a level and a side of the pins: there is an order to invert
+  listed: boolean   // the one target is a sub-pad: a line that is listed with the pads (so Make pad reads Not a pad)
 }
 
 // `hour`: the rows are an open hour's lines. The hour keeps its own order (core's
@@ -60,7 +61,7 @@ export function lineAbilities(
   const tops = topmost(index, ids).filter((id) => rows[id] !== undefined)
   const set = new Set(tops)
   const pads = !hour && !zoomed && !archive && !everythingShown()
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused, invert: false }
+  const can: LineAbilities = { listed: false, indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused, invert: false }
   let open = false
   let unpinned = false
   const levels = new Set<string>()
@@ -90,6 +91,9 @@ export function lineAbilities(
   can.pinned = can.pin && !unpinned
   const doable = ids.filter((id) => rows[id] && !rows[id]!.pad)
   can.cancelled = doable.length > 0 && doable.every((id) => rows[id]!.cancelled)
+  // From the whole table: a view lifts its lines to the top level.
+  const all = usePad.getState().all
+  can.listed = tops.length === 1 && isSubPad(all, all[tops[0]!])
   can.slotted = ids.some((id) => !!rows[id]?.slot && !isTemplate(rows[id]))
   can.reminded = ids.some((id) => isBoomeranged(rows[id]) && rows[id]!.due !== FOREVER)
   // The Archive keeps the order things were archived in: nothing moves there.
@@ -253,13 +257,21 @@ export const LINE_ACTIONS: readonly LineAction[] = [
     },
   },
   {
-    id: 'makePad', group: 'pad', label: 'Make pad', name: 'Make pad', hint: 'Make this line a pad: its text is the name, its sub items the lines', more: true,
+    // The line is listed where it is, as a sub-pad of the pad it is in (2026-12-31; moved to
+    // the root as a pad of its own before). A sub-pad reads Not a pad, which
+    // takes it off the lists and leaves the line. The id stays: the Mac's menu names it.
+    id: 'makePad', group: 'pad', label: 'Make pad', name: 'Make pad', hint: 'Make this line a pad where it is: it is listed with the pads and lines can be moved to it', more: true,
+    flip: { when: (c) => c.listed, label: 'Not a pad', name: 'Not a pad', hint: 'Not a pad: off the list of pads, the line and what is under it stay' },
     // Not in an hour: a pad is not a line, so it would drop out of the hour it was made in.
     offered: (c) => !c.hour && !c.archive,
     enabled: (c) => c.single,
     run: () => {
+      if (lineAbilities(usePad.getState().rows, targets()).listed) {
+        const name = cmdUnlist()
+        return name !== null ? `“${name}” is not a pad any more.` : undefined
+      }
       const res = cmdLineToPad()
-      return res ? `“${res.name}” is a pad now.` : undefined
+      return res ? `“${res.name}” is a pad under ${res.under} now.` : undefined
     },
   },
   // Out of the pads, into the Archive: still found by Search, still editable there. Not in
