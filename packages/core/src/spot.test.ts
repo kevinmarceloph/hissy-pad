@@ -19,6 +19,7 @@ describe('a place as an address', () => {
     ['#sort/abc', { to: 'sort', pad: 'abc' }],
     ['#sort/today', { to: 'sort', day: true }],
     ['#sort/all', { to: 'sort', all: true }],
+    ['#sort/mix', { to: 'sort', mix: true }],
     ['#all', { to: 'all' }],
     ['#search', { to: 'search' }],
     ['#focus', { to: 'doing' }],

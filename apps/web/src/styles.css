@@ -1202,6 +1202,11 @@ dialog.import .actions .danger:hover:not(:disabled) { background: var(--accent-f
 .sort-pad { font-style: italic; }
 .sort-back { flex: none; min-height: 0; font-size: 0.92rem; }
 .sort-head p { margin: 0; color: var(--ink-soft); font-size: 0.92rem; }
+/* The Sort view of the nav: what it deals from is a link in its title, and Random a box. */
+.sort-from { font-style: italic; font-size: 1rem; }
+.sort-random { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.92rem; color: var(--ink-soft); cursor: pointer; }
+.sort-random input { margin: 0; accent-color: var(--ink); }
+dialog.sort-source ul { list-style: none; margin: 0; }
 .sort :where(.sort-actions, .sort-minor) button { min-height: 40px; padding: 0 0.9rem; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-raised); }
 .sort :where(.sort-actions, .sort-minor) button:disabled { opacity: 0.45; cursor: default; }
 .sort :where(.sort-actions, .sort-minor) button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); flex: none; }

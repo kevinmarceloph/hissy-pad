@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, takeCaptured, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
+import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdSortMix, sortMixing, setSortScope, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, takeCaptured, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -126,6 +126,16 @@ function Shell() {
     shown.current = next
     setViewState(next)
   }
+  // The nav's Sort (Kevin, 2026-12-31): the Sort view, dealing what the device has it set to.
+  // A press while it is up leaves the cards as they are. Each deal is another Sort screen.
+  const [deal, setDeal] = useState(0)
+  const sortView = () => {
+    if (shown.current === 'sort' && sortMixing()) return
+    stopEditing()
+    clearSelection()
+    cmdSortMix()
+    setDeal((n) => n + 1)
+  }
   // The nav's Pads: back to whichever screen the mode was on, and from a pad to the list.
   const showPads = () => {
     if (shown.current !== 'pad') return setView('pad', true)
@@ -149,7 +159,7 @@ function Shell() {
     if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'settings') return { to: v }
     if (v === 'sort') {
       const scope = sortRootScope()
-      return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
+      return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'mix' ? { to: 'sort', mix: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
     }
     if (paged.current && listed.current) return { to: 'pads' }
     return archiveShown(s) ? { to: 'archive' } : everythingShown(s) ? { to: 'all' } : { to: 'pad', pad: s.padId }
@@ -245,6 +255,9 @@ function Shell() {
         setListing(false)
         return mode(home())
       case 'sort':
+        if (place.mix) return sortView()
+        // From the Sort view to a pad's or a tab's Sort (Back): another screen of cards.
+        if (now === 'sort' && sortMixing()) { setSortScope({ kind: 'pad' }); setDeal((n) => n + 1) }
         if (place.day) return cmdSortBegin({ kind: 'day' })
         if (place.all) return cmdSortBegin({ kind: 'everything' })
         if (place.pad !== undefined && !pad(place.pad)) {
@@ -438,7 +451,7 @@ function Shell() {
   }
   // Going places by keyboard (the keyboard plan, phase 8), with no caret in a line and
   // nothing open: N is the new item's card; G and then a letter goes to a screen (H Hours,
-  // T Today, U Future, R Remind, F Focus, B Timeblock, D the Diary, P Pads, I the Inbox, A the Archive, a comma
+  // T Today, U Future, R Remind, F Focus, B Timeblock, D the Diary, S the Sort view, P Pads, I the Inbox, A the Archive, a comma
   // Settings); Shift+S is Sort for what is on screen; in Hours [ and ] are an hour back and
   // an hour on, and { and } a day. Caught on the way down, so the second letter of G never
   // reaches the lines' own letters.
@@ -450,7 +463,9 @@ function Shell() {
     if (load !== 'ready') return
     const now = shown.current
     // Sort has letters of its own (C, S, A), and a card open over the lines is typed in.
-    if (now === 'sort' || now === 'fresh' || creating !== null) return
+    // (The Sort view of the nav is a place like the others: G and a letter leaves it.)
+    const cards = now === 'sort'
+    if ((cards && !sortMixing()) || now === 'fresh' || creating !== null) return
     const took = () => { e.preventDefault(); e.stopPropagation() }
     const k = e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()
     if (goKey.current !== null && Date.now() - goKey.current < GO_MS) {
@@ -463,6 +478,7 @@ function Shell() {
       else if (k === 'f') { took(); leave(); setView('doing') }
       else if (k === 'b') { took(); leave(); setView('blocks') }
       else if (k === 'd') { took(); leave(); setView('diary') }
+      else if (k === 's') { took(); leave(); sortView() }
       else if (k === 'p') { took(); leave(); setView('pad', true) }
       else if (k === 'i') { took(); leave(); go('pad', () => openPad(null)) }
       else if (k === 'a') { took(); leave(); go('pad', openArchive) }
@@ -471,6 +487,7 @@ function Shell() {
     }
     goKey.current = null
     if (k === 'g') { took(); goKey.current = Date.now(); return }
+    if (cards) return
     if (k === 'n') { took(); setCreating({ depth: cmdCreateBegin() }); return }
     if (k === 'S') {
       // The heading under the cursor has a Sort of its own; else the screen's.
@@ -503,7 +520,7 @@ function Shell() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'blocks' ? <Hours screen="blocks" at={at} onAt={setAt} onPad={(pad) => go('pad', () => openPad(pad))} /> : view === 'diary' ? <Diary onLine={(id) => { if (cmdOpenHit(id) || cmdOpenArchiveHit(id)) { setListing(false); setView(home()) } else showToast('That line is not on this device.') }} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={`${padId ?? 'main'}:${deal}`} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'blocks' ? <Hours screen="blocks" at={at} onAt={setAt} onPad={(pad) => go('pad', () => openPad(pad))} /> : view === 'diary' ? <Diary onLine={(id) => { if (cmdOpenHit(id) || cmdOpenArchiveHit(id)) { setListing(false); setView(home()) } else showToast('That line is not on this device.') }} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'doing' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !focusing && !padsList && <SelectionBar />}
       {focusing && creating === null && <FocusDialog />}
@@ -557,6 +574,8 @@ function Shell() {
       <TopBar
         view={view}
         onView={setView}
+        onSort={sortView}
+        sorting={view === 'sort' && sortMixing()}
         onCreate={() => setCreating({ depth: cmdCreateBegin() })}
         onArchived={(id) => {
           // An archived line found in Search: the Archive opens in place of the pad, on the line.

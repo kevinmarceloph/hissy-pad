@@ -128,6 +128,10 @@ export type SortScope =
   | { kind: 'later'; group?: string }
   // All Items (Kevin, 2026-12-24): every pad's lines, pad after pad.
   | { kind: 'everything' }
+  // The Sort view's own deal (Kevin, 2026-12-31: "bring back the dedicated Sort view" and "a
+  // Random Sort mode"): lines of every pad or of the pads picked, in the pads' order or at
+  // random. `take` has their ids in the order they are dealt (cmdSortMix in sort.ts).
+  | { kind: 'mix'; take: readonly string[] }
   // Since 2026-12-24 (Kevin: "jump into a line with sub-items"): the lines under one card,
   // stepped into from the scope it was dealt in (`from`), which the way out goes back to.
   | { kind: 'under'; id: string; from: SortScope }

@@ -4,7 +4,7 @@ import { NAV_DEFAULT, NAV_ITEMS, formatNav, moveNav, navBig, navRest, parseNav, 
 describe('the phone nav as set', () => {
   it('is Hours, Today, + and Pads when nothing was kept, the + big', () => {
     expect(parseNav(null)).toEqual(['hours', 'today', 'new', 'pad'])
-    expect(navRest(NAV_DEFAULT)).toEqual(['blocks', 'diary'])
+    expect(navRest(NAV_DEFAULT)).toEqual(['blocks', 'diary', 'sort'])
     expect(parseNavBig(null)).toBe('new')
   })
 

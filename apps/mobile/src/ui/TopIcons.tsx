@@ -1,6 +1,7 @@
 // The top bar's icons and the mode switcher (Hours, Today, Pad). The icons are drawn with
 // plain Views: no icon font and no SVG module, so they ship in an update without a new
 // native build. Each sits in a Pressable that carries the name for VoiceOver.
+import { SortMark } from '@hissypad/ui'
 import { Pressable, StyleSheet, View, Text } from 'react-native'
 import { NAV_NAME, NAV_SAYS, type NavItem } from '@hissypad/core'
 import { serif, type Theme } from '../theme'
@@ -57,7 +58,7 @@ export function DiaryIcon({ color }: { color: string }) {
 // big button, where only the + is drawn larger.
 export function NavIcon({ item, color, big = false }: { item: NavItem; color: string; big?: boolean }) {
   if (item === 'new') return big ? <PlusIcon color={color} size={18} stroke={2} /> : <PlusIcon color={color} />
-  return item === 'pad' ? <PadIcon color={color} /> : item === 'hours' ? <HoursIcon color={color} /> : item === 'blocks' ? <BlocksIcon color={color} /> : item === 'diary' ? <DiaryIcon color={color} /> : <TodayIcon color={color} />
+  return item === 'sort' ? <SortMark color={color} /> : item === 'pad' ? <PadIcon color={color} /> : item === 'hours' ? <HoursIcon color={color} /> : item === 'blocks' ? <BlocksIcon color={color} /> : item === 'diary' ? <DiaryIcon color={color} /> : <TodayIcon color={color} />
 }
 
 // Today: the calendar page with the day marked on it.
