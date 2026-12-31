@@ -158,6 +158,7 @@ export {
   paraRuns, paraCount, diaryTotals, monthDays, readGoal, DIARY_GOAL, LOG_MARK, logText, logOf, diaryLogs, diaryLines, lineDids, paraLogs,
   paraPieces, paraWords, wordSpan, paraLines, noteLong, noteFolded, atMention, refWords, putMention, putRef, moveRefs, writeDraft, refLinks, lockDraft, reopenPara, linkPara, unlinkPara, titlePara, groupSpan, diaryText,
   type DiaryKind, type DiaryLink, type DiaryRow, type DiaryRef, type DiaryDraft, type DiaryRows, type DiaryGroup, type DiaryPiece, type DiaryWord, type DiaryRun, type DiaryRunLine, type DiaryDid, type DiaryLog, type LoggedLine,
+  DIARY_IDLE, draftIdle,
 } from './diary'
 export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'
 export * from './diarydoc'

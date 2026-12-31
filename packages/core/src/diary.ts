@@ -61,9 +61,11 @@ export interface DiaryDraft {
   // The locked paragraph that was opened again (Backspace right after Enter): locking writes
   // that row again, and it is off the page until then.
   reopened: string | null
+  // When its words last changed: a paragraph left alone for `DIARY_IDLE` is locked.
+  touched: number
 }
 
-export const EMPTY_DRAFT: DiaryDraft = { text: '', styles: {}, at: 0, about: null, title: null, refs: [], reopened: null }
+export const EMPTY_DRAFT: DiaryDraft = { text: '', styles: {}, at: 0, about: null, title: null, refs: [], reopened: null, touched: 0 }
 
 export const DIARY_TEXT_MAX = 20_000
 export const DIARY_TITLE_MAX = 120
@@ -117,7 +119,7 @@ export function cleanDraft(raw: unknown): DiaryDraft {
     ? d.refs.filter((x): x is DiaryRef => !!x && typeof x.words === 'string' && x.words !== '' && typeof x.line === 'string' && ID.test(x.line)).map((x) => ({ words: x.words, line: x.line, from: whole(x.from) ? x.from : 0 }))
     : []
   const text = d.text.slice(0, DIARY_TEXT_MAX)
-  return { text, styles: cleanStyles(d.styles, text.length), at: whole(d.at) ? d.at : 0, about: id(d.about), title: typeof d.title === 'string' ? d.title.slice(0, DIARY_TITLE_MAX) : null, refs, reopened: id(d.reopened) }
+  return { text, styles: cleanStyles(d.styles, text.length), at: whole(d.at) ? d.at : 0, about: id(d.about), title: typeof d.title === 'string' ? d.title.slice(0, DIARY_TITLE_MAX) : null, refs, reopened: id(d.reopened), touched: whole(d.touched) ? d.touched : 0 }
 }
 
 // ---- reading the diary ------------------------------------------------------------------
@@ -316,7 +318,7 @@ export function writeDraft(draft: DiaryDraft, text: string, now: number, styles?
   const said = text.slice(0, DIARY_TEXT_MAX)
   if (said === draft.text && (styles === undefined || sameStyles(styles, draft.styles))) return draft
   const next = styles !== undefined ? cleanStyles(styles, said.length) : moved(draft, said)
-  return { ...draft, text: said, styles: next, at: draft.at || (said === '' ? 0 : now), refs: said === draft.text ? draft.refs : moveRefs(draft.refs, draft.text, said) }
+  return { ...draft, text: said, styles: next, at: draft.at || (said === '' ? 0 : now), touched: now, refs: said === draft.text ? draft.refs : moveRefs(draft.refs, draft.text, said) }
 }
 const sameStyles = (a: DocStyles, b: DocStyles) => JSON.stringify(a) === JSON.stringify(b)
 // The styles after a plain change to the text: what is between what stayed made way.
@@ -352,9 +354,17 @@ export function lockDraft(draft: DiaryDraft, id: string, now: number, tidy = fal
   return { id, kind: 'para', at: draft.at || now, text: doc.text, styles: doc.styles, about: draft.about, title: draft.title, links, deletedAt: null, updatedAt: now }
 }
 
+// A paragraph with words that nobody typed in for this long is closed by itself (Kevin,
+// 2026-12-31): what was left in the box is a paragraph, not a draft that waits for ever.
+export const DIARY_IDLE = 10 * 60_000
+export function draftIdle(draft: DiaryDraft, now: number): boolean {
+  const since = draft.touched || draft.at
+  return draft.text.trim() !== '' && since > 0 && now - since >= DIARY_IDLE
+}
+
 // A locked paragraph back in the box (Backspace right after Enter).
-export function reopenPara(row: DiaryRow): DiaryDraft {
-  return { text: row.text, styles: row.styles, at: row.at, about: row.about, title: row.title, refs: row.links.map((l) => ({ words: row.text.slice(l.from, l.to), line: l.line, from: l.from })), reopened: row.id }
+export function reopenPara(row: DiaryRow, now = 0): DiaryDraft {
+  return { text: row.text, styles: row.styles, at: row.at, about: row.about, title: row.title, refs: row.links.map((l) => ({ words: row.text.slice(l.from, l.to), line: l.line, from: l.from })), reopened: row.id, touched: now }
 }
 
 // A stretch of a locked paragraph's words linked to a line. Its words stay as they are: a

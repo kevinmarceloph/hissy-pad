@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryBackend, HoursStore } from '@hissypad/core/hours';
-import { diaryLogs, diaryNotes, diaryParas, paraLogs, type NodeRow, type Rows } from '@hissypad/core';
+import { DIARY_IDLE, diaryLogs, diaryNotes, diaryParas, paraLogs, type NodeRow, type Rows } from '@hissypad/core';
 
 import { createDiaryStore } from './diary';
 import { createSyncEngine } from './engine';
@@ -31,6 +31,31 @@ describe('the diary store', () => {
     // An empty box locks nothing.
     expect(diary.getState().lock()).toBeNull();
     expect(paras()).toHaveLength(1);
+  });
+
+  it('closes a paragraph with words that was left alone, and only then', async () => {
+    const store = new HoursStore(createMemoryBackend());
+    await store.open();
+    let t = 1_000_000;
+    const diary = createDiaryStore(store, store.sync, () => t, () => 'p1', store);
+    expect(diary.getState().settle()).toBeNull();
+    diary.getState().write('A thought left');
+    t += DIARY_IDLE - 1000;
+    expect(diary.getState().settle()).toBeNull();
+    diary.getState().write('A thought left here');
+    t += DIARY_IDLE - 1000;
+    expect(diary.getState().settle()).toBeNull();
+    t += 1000;
+    expect(diary.getState().settle()).toBe('p1');
+    expect(diary.getState().draft.text).toBe('');
+    expect(diaryParas(diary.getState().rows).map((p) => p.text)).toEqual(['A thought left here']);
+    // Taken back with Backspace, it is not closed again at once.
+    expect(diary.getState().reopen()).toBe(true);
+    expect(diary.getState().settle()).toBeNull();
+    // Only spaces: nothing to close.
+    diary.getState().write('   ');
+    t += DIARY_IDLE;
+    expect(diary.getState().settle()).toBeNull();
   });
 
   it('keeps the paragraph being written on its device, through a restart, and sends it nowhere', async () => {
