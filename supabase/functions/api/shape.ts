@@ -4,10 +4,11 @@
 //
 // It reads and changes what the MCP connector does (../mcp/shape.ts: `scoped`, `change`),
 // but for a program and not a model: whole texts, whole pads, ids to follow, statuses. One
-// thing is its own: `move`, a line to another pad (Kevin, 2026-12-24, for take-five).
+// thing is its own: `move`, a line to another pad (Kevin, 2026-12-24, for take-five). And
+// since 2026-12-29 every tool of the connector can be called by its name (/v1/tools).
 import { between } from '../../../packages/core/src/rank.ts'
 import { topRank } from '../capture/shape.ts'
-import { change, INBOX, type Write } from '../mcp/shape.ts'
+import { callTool, change, INBOX, TOOLS, type Context as Tools, type Write } from '../mcp/shape.ts'
 import { FOREVER, placeOf, search, slotWords, stateOf, type Line, type State, type Table } from '../telegram/lines.ts'
 
 export const PAGE = 1000      // lines a page of a pad
@@ -133,9 +134,11 @@ export interface Context {
   add: (input: { text: string; url: string; note: string }) => Promise<Answer>  // through the capture function
   write: (w: Write) => Promise<string[] | { error: string }>
   end: () => Promise<void>                                                     // revokes the token that asks
+  tools?: Tools                                                                // what the connector's tools work with (/v1/tools)
   now?: () => string
 }
 
+const LAPSED_WORDS = 'Sync is paused: the free days are over. Subscribe in Settings > Sync.' // _shared/connect.ts's LAPSED
 const ok = (body: unknown, status = 200): Answer => ({ status, body })
 const no = (status: number, error: string): Answer => ({ status, body: { error } })
 
@@ -244,6 +247,25 @@ export async function answer(asked: Asked, ctx: Context): Promise<Answer> {
     if ('error' in c) return no(409, c.error)
     if (!c.write) return no(409, c.skipped[0]?.why ?? 'It cannot be changed from here')
     return written(c.write)
+  }
+
+  // Every tool of the MCP connector, over plain HTTP (Kevin, 2026-12-29): the same names,
+  // the same input and the same answer, for a script or an agent that does not speak MCP.
+  if (what === 'tools' && parts.length === 1) {
+    const wrong = only('GET')
+    if (wrong) return wrong
+    return ok({ tools: TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, input: t.inputSchema, writes: !t.annotations.readOnlyHint })) })
+  }
+  if (what === 'tools' && id && parts.length === 2) {
+    const wrong = only('POST')
+    if (wrong) return wrong
+    if (!ctx.tools) return no(501, 'The tools are not available here')
+    if (!TOOLS.some((t) => t.name === id)) return no(404, `No tool is named ${id}. GET /v1/tools lists them`)
+    const input = await asked.body()
+    if (typeof input !== 'object' || input === null || Array.isArray(input)) return no(400, 'Send the tool\'s input as a JSON object, {} for none')
+    const said = await callTool(id, input, ctx.tools) as Record<string, unknown> | null
+    const failed = typeof said === 'object' && said !== null && typeof said.error === 'string'
+    return failed ? no(said.error === LAPSED_WORDS ? 402 : 400, said.error as string) : ok(said)
   }
 
   return no(404, 'No such address. See docs/API.md')

@@ -1,7 +1,7 @@
 import { heldByDialog } from './giveBack'
 import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, cursorTo, cursorMode, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, heldTo, homeSaid, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, cursorTo, cursorMode, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdTick, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -149,9 +149,11 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
       e.preventDefault()
       cmdAddAfterParentOf(row.id)
     } else if (e.key === 'Enter' && e.altKey && !e.shiftKey && !mod(e)) {
-      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one.
+      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one. With
+      // the caret in the middle of the words, the ones after it go to the sub item.
       e.preventDefault()
-      cmdAddChildOf(row.id)
+      if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
+      cmdAddChildOf(row.id, selectionStart)
     } else if (e.key === 'Enter' && !e.shiftKey && !mod(e)) {
       e.preventDefault()
       if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
@@ -232,6 +234,8 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
   const badge = category && category.id !== padCategory
   // In the Archive, a line on top says the pad it was in.
   const source = usePad((s) => { const src = archiveOnScreen(s)?.sources.get(row.id); return src ? padName(s.all, src.padId) : null })
+  // A sub item given a pad that has no icon to say it (or the Inbox): the pad's name, as a chip.
+  const home = usePad((s) => (row.home ? homeSaid(s, row.id) : null))
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
   // A reminder (core/boomerang.ts): a flag on the line that says when, and once its day has
@@ -351,6 +355,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
           {laterPad !== null && <span className="slot source" title={`It is in ${laterPad}`}>{laterPad}</span>}
           {repeat && <span className="slot repeat" title={locked ? UNREAD_TITLE : row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
           {source !== null && <span className="slot source" title={`It was in ${source}`}>{source}</span>}
+          {home !== null && <span className="slot source" title={`It is of ${home}`}>{home}</span>}
           {folded && (
             <button
               type="button"

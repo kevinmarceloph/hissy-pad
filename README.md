@@ -74,7 +74,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | in a line | |
 |---|---|
 | Enter / Shift+Enter | new line / newline inside the line |
-| Alt+Enter (Option on a Mac) | new sub item under the line, after its last one |
+| Alt+Enter (Option on a Mac) | new sub item under the line, after its last one; with the caret in the middle of the words, the ones after it go to the sub item |
 | Alt+Shift+Enter | new line one level out, after the line this one is under |
 | Tab / Shift+Tab | nest / unnest |
 | Alt+Up / Alt+Down, Cmd+Shift+Up / Cmd+Shift+Down | move among siblings |

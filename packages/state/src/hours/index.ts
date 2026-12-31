@@ -12,6 +12,8 @@ import {
   type ChimeOutcome, type ChimeSleep, type DayKey, type HourSource, type HoursBackend,
 } from '@hissypad/core/hours';
 
+import { createBlockStore, type BlockStore } from './blocks';
+import { createDiaryStore, type DiaryStore } from './diary';
 import { openChimeLog, resetChimeLog } from './chime-log';
 import { createChimeStore, createStaticChimeStore, type ChimeStore } from './chime-store';
 import { createDayStore, type DayStore } from './day-store';
@@ -22,8 +24,10 @@ import { cmdSlotAdd } from './slots';
 import { formatFolded, parseFolded, slotOpenTops, slotsOpen, slotsPlanned } from '@hissypad/core';
 import { syncPaused } from '../billing';
 import { isFollower, onPeer, postPeer } from '../peers';
-import { adoptFolded, refreshDay, setFoldSaver, usePad } from '../store';
+import { adoptFolded, refreshDay, setEditWatch, setFoldSaver, usePad } from '../store';
 
+export * from './blocks';
+export * from './diary';
 export * from './chime-log';
 export * from './chime-store';
 export * from './day-store';
@@ -105,6 +109,10 @@ export interface HoursStores {
   day: DayStore;
   flags: FlagsStore;
   chimes: ChimeStore;
+  // Timeblock's hours: which pad each is given to.
+  blocks: BlockStore;
+  // The Diary's paragraphs and comments, and the paragraph being written on this device.
+  diary: DiaryStore;
   sync: HoursSyncStore;
 }
 
@@ -144,6 +152,11 @@ async function open(): Promise<HoursStores> {
       saveStart: (start) => store.putSetting(DAY_START_KEY, String(start), Date.now()),
     });
     const flags = createFlagStore(store);
+    const blocks = createBlockStore(store);
+    const diary = createDiaryStore(store, store.sync, undefined, undefined, store);
+    // What this device does to a line the diary names is logged in it.
+    setEditWatch((prev, changed) => diary.getState().watch(prev, changed));
+    await diary.getState().load();
     const platform = chimePlatform;
     const chimes = platform
       ? createChimeStore({
@@ -176,7 +189,7 @@ async function open(): Promise<HoursStores> {
       });
     });
     if (platform?.schedulesAhead) followFilled(chimes);
-    const stores: HoursStores = { store, day, flags, chimes, sync: syncStore };
+    const stores: HoursStores = { store, day, flags, chimes, blocks, diary, sync: syncStore };
     ready = stores;
     // The pad's day is Hours' day: until now it was read with a day that starts at midnight.
     refreshDay();
@@ -288,7 +301,8 @@ async function claimFor(stores: HoursStores, user: string) {
     await local.entries.markAllDirty();
     await local.flags.markAllDirty();
     await local.settings.markAllDirty();
-    for (const table of ['entries', 'flags', 'settings']) await local.setMeta(cursorKey(table), null);
+    await local.diary.markAllDirty();
+    for (const table of ['entries', 'flags', 'settings', 'diary']) await local.setMeta(cursorKey(table), null);
   }
   await local.setMeta(USER_KEY, user);
 }
@@ -304,6 +318,8 @@ async function startEngine(stores: HoursStores, remote: Remote, userId: string) 
     remote,
     onPulled: () => {
       followSettings(stores);
+      stores.blocks.getState().adopt();
+      stores.diary.getState().adopt();
       void stores.flags.getState().refresh();
       void stores.day.getState().refresh();
     },
@@ -326,6 +342,8 @@ onPeer((m) => {
       const took = stores.store.adopt(m.rows);
       if (!took.changed) return;
       followSettings(stores);
+      stores.blocks.getState().adopt();
+      stores.diary.getState().adopt();
       void stores.flags.getState().refresh();
       void stores.day.getState().refresh();
       if (took.dirty) engine?.requestSync();

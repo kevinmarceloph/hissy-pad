@@ -29,4 +29,11 @@ describe('rows adopted from another window', () => {
     const junk = [{ table: 'recurring', key: 'x', row: { updatedAt: 1 }, dirty: true }, { table: 'settings', key: 'a', row: null, dirty: true }, { table: 'settings', key: 'b', row: { value: 'no stamp' }, dirty: true }] as unknown as StoredRow[];
     expect(store.adopt(junk)).toEqual({ changed: false, dirty: false });
   });
+
+  it('a paragraph of the Diary is taken too', () => {
+    const store = new HoursStore();
+    const para = { id: 'p1', kind: 'para', at: 5, text: 'a thought', about: null, title: null, links: [], deletedAt: null, updatedAt: 30 };
+    expect(store.adopt([{ table: 'diary', key: 'p1', row: para, dirty: true }])).toEqual({ changed: true, dirty: true });
+    expect(store.listDiary().map((r) => r.text)).toEqual(['a thought']);
+  });
 });

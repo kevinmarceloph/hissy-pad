@@ -106,6 +106,23 @@ describe('telegram: the tools', () => {
     expect(search(mine, { query: 'rethink' }).lines[0]).toMatchObject({ pad: 'IGS', category: 'IGS' })
   })
 
+  it('a sub item given a pad of its own is of that pad, whatever line it is under', () => {
+    const row = (id: string, parent_id: string | null, text: string, more: Partial<Line> = {}): Line => ({ id, parent_id, rank: id, text, done: false, deleted_at: null, ...more })
+    const mine = table([
+      row('p', null, 'IGS', { pad: true, icon: '🥪', color: 'brown' }),
+      row('b', 'p', 'Rethink the intake'),
+      row('b1', 'b', 'Ask about my own leave', { home: 'inbox' }),
+      row('q', null, 'Home', { pad: true, icon: '🏠' }),
+      row('e', null, 'Fix the shelf'),
+      row('e1', 'e', 'Buy screws', { home: 'q' }),
+      row('e2', 'e1', 'The long ones'),
+      row('e3', 'e', 'Of a pad that is gone', { home: 'nowhere' }),
+      row('f', 'p', 'At the top level a home is none', { home: 'q' }),
+    ])
+    const of = (id: string) => categoryOf(mine, mine.byId.get(id)!)
+    expect([of('b'), of('b1'), of('e'), of('e1'), of('e2'), of('e3'), of('f')]).toEqual(['IGS', '', '', 'Home', 'Home', '', 'IGS'])
+  })
+
   it('searches archived lines unless told not to', () => {
     expect(search(t, { query: 'internet plans' }).lines[0]).toMatchObject({ archived: true, state: 'done' })
     expect(texts(search(t, { query: 'internet plans', include_archived: false }))).toEqual([])

@@ -1,5 +1,5 @@
 // Offline-first sync, per row, last write wins. HissyPad's engine, over the four hours
-// tables and the settings.
+// tables and the settings, and the Diary's rows (2026-12-29).
 //
 //   push: every dirty local row is upserted; the server keeps the newer updatedAt
 //   pull: everything whose server-side synced_at is past our cursor, merged by updatedAt
@@ -10,6 +10,7 @@
 // says when something from the server landed. Pure TypeScript, no Supabase in here.
 import type { Entry } from '@hissypad/core/hours';
 import type { Flag } from '@hissypad/core/hours';
+import type { DiaryRow } from '@hissypad/core';
 import type { Setting, SyncLocal, SyncTable } from '@hissypad/core/hours';
 
 export type Pulled<Row> = { row: Row; syncedAt: string }; // syncedAt: server time, ISO
@@ -24,6 +25,7 @@ export interface Remote {
   settings: RemoteTable<Setting>;
   entries: RemoteTable<Entry>;
   flags: RemoteTable<Flag>;
+  diary: RemoteTable<DiaryRow>;
   // Realtime: calls `nudge` whenever the server says something changed. Returns unsubscribe.
   subscribe(nudge: () => void): () => void;
 }
@@ -73,9 +75,10 @@ export const cursorKey = (table: string) => `sync.cursor.${table}`;
 // 3: 2026-11-24, categories got an icon: a device on the older code pulled them without it.
 // 4: 2026-11-24, hours got a state (open, doing, done): a device on the older code pulled them without it.
 // 5: 2026-12-19, an hour can be lost: a device on the older code pulled the rows without it.
-export const PULL_EPOCH = '5';
+// 6: 2026-12-29, a diary's paragraph got styles: a device on the older code pulled the rows without them.
+export const PULL_EPOCH = '6';
 const EPOCH_KEY = 'sync.epoch';
-const TABLES = ['settings', 'flags', 'entries'];
+const TABLES = ['settings', 'flags', 'entries', 'diary'];
 
 type Table<Row> = { name: string; local: SyncTable<Row>; remote: RemoteTable<Row> };
 
@@ -104,7 +107,8 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
   const pending = async () =>
     (await o.local.settings.dirty()).length +
     (await o.local.flags.dirty()).length +
-    (await o.local.entries.dirty()).length;
+    (await o.local.entries.dirty()).length +
+    (await o.local.diary.dirty()).length;
 
   async function push<Row>(table: Table<Row>): Promise<void> {
     const rows = await table.local.dirty();
@@ -138,6 +142,7 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
     const settings: Table<Setting> = { name: 'settings', local: o.local.settings, remote: o.remote.settings };
     const flags: Table<Flag> = { name: 'flags', local: o.local.flags, remote: o.remote.flags };
     const entries: Table<Entry> = { name: 'entries', local: o.local.entries, remote: o.remote.entries };
+    const diary: Table<DiaryRow> = { name: 'diary', local: o.local.diary, remote: o.remote.diary };
     emit({ state: 'syncing', pending: await pending() });
     try {
       // A push that fails (one row the server will not take is enough) must not keep this
@@ -149,11 +154,13 @@ export function createSyncEngine(o: SyncEngineOptions): SyncEngine {
         await attempt(push(settings));
         await attempt(push(flags));
         await attempt(push(entries));
+        await attempt(push(diary));
       }
       const asked = whole;
       const repull = asked || (await o.local.getMeta(EPOCH_KEY)) !== PULL_EPOCH;
       if (repull) for (const name of TABLES) await o.local.setMeta(cursorKey(name), null);
-      const landed = (await pull(settings)) + (await pull(flags)) + (await pull(entries));
+      // The Diary last: a server from before its table refuses it, and the hours are read by then.
+      const landed = (await pull(settings)) + (await pull(flags)) + (await pull(entries)) + (await pull(diary));
       // Only once every table has been read through: a pull that failed half way starts over.
       if (repull) await o.local.setMeta(EPOCH_KEY, PULL_EPOCH);
       if (asked) whole = false;

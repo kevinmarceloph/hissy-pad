@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(72);
+select plan(80);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -205,6 +205,22 @@ select is((select slot || ' ' || slot_rank from public.nodes where id = 'aaaaaaa
 select is((select checkbox from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'checkbox defaults to false');
 update public.nodes set checkbox = true, updated_at = '2026-12-23T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select checkbox from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'checkbox round-trips');
+
+-- pad_type (2026-12-27): a pad is a Project (null), a List or a Habit. Only a pad row has one.
+select is((select pad_type from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'pad_type defaults to null');
+update public.nodes set pad = true, pad_type = 'habit', updated_at = '2026-12-27T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select pad_type from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'habit', 'a pad keeps its type');
+update public.nodes set pad = false, updated_at = '2026-12-27T01:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select pad_type from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'a row that is no pad has no type');
+select throws_ok($$update public.nodes set pad = true, pad_type = 'a type far too long to be one', updated_at = '2026-12-27T02:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001'$$, '23514', null, 'a type is a short word');
+
+-- home (2026-12-27): a sub item's own pad, the id of a pad's or a sub-pad's row or 'inbox'. A pad row has none.
+select is((select home from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'home defaults to null');
+update public.nodes set pad = false, home = 'inbox', updated_at = '2026-12-27T03:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select home from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'inbox', 'a line keeps its home');
+update public.nodes set pad = true, updated_at = '2026-12-27T04:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select home from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'a pad has no home');
+select throws_ok($$update public.nodes set pad = false, home = 'something far too long to be the id of a row', updated_at = '2026-12-27T05:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001'$$, '23514', null, 'a home is an id or a short word');
 
 select * from finish();
 rollback;

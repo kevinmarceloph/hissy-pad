@@ -192,7 +192,7 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     delete (window as unknown as { webkit?: unknown }).webkit
   })
 
-  it("has the current task's card over Hours: the hour's first line left to do, crossed out from there", async () => {
+  it("has the current task's card over Hours: the hour's first line left to do, marked doing and then crossed out from there", async () => {
     const user = userEvent.setup()
     await mount('a\nb\nc')
     const card = () => within(screen.getByRole('region', { name: 'Current task' }))
@@ -206,8 +206,14 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     // It comes before Hours in the sidebar.
     const hours = screen.getByRole('button', { name: 'Hours' })
     expect(screen.getByRole('region', { name: 'Current task' }).compareDocumentPosition(hours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // A first click marks it as being done, and it stays the card's line.
+    await user.click(card().getByRole('button', { name: 'Mark as doing: b' }))
+    expect(usePad.getState().all[idOf(all, 'b')]).toMatchObject({ doing: true, done: false })
+    expect(card().getByText(/· doing$/)).toBeTruthy()
+    expect(card().getByText('+1 more this hour')).toBeTruthy()
+    // A second crosses it out, and the next one takes its place.
     await user.click(card().getByRole('button', { name: 'Mark as done: b' }))
-    expect(usePad.getState().all[idOf(all, 'b')]!.done).toBe(true)
+    expect(usePad.getState().all[idOf(all, 'b')]).toMatchObject({ doing: false, done: true })
     expect(card().getByText('c')).toBeTruthy()
     expect(card().queryByText(/more this hour/)).toBeNull()
     // The rest of the card opens Hours.
@@ -233,6 +239,34 @@ describe('the Mac app: a sidebar in place of the top bar', () => {
     fireEvent.keyDown(window, { key: '\\', metaKey: true })
     expect(screen.getByRole('button', { name: 'Hide the sidebar' })).toBeTruthy()
     expect(useDeskSide.getState().closed).toBe(false)
+  })
+
+  it('goes to another pad from the rail: the list of pads is the page, and a pad has the way back', async () => {
+    const user = userEvent.setup()
+    await mount('a')
+    act(() => { cmdNewPad('Work') })
+    act(() => { openPad(null) })
+    await user.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+    // Folding the sidebar leaves the pad up.
+    expect(screen.getByRole('heading', { name: 'Inbox' })).toBeTruthy()
+    expect(screen.getByRole('tree')).toBeTruthy()
+    // The pad's first row has All pads, and so has the rail's Pads.
+    await user.click(screen.getByRole('button', { name: 'All pads' }))
+    expect(screen.getByRole('heading', { name: 'Pads' })).toBeTruthy()
+    expect(screen.queryByRole('tree')).toBeNull()
+    expect(location.hash).toBe('#pads')
+    expect(screen.queryByRole('button', { name: /^Archive \d+ completed/ })).toBeNull()
+    await user.click(pads().getByRole('button', { name: /Work/ }))
+    expect(await screen.findByRole('heading', { name: 'Work' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Pads' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Pads' }))
+    await user.click(pads().getByRole('button', { name: /Inbox/ }))
+    expect(await screen.findByRole('heading', { name: 'Inbox' })).toBeTruthy()
+    // With the sidebar open again its list is the one list, and the pad stays.
+    await user.click(screen.getByRole('button', { name: 'Pads' }))
+    await user.click(screen.getByRole('button', { name: 'Show the sidebar' }))
+    expect(screen.getByRole('tree')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'All pads' })).toBeNull()
   })
 
   it('makes the sidebar wider and narrower from its edge, within limits', async () => {

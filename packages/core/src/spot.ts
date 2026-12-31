@@ -5,13 +5,16 @@
 //
 //   #hours                    the hour the clock is in
 //   #hours/2026-12-13T14      one hour of one day (the calendar's, as a slot says it)
+//   #timeblock                the day as blocks of hours, each given to a pad (the code's `blocks`)
+//   #diary                    the Diary: free writing, a paragraph at a time
 //   #today  #future  #remind  the day, and Later's two halves
 //   #pads                     the list of pads
 //   #pad/inbox  #pad/<id>     a pad (#pad alone: the one this device had open)
 //   #line/<id>                a line, wherever it lives now: its pad, Today or the Archive
 //   #archive                  the Archive
 //   #all                      All Items: every pad's lines, pad after pad
-//   #sort/inbox  #sort/<id>   Sort over a pad (#sort alone: the open pad; #sort/today: today's lines; #sort/all: every pad's)
+//   #sort/inbox  #sort/<id>   Sort over a pad (#sort alone: the open pad; #sort/today: today's lines; #sort/all: every pad's;
+//                             #sort/mix: the Sort view of the nav, dealing what the device has it set to)
 //   #search                   Search, over whatever was open
 //   #focus/<id>,<id>          those lines alone on the screen, each with what is under it
 //   #focus                    the Focus view: every line that is being done
@@ -26,15 +29,16 @@
 // `pad`: null is the Inbox, undefined the pad the device had open.
 export type Spot =
   | { to: 'hours'; at: { day: string; hour: number } | null }
-  | { to: 'today' | 'future' | 'remind' | 'pads' | 'archive' | 'all' | 'deleted' | 'settings' | 'search' | 'doing' }
+  | { to: 'today' | 'future' | 'remind' | 'pads' | 'archive' | 'all' | 'deleted' | 'settings' | 'search' | 'doing' | 'blocks' | 'diary' }
   | { to: 'pad'; pad?: string | null }
   | { to: 'line'; id: string }
-  | { to: 'sort'; pad?: string | null; day?: boolean; all?: boolean }
+  | { to: 'sort'; pad?: string | null; day?: boolean; all?: boolean; mix?: boolean }
   | { to: 'focus'; ids: string[] }
 
 export const INBOX_WORD = 'inbox'
 const TODAY_WORD = 'today'
 const ALL_WORD = 'all'
+const MIX_WORD = 'mix'
 // A row's id: a UUID, or whatever a test or an old build made. Nothing an address would break on.
 const ID = /^[\w-]{1,64}$/
 // The most lines an address focuses on: past that it says none, and the app stays where it is.
@@ -52,6 +56,8 @@ const PLAIN: Record<string, Spot> = {
   deleted: { to: 'deleted' },
   settings: { to: 'settings' },
   search: { to: 'search' },
+  timeblock: { to: 'blocks' },
+  diary: { to: 'diary' },
 }
 
 function realDay(day: string): boolean {
@@ -86,6 +92,7 @@ export function parseSpot(hash: string): Spot | null {
     if (rest === undefined) return { to: 'sort' }
     if (rest === TODAY_WORD) return { to: 'sort', day: true }
     if (rest === ALL_WORD) return { to: 'sort', all: true }
+    if (rest === MIX_WORD) return { to: 'sort', mix: true }
     const pad = padOf(rest)
     return pad === undefined ? { to: 'sort' } : { to: 'sort', pad }
   }
@@ -107,7 +114,8 @@ export function spotHash(place: Spot): string {
   if (place.to === 'line') return `#line/${place.id}`
   if (place.to === 'focus') return `#focus/${place.ids.join(',')}`
   if (place.to === 'doing') return '#focus'
-  if (place.to === 'sort') return place.day ? `#sort/${TODAY_WORD}` : place.all ? `#sort/${ALL_WORD}` : place.pad === undefined ? '#sort' : `#sort/${place.pad ?? INBOX_WORD}`
+  if (place.to === 'blocks') return '#timeblock'
+  if (place.to === 'sort') return place.day ? `#sort/${TODAY_WORD}` : place.all ? `#sort/${ALL_WORD}` : place.mix ? `#sort/${MIX_WORD}` : place.pad === undefined ? '#sort' : `#sort/${place.pad ?? INBOX_WORD}`
   return `#${place.to}`
 }
 

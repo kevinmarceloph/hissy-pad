@@ -1,6 +1,6 @@
 # The HissyPad API
 
-A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen, archive or move a line. It cannot change a line's words or delete it through this API; the same token, used as an MCP connector, can also cancel a line, put it under another line and change its words, which is why the connect page says so.
+A site or a script can read the pads a person picks for it, add a line to their Inbox, and cross out, reopen, archive or move a line. Since 2026-12-29 it can also call every tool of the MCP connector by name (see "Every tool"), which is all a person can do to their lines but delete one: the connect page says so.
 
 JSON in, JSON out, over HTTPS. Any origin may call it. There are no cookies.
 
@@ -79,6 +79,26 @@ The person can end a connection at any time in Settings > Connect an AI, where a
 - `recurring` marks the template of a recurring item. It cannot be changed from here; the lines it makes can.
 
 The words are the person's own, and some were captured from web pages. Draw them as text, never as HTML.
+
+## Every tool
+
+The MCP connector's tools can be called over plain HTTP, with the same token. This is the whole of what a connection can do: give a line a day, an hour or a reminder, bring one back from the Archive, change its words or type, pin it, put lines in order, add an outline of many lines in one call, and, for a connection to every pad, make or change a pad, declare an hour lost and give hours to a pad (Timeblock).
+
+| Request | Answer |
+|---|---|
+| `GET /v1/tools` | `{ tools: [{ name, title, description, input, writes }] }`. `input` is a JSON Schema |
+| `POST /v1/tools/{name}` | the tool's input as the body (`{}` for none). The tool's own answer, as JSON |
+
+```sh
+curl -X POST -H "Authorization: Bearer hp_..." -H "Content-Type: application/json" \
+  -d '{"outline": "# Waiting for replies\n- Acme, emailed the recruiter", "pad": "Job hunt"}' \
+  https://<project>.supabase.co/functions/v1/api/v1/tools/add_lines
+```
+
+- A tool that refuses answers 400 with `{ "error": "a sentence" }` (402 when sync is paused). A call that changed some lines and not others is a 200: `skipped` lists each line left alone and why.
+- A pad is named by its name here, as a person says it, not by its id.
+- A connection that names its pads changes lines and nothing else: `create_pad`, `update_pad`, `mark_hour_lost` and `set_block` need a connection to every pad.
+- The tools are: `list_pads`, `read_pad`, `search_lines`, `get_line`, `list_lines`, `lines_on_day`, `read_day_hours`, `add_line`, `add_lines`, `mark_done`, `mark_doing`, `mark_cancelled`, `archive_lines`, `restore_lines`, `move_lines`, `pin_lines`, `edit_line`, `set_line_type`, `schedule_lines`, `remind_lines`, `repeat_lines` (since 2026-12-29, later the same day: a line made a recurring item, its rule changed, or stopped), `create_pad`, `update_pad`, `mark_hour_lost`, `set_block`. New ones are added; none is renamed.
 
 ## When it says no
 

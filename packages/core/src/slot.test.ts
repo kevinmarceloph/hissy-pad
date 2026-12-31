@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPEAT_DAY, nightKey, nightSlot, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotHolds, slotCounts, slotsOpen, slotsUndone, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
+import { REPEAT_DAY, nightKey, nightSlot, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotHolds, slotCounts, slotsOpen, slotsPlanned, slotsUndone, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
 import type { NodeRow, Rows } from './types'
 import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
@@ -11,7 +11,7 @@ import { hourCard } from './slot'
 
 const row = (id: string, slot: string | null, done = false): NodeRow => ({
   id, parentId: null, rank: id, text: id, done, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, checkbox: false, pad: false,
-  slot, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-11-24T00:00:00.000Z', deletedAt: null, trashed: false,
+  slot, pinned: false, countHidden: false, icon: null, color: null, hidden: false, padType: null, home: null, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-11-24T00:00:00.000Z', deletedAt: null, trashed: false,
 })
 const table = (...rs: NodeRow[]): Rows => Object.fromEntries(rs.map((r) => [r.id, r]))
 
@@ -155,6 +155,12 @@ describe('an hour as a pad of its own', () => {
     // A line under another line of the same hour is listed under it, not counted beside it.
     expect(slotProgress(table(row('a', H), under('a1', 'a', { slot: H, done: true })), H).count).toEqual({ done: 0, open: 1 })
     expect(slotProgress(table(), H)).toEqual({ top: undefined, more: 0, count: { done: 0, open: 0 } })
+    // A cancelled line is left out: the next line is the hour's, and an hour of cancelled lines is empty.
+    const gone = (id: string): NodeRow => ({ ...row(id, H, true), cancelled: true })
+    expect(slotProgress(table(gone('a'), row('b', H)), H)).toMatchObject({ top: { id: 'b' }, more: 0, count: { done: 0, open: 1 } })
+    expect(slotProgress(table(gone('a')), H)).toEqual({ top: undefined, more: 0, count: { done: 0, open: 0 } })
+    expect(slotsPlanned(table(gone('a'))).has(H)).toBe(false)
+    expect(slotsPlanned(table(row('a', H, true))).has(H)).toBe(true)
   })
 })
 

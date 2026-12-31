@@ -39,7 +39,7 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   paste: <Icon d="M7.5 4H5.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-2M7.5 10h5M7.5 13.5h5"><rect x="7.5" y="2.5" width="5" height="3" rx="0.5" /></Icon>,
   // An arrow up out of a box: send it out (Share).
   share: <Icon d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5M6.5 9.5h-2a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-2" />,
-  // An arrow into a tray: put it somewhere. Also the Sort mode.
+  // An arrow into a tray: the Inbox, and Move to… for lines of the Inbox or of several pads.
   move: <Icon d="M3 11v4.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V11M10 3v9M6.5 8.5L10 12l3.5-3.5" />,
   // A box with a lid: put it away (the Archive).
   archive: <Icon d="M3 4.5h14v3H3zM4.5 7.5v8a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-8M8 10.5h4" />,
@@ -61,6 +61,10 @@ export function LineIcon({ icon }: { icon: LineIconId }) {
 export const PadIcon = () => <Icon d="M7.5 5h9M7.5 10h9M7.5 15h9M3.5 5h.01M3.5 10h.01M3.5 15h.01" />
 // Hours: a clock.
 export const HoursIcon = () => <LineIcon icon="hour" />
+// Timeblock: the day as blocks, a long one over a short one.
+export const BlocksIcon = () => <Icon><rect x="4" y="3" width="12" height="8" rx="1.5" /><rect x="4" y="13.5" width="12" height="3.5" rx="1.5" /></Icon>
+// The Diary: a pen's nib over the line it writes.
+export const DiaryIcon = () => <Icon d="M4 16.5h12M6 13.2l.6-2.9 6.6-6.6a1.4 1.4 0 0 1 2 0l.3.3a1.4 1.4 0 0 1 0 2l-6.6 6.6-2.9.6z" />
 // Today: a calendar page with the day marked on it.
 export const TodayIcon = () => <Icon d="M3.5 8h13M7 2.5v3M13 2.5v3"><rect x="3.5" y="4" width="13" height="12.5" rx="1.5" /><circle cx="10" cy="12.2" r="1.7" fill="currentColor" stroke="none" /></Icon>
 // Focus: a dot in a ring, the mark of a line that is being done.

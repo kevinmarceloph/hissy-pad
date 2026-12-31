@@ -67,6 +67,7 @@ export { hourCard, type CardPlace } from './slot'
 export { ARCHIVE_GAP_MS, archiveBatches, archiveSource, batchSubtree, unarchiveTo, scopeArchive, unscopeArchive, type ArchiveView, type ArchivedRow } from './archive'
 export { slotKey, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotsPlanned, slotCounts, slotsOpen, slotsUndone, slotDoneExtra, slotDoneElsewhere, slotDoneIn, slotLines, slotTops, slotProgress, slotCurrent, slotOpenTops, slotArchived, slotLeftovers, slotShown, lineOrder, scopeSlot, keepSlotView, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView, type When } from './slot'
 export { canHaveLook, hasLook, lookOfRow, lookRow, lookKey, padLooks, setLook, setHidden, moveByEmoji, type PadLook } from './padlook'
+export { HOME_INBOX, isSubItem, homeRow, homePlace, setHome, settleHomes } from './home'
 export {
   type PadId,
   type Side,
@@ -104,7 +105,9 @@ export {
   isLegacyName,
   isLegacyPad,
   scopeNode,
+  setPadType,
 } from './pads'
+export { PAD_TYPES, PAD_TYPE_TITLE, PAD_TYPE_NAME, isPadType, padTypeOf, byPadType, padTypeGroups, type PadType } from './padtype'
 export { settlePins, togglePinned, pinDivider } from './pins'
 export { scopeFocus, unscopeFocus, focusRoots, doingRoots, focusTrail, focusAfter, focusCards, type FocusView } from './focus'
 export { FOREVER, NOW, isBoomeranged, isAway, isBack, laterGroup, laterOrder, laterRankFor, boomerang, clearLater, hideAway, boomerangGroups, dayStartAt, clearFresh, dueLabel, dueHeads, type BoomerangGroup } from './boomerang'
@@ -145,7 +148,17 @@ export {
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
 export { SITE, OLD_HOSTS, movedUrl } from './site'
+export { NAV_ITEMS, NAV_NAME, NAV_SAYS, NAV_DEFAULT, parseNav, formatNav, toggleNav, navRest, navSides, type NavItem } from './nav'
 export { buildLines, checkWords, siteIsNewer, type BuildCheck, type BuildInfo } from './build'
 export { DATA_VERSION, DATA_HEADER, dataSaid, dataHeaders, versionBefore, readFloor, blockFor, blockSaid, type Floor, type FloorPlatform, type ClientBuild, type Block } from './version'
 export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
+export { BLOCK_KEY, BLOCK_INBOX, blockKey, readBlock, blockMap, blockPad, blockPlace, blockKnown, dayBlocks, blockPreview, blockSpan, type BlockMap, type BlockSlot, type TimeBlock, type BlockPreview } from './timeblock'
+export {
+  EMPTY_DRAFT, DIARY_TEXT_MAX, DIARY_TITLE_MAX, NOTE_FOLD_CHARS, NOTE_FOLD_LINES, MENTION_MAX, cleanLinks, cleanDiaryRow, cleanDraft, diaryParas, diaryNotes, diaryAnswers, diaryGroups, runningTitle, gist as diaryGist,
+  paraRuns, paraCount, diaryTotals, monthDays, readGoal, DIARY_GOAL, LOG_MARK, logText, logOf, diaryLogs, diaryLines, lineDids, paraLogs,
+  paraPieces, paraWords, wordSpan, paraLines, noteLong, noteFolded, atMention, refWords, putMention, putRef, moveRefs, writeDraft, refLinks, lockDraft, reopenPara, linkPara, unlinkPara, titlePara, groupSpan, diaryText,
+  type DiaryKind, type DiaryLink, type DiaryRow, type DiaryRef, type DiaryDraft, type DiaryRows, type DiaryGroup, type DiaryPiece, type DiaryWord, type DiaryRun, type DiaryRunLine, type DiaryDid, type DiaryLog, type LoggedLine,
+  DIARY_IDLE, draftIdle,
+} from './diary'
 export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'
+export * from './diarydoc'

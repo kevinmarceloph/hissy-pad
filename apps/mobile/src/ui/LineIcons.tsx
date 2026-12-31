@@ -127,7 +127,7 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
         </>
       )
       break
-    // An arrow into a tray: put it somewhere. Also the Sort mode.
+    // An arrow into a tray: the Inbox, and Move to… for lines of the Inbox or of several pads.
     case 'move':
       body = (
         <>

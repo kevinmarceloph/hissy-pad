@@ -9,10 +9,11 @@
 import { useMemo } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { askText, menu } from './Menu'
-import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
+import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padMoves, padSections, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type PadItem } from '@hissypad/state'
 import { categoryPrefix, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge, SortMark } from '@hissypad/ui'
 import { COLORS } from '@hissypad/core/hours'
+import { PAD_TYPES, PAD_TYPE_NAME, padTypeOf } from '@hissypad/core'
 import { serif, type Theme } from '../theme'
 import { AllItemsIcon, AllPadsIcon, Brand, PlusIcon } from './TopIcons'
 import { LineIcon } from './LineIcons'
@@ -22,7 +23,13 @@ function ask(title: string, message: string | undefined, initial: string, onName
   askText(title, message, initial, onName)
 }
 
-const newPad = () => ask('New pad', 'A name for it', '', (n) => cmdNewPad(n))
+// A new pad is asked its type first (Kevin, 2026-12-27: a Project, a List or a Habit, which
+// the list is grouped by), then its name.
+const newPad = () =>
+  menu('New pad', 'The list of pads is grouped by type.', [
+    ...PAD_TYPES.map((t) => ({ text: PAD_TYPE_NAME[t], onPress: () => ask(`New ${PAD_TYPE_NAME[t].toLowerCase()}`, 'A name for it', '', (n) => cmdNewPad(n, t)) })),
+    { text: 'Cancel', style: 'cancel' as const },
+  ])
 
 // The pads of the list, which of them is open, and a pad's menu.
 function usePads() {
@@ -62,10 +69,19 @@ function usePads() {
   function manage(id: string, name: string) {
     const lines = padTopLines(all, id)
     const i = pads.findIndex((p) => p.id === id)
-    const first = pads.findIndex((p) => !p.fixed && p.id !== null)
+    // A pad moves among the pads of its type: the list is grouped by it.
+    const can = padMoves(pads, id)
+    const type = padTypeOf(all[id])
     menu(name, undefined, [
-      ...(i > first ? [{ text: '↑ Move up', onPress: () => void cmdMovePad(id, -1) }] : []),
-      ...(i >= 0 && i < pads.length - 1 ? [{ text: 'Move down ↓', onPress: () => void cmdMovePad(id, 1) }] : []),
+      ...(can.up ? [{ text: '↑ Move up', onPress: () => void cmdMovePad(id, -1) }] : []),
+      ...(can.down ? [{ text: 'Move down ↓', onPress: () => void cmdMovePad(id, 1) }] : []),
+      {
+        text: `Type: ${PAD_TYPE_NAME[type]}  Change…`,
+        onPress: () => menu(`Type of “${name}”`, 'The list of pads is grouped by type.', [
+          ...PAD_TYPES.map((t) => ({ text: `${PAD_TYPE_NAME[t]}${t === type ? ' ✓' : ''}`, onPress: () => cmdSetPadType(id, t) })),
+          { text: 'Cancel', style: 'cancel' as const },
+        ]),
+      },
       { text: 'Rename…', onPress: () => ask('Rename pad', undefined, name, (n) => cmdRenamePad(id, n)) },
       // The pad's own icon and color (the pad is the category, 2026-12-09), and its sub-pads'.
       { text: 'Icon and color…', onPress: () => look(id, name) },
@@ -111,9 +127,8 @@ export function PadList({ theme, onOpen }: { theme: Theme; onOpen: () => void })
   const { all, pads, hiddenShown, manage } = usePads()
   const hidden = hiddenPadCount(all)
   const go = (open: () => void) => { open(); onOpen() }
-  return (
-    <ScrollView style={s.list} contentContainerStyle={s.listInner} keyboardShouldPersistTaps="handled">
-      {pads.map((p) => {
+  const grouped = padSections(pads)
+  const padRow = (p: PadItem) => {
         const marks = p.subs.some((sp) => sp.category)
         return (
           <View key={padKey(p)}>
@@ -152,7 +167,18 @@ export function PadList({ theme, onOpen }: { theme: Theme; onOpen: () => void })
             )}
           </View>
         )
-      })}
+  }
+  return (
+    <ScrollView style={s.list} contentContainerStyle={s.listInner} keyboardShouldPersistTaps="handled">
+      {/* The Inbox, then the pads under their types' headings: Projects, Lists, Habits
+          (Kevin, 2026-12-27). A type with no pad in the list has no heading. */}
+      {grouped.fixed.map(padRow)}
+      {grouped.sections.map((g) => (
+        <View key={g.type}>
+          <Text accessibilityRole="header" style={[s.type, { color: theme.inkMute }]}>{g.title}</Text>
+          {g.pads.map(padRow)}
+        </View>
+      ))}
       {hidden > 0 && (
         <Pressable accessibilityRole="button" accessibilityState={{ selected: hiddenShown }} onPress={() => setHiddenPadsShown(!hiddenShown)} style={({ pressed }) => [s.item, pressed && { backgroundColor: theme.paperRaised }]}>
           <View style={s.glyph} />
@@ -233,6 +259,8 @@ const s = StyleSheet.create({
   glyph: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   name: { flex: 1, fontFamily: serif, fontSize: 18 },
   count: { fontFamily: serif, fontSize: 14, fontVariant: ['tabular-nums'] },
+  // A type's heading over its pads: small and quiet, with air above it.
+  type: { fontFamily: serif, fontSize: 14, fontStyle: 'italic', paddingHorizontal: 12, paddingTop: 14, paddingBottom: 4 },
   subs: { marginLeft: 24, paddingLeft: 6, marginBottom: 4, borderLeftWidth: StyleSheet.hairlineWidth * 2 },
   sub: { minHeight: 40 },
   subName: { fontSize: 16 },

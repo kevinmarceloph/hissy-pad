@@ -2,7 +2,7 @@
 // session exists; then every local change, realtime event, reconnect or tab focus asks the
 // engine to sync.
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import { createSyncEngine, CURSOR_KEY, normalizeRow, sameRow, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
+import { createSyncEngine, CURSOR_KEY, fromWire, normalizeRow, sameRow, type WireNode, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
 import { createSupabaseRemote } from './remote'
 import { clock, forgetSeed, getLocalStore, persist, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, unlooped, usePad } from './store'
 import { log, rowBrief } from './log'
@@ -190,6 +190,59 @@ onPeer((m) => {
     default:
   }
 })
+
+// A captured line as the capture function answered with it (`rows`: the line and its note,
+// as the server stored them), put in this device's table as the pull would put it: a clean
+// row of the server's, with no sync waited for (Kevin, 2026-12-27: the Chrome extension's
+// card waited for the update check, the floor and a pull). The pull that follows finds the
+// same rows and takes nothing. Only on a device that has read this account whole, and only
+// plain lines whose place is here already; anything else answers false and is left to the
+// pull (whenLineHere). True: the rows are here.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CAPTURED_MAX = 4
+function capturedLine(w: unknown): w is WireNode & { user_id: string } {
+  if (typeof w !== 'object' || w === null) return false
+  const r = w as Record<string, unknown>
+  return typeof r.id === 'string' && UUID.test(r.id) && typeof r.user_id === 'string' && UUID.test(r.user_id)
+    && (r.parent_id === null || typeof r.parent_id === 'string') && typeof r.rank === 'string' && typeof r.text === 'string'
+    && typeof r.updated_at === 'string' && !Number.isNaN(Date.parse(r.updated_at)) && r.deleted_at === null
+    && r.pad !== true && !r.repeat_plan && !r.repeat_rule && !r.repeat && !r.origin
+}
+function padLoaded(ms = 10_000): Promise<boolean> {
+  if (usePad.getState().load === 'ready') return Promise.resolve(true)
+  return new Promise((done) => {
+    const end = (ok: boolean) => { clearTimeout(timer); off(); done(ok) }
+    const off = usePad.subscribe((st) => { if (st.load !== 'loading') end(st.load === 'ready') })
+    const timer = setTimeout(() => end(false), ms)
+  })
+}
+export async function takeCaptured(wire: unknown): Promise<boolean> {
+  if (!Array.isArray(wire) || wire.length === 0 || wire.length > CAPTURED_MAX || !wire.every(capturedLine)) return false
+  try {
+    // The app may still be reading its rows (the capture page starts it as it sends).
+    if (!(await padLoaded())) return false
+    const local = getLocalStore()
+    const user = wire[0]!.user_id
+    // The table here is that account's, read whole: not a device on its way in, nor one
+    // that holds another account or none.
+    if (wire.some((w) => w.user_id !== user) || (await local.getMeta(JOINED_KEY)) !== user) return false
+    const s = usePad.getState()
+    if (s.load !== 'ready' || s.joining || blocked() || (s.session !== null && s.session.user.id !== user)) return false
+    const rows = wire.map((w) => fromWire(w).row)
+    const ids = new Set(rows.map((r) => r.id))
+    if (rows.some((r) => r.parentId !== null && !ids.has(r.parentId) && !(r.parentId in s.all))) return false
+    // A row here that is as new, or was edited since, stays.
+    const accepted = rows.filter((r) => { const cur = s.all[r.id]; return !cur || r.updatedAt > cur.updatedAt })
+    if (accepted.length === 0) return true
+    for (const r of accepted) clock.observe(r.updatedAt)
+    await local.upsertMany(accepted, { dirty: false })
+    await mergeRemote(accepted)
+    log('capture:taken', { n: accepted.length })
+    return true
+  } catch {
+    return false
+  }
+}
 
 // A sign-in is over once this device has read the account whole, one time (Kevin,
 // 2026-12-12: "the initial sync after login to be fully blocking: don't show anything").

@@ -8,7 +8,7 @@
 // gets it: shareTokenDue is the decision of when to get one, kept here so it can be tested.
 import { isLive, URL_RE } from '@hissypad/core'
 import { usePad } from './store'
-import { requestSync } from './sync'
+import { requestSync, takeCaptured } from './sync'
 import { cmdAddToPad, WIDGET_INBOX } from './widget'
 import { loadCaptureDefaults as loadDefaults } from './captureDefaults'
 
@@ -20,7 +20,8 @@ export interface Shared {
 
 export type CaptureOutcome = 'added' | 'duplicate' | 'local' | 'nothing'
 // How it went, and the line's id ('' when nothing was added): the row is here already when
-// it was added here, and on its way by sync when the server took it (whenLineHere).
+// it was added here or the server handed it back (takeCaptured), else on its way by sync
+// (whenLineHere).
 export interface Captured { outcome: CaptureOutcome; id: string }
 
 // What a share sheet handed over, as expo-sharing gives it: texts and links. Files and
@@ -68,8 +69,10 @@ export async function cmdCapture(shared: Shared, server: CaptureServer): Promise
         signal: abort.signal,
       })
       if (res.ok) {
-        const answer = (await res.json().catch(() => null)) as { id?: unknown; duplicate?: boolean } | null
-        requestSync() // the line is on the server: fetch it
+        const answer = (await res.json().catch(() => null)) as { id?: unknown; duplicate?: boolean; rows?: unknown } | null
+        // The line is on the server: it is put here as the server has it, and where that
+        // cannot be (a server from before, a device still reading its account) it is fetched.
+        if (!(await takeCaptured(answer?.rows))) requestSync()
         return { outcome: answer?.duplicate ? 'duplicate' : 'added', id: typeof answer?.id === 'string' ? answer.id : '' }
       }
     } catch {

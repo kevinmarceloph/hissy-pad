@@ -9,6 +9,7 @@ import { AddDragContext, BrandContext, type AddDragHost } from './host';
 import { FocusScreen, TodayScreen } from './FocusScreen';
 import { LinesContext, type RenderLines } from './HostedLines';
 import { StoresProvider, useDay } from './provider';
+import { TimeblockScreen } from './TimeblockScreen';
 import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 
 // Flags are hidden since 2026-11-27 (Kevin: kept for a later version): FlagsScreen and the
@@ -21,7 +22,9 @@ import { LINE, SchemeContext, serif, SIZE, useTheme } from './theme';
 // that has a way to it beside Today's (the web's sidebar): there `split` takes the tabs off
 // the Today screen. With no `split` the three are the Today screen's tabs, and the host
 // says 'today'.
-export type HoursScreen = 'focus' | 'today' | 'future' | 'remind';
+// 'blocks' is Timeblock (Kevin, 2026-12-28): the day as blocks of hours, each given to a pad,
+// beside Hours.
+export type HoursScreen = 'focus' | 'today' | 'future' | 'remind' | 'blocks';
 
 type Props = {
   // The host's own Light / Dark choice; null or absent follows the device.
@@ -47,6 +50,8 @@ type Props = {
   // With `onAt` the host is asked for every change; without, the screen keeps its own.
   at?: Slot | null;
   onAt?: (slot: Slot | null) => void;
+  // Timeblock's way to a block's pad (null: the Inbox): the host opens it.
+  onPad?: (pad: string | null) => void;
 };
 
 // The Hours mode, whole. It opens on one hour, the one the clock is in, as a pad of the
@@ -54,7 +59,7 @@ type Props = {
 // any other hour or day (its strip, its chevrons, its calendar), Today's lines with no hour
 // and its schedule. The web app and the phone both mount this; it opens the hours' local
 // rows on first use.
-export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', split = false, now = 0, addDrag, at: hostAt = null, onAt }: Props) {
+export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'focus', split = false, now = 0, addDrag, at: hostAt = null, onAt, onPad }: Props) {
   const { ready: stores, failed } = useHoursStores();
   // The hour the focus screen is on; null follows the clock.
   const [ownAt, setOwnAt] = useState<Slot | null>(null);
@@ -72,10 +77,13 @@ export function HoursApp({ scheme = null, renderLines, brand = null, screen = 'f
           day={stores.day}
           flags={stores.flags}
           sync={stores.sync}
-          chimes={stores.chimes}>
+          chimes={stores.chimes}
+          blocks={stores.blocks}>
           <LinesContext.Provider value={renderLines ?? null}>
           <AddDragContext.Provider value={addDrag ?? null}>
-            {screen === 'focus' ? (
+            {screen === 'blocks' ? (
+              <TimeblockScreen {...(onPad ? { onPad } : {})} />
+            ) : screen === 'focus' ? (
               <FocusScreen at={at} onGo={setAt} />
             ) : (
               <TodayScreen only={split ? screen : null} />

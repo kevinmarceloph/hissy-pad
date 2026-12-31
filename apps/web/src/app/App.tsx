@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
+import { cursorHead, sectionSortScope, closeFocus, focusShown, doingShown, openFocus, todayScreenShown, todayShown, laterShown, openLater, openPad, openToday, openEverything, everythingShown, sortRootScope, cmdSortBegin, cmdSortMix, sortMixing, setSortScope, cmdOpenHit, padName as padNameOf, archiveShown, clearSelection, stopEditing, cmdSortClose, setSortOpener, cardIdFrom, cmdOpenArchiveHit, openArchive, cmdApplyBoomerang, SORT_PICKER_TITLE, cmdCreateBegin, cmdCapturedCardBegin, whenLineHere, takeCaptured, dismissStorageError, isFirstRun, loadPad, resumeEditing, setSortMode, setBoomerangPickerOpener, targetDue, targetsOut, usePad, useGate } from '@hissypad/state'
 import { parseSpot, parseSpotPath, spotHash, spotPath, type PadId, type Spot } from '@hissypad/core'
 import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
@@ -18,6 +18,7 @@ import { Settings } from '../panels/Settings'
 import { CreateDialog } from '../panels/Create'
 import { FocusDialog } from '../panels/Focus'
 import { Doing } from '../panels/Doing'
+import { Diary } from '../panels/Diary'
 import { BoomerangDialog, Hours, preloadHours, SlotDialog } from '../panels/Hours'
 import {
   cmdApplySlot, openHours, setSlotPickerOpener, targetSlot,
@@ -25,12 +26,12 @@ import {
 import { showToast } from './toast'
 import { SIDE, useDesk, useDeskSide } from './deskSide'
 import { MOD, isMacApp, macShell } from '../platform/os'
-import { CAPTURE_DONE, CAPTURE_WINDOW } from '../capture/share'
+import { CAPTURE_DONE, CAPTURE_WINDOW, expectedCard } from '../capture/share'
 import { CARD_EVENT } from '../platform/mac'
 
 // The address says where the app is (core/spot.ts): the mode, the pad, the hour. A link, a
 // bookmark and a reload open the same screen, and the browser's Back goes through them.
-const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', all: 'pad', search: 'pad', focus: 'pad', doing: 'doing', sort: 'sort', deleted: 'deleted', settings: 'settings' }
+const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', all: 'pad', search: 'pad', focus: 'pad', doing: 'doing', blocks: 'blocks', diary: 'diary', sort: 'sort', deleted: 'deleted', settings: 'settings' }
 // In a browser a place is the address's path (/pad/inbox) since 2026-12-15 (Kevin: "No more
 // fragments"); after the # it was for two days, and such a link still opens: the # is read
 // first, then written away. The Mac app keeps the #: its page is a file the shell serves
@@ -50,7 +51,7 @@ const SETTLE_MS = 300
 // How long after G its letter is still a place to go.
 const GO_MS = 1500
 type Hour = { day: string; hour: number }
-const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus' }
+const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Remind', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus', blocks: 'Timeblock', diary: 'Diary' }
 
 // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12): the
 // shell is not mounted, so no key, address or timer of it runs on rows that are about to change.
@@ -83,12 +84,19 @@ function Shell() {
   // Where Settings was opened from: its Back goes there.
   const before = useRef<View>('pad')
   // Whether the Pads mode is on its list of pads, not on a pad. Only read where there is no
-  // sidebar. It starts on the list: the pad is the second screen.
+  // sidebar, or only its rail. It starts on the list: the pad is the second screen.
   const [listing, setListingState] = useState(() => listFor(asked.current ?? null))
   const listed = useRef(listing)
   const desk = useDesk()
   const wide = useRef(desk)
   wide.current = desk
+  // The Pads mode is a list and then a pad wherever the sidebar's list of pads is not on
+  // screen: with no sidebar, and with the sidebar folded down to its rail (Kevin,
+  // 2026-12-27: no way to another pad from the rail before).
+  const railed = useDeskSide((d) => d.closed)
+  const twoScreens = !desk || railed
+  const paged = useRef(twoScreens)
+  paged.current = twoScreens
   // G was pressed, and when: the next letter within GO_MS is where to go.
   const goKey = useRef<number | null>(null)
   const shown = useRef(view)
@@ -98,6 +106,13 @@ function Shell() {
     listed.current = on
     setListingState(on)
   }
+  // With the sidebar open a pad is what the Pads mode shows, so folding it (or a window
+  // made too narrow for it) leaves that pad up: the list is a press away.
+  const wasPaged = useRef(twoScreens)
+  useLayoutEffect(() => {
+    if (twoScreens && !wasPaged.current) setListing(false)
+    wasPaged.current = twoScreens
+  }, [twoScreens])
   // Going to the Pads mode shows a pad (a line found, a card's pad, Sort's way out), unless
   // `keep` says to leave the mode on whichever of its two screens it was (the nav's button).
   const setView = (asked: View, keep = false) => {
@@ -110,6 +125,16 @@ function Shell() {
     if (next === 'hours') setAt(null)
     shown.current = next
     setViewState(next)
+  }
+  // The nav's Sort (Kevin, 2026-12-31): the Sort view, dealing what the device has it set to.
+  // A press while it is up leaves the cards as they are. Each deal is another Sort screen.
+  const [deal, setDeal] = useState(0)
+  const sortView = () => {
+    if (shown.current === 'sort' && sortMixing()) return
+    stopEditing()
+    clearSelection()
+    cmdSortMix()
+    setDeal((n) => n + 1)
   }
   // The nav's Pads: back to whichever screen the mode was on, and from a pad to the list.
   const showPads = () => {
@@ -127,14 +152,16 @@ function Shell() {
     // (Not the Focus view's own lines, the ones being done: that is a mode, said below.)
     if (focusShown(s) && !s.doing && s.focused!.length <= 50) return { to: 'focus', ids: [...s.focused!] }
     if (v === 'doing') return { to: 'doing' }
+    if (v === 'blocks') return { to: 'blocks' }
+    if (v === 'diary') return { to: 'diary' }
     if (v === 'hours') return { to: 'hours', at: hour.current }
     if (v === 'today') return !wide.current && laterShown(s) ? { to: s.laterPart } : { to: 'today' }
     if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'settings') return { to: v }
     if (v === 'sort') {
       const scope = sortRootScope()
-      return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
+      return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'mix' ? { to: 'sort', mix: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
     }
-    if (!wide.current && listed.current) return { to: 'pads' }
+    if (paged.current && listed.current) return { to: 'pads' }
     return archiveShown(s) ? { to: 'archive' } : everythingShown(s) ? { to: 'all' } : { to: 'pad', pad: s.padId }
   }
   // The address follows the app: written after every render that moved it. A step of the
@@ -228,6 +255,9 @@ function Shell() {
         setListing(false)
         return mode(home())
       case 'sort':
+        if (place.mix) return sortView()
+        // From the Sort view to a pad's or a tab's Sort (Back): another screen of cards.
+        if (now === 'sort' && sortMixing()) { setSortScope({ kind: 'pad' }); setDeal((n) => n + 1) }
         if (place.day) return cmdSortBegin({ kind: 'day' })
         if (place.all) return cmdSortBegin({ kind: 'everything' })
         if (place.pad !== undefined && !pad(place.pad)) {
@@ -300,16 +330,20 @@ function Shell() {
   // answer the keys.
   // It holds the undo depth the card opened at.
   const [creating, setCreating] = useState<{ depth: number; edit?: string; n?: number } | null>(null)
-  // ?card=<id>: where the capture page goes once the line is saved (src/capture/main.ts).
-  // The server has it before this page opens, so it is waited for, then its card opens. In
+  // A captured line's card. The capture page (src/capture/main.ts) starts the app in its
+  // own page while it sends the line, and says what to wait for (expectedCard): the line's
+  // id and its rows as the server stored them, which are put in the table here with no sync
+  // (takeCaptured). ?card=<id> is the same asked by the address, by a capture page that
+  // could not start the app: the server has the line, so it is waited for (a sync). In
   // the window the bookmarklet or the Chrome extension opened, closing the card closes the
   // window (the extension closes its own, on CAPTURE_DONE).
   // The Mac app's quick capture asks the same with an event (platform/mac.ts).
   const captured = useRef(false)
+  const expected = useRef(false)
   // A card was asked for by the address: until it opens (or cannot), the page is a quiet
   // line and nothing of the app, so the mode the app starts on is not seen for a moment
   // first (Kevin, 2026-12-25: the Chrome extension flashed Hours before the card).
-  const [awaited, setAwaited] = useState(() => cardIdFrom(location.search) !== null)
+  const [awaited, setAwaited] = useState(() => cardIdFrom(location.search) !== null || expectedCard() !== null)
   useEffect(() => {
     if (load !== 'ready') return
     const openCard = (id: string, inWindow: boolean) => void whenLineHere(id).then((here) => {
@@ -321,6 +355,13 @@ function Shell() {
       captured.current = inWindow
       setCreating({ depth, edit: id })
     })
+    if (!expected.current) {
+      expected.current = true
+      void expectedCard()?.then(async (line) => {
+        await takeCaptured(line.rows)
+        openCard(line.id, window.name === CAPTURE_WINDOW)
+      })
+    }
     const id = cardIdFrom(location.search)
     if (id) {
       history.replaceState(history.state, '', location.pathname + location.hash)
@@ -420,7 +461,7 @@ function Shell() {
   }
   // Going places by keyboard (the keyboard plan, phase 8), with no caret in a line and
   // nothing open: N is the new item's card; G and then a letter goes to a screen (H Hours,
-  // T Today, U Future, R Remind, F Focus, P Pads, I the Inbox, A the Archive, a comma
+  // T Today, U Future, R Remind, F Focus, B Timeblock, D the Diary, S the Sort view, P Pads, I the Inbox, A the Archive, a comma
   // Settings); Shift+S is Sort for what is on screen; in Hours [ and ] are an hour back and
   // an hour on, and { and } a day. Caught on the way down, so the second letter of G never
   // reaches the lines' own letters.
@@ -432,7 +473,9 @@ function Shell() {
     if (load !== 'ready') return
     const now = shown.current
     // Sort has letters of its own (C, S, A), and a card open over the lines is typed in.
-    if (now === 'sort' || now === 'fresh' || creating !== null) return
+    // (The Sort view of the nav is a place like the others: G and a letter leaves it.)
+    const cards = now === 'sort'
+    if ((cards && !sortMixing()) || now === 'fresh' || creating !== null) return
     const took = () => { e.preventDefault(); e.stopPropagation() }
     const k = e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()
     if (goKey.current !== null && Date.now() - goKey.current < GO_MS) {
@@ -443,6 +486,9 @@ function Shell() {
       else if (k === 'u') { took(); leave(); openLater('future'); setView(desk ? 'future' : 'today') }
       else if (k === 'r') { took(); leave(); openLater('remind'); setView(desk ? 'remind' : 'today') }
       else if (k === 'f') { took(); leave(); setView('doing') }
+      else if (k === 'b') { took(); leave(); setView('blocks') }
+      else if (k === 'd') { took(); leave(); setView('diary') }
+      else if (k === 's') { took(); leave(); sortView() }
       else if (k === 'p') { took(); leave(); setView('pad', true) }
       else if (k === 'i') { took(); leave(); go('pad', () => openPad(null)) }
       else if (k === 'a') { took(); leave(); go('pad', openArchive) }
@@ -451,6 +497,7 @@ function Shell() {
     }
     goKey.current = null
     if (k === 'g') { took(); goKey.current = Date.now(); return }
+    if (cards) return
     if (k === 'n') { took(); setCreating({ depth: cmdCreateBegin() }); return }
     if (k === 'S') {
       // The heading under the cursor has a Sort of its own; else the screen's.
@@ -474,7 +521,7 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
   // The list of pads is the page: the Pads mode's first screen where there is no sidebar.
-  const padsList = !desk && view === 'pad' && listing
+  const padsList = twoScreens && view === 'pad' && listing
   const body = (
     <>
       {storageError && (
@@ -483,7 +530,7 @@ function Shell() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={padId ?? 'main'} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={`${padId ?? 'main'}:${deal}`} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'blocks' ? <Hours screen="blocks" at={at} onAt={setAt} onPad={(pad) => go('pad', () => openPad(pad))} /> : view === 'diary' ? <Diary onLine={(id) => { if (cmdOpenHit(id) || cmdOpenArchiveHit(id)) { setListing(false); setView(home()) } else showToast('That line is not on this device.') }} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'doing' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !focusing && !padsList && <SelectionBar />}
       {focusing && creating === null && <FocusDialog />}
@@ -532,20 +579,22 @@ function Shell() {
 
   if (awaited && !storageError) return <main className="card-wait" aria-busy="true"><h1>{CARD_WAIT}</h1></main>
   return (
-    <main className={(view === 'fresh' ? 'app is-wide' : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '') + (standing ? ' is-card' : '')} style={desk ? ({ '--side': `${standing ? 0 : sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
+    <main className={(view === 'fresh' ? 'app is-wide' : view === 'diary' ? 'app is-diary' : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? 'app is-hours' : 'app') + (desk ? ' is-desk' : '') + (standing ? ' is-card' : '')} style={desk ? ({ '--side': `${standing ? 0 : sideClosed ? SIDE.rail : sideWidth}px` } as CSSProperties) : undefined}>
       <PullToRefresh />
       <TopBar
         view={view}
         onView={setView}
+        onSort={sortView}
+        sorting={view === 'sort' && sortMixing()}
         onCreate={() => setCreating({ depth: cmdCreateBegin() })}
         onArchived={(id) => {
           // An archived line found in Search: the Archive opens in place of the pad, on the line.
           cmdOpenArchiveHit(id)
           setView('pad')
         }}
-        {...(desk ? { side: { go } } : { list: { on: listing, back: showPads, pads: showPads } })}
+        {...(desk ? { side: { go, ...(railed ? { pads: showPads, listing: padsList } : {}) } } : { list: { on: listing, back: showPads, pads: showPads } })}
       />
-      {desk ? <div className="desk-main">{view === 'pad' && creating === null && <DeskHead onSort={() => setView('sort')} />}{body}</div> : body}
+      {desk ? <div className="desk-main">{view === 'pad' && creating === null && !padsList && <DeskHead onSort={() => setView('sort')} {...(railed ? { onPads: showPads } : {})} />}{body}</div> : body}
       {!desk && view !== 'hours' && view !== 'today' && view !== 'future' && view !== 'remind' && <footer className="foot"><Account /></footer>}
       <IntroDialog />
     </main>

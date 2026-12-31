@@ -2,7 +2,7 @@
 // another pad is found too, and the helpers the lists share (day headings, a row's pad).
 // The Archive has its own file, archive.ts. Pure selectors plus the command the panel
 // needs; both platforms render these, and nothing here knows about the DOM or React Native.
-import { isBlank, isPadNode, setDone, type NodeRow, type PadId, type Rows } from '@hissypad/core'
+import { isBlank, isPadNode, setDone, setState, type NodeRow, type PadId, type Rows } from '@hissypad/core'
 import { applyAll, usePad } from './store'
 
 export interface DoneEntry {
@@ -60,12 +60,16 @@ export function cmdUndone(id: string) {
   applyAll((all, ctx) => setDone(all, ctx, [id], false), { label: 'cmdUndone' })
 }
 
-// Cross one line out from outside its pad (the current item's card in the Mac app's
-// sidebar), whichever pad it is in. One undo step.
-export function cmdDoneLine(id: string) {
+// Step one line on from outside its pad (the current item's card in the Mac app's
+// sidebar), whichever pad it is in: a line to do is being done, and one being done is
+// crossed out (Kevin, 2026-12-27; crossed out at once before). It answers with the state
+// the line is in then, null when nothing was changed. One undo step.
+export function cmdStepLine(id: string): 'doing' | 'done' | null {
   const r = usePad.getState().all[id]
-  if (!r || r.deletedAt !== null || r.done) return
-  applyAll((all, ctx) => setDone(all, ctx, [id], true), { label: 'cmdDoneLine' })
+  if (!r || r.deletedAt !== null || r.done) return null
+  const next = r.doing ? 'done' : 'doing'
+  applyAll((all, ctx) => setState(all, ctx, [id], next), { label: 'cmdStepLine' })
+  return next
 }
 
 // "Today", "Yesterday", then a date, for the day headings both panels draw. Local time.
