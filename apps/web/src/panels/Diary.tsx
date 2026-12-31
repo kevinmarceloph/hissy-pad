@@ -22,6 +22,8 @@ import { showToast } from '../app/toast'
 import { pen, type Pen } from '../diary/pen'
 
 const PICK_MAX = 7
+// How often the screen asks whether the paragraph in the box was left long enough to close.
+const SETTLE_EVERY = 20_000
 
 // What a shut stream says it holds.
 const streamSays = (lines: number, notes: number, logs = 0) => [lines > 0 && `${lines} ${lines === 1 ? 'line' : 'lines'}`, logs > 0 && `${logs} ${logs === 1 ? 'change' : 'changes'}`, notes > 0 && `${notes} ${notes === 1 ? 'comment' : 'comments'}`].filter(Boolean).join(', ')
@@ -374,6 +376,13 @@ function DiaryPage({ stores, onLine }: { stores: HoursStores; onLine: (id: strin
     document.addEventListener('selectionchange', moved)
     return () => { document.removeEventListener('selectionchange', moved); made.close(); quill.current = null }
   }, [store, read])
+  // A paragraph left in the box is closed by itself: asked as the screen opens, then now and then.
+  useEffect(() => {
+    const settle = () => { store.getState().settle() }
+    settle()
+    const timer = setInterval(settle, SETTLE_EVERY)
+    return () => clearInterval(timer)
+  }, [store])
   useLayoutEffect(() => {
     const q = quill.current
     if (!q) return

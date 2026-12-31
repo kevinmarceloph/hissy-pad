@@ -239,6 +239,13 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600)
   }
 
+  // A paragraph left in the box is closed by itself: asked as the screen opens, then now and then.
+  useEffect(() => {
+    const settle = () => { store.getState().settle(true) }
+    settle()
+    const timer = setInterval(settle, 20_000)
+    return () => clearInterval(timer)
+  }, [store])
   // Return locks the paragraph, but in a list it is the next item (numbers counted on), in an
   // empty item under another one level out, and in an empty first-level item the list's end.
   const lock = () => {

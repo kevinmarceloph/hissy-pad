@@ -4,7 +4,7 @@
 // writes a row itself.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
-  EMPTY_DRAFT, FOREVER, LOG_MARK, cleanDraft, diaryLines, diaryParas, insertAt, lineDids, linkPara, lockDraft, logText, newUuid, putMention, putRef, readGoal, reopenPara, titlePara, unlinkPara, writeDraft,
+  EMPTY_DRAFT, FOREVER, LOG_MARK, cleanDraft, diaryLines, draftIdle, diaryParas, insertAt, lineDids, linkPara, lockDraft, logText, newUuid, putMention, putRef, readGoal, reopenPara, titlePara, unlinkPara, writeDraft,
   type DiaryDid, type DiaryDraft, type DiaryRow, type DiaryRows, type Doc, type DocStyles, type NodeRow, type Rows,
 } from '@hissypad/core';
 
@@ -31,6 +31,9 @@ export type DiaryState = {
   // Enter: the draft becomes a locked paragraph. Its id, or null while it says nothing.
   // `tidy`: the words were typed in a plain field, so their Markdown and lists are read now.
   lock(tidy?: boolean): string | null;
+  // Locks the draft if it has words and was left alone for `DIARY_IDLE`. A screen asks when
+  // it opens and now and then while it is up.
+  settle(tidy?: boolean): string | null;
   // A rich box locks a part of what was in it (Enter in the middle, or a paste of several
   // paragraphs): these words become a paragraph, and the box says what stays with `write`.
   lockDoc(doc: Doc): string | null;
@@ -153,6 +156,9 @@ export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () =
         keep(EMPTY_DRAFT);
         return row.id;
       },
+      settle(tidy = false) {
+        return draftIdle(get().draft, clock()) ? get().lock(tidy) : null;
+      },
       lockDoc(doc) {
         const { draft } = get();
         const at = now();
@@ -187,7 +193,7 @@ export function createDiaryStore(local: DiaryLocal, meta: DiaryMeta, clock: () =
         if (paras[paras.length - 1]?.id !== row.id) return false;
         for (const id in rows) if (rows[id]!.about === row.id) return false;
         set({ justLocked: null });
-        keep(reopenPara(row));
+        keep(reopenPara(row, now()));
         return true;
       },
       replyTo(id) {
