@@ -122,7 +122,12 @@ function Picker({ value, count = 1, onPick, onCancel, ids, onOpenTemplate, title
     setWarned(true);
   };
   // A line given to a day with no hour opens on that day.
-  const day = picked ?? daySlot(value) ?? nightSlot(value) ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
+  const given = daySlot(value) ?? nightSlot(value) ?? (current ? (current.hour < start ? shiftDay(current.day, -1) : current.day) : opens);
+  // A line left to do whose day has passed is being given a new time: the picker opens on
+  // today's hours, or on the first of its days that is still to come (Kevin, 2026-12-31).
+  // A line that is done stays on the day it was done in.
+  const ahead = slotRuns(value).map((r) => (r.hour < start ? shiftDay(r.day, -1) : r.day)).find((d) => d >= today) ?? today;
+  const day = picked ?? (open && given < today ? ahead : given);
   const slots = useMemo(() => daySlots(day, start), [day, start]);
   // The swipe in progress, as places in the line: where it started and where the finger is.
   const [run, setRun] = useState<{ from: number; to: number } | null>(null);
