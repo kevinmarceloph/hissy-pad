@@ -8,8 +8,8 @@
 // stamped every pad's row as it learned the column would write its copy over whatever
 // another device changed on that row meanwhile.
 //
-// This is the first step: the column is stored and synced and read here, nothing writes it,
-// and the lists of pads are still made from pads and sub-pads (pads.ts).
+// Since step 2 (2026-12-31) a line is listed where it is by saying true (pads.ts: isSubPad,
+// setListed), and a header made since says false, so the type alone lists nothing.
 import { isLegacyPad, isPadNode, isSubPad } from './pads'
 import type { NodeRow, Rows } from './types'
 
@@ -19,5 +19,7 @@ export function isListed(all: Rows, r: NodeRow | undefined): boolean {
   // (isLegacyPad and isPadNode are type guards: asked in an if, they would narrow `r` away.)
   const legacy: boolean = isLegacyPad(r)
   const pad: boolean = isPadNode(r)
-  return !legacy && (r.listed ?? (pad || isSubPad(all, r)))
+  // A pad's own row is listed whatever it says: a build from before makes one without a word
+  // of the column, and the lists of pads are those rows.
+  return !legacy && (pad || isSubPad(all, r))
 }

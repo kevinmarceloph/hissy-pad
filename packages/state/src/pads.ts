@@ -2,7 +2,7 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, isSubItem, setHome, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, lookRow, lookOfRow, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, setListed, listSubPads, moveToPlace, unarchiveTo, isSubItem, setHome, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, lookRow, lookOfRow, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, everythingShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
@@ -75,7 +75,7 @@ function makePadList(all: Rows): PadItem[] {
   const { day, start } = dayNow()
   const counts = padCounts(all, day)
   const index = buildIndex(all)
-  const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true, day).length, category: hasLook(r) ? r.id : null }))
+  const subs = (id: PadId): SubPadItem[] => listSubPads(all, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true, day).length, category: hasLook(r) ? r.id : null }))
   const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id !== null && hasLook(all[id]) ? id : null, hidden: id !== null && all[id]?.hidden === true, type: id !== null && fixed === null ? padTypeOf(all[id]) : null })
   // Today is a view, not a pad: its id is null like the Inbox's, and `fixed` tells them
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
@@ -436,24 +436,39 @@ export function padCandidate(): string | null {
   return tops.length === 1 ? tops[0]! : null
 }
 
-// Turn that line into a pad: its text names the pad and its sub items become the pad's
-// lines. The pad shown stays open. Returns the new pad's id and name, or null.
-export function cmdLineToPad(): { padId: string; name: string } | null {
+// Make that line a pad where it is (Kevin, 2026-12-31: listing is a flag and moves nothing;
+// until then the line was moved to the root and made a pad's row): it is listed under the pad
+// it is in, the Inbox for a line there, as a sub-pad, and stays the line it was. Returns the
+// row's id, its name and the name of the pad it is listed under, or null.
+export function cmdLineToPad(): { padId: string; name: string; under: string } | null {
   const id = padCandidate()
   if (!id) return null
-  stopEditing()
-  let name = ''
+  let done = false
   applyAll((all, ctx) => {
-    const res = lineToPad(all, ctx, id)
-    if (!res) return all
-    name = res.name
-    return res.rows
+    const rows = setListed(all, ctx, id, true)
+    done = rows !== all
+    return rows
   }, { label: 'cmdLineToPad' })
-  if (!name) return null
-  usePad.setState({ selection: [], anchorId: null, focusId: null })
-  ensureLine()
-  log('pad:fromLine', { id: id.slice(0, 8), name })
-  return { padId: id, name }
+  if (!done) return null
+  const all = usePad.getState().all
+  log('pad:fromLine', { id: id.slice(0, 8) })
+  return { padId: id, name: subName(all[id]!.text), under: padName(all, placeOf(all, id)?.padId ?? null) }
+}
+
+// The opposite, for a sub-pad: the line is taken off the lists of pads and stays where it
+// is, with what is under it. A header from before, which was a sub-pad for being a header,
+// is a plain header after. Returns its name, or null when the line is no sub-pad.
+export function cmdUnlist(): string | null {
+  const id = padCandidate()
+  if (!id) return null
+  let name: string | null = null
+  applyAll((all, ctx) => {
+    const rows = setListed(all, ctx, id, false)
+    if (rows !== all) name = subName(all[id]!.text)
+    return rows
+  }, { label: 'cmdUnlist' })
+  if (name !== null) log('pad:unlist', { id: id.slice(0, 8) })
+  return name
 }
 
 // The opposite of Make pad: fold a pad into another place (a pad or a sub-pad) as a line at

@@ -8,7 +8,7 @@
 // still says its old category (`category`, an id of Hours' list): `lookKey` hands back
 // either, and the app looks both up in one list (state/hours/line-categories.ts).
 import type { NodeRow, OpCtx, Rows } from './types'
-import { isPadNode, isSubPad, moveToPlace, placeOf } from './pads'
+import { isPadNode, isSubPad, moveToPlace, padOver, placeOf } from './pads'
 import { boomerang } from './boomerang'
 import { byOutline, isLive } from './tree'
 import { homeRow, isSubItem, setHome } from './home'
@@ -24,7 +24,7 @@ export interface PadLook {
 // (Kevin, 2026-12-10): the Inbox is what has no category, so its headers are plain, and an
 // icon or a color one was given before is neither drawn nor handed on to its lines.
 export function canHaveLook(all: Rows, r: NodeRow | undefined): boolean {
-  return isPadNode(r) || (isSubPad(all, r) && r!.parentId !== null)
+  return isPadNode(r) || (isSubPad(all, r) && padOver(all, r) !== null)
 }
 
 export function hasLook(r: NodeRow | undefined): boolean {
@@ -75,7 +75,7 @@ export function padLooks(all: Rows): PadLook[] {
     const out: PadLook[] = []
     for (const id in all) {
       const r = all[id]!
-      if (r.deletedAt === null && hasLook(r) && (r.pad || (r.header && r.parentId !== null))) out.push(lookOfRow(r))
+      if (r.deletedAt === null && hasLook(r) && (r.pad || r.listed === true || (r.header && r.parentId !== null))) out.push(lookOfRow(r))
     }
     return out
   })

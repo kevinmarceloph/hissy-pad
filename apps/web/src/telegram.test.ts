@@ -102,6 +102,15 @@ describe('telegram: the tools', () => {
     ])
     const of = (id: string) => categoryOf(mine, mine.byId.get(id)!)
     expect([of('a'), of('b'), of('c'), of('d'), of('e')]).toEqual(['Weekly Prep', 'IGS', 'IGS', '', ''])
+    // A line that is listed is a sub-pad whatever its depth and type; a header that says it is not is none.
+    const said = table([
+      row('p', null, 'IGS', { pad: true, icon: '🥪' }),
+      row('h', 'p', 'Weekly Prep', { header: true, listed: false, icon: '🍱' }),
+      row('a', 'h', 'Market list'),
+      row('n', 'a', 'Deep one', { listed: true, color: 'moss' }),
+      row('b', 'n', 'Under the deep one'),
+    ])
+    expect(['a', 'b', 'n'].map((id) => categoryOf(said, said.byId.get(id)!))).toEqual(['IGS', 'Deep one', 'Deep one'])
     expect(search(mine, { category: 'weekly prep' }).lines.map((l) => l.text).sort()).toEqual(['Market list', 'Weekly Prep — every Friday'])
     expect(search(mine, { query: 'rethink' }).lines[0]).toMatchObject({ pad: 'IGS', category: 'IGS' })
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { idOf, pad, shape, testCtx } from './testing'
-import { createPad } from './pads'
+import { createPad, setListed } from './pads'
 import { HOME_INBOX, homePlace, isSubItem, setHome, settleHomes } from './home'
 import { lookKey, moveByEmoji, setLook } from './padlook'
 import { moveNodes, setKind } from './ops'
@@ -76,7 +76,7 @@ describe('a sub item of another pad than its line', () => {
 
   it('a sub-pad can be the home, and a pad that is gone is none', () => {
     const t = table()
-    let rows = setKind(t.rows, t.ctx, [t.id('dinner')], 'header')
+    let rows = setListed(setKind(t.rows, t.ctx, [t.id('dinner')], 'header'), t.ctx, t.id('dinner'), true)
     rows = setLook(rows, t.ctx, t.id('dinner'), { icon: '🍝' })
     rows = setHome(rows, t.ctx, [t.id('screws')], { padId: t.shop, subId: t.id('dinner') })
     expect(lookKey(rows, t.id('screws'))).toBe(t.id('dinner'))

@@ -1,6 +1,6 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shape, idOf, listPads, lookKey, setDone, setSlot } from '@hissypad/core'
+import { shape, idOf, listPads, placeOf, lookKey, setDone, setSlot } from '@hissypad/core'
 import { apply, applyAll, dayNow, dayHeads, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
 import { cmdBoomerang } from './boomerang'
@@ -8,8 +8,9 @@ import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdDedent, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdUnlist, cmdPadToLine, cmdMoveTo, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
+import { lineAbilities } from './actions'
 
 const reset = resetStore
 
@@ -341,6 +342,7 @@ describe('pads in the store', () => {
     cmdSetText(id('B'), '\u{1F525} \u2014 urgent things')
     select([id('\u{1F525} \u2014 urgent things')], id('\u{1F525} \u2014 urgent things'))
     cmdSetKind('header')
+    cmdLineToPad()
     const all = usePad.getState().all
     expect(padList(all).find((p) => p.fixed === 'Inbox')!.subs.map((s) => s.name)).toEqual(['\u{1F525}'])
     expect(placeList(all).map((p) => p.label)).toContain(`${MAIN_PAD_NAME} ${PLACE_ARROW} \u{1F525}`)
@@ -353,10 +355,14 @@ describe('pads in the store', () => {
     const id = (t: string) => idOf(usePad.getState().all, t)
     select([id('B')], id('B'))
     cmdSetKind('header')
+    // A header is only a type of line: it is a sub-pad once it is listed.
+    expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
+    cmdLineToPad()
     const w = cmdNewPad('Work')
     importOutline('w1\nw2', 'top')
     select([id('w2')], id('w2'))
     cmdSetKind('header')
+    cmdLineToPad()
     const all = () => usePad.getState().all
     // Today is a view, not a place a line is moved to.
     expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Inbox → B', 'Work', 'Work → w2'])
@@ -389,23 +395,59 @@ describe('pads in the store', () => {
     expect(openSubPad(id('A'))).toBe(false)
   })
 
-  it('Make pad turns the one selected line into a pad, stays on the pad shown, and undoes in one step', () => {
+  it('Make pad lists the one selected line where it is, whatever its depth and type, and undoes in one step', () => {
     const { rows } = usePad.getState()
+    const all = () => usePad.getState().all
     select([idOf(rows, 'A'), idOf(rows, 'C')], idOf(rows, 'A'))
     expect(padCandidate()).toBeNull()
     expect(cmdLineToPad()).toBeNull()
     select([idOf(rows, 'B'), idOf(rows, 'B1')], idOf(rows, 'B')) // a line and its own child: still one line
     const res = cmdLineToPad()!
-    expect(res.name).toBe('B')
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'B'])
-    expect(usePad.getState().padId).toBeNull()
-    expect(main()).toBe('A\nC')
-    openPad(res.padId)
-    expect(shown()).toBe('B1')
-    openPad(null)
+    expect(res).toMatchObject({ name: 'B', under: 'Inbox' })
+    // No pad is made and nothing moves: the line is a place of the Inbox's.
+    expect(padList(all()).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later'])
+    expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Inbox → B'])
+    expect(main()).toBe('A\nB\n  B1\nC')
+    expect(all()[res.padId]).toMatchObject({ pad: false, header: false, listed: true, parentId: null })
+    expect(cmdLineToPad()).toBeNull() // listed already
+    // A line under another is listed under the pad over it, in the order of the lines.
+    select([idOf(rows, 'B1')], idOf(rows, 'B1'))
+    expect(lineAbilities(usePad.getState().rows, [idOf(rows, 'B1')]).listed).toBe(false)
+    cmdLineToPad()
+    expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Inbox → B', 'Inbox → B1'])
+    expect(placeOf(all(), idOf(rows, 'B1'))).toEqual({ padId: null, subId: idOf(rows, 'B1') })
+    expect(lineAbilities(usePad.getState().rows, [idOf(rows, 'B1')]).listed).toBe(true)
+    // Lines are moved to it like to any sub-pad.
+    select([idOf(rows, 'C')], idOf(rows, 'C'))
+    cmdMoveTo({ padId: null, subId: idOf(rows, 'B1') })
+    clearSelection()
+    expect(main()).toBe('A\nB\n  B1\n    C')
+    undo()
+    // Not a pad: off the lists, the line stays.
+    select([idOf(rows, 'B1')], idOf(rows, 'B1'))
+    expect(cmdUnlist()).toBe('B1')
+    expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox', 'Inbox → B'])
+    expect(cmdUnlist()).toBeNull()
+    undo()
+    undo()
     undo()
     expect(main()).toBe('A\nB\n  B1\nC')
-    expect(padList(usePad.getState().all)).toHaveLength(3)
+    expect(placeList(all()).map((p) => p.label)).toEqual(['Inbox'])
+  })
+
+  it('a header from before is a sub-pad until it is taken off the lists; one made now is only a header', () => {
+    const id = (t: string) => idOf(usePad.getState().all, t)
+    // A row as a build from before left it: a header with nothing said of being listed.
+    usePad.setState((s) => ({ all: { ...s.all, [id('A')]: { ...s.all[id('A')]!, header: true, listed: null } } }))
+    expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox', 'Inbox → A'])
+    select([id('A')], id('A'))
+    expect(cmdUnlist()).toBe('A')
+    expect(usePad.getState().all[id('A')]).toMatchObject({ header: true, listed: false })
+    expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
+    select([id('C')], id('C'))
+    cmdSetKind('header')
+    expect(usePad.getState().all[id('C')]).toMatchObject({ header: true, listed: false })
+    expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
   })
 })
 

@@ -242,10 +242,20 @@ export function setKind(rows: Rows, ctx: OpCtx, ids: Iterable<string>, kind: Nod
   for (const id of spread) {
     if (!isLive(out[id]) || kindOf(out[id]!) === kind) continue
     out = patch(out, ctx, id, {
-      numbered: kind === 'numbered', header: kind === 'header', divider: false, checkbox: kind === 'checkbox',
+      numbered: kind === 'numbered', header: kind === 'header', divider: false, checkbox: kind === 'checkbox', ...plainHeader(out[id]!, kind === 'header'),
     })
   }
   return out
+}
+
+// A header is only a type of line since 2026-12-31 (the pads as one tree, step 2): a row from
+// before, which says nothing of being listed, was a sub-pad for being a header at the top
+// level of a pad. One made a header from now on says it is not listed, so the type alone
+// lists nothing (listed.ts, setListed). It is said then and not when a line is made, so a
+// line made here and made a header by a build from before is still that build's sub-pad, on
+// every device.
+function plainHeader(r: NodeRow, header: boolean): Partial<NodeRow> {
+  return header && r.listed === null ? { listed: false } : {}
 }
 
 // A line's type typed in front of it (Kevin, 2026-12-23): "# " makes it a header, "- " a plain
@@ -274,7 +284,7 @@ export function kindByPrefix(rows: Rows, ctx: OpCtx, ids: Iterable<string>, befo
     if (was && was.text.slice(0, typed.length) === r.text.slice(0, typed.length)) continue
     out = patch(out, ctx, id, {
       text: r.text.slice(typed.length),
-      numbered: false, header: typed.kind === 'header', divider: false, checkbox: typed.kind === 'checkbox',
+      numbered: false, header: typed.kind === 'header', divider: false, checkbox: typed.kind === 'checkbox', ...plainHeader(r, typed.kind === 'header'),
     })
     if (typed.done !== null) out = setDone(out, ctx, [id], typed.done, true)
   }
@@ -486,7 +496,7 @@ export function duplicate(rows: Rows, ctx: OpCtx, ids: Iterable<string>): { rows
   const copy = (src: NodeRow, parentId: string | null, rank: string): NodeRow => {
     const template = src.repeat !== null
     return {
-      ...src, id: ctx.newId(), parentId, rank, pad: false, fresh: false, repeat: null, origin: null,
+      ...src, id: ctx.newId(), parentId, rank, pad: false, listed: src.listed === true ? false : src.listed, fresh: false, repeat: null, origin: null,
       due: template ? null : src.due, updatedAt: ctx.now(), deletedAt: null, trashed: false,
     }
   }

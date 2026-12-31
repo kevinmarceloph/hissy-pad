@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { moveToPlace, setKind, setLook, shape } from '@hissypad/core'
+import { moveToPlace, setListed, setLook, shape } from '@hissypad/core'
 import { App } from '../app/App'
 import { applyAll, cmdClearWelcome, cmdNewPad, configureLocalStore, openPad, resetStore, usePad } from '@hissypad/state'
 
@@ -207,7 +207,7 @@ describe('Pad', () => {
     // (A sub-pad of a pad: the Inbox's headers carry no look.)
     act(() => {
       const work = cmdNewPad('Work')!
-      applyAll((all, ctx) => setLook(setKind(moveToPlace(all, ctx, [a.id], { padId: work, subId: null }), ctx, [a.id], 'header'), ctx, a.id, { icon: '💻' }))
+      applyAll((all, ctx) => setLook(setListed(moveToPlace(all, ctx, [a.id], { padId: work, subId: null }), ctx, a.id, true), ctx, a.id, { icon: '💻' }))
       openPad(work)
     })
     const badge = (await screen.findAllByRole('button', { name: 'Category: a' })).at(-1)!

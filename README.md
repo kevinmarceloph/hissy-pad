@@ -132,15 +132,15 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | ← → ↑ ↓ | outdent, indent, move among siblings |
 | Fold / Ungroup | fold the line, or bring its sub items out to its own level |
 | Copy / Move to… | copy as an outline, send to another pad |
-| Make pad | the line becomes a pad: its text is the name, its sub items the lines |
+| Make pad | the line is listed with the pads, where it is: a sub-pad of its pad, which lines can be moved to. Not a pad takes it off |
 | Archive | archive, children too (the Archive panel brings it back) |
 
 | pads (the tabs under the title) | |
 |---|---|
 | the small number on a tab | the pad's open top-level lines; nothing at zero. Blank lines are never counted, here or in any other count |
-| the chevron beside a tab | the pad's sub-pads: its top-level header lines. Pick one to open the pad at that header. Sub-pads also show as "Pad → Sub-pad" wherever pads are listed (Move to…, Sort…, Fold into). A header with an em dash in it is listed by the text before the dash, so the rest can be a description |
+| the chevron beside a tab | the pad's sub-pads: its lines made a pad (and its top-level header lines from before 2026-12-31). Pick one to open the pad at that header. Sub-pads also show as "Pad → Sub-pad" wherever pads are listed (Move to…, Sort…, Fold into). A header with an em dash in it is listed by the text before the dash, so the rest can be a description |
 | + (after the last pad) | a new pad; also the last choice of the list of every pad |
-| click the open tab | rename it, move it left or right, fold it into another pad (the opposite of Make pad: it becomes a line there, its lines under it), or archive it with its lines (Restore in the Archive panel brings the pad back and opens it). Today, Inbox and Later stay first and have no sheet |
+| click the open tab | rename it, move it left or right, fold it into another pad (it becomes a line there, its lines under it), or archive it with its lines (Restore in the Archive panel brings the pad back and opens it). Today, Inbox and Later stay first and have no sheet |
 
 Cmd+S syncs right now (and never opens the browser's save dialog); on a phone, pull down at the top of the page to do the same, in the web app and the Expo app alike. Drag a bullet to move a line (press and hold on a phone); move right to nest under the line above, left to climb out. If the dragged line is part of a selection, the whole selection moves. Cmd+Z / Shift+Cmd+Z undo and redo anywhere; on the phone, shake to undo. Tap a bullet to select it; once something is selected, tapping other bullets toggles them (no modifier, so it works on a phone). Shift+click selects a range. Blank lines show no bullet, done lines show a × like a bullet journal, and "Archive 3 completed" under the pad tabs moves every crossed-out line to the Archive (undo brings them back).
 
