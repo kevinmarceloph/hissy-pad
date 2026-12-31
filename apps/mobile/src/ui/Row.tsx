@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
-import { apply, cmdAddChildOf, dayNow, heldTo, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged, cmdTick } from '@hissypad/state'
+import { apply, cmdAddChildOf, dayNow, heldTo, homeSaid, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, usePadCategoryOf, type Editing, cmdBackspaceAtStart, cmdTextChanged, cmdTick } from '@hissypad/state'
 import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, slotArchived, slotPast, toggleCollapsed, unread } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
 import { CancelledMark, CategoryBadge } from '@hissypad/ui'
@@ -64,6 +64,8 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
   const going = usePad((st) => heldTo(st, row.id))
+  // A sub item given a pad that has no icon to say it (or the Inbox): the pad's name.
+  const home = usePad((st) => (row.home ? homeSaid(st, row.id) : null))
   const laterPad = usePad((st) => (laterShown(st) && row.parentId === null ? padName(st.all, padOf(st.all, row.id)) : null))
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
@@ -164,8 +166,6 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
     if (pendingSel) setPendingSel(undefined)
   }
 
-  // A numbered line shows its number whatever else it says it is (the flags never overlap).
-  const divider = row.divider && number === null
   const bullet = (
     <Pressable
       accessibilityRole="button"
@@ -185,9 +185,6 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
         <Text style={[s.num, { color: ink }, row.done && { color: doneInk, textDecorationLine: 'line-through' }, row.doing && [s.ringed, { borderColor: catInk ?? theme.inkSoft }]]}>{number}.</Text>
       ) : row.header ? (
         <Text style={[s.hash, { color: row.done ? doneInk : ink }, row.done && { textDecorationLine: 'line-through' }, row.doing && [s.ringed, { borderColor: catInk ?? theme.inkSoft }]]}>#</Text>
-      ) : row.divider ? (
-        // A section divider is not an item: no dot, but a faint one while its words are typed.
-        <View style={[s.dot, { backgroundColor: isEditing ? theme.rule : 'transparent' }]} />
       ) : row.cancelled ? (
         // Cancelled (More…, Cancelled): a slashed ring in place of the cross.
         <CancelledMark color={doneInk} size={13} />
@@ -271,21 +268,11 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
             }
             if (usePad.getState().editing?.id === row.id) usePad.setState({ editing: null })
           }}
-          style={[s.text, s.input, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }, divider && { color: theme.inkMute, textAlign: 'center' }]}
-          accessibilityLabel={divider ? 'Divider text' : 'Line text'}
+          style={[s.text, s.input, big && s.bigText, { color: row.done ? theme.inkMute : theme.ink }, row.header && s.bold, row.done && { textDecorationLine: 'line-through', textDecorationColor: row.cancelled ? theme.inkMute : theme.accent }]}
+          accessibilityLabel="Line text"
         >
           {ANDROID ? <Text style={[s.inputLine, big && s.bigLine]}>{draft}</Text> : null}
         </TextInput>
-      ) : divider ? (
-        // A section divider: a rule across the line, its words (if any) centered in it and gray.
-        <Pressable style={[s.textWrap, s.divider]} onPress={() => edit(row.id, 'end')} accessibilityLabel={row.text.trim() ? `Divider: ${row.text.trim()}` : 'Divider'}>
-          <View style={[s.dividerRule, { backgroundColor: theme.rule }]} />
-          {row.text.trim() !== '' && (
-            // The Settings headings' type (MenuScreen's heading): small, spaced capitals, all one height.
-            <Text style={[s.dividerText, { color: theme.inkMute }]}>{row.text.trim().toUpperCase()}</Text>
-          )}
-          {row.text.trim() !== '' && <View style={[s.dividerRule, { backgroundColor: theme.rule }]} />}
-        </Pressable>
       ) : (
         <Pressable
           style={s.textWrap}
@@ -315,6 +302,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
             {laterPad !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It is in ${laterPad}`}>{'\u2002'}{laterPad}</Text>}
             {repeat !== '' && <Text style={[s.slot, { color: theme.inkSoft }]}>{'\u2002'}{repeat}</Text>}
             {source !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It was in ${source}`}>{'\u2002'}{source}</Text>}
+            {home !== null && <Text style={[s.slot, { color: theme.inkMute }]} accessibilityLabel={`It is of ${home}`}>{'\u2002'}{home}</Text>}
             {folded && (
               // Nested so it sits right after the last word, wrapping with it. A nested Text
               // takes a background but no padding or radius on iOS, hence the spaces.
@@ -484,10 +472,6 @@ const s = StyleSheet.create({
   inputLine: { lineHeight: LINE },
   category: { marginTop: (LINE - 22) / 2, marginRight: 6 },
   going: { flexShrink: 0, maxWidth: 150, marginLeft: 6, marginTop: (LINE - 20) / 2, paddingHorizontal: 6, lineHeight: 18, fontSize: 12, fontWeight: '600', borderWidth: 1, borderStyle: 'dashed', borderRadius: 4, overflow: 'hidden' },
-  divider: { flexDirection: 'row', alignItems: 'center' },
-  dividerRule: { flexGrow: 1, flexShrink: 1, flexBasis: 16, minWidth: 16, height: StyleSheet.hairlineWidth * 2 },
-  // As MenuScreen's heading (Kevin, 2026-12-11; the system's sans-serif in small caps cut by hand before).
-  dividerText: { flexShrink: 1, fontFamily: serif, fontSize: 12, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 0.8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 1, borderWidth: 1, borderRadius: 999, transform: [{ translateY: 3 }] },
   pillText: { fontFamily: serif, fontSize: SIZE - 4, lineHeight: SIZE + 1 },
   slot: { fontSize: SIZE - 5, fontWeight: '400', fontStyle: 'normal', textDecorationLine: 'none' },

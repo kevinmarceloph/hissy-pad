@@ -43,6 +43,22 @@ describe('keys while editing a line', () => {
     expect(picked()).toEqual(['A', 'B'])
   })
 
+  it('Alt+Enter in the middle of a line\'s words puts the words after the caret in the sub item', async () => {
+    const user = userEvent.setup()
+    await mount('a\nbread and jam\n  b1\nc')
+    const ta = await editLine('bread and jam')
+    ta.setSelectionRange(5, 5)
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    expect(texts()).toBe('a\nbread\n  b1\n   and jam\nc')
+    expect(usePad.getState().editing).toMatchObject({ id: id(' and jam'), caret: 0 })
+    // Selected words are typed over, as Enter does: what is after them goes down.
+    const tb = await editLine('a')
+    await user.keyboard('{Backspace}one two three')
+    tb.setSelectionRange(3, 7)
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    expect(texts()).toBe('one\n   three\nbread\n  b1\n   and jam\nc')
+  })
+
   it('Alt+Enter starts a sub item under the line, after its last one, and unfolds it', async () => {
     const user = userEvent.setup()
     await mount('a\nb\n  b1\nc')
@@ -51,7 +67,7 @@ describe('keys while editing a line', () => {
     await user.keyboard('b2')
     expect(texts()).toBe('a\nb\n  b1\n  b2\nc')
     expect(usePad.getState().editing?.id).toBe(id('b2'))
-    // On a line with nothing under it, with the caret in the middle: the words stay whole.
+    // On a line with nothing under it, with the caret at the start: the words stay whole.
     const ta = await editLine('c')
     ta.setSelectionRange(0, 0)
     await user.keyboard('{Alt>}{Enter}{/Alt}')
@@ -222,6 +238,22 @@ describe('keys with lines selected', () => {
     pick('c')
     await user.keyboard('{Enter}')
     expect(usePad.getState().editing).toMatchObject({ id: id('c'), caret: 'end' })
+  })
+
+  // After Esc a closed dialog still has the focus until it is taken off the page (seen in
+  // Chrome on a Mac, 2026-12-25): a key pressed then is the lines', as an open dialog's is not.
+  it('a key that lands on a closed dialog acts on the lines; on an open one it does not', async () => {
+    await mount('a\nb\nc')
+    const dialog = document.createElement('dialog')
+    document.body.append(dialog)
+    pick('b')
+    dialog.setAttribute('open', '')
+    fireEvent.keyDown(dialog, { key: 'Delete' })
+    expect(texts()).toBe('a\nb\nc')
+    dialog.removeAttribute('open')
+    fireEvent.keyDown(dialog, { key: 'Delete' })
+    expect(texts()).toBe('a\nc')
+    dialog.remove()
   })
 
   it('Cmd+C copies the outline, Cmd+X cuts it, and a paste lands after the selection', async () => {

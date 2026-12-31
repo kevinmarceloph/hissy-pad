@@ -27,15 +27,14 @@ describe('shareLines', () => {
 
   it('says the kind, the state and a numbered line\'s number', () => {
     const ctx = testCtx()
-    let rows = pad('head\none\ntwo\nrule\ngone', ctx)
+    let rows = pad('head\none\ntwo\ngone', ctx)
     rows = setKind(rows, ctx, [idOf(rows, 'head')], 'header')
-    rows = setKind(rows, ctx, [idOf(rows, 'rule')], 'divider')
-    // Numbering spreads to the plain lines beside, so the last is a list of its own after the rule.
+    // Numbering spreads to the plain lines beside, so the three are one list.
     rows = setKind(rows, ctx, [idOf(rows, 'one'), idOf(rows, 'two')], 'numbered')
     rows = setState(rows, ctx, [idOf(rows, 'two')], 'done')
     rows = setState(rows, ctx, [idOf(rows, 'gone')], 'cancelled')
     rows = setState(rows, ctx, [idOf(rows, 'head')], 'doing')
-    expect(said(rows, Object.keys(rows))).toBe('[header doing] head\n1.[numbered open] one\n2.[numbered done] two\n[divider open] rule\n1.[numbered cancelled] gone')
+    expect(said(rows, Object.keys(rows))).toBe('[header doing] head\n1.[numbered open] one\n2.[numbered done] two\n3.[numbered cancelled] gone')
     // Alone, the second of the list still says 2.
     expect(said(rows, [idOf(rows, 'two')])).toBe('2.[numbered done] two')
   })

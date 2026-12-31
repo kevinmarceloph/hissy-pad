@@ -16,8 +16,10 @@ const viaSite = () => isMacApp() && TURNSTILE_SITE_KEY !== null
 // Whether this build has a server to sign in to; without one Settings offers no sign-in.
 export const syncEnabled = supabase !== null
 
+// This device only (2026-12-24): the others stay signed in, and each can be signed out from
+// Settings > Devices. With no scope the auth server ends every session of the account.
 export async function signOut() {
-  await supabase?.auth.signOut()
+  await supabase?.auth.signOut({ scope: 'local' })
 }
 
 // The footer line: where the data lives right now and how the last sync went. The way in
@@ -91,6 +93,14 @@ export function SignInDialog({ dialog }: { dialog: RefObject<HTMLDialogElement |
     })
   }
   useEffect(() => () => { void widget.current?.then((w) => w.remove()) }, [])
+
+  // A sign-in that comes back to this page (the Mac app's hissypad://auth, from Google or an
+  // emailed link, platform/mac.ts) finds this dialog still open: nothing reloaded. It closes
+  // when the session arrives (Kevin, 2026-12-26).
+  const signedIn = usePad((s) => s.session !== null)
+  useEffect(() => {
+    if (signedIn && dialog.current?.open) dialog.current.close()
+  }, [signedIn, dialog])
 
   async function sendLink(e: FormEvent) {
     e.preventDefault()

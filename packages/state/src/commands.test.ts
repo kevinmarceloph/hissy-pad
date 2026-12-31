@@ -43,13 +43,21 @@ describe('commands', () => {
     cmdSetText(id(''), 'B3')
     cmdAddChildOf(id('C'))
     expect(shown()).toBe('A\nB\n  B1\n  B2\n  B3\nC\n  ')
-    // Never under a divider.
+  })
+
+  it('a sub item made with the caret in the middle of the words takes the words after it', () => {
+    cmdSetText(id('B'), 'Bread and jam')
+    cmdAddChildOf(id('Bread and jam'), 5)
+    expect(shown()).toBe('A\nBread\n  B1\n  B2\n   and jam\nC')
+    expect(editing()).toMatchObject({ id: id(' and jam'), caret: 0 })
+    // One undo step puts the words back and takes the sub item away.
+    undo()
+    expect(shown()).toBe('A\nBread and jam\n  B1\n  B2\nC')
+    // A caret at the start or the end splits nothing.
+    cmdAddChildOf(id('C'), 0)
     cmdSetText(id(''), 'C1')
-    stopEditing()
-    sel('A')
-    cmdSetKind('divider')
-    cmdAddChildOf(id('A'))
-    expect(shown()).toBe('=A\nB\n  B1\n  B2\n  B3\nC\n  C1')
+    cmdAddChildOf(id('C'), 1)
+    expect(shown()).toBe('A\nBread and jam\n  B1\n  B2\nC\n  C1\n  ')
   })
 
   it('Enter at the start of a line opens a blank one above and edits it; elsewhere it splits', () => {

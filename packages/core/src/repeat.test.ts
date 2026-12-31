@@ -6,8 +6,7 @@ import {
 import { boomerang, clearLater, FOREVER } from './boomerang'
 import { insertAt, moveNodes, remove, setDone, setSlot } from './ops'
 import { dayKey, scopeSlot, slotKey, slotLabel, unscopeSlot } from './slot'
-import { hideScheduled, recurringHead, scheduledCount } from './schedule'
-import { buildIndex, flatten } from './tree'
+import { hideScheduled, scheduledCount } from './schedule'
 import { createPad, padCounts, scopePad, settleFixedPads } from './pads'
 import { idOf, pad, shape, testCtx } from './testing'
 import type { NodeRow, OpCtx, Rows } from './types'
@@ -299,6 +298,41 @@ describe('spawnUpcoming: the next one, as soon as the last is done', () => {
       expect(Object.values(out).filter((r) => r.origin === t && r.deletedAt === null && !r.done)).toHaveLength(1)
       expect(rule(out, t).next).toBe('2026-12-15')
     }
+  })
+
+  it('the one made ahead, cancelled, done or archived before its day, makes the one after it', () => {
+    for (const keep of ['reuse', 'replace', 'add'] as const) {
+      for (const end of ['cancelled', 'done', 'archived'] as const) {
+        const { rows: base, ctx, id, t } = made('A', { ...weekly, keep })
+        const ahead = spawnUpcoming(done(base, ctx, id, '2026-12-01T03:00:00.000Z'), ctx, TODAY, 0)
+        const first = derivedId(t, '2026-12-08')
+        const second = derivedId(t, '2026-12-15')
+        const ended = end === 'archived' ? remove(ahead, ctx, [first]) : setDone(ahead, ctx, [first], true, false, end === 'cancelled')
+        const out = spawnUpcoming(ended, ctx, '2026-12-02', 0, [t], true)
+        expect(out[second]).toMatchObject({ origin: t, slot: '2026-12-15', done: false, deletedAt: null, fresh: false })
+        expect(out[first]).toBe(ended[first])
+        expect(spawnUpcoming(out, ctx, '2026-12-02', 0)).toBe(out)
+        // On the day of the one that was ended, the one after it stays for its own day.
+        const on = deliverRepeats(out, ctx, '2026-12-08', 0)
+        expect(on[second]).toMatchObject({ slot: '2026-12-15', done: false, deletedAt: null })
+        expect(on[first]).toBe(ended[first])
+        expect(rule(on, t).next).toBe('2026-12-15')
+        expect(Object.values(on).filter((r) => r.origin === t && r.deletedAt === null && !r.done)).toHaveLength(1)
+        // And on its own day it is that day's.
+        const then = deliverRepeats(on, ctx, '2026-12-15', 0)
+        expect(Object.values(then).filter((r) => r.origin === t && r.deletedAt === null && !r.done).map((r) => r.id)).toEqual([second])
+      }
+    }
+  })
+
+  it('a rule that waits: the one made ahead, cancelled the day the last was done, makes the one after it', () => {
+    const { rows: base, ctx, id, t } = made('A', { mode: 'after', n: 3, unit: 'd', keep: 'reuse' })
+    const ahead = spawnUpcoming(done(base, ctx, id, new Date(2026, 11, 4, 15).toISOString()), ctx, '2026-12-04', 0)
+    const first = derivedId(t, '2026-12-07')
+    expect(ahead[first]).toBeDefined()
+    const cancelled = done(setDone(ahead, ctx, [first], true, false, true), ctx, first, new Date(2026, 11, 4, 16).toISOString())
+    const out = spawnUpcoming(cancelled, ctx, '2026-12-04', 0, [t], true)
+    expect(out[derivedId(t, '2026-12-10')]).toMatchObject({ origin: t, slot: '2026-12-10', done: false })
   })
 
   it('makes nothing for a day already due, nor for a template that was stopped', () => {
@@ -627,9 +661,6 @@ describe('the Recurring section', () => {
     // Any day lists it, and the count of what is scheduled leaves it out.
     expect(tops(later, dayKey('2027-01-01', 0)).map((r) => r.id)).toContain(t)
     expect(scheduledCount(later, whole)).toBe(1)
-    const view = scopeSlot(later, whole).rows
-    expect(recurringHead(flatten(buildIndex(view), true), view, whole)).toBe(t)
-    expect(recurringHead(flatten(buildIndex(view), true), view, null)).toBeNull()
     // The Inbox's view (its own lines, then the ones that are out) drops it.
     expect(Object.keys(hideScheduled(scopePad(later, null, true), whole))).not.toContain(t)
   })

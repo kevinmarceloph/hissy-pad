@@ -39,14 +39,6 @@ describe('layoutCard', () => {
     expect(runs.every((r) => r.font.bold)).toBe(true)
   })
 
-  it('centers a divider\'s words, in capitals', () => {
-    const card = layoutCard([line('later', { kind: 'divider' }), line('', { kind: 'divider' })], measure)
-    const run = card.rows[0]!.lines[0]![0]!
-    expect(run.text).toBe('LATER')
-    expect(run.x + run.w / 2).toBeCloseTo(CARD.width / 2)
-    expect(card.rows[1]!.lines).toEqual([])
-  })
-
   it('keeps room for the words of a line however deep it is', () => {
     const card = layoutCard([line('deep down', { depth: 40 })], measure)
     expect(card.rows[0]!.right - card.rows[0]!.left).toBeGreaterThan(100)

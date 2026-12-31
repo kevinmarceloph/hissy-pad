@@ -2,7 +2,7 @@
 // session exists; then every local change, realtime event, reconnect or tab focus asks the
 // engine to sync.
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import { createSyncEngine, CURSOR_KEY, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
+import { createSyncEngine, CURSOR_KEY, fromWire, normalizeRow, sameRow, type WireNode, type NodeRow, type Remote, type SyncEngine, type SyncStatus } from '@hissypad/core'
 import { createSupabaseRemote } from './remote'
 import { clock, forgetSeed, getLocalStore, persist, readSeed, SEED_KEY, setAll, setOnLocalChange, settleFixed, unlooped, usePad } from './store'
 import { log, rowBrief } from './log'
@@ -11,6 +11,8 @@ import { hoursSynced, refreshHours, rereadHours, startHoursSync, stopHoursSync }
 import { deliverBoomerangs } from './boomerang'
 import { setSyncPlan, syncPaused, syncStatus, type SyncStatus as Plan } from './billing'
 import { blocked, bootUpdate, bringUpdate, checkFloor, clearBlock } from './floor'
+import { deviceRevoked, leaveDevice, nameDevice } from './devices'
+import { isFollower, onPeer, postPeer, reloadSelf, type PeerMessage } from './peers'
 
 let engine: SyncEngine | null = null
 let detachWindow: (() => void) | null = null
@@ -84,8 +86,13 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
   if (merged !== all) persist(all, merged)
   const dropped = await dropUntouchedSeed(seed, incoming)
   settleFixed()
-  // Keep the selection and the editing line only if they are still in the pad shown
-  // (a remote tombstone, or a move to another pad, takes them out).
+  keepLive(s)
+  if (dropped) await forgetSeed()
+}
+
+// Keep the selection and the editing line only if they are still in the pad shown
+// (a remote tombstone, or a move to another pad, takes them out). `s`: the state before.
+function keepLive(s: ReturnType<typeof usePad.getState>) {
   const rows = usePad.getState().rows
   const live = (id: string) => id in rows
   usePad.setState({
@@ -94,7 +101,147 @@ async function mergeRemote(incoming: readonly NodeRow[]) {
     anchorId: s.anchorId && live(s.anchorId) ? s.anchorId : null,
     focusId: s.focusId && live(s.focusId) ? s.focusId : null,
   })
-  if (dropped) await forgetSeed()
+}
+
+// ---- the other windows of this device (peers.ts) ----------------------------------------
+
+// Rows another window wrote to the storage this one shares with it: taken into memory and
+// not written again. A row this window has changed since is kept (its own write says so to
+// the others); one of the same stamp that differs is taken, as the storage now has it (a
+// pull's repair, a column a newer load filled in). Nothing is settled here: the window that
+// made the rows settled them, and what that wrote comes the same way.
+function mergePeers(incoming: readonly NodeRow[]) {
+  const s = usePad.getState()
+  let all: Record<string, NodeRow> | null = null
+  for (const raw of incoming) {
+    if (!raw || typeof raw.id !== 'string' || typeof raw.updatedAt !== 'string') continue
+    const r = normalizeRow(raw)
+    const cur = (all ?? s.all)[r.id]
+    if (cur && (r.updatedAt < cur.updatedAt || sameRow(r, cur))) continue
+    all ??= { ...s.all }
+    all[r.id] = r
+    clock.observe(r.updatedAt)
+  }
+  if (!all) return
+  log('peers:merge', { n: incoming.length })
+  const merged = unlooped(all)
+  setAll(merged)
+  if (merged !== all) persist(all, merged)
+  keepLive(s)
+}
+
+// Rows another window forgot (the welcome sample, when the account's own rows arrived).
+function forgetPeers(ids: readonly string[]) {
+  const s = usePad.getState()
+  if (!ids.some((id) => id in s.all)) return
+  const all = { ...s.all }
+  for (const id of ids) delete all[id]
+  setAll(all, { past: [], future: [] })
+  keepLive(s)
+}
+
+// What arrives while this window is still reading its rows is taken once it has them.
+let early: PeerMessage[] = []
+function takeRows(m: PeerMessage) {
+  if (m.kind === 'rows') {
+    mergePeers(m.rows)
+    // The window that syncs pushes what another one wrote.
+    if (m.dirty && !isFollower()) engine?.requestSync()
+  } else if (m.kind === 'forget') forgetPeers(m.ids)
+}
+// The session read again from what is stored: another window signed in or out.
+let recheckAuth: (() => void) | null = null
+onPeer((m) => {
+  switch (m.kind) {
+    case 'rows':
+    case 'forget':
+      if (usePad.getState().load === 'ready') return takeRows(m)
+      if (early.length === 0) {
+        const stop = usePad.subscribe((st) => {
+          if (st.load !== 'ready') return
+          stop()
+          const list = early
+          early = []
+          list.forEach(takeRows)
+        })
+      }
+      early.push(m)
+      return
+    case 'status':
+      if (isFollower() && m.sync !== undefined) usePad.setState({ sync: m.sync as SyncStatus | null })
+      return
+    case 'hello':
+      if (!isFollower() && engine) postPeer({ kind: 'status', sync: engine.status() })
+      return
+    case 'sync':
+      if (!isFollower()) void refresh()
+      return
+    case 'reread':
+      if (!isFollower()) void cmdFullRefresh()
+      return
+    case 'stop':
+      stopSync()
+      stopHoursSync()
+      return
+    case 'account':
+      if (isFollower()) reloadSelf()
+      else recheckAuth?.()
+      return
+    default:
+  }
+})
+
+// A captured line as the capture function answered with it (`rows`: the line and its note,
+// as the server stored them), put in this device's table as the pull would put it: a clean
+// row of the server's, with no sync waited for (Kevin, 2026-12-27: the Chrome extension's
+// card waited for the update check, the floor and a pull). The pull that follows finds the
+// same rows and takes nothing. Only on a device that has read this account whole, and only
+// plain lines whose place is here already; anything else answers false and is left to the
+// pull (whenLineHere). True: the rows are here.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CAPTURED_MAX = 4
+function capturedLine(w: unknown): w is WireNode & { user_id: string } {
+  if (typeof w !== 'object' || w === null) return false
+  const r = w as Record<string, unknown>
+  return typeof r.id === 'string' && UUID.test(r.id) && typeof r.user_id === 'string' && UUID.test(r.user_id)
+    && (r.parent_id === null || typeof r.parent_id === 'string') && typeof r.rank === 'string' && typeof r.text === 'string'
+    && typeof r.updated_at === 'string' && !Number.isNaN(Date.parse(r.updated_at)) && r.deleted_at === null
+    && r.pad !== true && !r.repeat_plan && !r.repeat_rule && !r.repeat && !r.origin
+}
+function padLoaded(ms = 10_000): Promise<boolean> {
+  if (usePad.getState().load === 'ready') return Promise.resolve(true)
+  return new Promise((done) => {
+    const end = (ok: boolean) => { clearTimeout(timer); off(); done(ok) }
+    const off = usePad.subscribe((st) => { if (st.load !== 'loading') end(st.load === 'ready') })
+    const timer = setTimeout(() => end(false), ms)
+  })
+}
+export async function takeCaptured(wire: unknown): Promise<boolean> {
+  if (!Array.isArray(wire) || wire.length === 0 || wire.length > CAPTURED_MAX || !wire.every(capturedLine)) return false
+  try {
+    // The app may still be reading its rows (the capture page starts it as it sends).
+    if (!(await padLoaded())) return false
+    const local = getLocalStore()
+    const user = wire[0]!.user_id
+    // The table here is that account's, read whole: not a device on its way in, nor one
+    // that holds another account or none.
+    if (wire.some((w) => w.user_id !== user) || (await local.getMeta(JOINED_KEY)) !== user) return false
+    const s = usePad.getState()
+    if (s.load !== 'ready' || s.joining || blocked() || (s.session !== null && s.session.user.id !== user)) return false
+    const rows = wire.map((w) => fromWire(w).row)
+    const ids = new Set(rows.map((r) => r.id))
+    if (rows.some((r) => r.parentId !== null && !ids.has(r.parentId) && !(r.parentId in s.all))) return false
+    // A row here that is as new, or was edited since, stays.
+    const accepted = rows.filter((r) => { const cur = s.all[r.id]; return !cur || r.updatedAt > cur.updatedAt })
+    if (accepted.length === 0) return true
+    for (const r of accepted) clock.observe(r.updatedAt)
+    await local.upsertMany(accepted, { dirty: false })
+    await mergeRemote(accepted)
+    log('capture:taken', { n: accepted.length })
+    return true
+  } catch {
+    return false
+  }
 }
 
 // A sign-in is over once this device has read the account whole, one time (Kevin,
@@ -136,6 +283,8 @@ async function joined(userId: string, mine: SyncEngine) {
   if (engine !== mine) return
   log('sync:joined')
   usePad.setState({ joining: false })
+  // The other windows waited on this one's first sync: they start again from its rows.
+  postPeer({ kind: 'account' })
   void deliverBoomerangs().catch(() => {})
 }
 
@@ -186,6 +335,31 @@ export async function refreshFloor(): Promise<void> {
   } else if (was) restart?.()
 }
 
+// Whether this device was signed out from another (devices.ts), asked when a session
+// starts or ends, when the app wakes and when a sync fails (the server turns a signed-out
+// device's token away). On a yes the engines stop and the device is emptied.
+let deviceClient: SupabaseClient | null = null
+let deviceReadAt = 0
+export async function refreshDevice(): Promise<void> {
+  const client = deviceClient
+  if (!client) return
+  deviceReadAt = Date.now()
+  const signedIn = usePad.getState().session !== null
+  if (!(await deviceRevoked(client, signedIn))) return
+  if (client !== deviceClient) return
+  log('device:signed-out')
+  stopSync()
+  stopHoursSync()
+  await leaveDevice(true)
+}
+
+// A device's own row in the list of devices: signed out and emptied, as from elsewhere.
+export async function cmdLeaveDevice(): Promise<void> {
+  stopSync()
+  stopHoursSync()
+  await leaveDevice(false)
+}
+
 export function startSync(remote: Remote, opts: { pageSize?: number; join?: string } = {}) {
   stopSync()
   let join = opts.join ?? null
@@ -204,8 +378,10 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
       const prev = usePad.getState().sync
       if (!prev || prev.state !== status.state || prev.pending !== status.pending || prev.error !== status.error) log('sync:status', status)
       usePad.setState({ sync: status })
+      postPeer({ kind: 'status', sync: status })
       if (status.state === 'error' && !syncPaused() && Date.now() - planReadAt > PLAN_EVERY) void refreshPlan()
       if (status.state === 'error' && Date.now() - floorReadAt > PLAN_EVERY) void refreshFloor()
+      if (status.state === 'error' && Date.now() - deviceReadAt > PLAN_EVERY) void refreshDevice()
       if (join !== null && status.state === 'idle' && status.lastSyncAt !== null) {
         const who = join
         join = null
@@ -219,6 +395,7 @@ export function startSync(remote: Remote, opts: { pageSize?: number; join?: stri
     void deliverBoomerangs().catch(() => {})
     void refreshPlan()
     void refreshFloor()
+    void refreshDevice()
   })
   engine.start()
 }
@@ -236,9 +413,24 @@ export function requestSync() {
   engine?.requestSync()
 }
 
+// A window that leaves the syncing to another (peers.ts): what wakes it asks that one to
+// sync, and the day's deliveries are still its own to look at.
+function followSync() {
+  detachWindow?.()
+  detachWindow = triggers(() => {
+    postPeer({ kind: 'sync' })
+    void deliverBoomerangs().catch(() => {})
+    void refreshPlan()
+    void refreshFloor()
+    void refreshDevice()
+  })
+  postPeer({ kind: 'hello' })
+}
+
 // Cmd+S: nothing to "save" (every edit is already on disk), but sync right now.
 export function forceSync() {
   log('sync:force')
+  if (isFollower()) return postPeer({ kind: 'sync' })
   void engine?.sync()
 }
 
@@ -247,6 +439,7 @@ export function forceSync() {
 // rejects, a failed sync lands in `sync.state` instead.
 export function refresh(): Promise<void> {
   log('sync:refresh', { engine: engine !== null })
+  if (isFollower()) postPeer({ kind: 'sync' })
   // The hours tables sync beside the pad's rows; one pull refreshes both. Then whatever is
   // due on a boomerang comes back, the day start being one of the settings just pulled.
   return Promise.all([engine?.sync() ?? Promise.resolve(), refreshHours()]).then(() => deliverBoomerangs().catch(() => 0)).then(() => undefined)
@@ -260,6 +453,11 @@ export function refresh(): Promise<void> {
 // pushed in the same round. Answers how it went, for the row to say: 'local' with no account.
 export async function cmdFullRefresh(): Promise<'done' | 'failed' | 'local'> {
   log('sync:reread', { engine: engine !== null })
+  // Another window does the reading: it is asked, and what it finds comes from it.
+  if (isFollower() && usePad.getState().session !== null) {
+    postPeer({ kind: 'reread' })
+    return 'done'
+  }
   const mine = engine
   if (!mine) return 'local'
   await Promise.all([mine.reread(), rereadHours()])
@@ -272,19 +470,36 @@ export async function cmdFullRefresh(): Promise<'done' | 'failed' | 'local'> {
 // address), so nothing is drawn while the session is read either.
 export function bindAuth(client: SupabaseClient | null, arriving = false) {
   if (!client) return
+  deviceClient = client
   if (arriving) usePad.setState({ joining: true })
   let turn = 0
+  // Who was signed in when this was last asked: undefined before the first answer.
+  let who: string | null | undefined
   const apply = async (session: Session | null) => {
     const n = ++turn
     const joining = session !== null && !(await hasJoined(session.user.id))
     if (n !== turn) return
     usePad.setState({ session, joining, pulled: 0 })
+    // The account changed under the other windows of this device too: they are told.
+    const now = session?.user.id ?? null
+    if (who !== undefined && who !== now) postPeer({ kind: 'account' })
+    who = now
     planClient = session ? client : null
     floorClient = session ? client : null
     restart = session ? () => void apply(session) : null
     if (!session) {
       setSyncPlan(null)
       clearBlock()
+      // Signed out: by hand here, or from another device, which also empties this one.
+      void refreshDevice()
+    }
+    if (session && isFollower()) {
+      // Another window of this device syncs (peers.ts). While that one's first sync runs
+      // this one waits, drawing the same note, and starts again when it is told.
+      void checkFloor(client)
+      void refreshPlan()
+      followSync()
+      return
     }
     if (session) {
       // Nothing is synced by a build that should not: a newer bundle is looked for first,
@@ -305,6 +520,9 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
         if (n !== turn) return
       }
       void refreshPlan()
+      // The session is named for the list of devices, then asked about: it may have been
+      // signed out from another device while this one was closed.
+      void nameDevice(client).then(refreshDevice)
       startSync(createSupabaseRemote(client, session.user.id), joining ? { join: session.user.id } : {})
       startHoursSync(client, session.user.id)
     } else {
@@ -312,6 +530,9 @@ export function bindAuth(client: SupabaseClient | null, arriving = false) {
       stopHoursSync()
     }
   }
+  recheckAuth = () => void client.auth.getSession().then(({ data }) => {
+    if (data.session?.user.id !== usePad.getState().session?.user.id) void apply(data.session)
+  }, () => {})
   void client.auth.getSession().then(({ data }) => apply(data.session), () => apply(null))
   client.auth.onAuthStateChange((_event, session) => {
     const cur = usePad.getState().session

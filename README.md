@@ -74,7 +74,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | in a line | |
 |---|---|
 | Enter / Shift+Enter | new line / newline inside the line |
-| Alt+Enter (Option on a Mac) | new sub item under the line, after its last one |
+| Alt+Enter (Option on a Mac) | new sub item under the line, after its last one; with the caret in the middle of the words, the ones after it go to the sub item |
 | Alt+Shift+Enter | new line one level out, after the line this one is under |
 | Tab / Shift+Tab | nest / unnest |
 | Alt+Up / Alt+Down, Cmd+Shift+Up / Cmd+Shift+Down | move among siblings |
@@ -98,7 +98,7 @@ Sign in from the footer (magic link lands in Mailpit at http://127.0.0.1:54424, 
 | O / Shift+O | a new line below, or above |
 | Arrows in a dialog | the nearest button that way: the hour picker's hours, a calendar's days; Cmd+Enter in a picker says yes |
 | N | a new item, on its card |
-| G then H, T, U, R, F, P, I, A or , | go to Hours, Today, Future, Remind, Focus, Pads, the Inbox, the Archive or Settings |
+| G then H, T, U, R, F, P, I, A or , | go to Hours, Today, Future, Later, Focus, Pads, the Inbox, the Archive or Settings |
 | Shift+S | Sort what is on screen |
 | [ ] and { } | in Hours: an hour back or on, a day back or on |
 | Shift+Backspace | delete (Backspace alone archives) |
@@ -177,6 +177,7 @@ Setting it up, once (each script step prints the `supabase secrets set` line for
 ```bash
 supabase db push
 supabase functions deploy telegram
+supabase functions deploy suggest   # Suggestions: uses the same ANTHROPIC_API_KEY
 supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... ANTHROPIC_API_KEY=...
 ANTHROPIC_API_KEY=... node scripts/telegram.mjs agent
 SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/telegram.mjs demo

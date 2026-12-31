@@ -1,7 +1,7 @@
 import { heldByDialog } from './giveBack'
 import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { archiveOnScreen, heldTo, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, cursorTo, cursorMode, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, heldTo, homeSaid, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, cursorTo, cursorMode, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdTick, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -149,9 +149,11 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
       e.preventDefault()
       cmdAddAfterParentOf(row.id)
     } else if (e.key === 'Enter' && e.altKey && !e.shiftKey && !mod(e)) {
-      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one.
+      // Alt+Enter (Option on a Mac): a new sub item under this line, after its last one. With
+      // the caret in the middle of the words, the ones after it go to the sub item.
       e.preventDefault()
-      cmdAddChildOf(row.id)
+      if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
+      cmdAddChildOf(row.id, selectionStart)
     } else if (e.key === 'Enter' && !e.shiftKey && !mod(e)) {
       e.preventDefault()
       if (selectionStart !== selectionEnd) cmdSetText(row.id, value.slice(0, selectionStart) + value.slice(selectionEnd))
@@ -232,6 +234,8 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
   const badge = category && category.id !== padCategory
   // In the Archive, a line on top says the pad it was in.
   const source = usePad((s) => { const src = archiveOnScreen(s)?.sources.get(row.id); return src ? padName(s.all, src.padId) : null })
+  // A sub item given a pad that has no icon to say it (or the Inbox): the pad's name, as a chip.
+  const home = usePad((s) => (row.home ? homeSaid(s, row.id) : null))
   const hasChildren = childCount > 0
   const folded = row.collapsed && hasChildren
   // A reminder (core/boomerang.ts): a flag on the line that says when, and once its day has
@@ -243,7 +247,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
   const due = row.due && row.due !== FOREVER ? row.due : null
   const back = due !== null && due <= today
   const laterPad = usePad((s) => (laterShown(s) && row.parentId === null ? padName(s.all, padOf(s.all, row.id)) : null))
-  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.divider && number === null && 'is-divider', row.checkbox && number === null && 'is-checkbox', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', cursor && !isEditing && 'is-cursor', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
+  const cls = ['row', card && `in-card card-${card}`, row.done && 'is-done', row.cancelled && 'is-cancelled', row.doing && 'is-doing', row.pinned && 'is-pinned', row.text === '' && 'is-empty', number !== null && 'is-numbered', row.header && number === null && 'is-header', row.checkbox && number === null && 'is-checkbox', dragging && 'is-dragging', preview && 'is-preview', selected && 'is-selected', cursor && !isEditing && 'is-cursor', selectedChild && 'is-selected-child', isEditing && 'is-editing', folded && 'is-collapsed', category && 'has-category', category && `cat-${category.color}`, archived && 'is-archived']
     .filter(Boolean)
     .join(' ')
 
@@ -325,10 +329,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
         />
       ) : (
         <div className="text" onMouseDown={onTextMouseDown}>
-          {row.text === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : row.divider ? (
-            // A section divider: its words centered between the two halves of the rule (styles.css).
-            <span className="divider-label"><Styled text={row.text} /></span>
-          ) : back && !inLater ? (
+          {row.text === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : back && !inLater ? (
             // A reminder whose day has come: underlined where it is, as long as the reminder is on.
             <span className="fresh" title="A reminder for now: it is in Later, under Now (toolbar: Later…)."><Styled text={row.text} /></span>
           ) : row.fresh ? (
@@ -354,6 +355,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
           {laterPad !== null && <span className="slot source" title={`It is in ${laterPad}`}>{laterPad}</span>}
           {repeat && <span className="slot repeat" title={locked ? UNREAD_TITLE : row.repeat ? 'A recurring item\'s template: the ones to come are copies of it (toolbar: Hour…, Repeat)' : 'One of a recurring item (toolbar: Hour…, Repeat)'}>{repeat}</span>}
           {source !== null && <span className="slot source" title={`It was in ${source}`}>{source}</span>}
+          {home !== null && <span className="slot source" title={`It is of ${home}`}>{home}</span>}
           {folded && (
             <button
               type="button"
@@ -366,7 +368,7 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
               {foldCount > 0 ? `+${foldCount}` : '…'}
             </button>
           )}
-          {hasChildren && !folded && !row.divider && (
+          {hasChildren && !folded && (
             // Open, with lines under it: on a desktop, hovering the line shows a fold chip where
             // the +N would be when folded (styles.css hides it everywhere else).
             <button

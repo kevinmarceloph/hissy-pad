@@ -6,11 +6,11 @@
 import { create } from 'zustand'
 import type { Session } from '@supabase/supabase-js'
 import {
-  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, keepUnread, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins,
+  buildIndex, changedRows, childrenOf, descendantIds, flatten, dayPlace, daySection, daySections, formatFolded, FOLDED_DEFAULT, createClock, createMemoryStore, isPadNode, shelveTimed, shelfSections, laterSections, laterFolded, type InboxSection, dayKey, parseDayKey, slotChip, todayKey, settleRepeats, keepUnread, scopeLater, unscopeLater, hideAway, type LaterView, type LaterPart, spawnUpcoming, settleFixedPads, settlePins, settleHomes,
   sameOutline, wordsOnly, slotArchived, keepSlotView, kindByPrefix, typedKind,
   insertAt, insertOutline, isLive, newUuid, normalizeRow, parseOutline, parseSlot, sameRow, scopeArchive, unscopeArchive, type ArchiveView, scopeEverything, unscopeEverything, groupSections, type EverythingView, scopeNode, scopeFocus, unscopeFocus, focusRoots, doingRoots, focusAfter, scopePad, scopeSlot, unscopeRow, unscopeSlot,
   NOW, type Placement, type When, type LocalStore, type NodeRow, type OpCtx, type PadId, type Rows, type SyncStatus, type TodayPart, type DayAsk, type DaySection, type SectionHead,
-  slotPast, settleLoops,
+  slotPast, settleLoops, retireDividers,
 } from '@hissypad/core'
 import { log, rowBrief } from './log'
 import { seedSample } from './sample'
@@ -128,6 +128,10 @@ export type SortScope =
   | { kind: 'later'; group?: string }
   // All Items (Kevin, 2026-12-24): every pad's lines, pad after pad.
   | { kind: 'everything' }
+  // The Sort view's own deal (Kevin, 2026-12-31: "bring back the dedicated Sort view" and "a
+  // Random Sort mode"): lines of every pad or of the pads picked, in the pads' order or at
+  // random. `take` has their ids in the order they are dealt (cmdSortMix in sort.ts).
+  | { kind: 'mix'; take: readonly string[] }
   // Since 2026-12-24 (Kevin: "jump into a line with sub-items"): the lines under one card,
   // stepped into from the scope it was dealt in (`from`), which the way out goes back to.
   | { kind: 'under'; id: string; from: SortScope }
@@ -252,7 +256,6 @@ export function setOnEmptied(fn: (() => void) | null) {
 // What `rows` holds: the pad shown, or, while zoomed, the lines under the zoomed one, or,
 // while an hour is open, that hour's lines. One of the three at a time: a zoom and an open
 // hour each end the other.
-// hour is shown over it, and it is there again when they end.
 // A day (Today, or one of its parts from Hours) stands where the pad does too.
 // The Archive stands where the pad does as well (Kevin, 2026-12-01).
 // Later stands where the pad does too (Kevin, 2026-12-09).
@@ -517,6 +520,14 @@ export function unlooped(all: Rows): Rows {
   return next
 }
 
+// Told of every edit this device makes (not of what a sync brings): the table before it and
+// the rows it changed. The Diary logs what was done to the lines it names. It runs on every
+// key typed, so it has to be cheap.
+let editWatch: ((prev: Rows, changed: readonly NodeRow[]) => void) | null = null
+export function setEditWatch(fn: ((prev: Rows, changed: readonly NodeRow[]) => void) | null) {
+  editWatch = fn
+}
+
 // Write whatever differs between two versions of the table to local storage as dirty.
 // `known`: the rows that differ, from a caller that has them and whose `next` has every row
 // of `prev` (commit); the two tables are not read then.
@@ -532,6 +543,7 @@ export function persist(prev: Rows, next: Rows, known?: readonly NodeRow[]) {
   }
   if (changed.length === 0) return
   for (const r of changed) clock.observe(r.updatedAt)
+  editWatch?.(prev, changed)
   local.upsertMany(changed, { dirty: true }).then(
     () => onLocalChange?.(),
     (e: unknown) => set({ storageError: `Could not save: ${(e as Error).message}` }),
@@ -601,7 +613,7 @@ export function apply(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
       const over = r.parentId === null ? null : made.get(r.parentId) ?? all[r.parentId]
       // (A line at the top of the hour is under nothing there, whatever it is under in its pad.)
       const top = viewed.some((v) => v.id === r.id && v.parentId === null)
-      if (r.done || r.divider || r.deletedAt !== null || (!top && over && !over.done)) continue
+      if (r.done || r.deletedAt !== null || (!top && over && !over.done)) continue
       const done = { ...r, done: true, doneAt: r.updatedAt, doing: false }
       changed[i] = done
       made.set(r.id, done)
@@ -636,7 +648,7 @@ function applyFocused(fn: (rows: Rows, ctx: OpCtx) => Rows, opts: { label?: stri
     // that is what keeps it on screen. One that was there and is no longer doing leaves.
     changed.forEach((r, i) => {
       const top = next[r.id]?.parentId === null && rows[r.id]?.parentId !== null
-      if (top && !r.doing && !r.done && !r.divider && r.deletedAt === null) changed[i] = { ...r, doing: true }
+      if (top && !r.doing && !r.done && r.deletedAt === null) changed[i] = { ...r, doing: true }
     })
   } else {
     const tops = focusAfter(next)
@@ -737,6 +749,9 @@ function commit(all: Rows, edited: Rows, label: string, coalesce?: string, hold 
   // a drag or a paste that breaks that is put right in the same step, so one undo takes it back.
   const moved = placed(all, diff(edited))
   let nextAll = moved.length ? settlePins(edited, ctx, moved) : edited
+  // Only a sub item has a pad of its own (core's home.ts): one brought to the top level of a
+  // place is of that place, in the same step.
+  if (moved.length) nextAll = settleHomes(nextAll, ctx, moved)
   // A line typed (or made) with a pad's emoji in front goes to that pad, and one
   // with an hour in front in that hour, in the same step (moveByEmoji in core, handed in from the hours side).
   if (classifiers.size) {
@@ -910,13 +925,14 @@ async function loadPadOnce() {
 
 // Keep Today and Later there once each and no pad named Inbox beside the root (see
 // settleFixedPads in core), and pins first in their pads (settlePins: a line another device
-// added at the top lands under them). Run after load and after every sync merge, never inside an op,
+// added at the top lands under them), and no row a section divider (retireDividers: the type
+// is retired, and a build from before can still send one). Run after load and after every sync merge, never inside an op,
 // and left out of the undo history: undoing it would only bring back a duplicate. If the pad
 // shown was folded away, the Inbox (the root) opens.
 export function settleFixed() {
   const { all, padId, load } = get()
   if (load !== 'ready') return
-  const next = settleRepeats(settlePins(settleFixedPads(all, ctx, dayClock().day), ctx), ctx)
+  const next = settleRepeats(settleHomes(settlePins(settleFixedPads(retireDividers(all, ctx), ctx, dayClock().day), ctx), ctx), ctx)
   refreshDay()
   if (next === all) return afterSettle?.()
   log('pad:settle', { changed: changedRows(all, next).length })

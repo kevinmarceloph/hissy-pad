@@ -446,3 +446,8 @@ verify_jwt = false
 # the function checks itself.
 [functions.feedback]
 verify_jwt = false
+
+# Suggestions (functions/suggest) is called by the app with a session's token, which the
+# function checks itself.
+[functions.suggest]
+verify_jwt = false

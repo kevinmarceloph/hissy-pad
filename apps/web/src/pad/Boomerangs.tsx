@@ -1,7 +1,7 @@
 // In Later (a view of every line with a reminder, core/later.ts) the lines are in groups:
 // Now, then each day ahead. This is the heading drawn before the first row of each group;
 // the first one also carries the view's name.
-import { dueLabel, FOREVER, groupPad, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
+import { dueLabel, groupPad, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
 import { cmdFoldEverything, cmdFoldLater, cmdFoldSection, cmdSortBegin, headKey, padName, sectionSortScope, usePad } from '@hissypad/state'
 import { CatMark } from './CatMark'
 import { dayOf } from '@hissypad/core/hours'
@@ -91,24 +91,3 @@ export function ArchiveHead({ label, first }: { label: string; first: boolean })
   )
 }
 
-// The templates of the recurring items: a section of its own, under everything else in
-// Today and in Hours' Schedule.
-export function RecurringHead() {
-  return (
-    <div className="due-head is-first">
-      <h2><span aria-hidden="true">↻</span> Recurring</h2>
-    </div>
-  )
-}
-
-export function DueHead({ due, first }: { due: string; first: boolean }) {
-  // The day this moment belongs to, by the hour a day starts at in Hours.
-  const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
-  if (due === FOREVER) return <RecurringHead />
-  return (
-    <div className={first ? 'due-head is-first' : 'due-head'}>
-      {first && <h2><LineIcon icon="boomerang" /> Later</h2>}
-      <h3>{dueLabel(due, today)}</h3>
-    </div>
-  )
-}

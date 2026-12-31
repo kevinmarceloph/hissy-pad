@@ -24,8 +24,8 @@ export function shareLines(rows: Rows, ids: Iterable<string>, numbers?: Readonly
   const add = (id: string, depth: number, kids: boolean) => {
     const r = rows[id]
     if (!r) return
-    if (r.text.trim() === '' && !r.divider && !kids) return
-    out.push({ id, depth, kind: kindOf(r), state: r.divider ? 'open' : stateOf(r), text: r.text, number: r.numbered ? (nums.get(id) ?? null) : null })
+    if (r.text.trim() === '' && !kids) return
+    out.push({ id, depth, kind: kindOf(r), state: stateOf(r), text: r.text, number: r.numbered ? (nums.get(id) ?? null) : null })
   }
   for (const top of topmost(index, ids)) {
     const under = rows[top]?.collapsed ? [] : flatten(index, true, top)

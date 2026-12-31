@@ -48,7 +48,6 @@ function keep(next: Partial<DeskSide>) {
 }
 
 export const setSideWidth = (width: number) => keep({ width: clamp(width) })
-export const setSideClosed = (closed: boolean) => keep({ closed })
 export const toggleSide = () => keep({ closed: !useDeskSide.getState().closed })
 export const toggleSideList = (list: SideList) => {
   const folded = useDeskSide.getState().folded

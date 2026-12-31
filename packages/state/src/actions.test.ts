@@ -4,7 +4,7 @@ import { loadPad, usePad } from './store'
 import { select } from './selection'
 import { ACTION_MENUS, actionFace, barItems, LINE_ACTIONS, LINE_KINDS, lineAbilities, lineCount } from './actions'
 import { setImageSharer, type ShareCard } from './shareImage'
-import { cmdAddBelow, cmdSetKind, cmdCopySelection, setClipboard, setClipboardProbe, setClipboardReader, useClipboard } from './commands'
+import { cmdAddBelow, cmdCopySelection, setClipboard, setClipboardProbe, setClipboardReader, useClipboard } from './commands'
 import { padList } from './pads'
 import { resetStore } from './testing'
 import { undo } from './history'
@@ -16,7 +16,7 @@ describe('line abilities', () => {
   const can = (...texts: string[]) => lineAbilities(rows, texts.map((t) => idOf(rows, t)))
 
   it('says what the targets allow', () => {
-    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false })
+    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
     expect(can('B')).toMatchObject({ indent: true, up: true, down: true, children: true, dedent: false })
     expect(can('B1')).toMatchObject({ indent: false, dedent: true, up: false, down: true })
     expect(can('C')).toMatchObject({ indent: true, up: true, down: false })
@@ -25,35 +25,12 @@ describe('line abilities', () => {
     expect(can('B', 'B1').single).toBe(true)
     expect(can('A', 'B').single).toBe(false)
     expect(can('A', 'B', 'C')).toMatchObject({ indent: false, up: false, down: false }) // every sibling selected
-    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false })
+    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
   })
 
   it('a target that is not among the rows is passed over (a line just archived out of an open hour)', () => {
     expect(lineAbilities(rows, ['gone'])).toEqual(lineAbilities(rows, []))
     expect(lineAbilities(rows, ['gone', idOf(rows, 'B')])).toEqual(can('B'))
-  })
-})
-
-describe('a line right under a section divider', () => {
-  it('cannot indent, and the button says so', () => {
-    const rows = pad('A\n--- Part\nB\nC')
-    const can = (...texts: string[]) => lineAbilities(rows, texts.map((t) => idOf(rows, t)))
-    expect(can('B').indent).toBe(false)
-    expect(can('B', 'C').indent).toBe(false)
-    expect(can('C').indent).toBe(true)
-    expect(can('Part').indent).toBe(true) // the divider itself can go under the line above it
-    expect(action('indent').enabled!(can('B'))).toBe(false)
-  })
-
-  it('the Divider type kicks the sub items out, in one undo step', async () => {
-    resetStore('A\n  A1\n  A2\nB')
-    await loadPad()
-    const id = idOf(usePad.getState().rows, 'A')
-    select([id], id)
-    cmdSetKind('divider')
-    expect(shape(usePad.getState().rows)).toBe('=A\nA1\nA2\nB')
-    undo()
-    expect(shape(usePad.getState().rows)).toBe('A\n  A1\n  A2\nB')
   })
 })
 
@@ -93,7 +70,7 @@ describe('the toolbar registry', () => {
     expect(new Set(groups).size).toBe(groups.length)
     expect(groups[0]).toBe('mark')
     for (const a of LINE_ACTIONS) expect(a.name && a.hint && a.label).toBeTruthy()
-    expect(LINE_KINDS.map((k) => k.kind)).toEqual(['plain', 'header', 'numbered', 'checkbox', 'divider'])
+    expect(LINE_KINDS.map((k) => k.kind)).toEqual(['plain', 'header', 'numbered', 'checkbox']) // no divider: retired, 2026-12-25
   })
 
   it('the bar has one dropdown for Duplicate, Copy, Cut and Paste, where the first of them was, and Share after it', () => {
@@ -156,7 +133,7 @@ describe('the toolbar registry', () => {
     expect(shown()).toBe('\nB\nB1\n\n~C')
   })
 
-  it('+ child adds a blank sub item after the last one, unfolding the line; off on a divider', () => {
+  it('+ child adds a blank sub item after the last one, unfolding the line', () => {
     pick('B')
     action('fold').run()
     action('addChild').run()
@@ -165,9 +142,6 @@ describe('the toolbar registry', () => {
     pick('A')
     action('addChild').run()
     expect(shown()).toBe('A\n  \nB\n  B1\n  \nC')
-    const rows = usePad.getState().rows
-    const c = idOf(rows, 'C')
-    expect(lineAbilities({ ...rows, [c]: { ...rows[c]!, divider: true } }, [c]).child).toBe(false)
   })
 
   it('Duplicate puts a copy of each line, with its sub items, right below it, and selects the copies', () => {
@@ -311,5 +285,26 @@ describe('the toolbar registry', () => {
 
   it('counts lines in words', () => {
     expect([lineCount(1), lineCount(2), lineCount(0)]).toEqual(['1 line', '2 lines', '0 lines'])
+  })
+})
+
+describe('invert order', () => {
+  it('turns the selected lines of a level round and leaves the rest; off for one line', async () => {
+    resetStore('A\nB\n  B1\n  B2\nC\nD')
+    await loadPad()
+    const rows = () => usePad.getState().rows
+    const can = () => lineAbilities(rows(), usePad.getState().selection)
+    select([idOf(rows(), 'A')], idOf(rows(), 'A'))
+    expect(action('invert').enabled!(can())).toBe(false)
+    select([idOf(rows(), 'A'), idOf(rows(), 'B1')], idOf(rows(), 'A'))
+    expect(action('invert').enabled!(can())).toBe(false)
+    const picked = ['A', 'B', 'D'].map((t) => idOf(rows(), t))
+    select(picked, picked[0]!)
+    expect(action('invert').enabled!(can())).toBe(true)
+    expect(action('invert').run()).toBeUndefined()
+    expect(shape(rows())).toBe('D\nB\n  B1\n  B2\nC\nA')
+    expect(usePad.getState().selection).toEqual(picked)
+    undo()
+    expect(shape(rows())).toBe('A\nB\n  B1\n  B2\nC\nD')
   })
 })

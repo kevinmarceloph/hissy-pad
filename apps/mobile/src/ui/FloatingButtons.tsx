@@ -14,19 +14,20 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
 import { CancelledMark } from '@hissypad/ui'
-import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, lineAbilities, moveList, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
+import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, lineAbilities, moveFace, moveList, targetsHomed, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
+import { MoveFaceMark } from './CardButtons'
 import { serif, type Theme } from '../theme'
 
-function Round({ label, onPress, theme, children, accent }: { label: string; onPress: () => void; theme: Theme; children: React.ReactNode; accent?: boolean }) {
+function Round({ label, onPress, theme, children, accent, named }: { label: string; onPress: () => void; theme: Theme; children: React.ReactNode; accent?: boolean; named?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={6}
-      style={({ pressed }) => [s.round, { backgroundColor: pressed ? theme.accentSoft : theme.paperRaised, borderColor: accent ? theme.accent : theme.rule }]}
+      style={({ pressed }) => [s.round, named && s.named, { backgroundColor: pressed ? theme.accentSoft : theme.paperRaised, borderColor: accent ? theme.accent : theme.rule }]}
     >
       {children}
     </Pressable>
@@ -54,8 +55,12 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   // included); in an open hour, a day or the Archive, every pad (`moveList`).
   const later = usePad((s) => s.later)
   const everything = usePad((s) => s.everything)
-  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything])
+  // (A sub item with a pad of its own is offered the pad shown too: its way back to its line's.)
+  const homed = usePad((s) => targetsHomed(s))
+  const places = useMemo(() => moveList({ all, padId, slotId, zoomId, dayId, partId, archive, later }, homed), [all, padId, slotId, zoomId, dayId, partId, archive, later, everything, homed])
   const targets = selection.length > 0 ? selection : editing ? [editing.id] : []
+  // Move to…'s button says where the lines are: their pad's icon and name.
+  const face = moveFace(all, targets)
   const can = useMemo(() => lineAbilities(rows, targets), [rows, selection, editing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const addAtTop = () => {
@@ -162,8 +167,8 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
         </Round>
       ))}
       {places.length > 0 && (
-        <Round theme={theme} label="Move to another pad or a sub-pad" onPress={() => moveTo()}>
-          <LineIcon icon="move" color={theme.ink} ground={theme.paperRaised} />
+        <Round named theme={theme} label={`${face.mixed ? 'In several pads' : `In ${face.label}`}. Move to another pad or a sub-pad`} onPress={() => moveTo()}>
+          <MoveFaceMark face={face} theme={theme} color={theme.ink} max={NARROW ? 52 : 96} />
         </Round>
       )}
       {/* Three sides, each its own button: • (open), a dot in a ring (doing), × (crossed
@@ -234,6 +239,7 @@ const s = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center',
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
+  named: { width: undefined, flexDirection: 'row', gap: 6, paddingLeft: NARROW ? 8 : 10, paddingRight: NARROW ? 9 : 12 },
   glyph: { fontFamily: serif, fontSize: 21, lineHeight: 26 },
   mark: { fontSize: 24, lineHeight: 26 },
   switch: { width: 104, flexDirection: 'row', padding: 3, gap: 2 },

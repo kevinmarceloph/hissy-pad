@@ -6,22 +6,24 @@ import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
 import { SearchPanel } from '../panels/Search'
 import { HoursSettingsDialog } from '../panels/Hours'
-import { clearLog, dumpLog, holdEditing, resumeEditing } from '@hissypad/state'
+import { clearLog, dumpLog, holdEditing, resumeEditing, useThemeChoice } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { Account, SignInDialog, signOut } from './Account'
 import { ShortcutsDialog } from './Shortcuts'
 import { CaptureDialog } from './Capture'
 import { TelegramDialog } from './Telegram'
 import { FeedbackDialog } from './Feedback'
+import { SuggestDialog } from './Suggest'
+import { DevicesDialog, LeftDialog } from './Devices'
 import { ConnectDialog } from './Connect'
 import { BillingDialog } from './Billing'
 import { ImportDialog } from './Import'
 import { DeleteAccountDialog, ExportDialog } from './Data'
 import { showToast, useToast } from './toast'
-import { applyTheme, useTheme } from './theme'
+import { applyTheme } from './theme'
 import { MOD, isMacApp, macAsk } from '../platform/os'
 import { bindDragRegions } from '../platform/dragRegions'
-import { CalendarIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, TodayIcon } from './icons'
+import { BlocksIcon, CalendarIcon, DiaryIcon, DoingIcon, GearIcon, HoursIcon, PadIcon, PlusIcon, RemindIcon, SearchIcon, SidebarIcon, SortIcon, TodayIcon } from './icons'
 import { NowCard, useNow } from './NowCard'
 import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideList } from './deskSide'
 
@@ -29,11 +31,15 @@ import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideL
 // views only with the sidebar (Kevin, 2026-12-11): without one they are tabs of the Today
 // screen, and App turns the view into Today's.
 // 'doing' is the Focus view (Kevin, 2026-12-23): the lines being done (panels/Doing.tsx).
-export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
+// 'blocks' is Timeblock (Kevin, 2026-12-28): the day as blocks of hours, each given to a pad.
+// 'diary' is the Diary (Kevin, 2026-12-29): free writing, a paragraph at a time (panels/Diary.tsx).
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
 
-// Sort is no mode since 2026-12-04: it is a screen of the open pad, behind the button beside
-// the pads' (PadTabs; the column's title in the Mac app, DeskHead).
-type Mode = { view: 'pad' | 'hours' | 'today' | 'future' | 'remind' | 'doing'; label: string; title: string; icon: () => ReactNode }
+// Sort was no mode from 2026-12-04, a screen of the open pad behind the button beside the
+// pads' (PadTabs; the column's title in the Mac app, DeskHead). Since 2026-12-31 it is both:
+// those buttons stay, and the nav has Sort as a view of its own again (SORT below).
+// `name`: what the button is called when that is not its label (a pad's own button is Sort).
+type Mode = { view: 'sort' | 'pad' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing'; label: string; name?: string; title: string; icon: () => ReactNode }
 const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; icon: () => ReactNode }[] = [
   { view: 'hours', label: 'Hours', title: 'Hours: the day, one row per hour, with what each was for, what happened, and the lines you put in it', icon: HoursIcon },
   { view: 'today', label: 'Today', title: 'Today: the lines given to the day, the late ones, the hourly schedule, future dates and recurring items', icon: TodayIcon },
@@ -43,15 +49,24 @@ const MODES: { view: 'pad' | 'hours' | 'today'; label: string; title: string; ic
 // "three tabs now after Hours"; one item, Later, for a few hours before: "a separate
 // sidebar item"; a tab of the Today screen where there is no sidebar).
 const FUTURE: Mode = { view: 'future', label: 'Future', title: 'Future: the lines given to a later day and the recurring items', icon: CalendarIcon }
-const REMIND: Mode = { view: 'remind', label: 'Remind', title: 'Remind: the lines with a reminder, the ones that came and each day ahead', icon: RemindIcon }
+const REMIND: Mode = { view: 'remind', label: 'Later', title: 'Later: the lines with a reminder, the ones that came and each day ahead', icon: RemindIcon }
 // Focus, after them in the sidebar and after Today in the top bar (Kevin, 2026-12-23: "its own
 // top-level view"; web and Mac only for now).
 const DOING: Mode = { view: 'doing', label: 'Focus', title: 'Focus: every line that is being done, in any pad', icon: DoingIcon }
+// Timeblock, right after Hours, which it sits beside (Kevin, 2026-12-28; web and Mac only for now).
+const BLOCKS: Mode = { view: 'blocks', label: 'Timeblock', title: 'Timeblock: the day as blocks of hours, each given to one pad', icon: BlocksIcon }
+// The Diary, after Focus (Kevin, 2026-12-29; web and Mac only for now).
+const DIARY: Mode = { view: 'diary', label: 'Diary', title: 'Diary: free writing to think things through, a paragraph at a time. Enter locks a paragraph', icon: DiaryIcon }
+// Sort, after the Diary (Kevin, 2026-12-31: "bring back the dedicated Sort view"): lines of
+// every pad or of the pads picked, one card at a time, in order or at random.
+const SORT: Mode = { view: 'sort', label: 'Sort', name: 'Sort view', title: 'Sort: lines of every pad or of the pads you pick, one card at a time, in order or at random', icon: SortIcon }
 const TODAY_ALONE = 'Today: the lines given to the day, the hourly schedule, tonight and the late ones'
 
 // The Mac app's sidebar: `go` opens a pad from whatever mode is on screen and
 // ends in the mode that shows it.
-export type Side = { go: (view: 'pad', open: () => void) => void }
+// `pads` (the rail only): the list of pads as the page, since the rail has none, and
+// `listing` whether that list is what is up.
+export type Side = { go: (view: 'pad', open: () => void) => void; pads?: () => void; listing?: boolean }
 
 // `onCreate` opens the new item's card (the + of the nav). `onArchived` opens the Archive
 // at one line: an archived line found in Search. With `side` (the Mac app, and a browser on a wide window: `useDesk`) the same
@@ -63,9 +78,11 @@ export type Side = { go: (view: 'pad', open: () => void) => void }
 // `pads` is the Pads button of the nav, which App answers with whichever of the two was up
 // last, or with the list when a pad is already on screen.
 export type PadsList = { on: boolean; back: () => void; pads: () => void }
-export function TopBar({ view, onView, onCreate, onArchived, side, list }: { view: View; onView: (view: View) => void; onCreate: () => void; onArchived: (id: string) => void; side?: Side; list?: PadsList }) {
+// `onSort` is the nav's Sort, the view of its own, and `sorting` whether that is the Sort on
+// screen (`onView('sort')` is still Sort over the open pad, the pad's own button).
+export function TopBar({ view, onView, onSort, sorting = false, onCreate, onArchived, side, list }: { view: View; onView: (view: View) => void; onSort: () => void; sorting?: boolean; onCreate: () => void; onArchived: (id: string) => void; side?: Side; list?: PadsList }) {
   const rows = usePad((s) => s.rows)
-  const theme = useTheme((t) => t.theme)
+  const theme = useThemeChoice()
   const toast = useToast((s) => s.text)
   const toastAt = useToast((s) => s.at)
   const setToast = showToast
@@ -106,15 +123,17 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const [hoursSettings, setHoursSettings] = useState(false)
   const [telegram, setTelegram] = useState(false)
   const [feedback, setFeedback] = useState(false)
+  // Suggestions: of what Sort is on, or of the Inbox (Settings' row).
+  const [suggest, setSuggest] = useState<'sort' | 'inbox' | null>(null)
+  const [devices, setDevices] = useState(false)
   const [connectAi, setConnectAi] = useState(false)
   const [billing, setBilling] = useState(false)
   const account = usePad((s) => s.session?.user ?? null)
 
   useEffect(() => {
     applyTheme(theme)
-    try { localStorage.setItem('hissypad.theme', theme) } catch { /* per-device */ }
     // The Mac app's window (its title bar, its menus) takes the same scheme.
-    void macAsk({ type: 'theme', theme })
+    void macAsk({ type: 'theme', theme: theme.scheme })
   }, [theme])
 
   // The Mac app's File menu (New Item, Search) and Settings' rows arrive as an event.
@@ -135,6 +154,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       else if (what === 'delete-account') deleteAccountDialog.current?.showModal()
       else if (what === 'telegram') setTelegram(true)
       else if (what === 'feedback') setFeedback(true)
+      else if (what === 'suggest') setSuggest('inbox')
+      else if (what === 'suggest-sort') setSuggest('sort')
+      else if (what === 'devices') setDevices(true)
       else if (what === 'connect') setConnectAi(true)
       else if (what === 'sync') setBilling(true)
       else if (what === 'signin') signInDialog.current?.showModal()
@@ -172,9 +194,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
   const archivedShown = usePad((s) => s.dayArchivedShown)
   // Fresh start is a way of looking at the pad, and Sort a screen of it, so the switcher
   // still says Pad. Deleted is no mode: nothing in the switcher is lit there.
-  const mode = view === 'fresh' || view === 'sort' ? 'pad' : (view === 'future' || view === 'remind') && !side ? 'today' : view
+  const mode = view === 'sort' && sorting ? 'sort' : view === 'fresh' || view === 'sort' ? 'pad' : (view === 'future' || view === 'remind') && !side ? 'today' : view
   // A pad is on screen as itself: the Pads mode, and not its list of pads.
-  const onPad = view === 'pad' && list?.on !== true
+  const onPad = view === 'pad' && list?.on !== true && side?.listing !== true
   // Beside Today and Hours in the sidebar (Kevin, 2026-12-10): today's lines that wait for
   // an hour, and how many of the hours left today have a line to do. The day's key is read
   // so the numbers follow the day.
@@ -248,6 +270,9 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => { setAssign(null); resumeEditing() }} />
       {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}
       {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
+      {suggest && <SuggestDialog where={suggest} onClose={() => setSuggest(null)} />}
+      {devices && <DevicesDialog onClose={() => setDevices(false)} />}
+      <LeftDialog onSignIn={() => signInDialog.current?.showModal()} />
       {connectAi && <ConnectDialog onClose={() => setConnectAi(false)} />}
       {billing && account && <BillingDialog onClose={() => setBilling(false)} user={{ id: account.id, email: account.email ?? null }} />}
       <dialog ref={logDialog} className="import" aria-labelledby="log-title">
@@ -306,7 +331,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
       </button>
     )
     const railItem = (m: Mode) => (
-      <button key={m.view} type="button" className="icon" aria-label={m.label} aria-current={mode === m.view ? 'page' : undefined} title={m.view === 'today' ? TODAY_ALONE : m.title} onClick={() => onView(m.view)}>
+      <button key={m.view} type="button" className="icon" aria-label={m.name ?? m.label} aria-current={mode === m.view ? 'page' : undefined} title={m.view === 'today' ? TODAY_ALONE : m.title} onClick={() => (m.view === 'sort' ? onSort() : onView(m.view))}>
         <m.icon />
       </button>
     )
@@ -317,12 +342,17 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
             {fold}
             <button type="button" className="icon" aria-label="Search" title={SEARCH_TITLE} onClick={openSearch}><SearchIcon /></button>
             <nav className="side-modes" aria-label="Mode">
-              {MODES.slice(0, 2).map(railItem)}
+              {railItem(MODES[0]!)}
+              {railItem(BLOCKS)}
+              {railItem(MODES[1]!)}
               {railItem(FUTURE)}
               {railItem(REMIND)}
               {railItem(DOING)}
+              {railItem(DIARY)}
+              {railItem(SORT)}
               <button type="button" className="icon" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
-              {railItem(MODES[2]!)}
+              {/* Pads: the list of pads as the page, since the rail has no list (Kevin, 2026-12-27). */}
+              <button type="button" className="icon" aria-label={MODES[2]!.label} aria-current={mode === 'pad' ? 'page' : undefined} title="Pads: the list of pads" onClick={side.pads ?? (() => onView('pad'))}><PadIcon /></button>
               <button type="button" className="icon" aria-label="Settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}><GearIcon /></button>
             </nav>
           </div>
@@ -334,7 +364,7 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     const item = (m: Mode) => {
       const count = said(m.view)
       return (
-        <button key={m.view} type="button" className="side-item" aria-current={mode === m.view ? 'page' : undefined} title={count ? `${m.label}: ${count.title}` : m.view === 'today' ? TODAY_ALONE : m.title} onClick={() => onView(m.view)}>
+        <button key={m.view} type="button" className="side-item" aria-label={m.name} aria-current={mode === m.view ? 'page' : undefined} title={count ? `${m.label}: ${count.title}` : m.view === 'today' ? TODAY_ALONE : m.title} onClick={() => (m.view === 'sort' ? onSort() : onView(m.view))}>
           <span className="glyph"><m.icon /></span>
           <span className="name">{m.label}</span>
           {count && <span className="n" aria-hidden="true">{count.n}</span>}
@@ -352,10 +382,13 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
         <div className="side-nav">
           <NowCard onOpen={() => onView('hours')} />
           {item(MODES[0]!)}
+          {item(BLOCKS)}
           {item(MODES[1]!)}
           {item(FUTURE)}
           {item(REMIND)}
           {item(DOING)}
+          {item(DIARY)}
+          {item(SORT)}
           <SideHead list="pads" title="Pads" folded={folded.includes('pads')} />
           {!folded.includes('pads') && <PadTabs side={{ active: mode === 'pad', go: (open) => side.go('pad', open) }} />}
           <button type="button" className="side-item side-settings" aria-current={view === 'settings' ? 'page' : undefined} title={SETTINGS_TITLE} onClick={() => onView('settings')}>
@@ -370,8 +403,8 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     )
   }
 
-  const modeButton = (m: (typeof MODES)[number] | typeof DOING) => (
-    <button key={m.view} type="button" aria-label={m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => (m.view === 'pad' && list ? list.pads() : onView(m.view))}>
+  const modeButton = (m: (typeof MODES)[number] | Mode) => (
+    <button key={m.view} type="button" aria-label={'name' in m && m.name ? m.name : m.label} aria-pressed={mode === m.view} title={m.title} onClick={() => (m.view === 'pad' && list ? list.pads() : m.view === 'sort' ? onSort() : onView(m.view))}>
       <m.icon />
     </button>
   )
@@ -379,8 +412,12 @@ export function TopBar({ view, onView, onCreate, onArchived, side, list }: { vie
     <header className="top">
       {brand}
       <div className="modes" role="group" aria-label="Mode">
-        {MODES.slice(0, 2).map(modeButton)}
+        {modeButton(MODES[0]!)}
+        {modeButton(BLOCKS)}
+        {modeButton(MODES[1]!)}
         {modeButton(DOING)}
+        {modeButton(DIARY)}
+        {modeButton(SORT)}
         <button type="button" className="create" aria-label="New item" title={NEW_TITLE} onClick={onCreate}><PlusIcon /></button>
         {modeButton(MODES[2]!)}
         {/* Settings (Kevin, 2026-12-01: a screen, where the hamburger's menu was). A second press stays there. */}

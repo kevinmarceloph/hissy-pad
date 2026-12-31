@@ -30,7 +30,7 @@ const goPad = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.ge
 // its Later tab for a day before).
 async function goLater(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Today' }))
-  await user.click(await screen.findByRole('tab', { name: /^Remind/ }, { timeout: 8000 }))
+  await user.click(await screen.findByRole('tab', { name: /^Later/ }, { timeout: 8000 }))
 }
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
 
@@ -38,6 +38,33 @@ describe('pads', () => {
   beforeEach(() => {
     initPrefs({ get: () => null, set: () => {} })
     Element.prototype.scrollIntoView = () => {}
+  })
+
+
+  it('the list of pads is grouped by type, and a pad\'s sheet changes its type', async () => {
+    const user = userEvent.setup()
+    await mount('A')
+    await newPad(user, 'Work')
+    await newPad(user, 'Groceries')
+    await toList(user)
+    const groups = () => screen.getAllByRole('group').filter((g) => g.classList.contains('side-type')).map((g) => [g.getAttribute('aria-label'), ...[...g.querySelectorAll('.side-row .name')].map((n) => n.textContent)])
+    // Everything from before is a Project, and a type with no pad has no heading.
+    expect(groups()).toEqual([['Projects', 'Work', 'Groceries']])
+    expect(listNames()).toEqual(['Inbox', 'Work', 'Groceries'])
+    await openPad(user, 'Groceries')
+    await editPad(user)
+    expect(screen.getByRole('radio', { name: 'Project' })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'List' }))
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await toList(user)
+    expect(groups()).toEqual([['Projects', 'Work'], ['Lists', 'Groceries']])
+    // A new pad is given its type as it is made.
+    await user.click(screen.getByRole('button', { name: 'New pad' }))
+    await user.type(screen.getByLabelText('Pad name'), 'Run')
+    await user.click(screen.getByRole('radio', { name: 'Habit' }))
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await toList(user)
+    expect(groups()).toEqual([['Projects', 'Work'], ['Lists', 'Groceries'], ['Habits', 'Run']])
   })
 
   it('the Inbox comes first with its icon; it is the root and opens first, and a fixed pad has no sheet; Today is no pad of the list', async () => {
@@ -356,7 +383,7 @@ describe('the modes', () => {
   it('has no Categories mode: a pad is the category', async () => {
     await mount('a\n  a1\nb')
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Today', 'Focus', 'New item', 'Pads', 'Settings'])
+    expect(modes).toEqual(['Hours', 'Timeblock', 'Today', 'Focus', 'Diary', 'Sort view', 'New item', 'Pads', 'Settings'])
     expect(screen.queryByRole('button', { name: 'Categories' })).toBeNull()
   })
 })

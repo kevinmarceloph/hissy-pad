@@ -7,7 +7,9 @@
 // line (the store's zoom): the same rows, keys and toolbar as in the pad. Every
 // send is one undo step; Back takes the last card back. The pad icon on the card leaves Sort
 // for the pad, scrolled so the line is at the top.
+import { syncEnabled } from '../app/Account'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { cmdSortSource, sortMixing, sortSourceChoices, sortSourceName, toggleSourcePad, useSortSource, EVERYWHERE, type SortSource } from '@hissypad/state'
 import { cmdPickSortSetting, cmdTake, sortCanTake, sortCardUnder, sortTaking, TAKE, sortRows, sortScope, sortScopeName, slotWords, sortSettingLabel, useBoomerangDistance, useSortSlot } from '@hissypad/state'
 import { cmdPickSlot, useLineCategory, useLook } from '@hissypad/state/hours'
 import { CrossIcon, HoursIcon, LineIcon, PadIcon } from '../app/icons'
@@ -20,7 +22,7 @@ import { caretFromPoint, Styled } from '../pad/Row'
 import { SelectionBar } from '../pad/SelectionBar'
 import { CardFab } from '../pad/CardFab'
 import {
-  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, placeList, sortSessionBack, sortSessionCard, sortSessionInto, sortSessionOut, sortSubCount, sortOuterName, sortSessionProgress,
+  cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, loadSortTargets, moveFace, placeList, sortSessionBack, sortSessionCard, sortSessionInto, sortSessionOut, sortSubCount, sortOuterName, sortSessionProgress,
   sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo, type SortDir, type SortSide,
 } from '@hissypad/state'
 
@@ -139,7 +141,25 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   const swiped = useRef(false)
   const press = useRef<{ x: number; y: number; pointer: number; inFocusedField: boolean; dragging: boolean } | null>(null)
 
-  useEffect(() => { void loadSortTargets() }, [])
+  // The Sort view of the nav (Kevin, 2026-12-31): it deals its own source, lines of every pad
+  // or of the pads ticked, in order or at random, and has no pad to go back to.
+  const mixing = sortMixing()
+  const source = useSortSource()
+  const sourceDialog = useRef<HTMLDialogElement>(null)
+  // The source dealt from the start: as it was changed, or again as it is (another shuffle).
+  function deal(next?: SortSource) {
+    cmdSortSource(next)
+    setSession(sortSessionStart())
+    setGhost(null)
+    setDrag(null)
+  }
+  // The targets and the source are the device's, read as Sort opens. A source that was not
+  // in hand yet (a reload on the view) is dealt once it is.
+  useEffect(() => {
+    let here = true
+    void loadSortTargets().then((changed) => { if (here && changed && sortMixing()) deal() })
+    return () => { here = false }
+  }, [])
 
   const { queue, sent } = session
   const { id } = sortSessionCard(session, rows)
@@ -189,6 +209,8 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   // comes back to it. `outer` names what it comes back to, null when it is in no card.
   const subs = sortSubCount(id, all)
   const outer = sortOuterName(all, padId)
+  // Suggestions (app/Suggest.tsx) are an account's: Claude is asked through the server.
+  const canSuggest = usePad((s) => s.session !== null) && syncEnabled
   function into() {
     const next = sortSessionInto(session)
     if (next === session) return
@@ -214,7 +236,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null
-      if (t?.closest?.('dialog')) return // the hour picker has its own keys
+      if (t?.closest?.('dialog[open]')) return // the hour picker has its own keys
       // The card's sub items are the pad's rows: a key they took (Escape out of a selection,
       // the arrows through one) is not a key for the cards.
       if (e.defaultPrevented) return
@@ -223,7 +245,8 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
         // Out of a card's sub items first, then out of Sort.
         if (inField) t!.blur()
         else if (session.outer) out()
-        else onClose()
+        // (The view of the nav is no screen of a pad: there is nothing to close back to.)
+        else if (!sortMixing()) onClose()
         return
       }
       if (inField || e.altKey || usePad.getState().selection.length > 0) return
@@ -314,10 +337,20 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
           {/* Sort deals the pad it was opened from (Kevin, 2026-12-04): no pad is picked here.
               Close is after the title: the right end is the card's round buttons'. */}
           <div className="sort-title">
-            <h2 id="sort-title">Sort <span className="sort-pad">{sortScopeName(all, padId)}</span></h2>
+            {mixing ? (
+              <>
+                <h2 id="sort-title">Sort</h2>
+                {/* What it deals from, and in which order: said here and changed here. */}
+                <button type="button" className="link sort-back sort-from" onClick={() => sourceDialog.current?.showModal()} title="Pick the pads Sort deals from" aria-label={`Sorting ${sortSourceName(all, source)}. Pick the pads`}>{sortSourceName(all, source)}</button>
+                <label className="sort-random" title="Deal the lines in a random order, the ones inside folders too"><input type="checkbox" checked={source.random} onChange={(e) => { e.currentTarget.blur(); deal({ ...source, random: e.target.checked }) }} /> Random</label>
+              </>
+            ) : (
+              <h2 id="sort-title">Sort <span className="sort-pad">{sortScopeName(all, padId)}</span></h2>
+            )}
             {sortCanTake() && !sortTaking() && <button type="button" className="link sort-back" onClick={take} title={`Sort ${TAKE} lines of this pad, picked at random`}>Take {TAKE}</button>}
+            {canSuggest && <button type="button" className="link sort-back" onClick={() => window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: 'suggest-sort' }))} title="Claude reads these lines and suggests what to do with them">Suggest</button>}
             {outer !== null && <button type="button" className="link sort-back" onClick={out} title="Leave this card's sub items and go on where Sort was (Esc)">Up to {outer}</button>}
-            <button type="button" className="link sort-back" onClick={onClose} title={outer !== null ? 'Close Sort and go back to the pad' : 'Close Sort and go back to the pad (Esc)'}>Close</button>
+            {!mixing && <button type="button" className="link sort-back" onClick={onClose} title={outer !== null ? 'Close Sort and go back to the pad' : 'Close Sort and go back to the pad (Esc)'}>Close</button>}
           </div>
           <p>{id ? `${progress.left} to go. Swipe the card, or use the arrow keys.` : 'One line at a time: later, today, already done, or round again.'}</p>
         </div>
@@ -328,6 +361,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
             onHour={() => cmdPickSlot([id])}
             onBoomerang={() => cmdPickBoomerang([id])}
             places={placeList(all).filter((p) => sortScope().kind !== 'pad' || sortTaking() || p.subId !== null || p.padId !== padId)}
+            face={moveFace(all, [id])}
             onMove={(p) => { if (cmdSortMoveTo(id, p)) showToast(`Moved to “${p.label}”. ${MOD}+Z undoes it.`) }}
             onFocus={() => showToast(cmdFocus([id]) ?? null)}
           />
@@ -383,7 +417,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
         ) : (
           <div className="sort-empty" role="status">
             {queue.length === 0 ? (
-              <p>{outer !== null ? 'Nothing to sort under this line.' : 'Nothing to sort in this pad.'}</p>
+              <p>{outer !== null ? 'Nothing to sort under this line.' : mixing ? (source.pads === null ? 'Nothing to sort in any pad.' : 'Nothing to sort in the pads picked.') : 'Nothing to sort in this pad.'}</p>
             ) : (
               <>
                 <p>All sorted.</p>
@@ -391,6 +425,7 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
               </>
             )}
             {sortTaking() && queue.length > 0 && <p className="tally"><button type="button" className="link" onClick={take}>Take {TAKE} more</button></p>}
+            {mixing && outer === null && queue.length > 0 && <p className="tally"><button type="button" className="link" onClick={() => deal()}>{source.random ? 'Shuffle and deal again' : 'Deal again'}</button></p>}
             {outer !== null && <p className="tally"><button type="button" className="link" onClick={out}>Up to {outer}</button></p>}
           </div>
         )}
@@ -417,6 +452,26 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
         <button type="button" onClick={() => send('archive')} disabled={!id} title="Archive it: out of the pad, kept in the Archive">Archive <kbd>A</kbd></button>
       </div>
     </section>
+    {/* The pads the view deals from: Everywhere, or the ones ticked. A change deals at once. */}
+    {mixing && (
+      <dialog ref={sourceDialog} className="import connect sort-source" aria-labelledby="sort-source-title" onClose={() => {
+        // The focus goes back to the link that opened it, where the arrows would go through
+        // the title's controls (app/areas.ts): let go of it, so they deal the cards.
+        (document.activeElement as HTMLElement | null)?.blur?.()
+      }}>
+        <form method="dialog">
+          <h2 id="sort-source-title">What Sort deals</h2>
+          <p>Lines of every pad, or only of the pads you tick. In order it is what each pad's own Sort would deal, pad after pad; at random, the lines inside folders are dealt too.</p>
+          <label className="field check-field"><input type="checkbox" checked={source.pads === null} disabled={source.pads === null} onChange={() => deal(toggleSourcePad(source, null))} /> {EVERYWHERE}</label>
+          <ul className="connect-pads" aria-label="Pads">
+            {sortSourceChoices(all, source).map((p) => (
+              <li key={p.key}><label className="field check-field"><input type="checkbox" checked={p.on} onChange={() => deal(toggleSourcePad(source, p.key))} /> {p.name}</label></li>
+            ))}
+          </ul>
+          <div className="actions"><button type="submit" className="primary">Done</button></div>
+        </form>
+      </dialog>
+    )}
     {/* The pad's toolbar, for the sub item being typed or the ones selected. */}
     {!paused && <SelectionBar />}
     </>

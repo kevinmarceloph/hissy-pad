@@ -95,16 +95,6 @@ function Mark({ line, theme }: { line: ShareLine; theme: Theme }) {
 
 function Line({ line, theme }: { line: ShareLine; theme: Theme }) {
   const pad = { paddingLeft: line.depth * INDENT }
-  if (line.kind === 'divider') {
-    const words = line.text.trim()
-    return (
-      <View style={[s.divider, pad]}>
-        <View style={[s.rule, { backgroundColor: theme.rule }]} />
-        {words !== '' && <Text numberOfLines={1} style={[s.dividerText, { color: theme.inkMute }]}>{words.toUpperCase()}</Text>}
-        {words !== '' && <View style={[s.rule, { backgroundColor: theme.rule }]} />}
-      </View>
-    )
-  }
   const over = line.state === 'done' || line.state === 'cancelled'
   return (
     <View style={[s.row, pad]}>
@@ -209,9 +199,6 @@ const s = StyleSheet.create({
   cross: { fontFamily: serif, fontSize: SIZE + 2, lineHeight: LINE },
   hash: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE, fontWeight: '700' },
   num: { fontFamily: serif, fontSize: SIZE - 1, lineHeight: LINE, fontVariant: ['tabular-nums'] },
-  divider: { flexDirection: 'row', alignItems: 'center', minHeight: LINE },
-  rule: { flexGrow: 1, flexShrink: 1, flexBasis: 16, minWidth: 16, height: StyleSheet.hairlineWidth * 2 },
-  dividerText: { flexShrink: 1, fontFamily: serif, fontSize: 12, lineHeight: LINE, textAlign: 'center', paddingHorizontal: 10, letterSpacing: 0.8 },
   foot: { flexDirection: 'row', alignItems: 'center', marginTop: 20, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth * 2 },
   logo: { width: 24, height: 24, borderRadius: 5, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center' },
   logoH: { fontFamily: serif, fontSize: 15, lineHeight: 20, fontStyle: 'italic' },

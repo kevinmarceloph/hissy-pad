@@ -6,8 +6,8 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { tokenHash } from '../capture/shape.ts'
 import { readStart, todayIn } from '../telegram/shape.ts'
-import type { Line, Table } from '../telegram/lines.ts'
-import { scoped, table, type Write } from '../mcp/shape.ts'
+import { slotWords, type Line, type Table } from '../telegram/lines.ts'
+import { INBOX, scoped, table, type Context, type Hours, type NewRow, type Write } from '../mcp/shape.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const TZ = env('TELEGRAM_TZ') || 'Asia/Manila' // the bot's: an account has no time zone of its own yet
@@ -30,7 +30,7 @@ export async function load(admin: SupabaseClient, who: Who): Promise<Table> {
   const rows: Line[] = []
   for (let from = 0; from < MAX_ROWS; from += 1000) {
     const { data, error } = await admin.from('nodes')
-      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, pad, slot, icon, color, pinned, later_until, repeat_plan, trashed, deleted_at')
+      .select('id, parent_id, rank, text, done, done_at, doing, cancelled, header, divider, numbered, checkbox, pad, pad_type, hidden, slot, icon, color, pinned, later_until, later_rank, repeat_plan, origin, collapsed, home, trashed, deleted_at')
       .eq('user_id', who.user).order('id').range(from, from + 999)
     if (error) throw error
     // The tools read the day and the rule by their old names (see the bot's load).
@@ -82,3 +82,81 @@ export async function writes(admin: SupabaseClient, who: Who, list: readonly Wri
 }
 
 export const write = (admin: SupabaseClient, who: Who, w: Write) => writes(admin, who, [w])
+
+// Whether the account may be written to: a lapsed one reads and does not write.
+async function lapsed(admin: SupabaseClient, who: Who): Promise<boolean> {
+  const { data: plan } = await admin.rpc('sync_state', { uid: who.user })
+  return (plan as { state?: string } | null)?.state === 'lapsed'
+}
+
+// New rows, whole (mcp/shape.ts's rowOf: add_lines and create_pad), for the account that
+// asks and no other. One statement, so an outline is added whole or not at all; the row cap
+// holds the service role too.
+export async function inserts(admin: SupabaseClient, who: Who, rows: readonly NewRow[]): Promise<string[] | { error: string }> {
+  if (await lapsed(admin, who)) return { error: LAPSED }
+  const { data, error } = await admin.from('nodes').insert(rows.map((r) => ({ ...r, user_id: who.user }))).select('id')
+  if (error) {
+    if (error.code === '54000') return { error: 'The account is at its limit of lines' }
+    throw error
+  }
+  return (data ?? []).map((r) => r.id as string)
+}
+
+// What Hours keeps beside the lines (hour_entries' lost, hour_settings' blocks), read and
+// written for the account that asks. The hours tables keep their stamp in ms, and their
+// trigger drops a write that is not newer than the row it would replace.
+export function hoursFor(admin: SupabaseClient, who: Who): Hours {
+  return {
+    lost: async (days) => {
+      const { data, error } = await admin.from('hour_entries').select('day, hour').eq('user_id', who.user).in('day', [...days]).eq('lost', true)
+      if (error) throw error
+      return (data ?? []) as { day: string; hour: number }[]
+    },
+    settings: async (prefix) => {
+      const { data, error } = await admin.from('hour_settings').select('key, value').eq('user_id', who.user).like('key', `${prefix.replace(/[%_\\]/g, '')}%`)
+      if (error) throw error
+      return (data ?? []) as { key: string; value: string }[]
+    },
+    setLost: async (day, hour, lost, at) => {
+      if (await lapsed(admin, who)) return { error: LAPSED }
+      const { error } = await admin.from('hour_entries').upsert({ user_id: who.user, day, hour, lost, updated_at: at }, { onConflict: 'user_id,day,hour' })
+      if (error) throw error
+      return true
+    },
+    setSettings: async (rows, at) => {
+      if (await lapsed(admin, who)) return { error: LAPSED }
+      const { error } = await admin.from('hour_settings').upsert(rows.map((r) => ({ user_id: who.user, key: r.key, value: r.value, updated_at: at })), { onConflict: 'user_id,key' })
+      if (error) throw error
+      return true
+    },
+  }
+}
+
+// Everything the tools need (mcp/shape.ts's Context), for whoever asks: the connector, the
+// API's tools and the chat build theirs here, so a tool is one thing everywhere. `bearer` is
+// what the capture function is asked with: a connect token, or a session's access token for
+// someone signed in (capture takes both). `who.pads` null is the whole account.
+export function context(admin: SupabaseClient, who: Who, bearer: string): Context {
+  let rows: Promise<Table> | null = null // read once a request, and only when a tool asks
+  return {
+    rows: () => (rows ??= load(admin, who)),
+    inbox: !who.pads || who.pads.includes(INBOX),
+    whole: !who.pads,
+    clock: () => clock(admin, who),
+    add: async (input) => {
+      const { status, body } = await capture(bearer, input)
+      if (status >= 400 || !body?.id) return { error: body?.error ?? 'Could not save the line' }
+      // A link caught before and still open is left where it is, as it is.
+      if (body.duplicate) return { added: body.text, id: body.id, already_there: true }
+      return {
+        added: body.text, id: body.id, where: body.pad ?? 'Inbox',
+        ...(body.slot ? { scheduled: slotWords(body.slot) ?? body.slot } : {}), ...(body.later ? { later_until: body.later } : {}),
+        ...(body.doing ? { state: 'doing' } : {}), ...(body.done ? { state: 'done' } : {}),
+      }
+    },
+    write: (w) => write(admin, who, w),
+    writes: (w) => writes(admin, who, w),
+    insert: (r) => inserts(admin, who, r),
+    hours: hoursFor(admin, who),
+  }
+}

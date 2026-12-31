@@ -1,0 +1,300 @@
+/* The fonts a theme can pick that a device may not have (core/look.ts, FONTS with `bundled`):
+   each is a file of the build, fetched only when text is drawn in it, and kept by the
+   service worker for offline. Latin and Latin Extended, regular and bold, upright and italic.
+   All are under the SIL Open Font License or Apache 2.0: the license is beside each family's
+   files. Made from the @fontsource packages' own rules (scripts are not kept: add a family by
+   hand, as these are). */
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./courier-prime/courier-prime-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./courier-prime/courier-prime-latin-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./courier-prime/courier-prime-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./courier-prime/courier-prime-latin-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./courier-prime/courier-prime-latin-ext-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./courier-prime/courier-prime-latin-ext-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./courier-prime/courier-prime-latin-ext-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Courier Prime';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./courier-prime/courier-prime-latin-ext-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Special Elite';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./special-elite/special-elite-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Special Elite';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./special-elite/special-elite-latin-ext-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Duo';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ia-writer-duo/ia-writer-duo-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Duo';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ia-writer-duo/ia-writer-duo-latin-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Duo';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ia-writer-duo/ia-writer-duo-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Duo';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ia-writer-duo/ia-writer-duo-latin-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Quattro';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ia-writer-quattro/ia-writer-quattro-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Quattro';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ia-writer-quattro/ia-writer-quattro-latin-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Quattro';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ia-writer-quattro/ia-writer-quattro-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'iA Writer Quattro';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ia-writer-quattro/ia-writer-quattro-latin-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./literata/literata-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./literata/literata-latin-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./literata/literata-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./literata/literata-latin-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./literata/literata-latin-ext-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./literata/literata-latin-ext-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./literata/literata-latin-ext-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./literata/literata-latin-ext-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-ext-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-ext-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-ext-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./atkinson-hyperlegible-next/atkinson-hyperlegible-next-latin-ext-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-700-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-ext-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-ext-400-italic.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-ext-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 700;
+  src: url(./ibm-plex-mono/ibm-plex-mono-latin-ext-700-italic.woff2) format('woff2');
+}

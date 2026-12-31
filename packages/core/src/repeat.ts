@@ -341,7 +341,7 @@ function copyTree(all: Rows, src: string, top: Pick<NodeRow, 'id' | 'parentId' |
       id: copyId,
       parentId: id === src ? top.parentId : (ids.get(index.parentOf.get(id) ?? '') ?? top.id),
       rank: id === src ? top.rank : s.rank,
-      done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null,
+      done: false, doneAt: null, doing: false, pad: false, slot: id === src ? null : slotOf(s.slot), pinned: false, countHidden: false, icon: null, color: null, hidden: false, padType: null, home: id === src ? null : s.home, laterRank: null, slotRank: null,
       due: null, fresh: false, repeat: null, origin: null,
       updatedAt: stamp, deletedAt: null, trashed: false,
     })
@@ -629,7 +629,13 @@ export function deliverRepeats(all: Rows, ctx: OpCtx, today: string, start: numb
       const at = stampFor(day, start)
       // The one made ahead for this day (spawnUpcoming) is the day's instance, not one left open.
       const own = derivedId(t.id, day)
-      const open = instancesOf(out, t.id).filter((r) => r.deletedAt === null && !r.done && r.id !== own)
+      // Nor is one made ahead for a later day (the day's own was ended before its day came,
+      // 2026-12-27): it waits for its day, and is not this day's to reuse or replace.
+      let open = instancesOf(out, t.id).filter((r) => r.deletedAt === null && !r.done && r.id !== own)
+      if (open.length) {
+        const later = aheadIds(t.id, rule, day)
+        open = open.filter((r) => !later.has(r.id))
+      }
       if (rule.keep === 'reuse' && open.length) {
         // One instance a day: the one made ahead for this day is it, when it is still in the
         // pads, and otherwise the latest of the open ones is used again. Any other open one
@@ -679,15 +685,32 @@ export function spawnUpcoming(all: Rows, ctx: OpCtx, today: string, start: numbe
     const t = out[id]
     if (!isTemplate(t)) continue
     const rule = parseRepeat(t!.repeat)!
-    const day = rule.mode === 'every' ? rule.next : afterDay(out, t!, rule, start)
+    let day = rule.mode === 'every' ? rule.next : afterDay(out, t!, rule, start)
     if (!day || day <= today) continue
     if (instancesOf(out, t!.id).some((r) => r.deletedAt === null && !r.done)) continue
+    // The one for that day was made ahead and ended before its day came (Kevin, 2026-12-27:
+    // one cancelled ahead of its day made nothing): the next is for the day after it.
+    const there = (d: string) => !!out[derivedId(t!.id, d)] && !(revive && out[derivedId(t!.id, d)]!.trashed)
+    for (let i = 0; i < AHEAD && there(day); i++) day = stepDay(rule, day)
     const made = spawn(out, t!, rule, day, start, ctx.now(), revive)
     // No dot: it has not come back from anywhere.
     const top = derivedId(t!.id, day)
     out = made !== out && made[top] ? { ...made, [top]: { ...made[top]!, fresh: false } } : made
   }
   return out
+}
+
+// The day a rule has after `day`: the schedule's next, or so long after for a rule that waits.
+function stepDay(rule: Repeat, day: string): string {
+  return rule.mode === 'every' ? nextAfter(rule, day) : addUnits(day, rule.n, rule.unit)
+}
+// How many days past its next one a rule is looked ahead for instances ended before their day.
+const AHEAD = 60
+// The names of the instances a template has, or would have, on the days after `day`.
+function aheadIds(templateId: string, rule: Repeat, day: string): Set<string> {
+  const ids = new Set<string>()
+  for (let i = 0, d = stepDay(rule, day); i < AHEAD; i++, d = stepDay(rule, d)) ids.add(derivedId(templateId, d))
+  return ids
 }
 
 // A stamp one millisecond after another: for a write that follows from a row as this device

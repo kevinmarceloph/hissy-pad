@@ -17,7 +17,7 @@ export function useHourCurrent(slot: string): boolean {
   // (Kept by the table's outline, core's byOutline: words typed in a line change none of it.)
   return useMemo(() => byOutline(all, `hourCurrent ${slot}`, () => {
     const { rows, archived } = scopeSlot(all, slot);
-    return Object.values(rows).some((r) => r.parentId === null && !r.done && !r.divider && !archived.has(r.id));
+    return Object.values(rows).some((r) => r.parentId === null && !r.done && !archived.has(r.id));
   }), [all, slot]);
 }
 

@@ -9,13 +9,11 @@ import { setReportsOn, startReports } from '../platform/report'
 import { apiUrl, connect, INBOX_ID } from '../app/connections'
 import { deniedUrl, grantedUrl, readAsk, type Ask } from './ask'
 import '../styles.css'
+import { drawStoredTheme } from '../platform/look'
 
 startReports('connect')
 
-try {
-  const theme = localStorage.getItem('hissypad.theme')
-  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
-} catch { /* the device's own */ }
+drawStoredTheme()
 
 const root = document.getElementById('connect')!
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -54,7 +52,7 @@ function form(ask: Ask, pads: Pad[], email: string) {
   }
   const f = el('form', { onchange: ready },
     el('h1', {}, `Connect ${ask.site}`),
-    el('p', {}, strong(ask.site), ' asks to use your HissyPad', ...(email ? [' (', email, ')'] : []), '. It can read, cross out, cancel, reopen, mark as doing and archive the lines of the pads you pick, move a line from one of them to another or under another line, change a line\'s words, and add a line to them or to your Inbox. It cannot delete a line.'),
+    el('p', {}, strong(ask.site), ' asks to use your HissyPad', ...(email ? [' (', email, ')'] : []), '. It can read the lines of the pads you pick and do to them what you can: cross out, cancel, reopen, mark as doing, archive and bring back, move and pin, reword, change a line\'s type, give a day, an hour or a reminder, and make a line repeat. It can add lines to those pads or to your Inbox. It cannot delete a line, or make or change a pad.'),
     el('fieldset', {},
       el('legend', { textContent: 'The pads it can use' }),
       el('div', { className: 'pads' }, ...pads.map((p, i) => el('label', { className: 'pick' }, boxes[i]!, p.name))),

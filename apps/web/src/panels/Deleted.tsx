@@ -21,7 +21,7 @@ function Line({ line, selected, covered, onTap }: { line: ArchiveLine; selected:
   const { row } = line
   const category = useLook(row.id)
   const cls = [
-    'row', 'is-static', row.done && 'is-done', row.doing && 'is-doing', line.number !== null && 'is-numbered', row.header && line.number === null && 'is-header', row.divider && 'is-divider', category && 'has-category',
+    'row', 'is-static', row.done && 'is-done', row.doing && 'is-doing', line.number !== null && 'is-numbered', row.header && line.number === null && 'is-header', category && 'has-category',
     selected && 'is-selected', covered && 'is-selected-child',
   ].filter(Boolean).join(' ')
   // The pad it was in; a deleted pad says what it is. A line under another has no chip:
@@ -46,7 +46,7 @@ function Line({ line, selected, covered, onTap }: { line: ArchiveLine; selected:
         </span>
       )}
       <div className="text">
-        {row.text.trim() === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : row.divider ? <span className="divider-label"><Styled text={row.text} /></span> : <Styled text={row.text} />}
+        {row.text.trim() === '' ? <span className="placeholder" aria-hidden="true">{'​'}</span> : <Styled text={row.text} />}
         {row.slot && <span className="slot" data-slot={row.slot} title="The hour this line is in">{slotWords(row.slot)}</span>}
       </div>
       {chip && <span className={line.isPad || line.sourceLive ? 'src' : 'src is-gone'} title={where}>{chip}</span>}

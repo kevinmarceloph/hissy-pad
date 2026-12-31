@@ -1,14 +1,14 @@
 import { resetStore } from './testing'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shape, idOf, listPads, setDone, setSlot } from '@hissypad/core'
+import { shape, idOf, listPads, lookKey, setDone, setSlot } from '@hissypad/core'
 import { apply, applyAll, dayNow, dayHeads, heldTo, getLocalStore, loadPad, openPad, todayShown, usePad } from './store'
 import { initPrefs } from './prefs'
 import { cmdBoomerang } from './boomerang'
 import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
-import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdDedent, cmdIndent, cmdSetText, cmdSplit } from './commands'
+import { archiveNameFor, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdPadToLine, cmdMoveTo, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 
 const reset = resetStore
@@ -65,6 +65,34 @@ describe('pads in the store', () => {
     expect(cmdDeleteDone()).toBe(0)
     openPad(null)
     expect(main()).toBe('A\nB\n  B1\nC')
+  })
+
+  it('the list of pads is grouped by type: Projects, Lists, Habits, and everything from before is a Project', () => {
+    const work = cmdNewPad('Work')
+    const shop = cmdNewPad('Groceries')
+    const run = cmdNewPad('Run', 'habit')
+    const trip = cmdNewPad('Trip')
+    const sections = () => padSections(tabList(usePad.getState().all)).sections.map((g) => [g.title, ...g.pads.map((p) => p.name)])
+    expect(padSections(tabList(usePad.getState().all)).fixed.map((p) => p.name)).toEqual(['Inbox'])
+    expect(sections()).toEqual([['Projects', 'Work', 'Groceries', 'Trip'], ['Habits', 'Run']])
+    cmdSetPadType(shop, 'list')
+    expect(sections()).toEqual([['Projects', 'Work', 'Trip'], ['Lists', 'Groceries'], ['Habits', 'Run']])
+    // Move to… lists the places in the same order.
+    expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox', 'Work', 'Trip', 'Groceries', 'Run'])
+    // A pad moves among its own type only.
+    expect(padMoves(tabList(usePad.getState().all), trip)).toEqual({ up: true, down: false })
+    expect(padMoves(tabList(usePad.getState().all), shop)).toEqual({ up: false, down: false })
+    expect(cmdMovePad(trip, 1)).toBe(false)
+    expect(cmdMovePad(trip, -1)).toBe(true)
+    expect(sections()[0]).toEqual(['Projects', 'Trip', 'Work'])
+    // One undo step each, and the type is a row's, so it is saved and synced.
+    undo()
+    undo()
+    expect(sections()).toEqual([['Projects', 'Work', 'Groceries', 'Trip'], ['Habits', 'Run']])
+    redo()
+    expect(usePad.getState().all[shop]!.padType).toBe('list')
+    expect(usePad.getState().all[work]!.padType).toBeNull()
+    expect(usePad.getState().all[run]!.padType).toBe('habit')
   })
 
   it('rename and delete; archiving the open pad falls back to the Inbox; undo brings it back', () => {
@@ -129,6 +157,81 @@ describe('pads in the store', () => {
     expect([...dayHeads()!.keys()]).toEqual([a])
     clearSelection()
     expect(shown().split('\n').map((l) => l.slice(-1))).toEqual(['B', '1', 'A'])
+  })
+
+  it('move to pad gives a sub item the pad and leaves it under its line', () => {
+    const w = cmdNewPad('Work')
+    cmdSetLook(w, { icon: '💻' })
+    openPad(null)
+    const b = idOf(usePad.getState().rows, 'B')
+    const b1 = idOf(usePad.getState().rows, 'B1')
+    select([b1], b1)
+    expect(moveList().map((p) => p.label)).toEqual(['Work'])
+    expect(cmdMoveToPad(w)).toBe(1)
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: b, home: w })
+    expect(lookKey(usePad.getState().all, b1)).toBe(w)
+    expect(heldTo(usePad.getState(), b1)).toBeNull()
+    expect(homeSaid(usePad.getState(), b1)).toBeNull() // Work has an icon to say it
+    clearSelection()
+    expect(main()).toBe('A\nB\n  B1\nC')
+    // The same pad again changes nothing; the pad shown is offered now, and takes it off.
+    select([b1], b1)
+    expect(cmdMoveToPad(w)).toBe(0)
+    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
+    expect(cmdMoveToPad(null)).toBe(1)
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: b, home: null })
+    undo()
+    expect(usePad.getState().all[b1]!.home).toBe(w)
+    // Its line moves as ever, and takes it along, still of its own pad.
+    const g = cmdNewPad('Garden')
+    openPad(null)
+    select([b, b1], b)
+    expect(cmdMoveToPad(g)).toBe(2)
+    clearSelection()
+    expect(usePad.getState().all[b]).toMatchObject({ parentId: g, home: null })
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: b, home: w })
+    // Garden has no icon, so a sub item given it says it in words.
+    openPad(w)
+    importOutline('w1\n\tw2', 'top')
+    const w2 = idOf(usePad.getState().rows, 'w2')
+    select([w2], w2)
+    cmdMoveToPad(g)
+    expect(homeSaid(usePad.getState(), w2)).toBe('Garden')
+    expect(usePad.getState().all[w2]!.parentId).toBe(idOf(usePad.getState().rows, 'w1'))
+  })
+
+  it('Move to… says where the lines are: the pad and its icon, the Inbox, or mixed', () => {
+    const w = cmdNewPad('Work')
+    cmdSetLook(w, { icon: '💻' })
+    const g = cmdNewPad('Garden')
+    openPad(null)
+    const { all } = usePad.getState()
+    const [a, b, b1, c] = ['A', 'B', 'B1', 'C'].map((t) => idOf(usePad.getState().rows, t)) as [string, string, string, string]
+    expect(moveFace(all, [a, b1])).toEqual({ label: 'Inbox', category: null, mixed: false })
+    expect(moveFace(all, [])).toEqual({ label: 'Inbox', category: null, mixed: false })
+    select([b1], b1)
+    cmdMoveToPad(w)
+    select([c], c)
+    cmdMoveToPad(g)
+    clearSelection()
+    const now = usePad.getState().all
+    expect(moveFace(now, [b1])).toEqual({ label: 'Work', category: w, mixed: false }) // a sub item's own pad
+    expect(moveFace(now, [b])).toEqual({ label: 'Inbox', category: null, mixed: false })
+    expect(moveFace(now, [c])).toEqual({ label: 'Garden', category: null, mixed: false }) // no look: its name, the Inbox's icon
+    expect(moveFace(now, [a, b1])).toEqual({ label: '(mixed)', category: null, mixed: true })
+    expect(moveFace(now, [a, c])).toEqual({ label: '(mixed)', category: null, mixed: true })
+  })
+
+  it('a sub item brought to the top level is of the pad it is in', () => {
+    const w = cmdNewPad('Work')
+    openPad(null)
+    const b1 = idOf(usePad.getState().rows, 'B1')
+    select([b1], b1)
+    cmdMoveToPad(w)
+    cmdDedent()
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: null, home: null })
+    undo()
+    expect(usePad.getState().all[b1]).toMatchObject({ parentId: idOf(usePad.getState().rows, 'B'), home: w })
   })
 
   it('move to pad takes the selection with subtrees to the top of the other pad', () => {
@@ -319,7 +422,7 @@ describe('the Today tab in the list of pads', () => {
     const work = cmdNewPad('Work')
     const ids = importOutline('w1\nw2', 'top')
     const today = () => padList(all())[0]!
-    expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null, hidden: false })
+    expect(today()).toEqual({ id: null, name: 'Today', fixed: 'Today', count: 0, subs: [], countShown: true, category: null, hidden: false, type: null })
     expect(padList(all()).map((p) => [p.name, p.fixed, p.id])).toEqual([['Today', 'Today', null], ['Inbox', 'Inbox', null], ['Later', 'Later', null], ['Work', null, work]])
     // A from the Inbox and w1 from Work are given to the day, and so is B1, a line under one
     // that is not: it is one of the day's own lines there. w2 has an hour in it.

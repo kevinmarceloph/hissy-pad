@@ -10,15 +10,19 @@ export type Regions = { areas: Rect[]; holes: Rect[] }
 
 // The window's own strip: its buttons sit in it and nothing on the page is pressed there.
 export const TITLE_STRIP = 28
+// The same in a window that is only the new item's card, which starts lower (styles.css).
+export const CARD_STRIP = 40
 
 const PRESSED = 'button, a, input, select, textarea, label, [role="button"], [contenteditable="true"], .more-menu, .side-grip'
 
 const box = (r: DOMRect): Rect => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]
 
 export function dragRegions(doc: Document = document): Regions {
-  // A dialog is up: everything under it is out of reach, so nothing moves the window.
-  if (doc.querySelector('dialog[open]')) return { areas: [], holes: [] }
   const width = doc.documentElement.clientWidth
+  // A dialog is up: everything under it is out of reach, so nothing moves the window. But a
+  // window that is the new item's card and nothing else (`.is-card`) always has one up, and
+  // keeps its top free: the strip there still moves it.
+  if (doc.querySelector('dialog[open]')) return { areas: doc.querySelector('.app.is-card') ? [[0, 0, width, CARD_STRIP]] : [], holes: [] }
   const areas: Rect[] = [[0, 0, width, TITLE_STRIP]]
   const places: Element[] = []
   const side = doc.querySelector('.top.side')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  dedent, indent, insertAfter, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop,
+  dedent, indent, insertAfter, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop, invertOrder,
   remove, removeDone, setCollapsed, setDone, setKind, setNumbered, setText, splitNode, sweepDone, toggleDone, toggleNumbered, ungroup, splitOpen, duplicate,
   setState, sharedState, toggleCancelled, kindByPrefix, typedKind,
 } from './ops'
@@ -126,15 +126,6 @@ describe('text, done, collapse', () => {
     expect(sharedState(rows, [a, c])).toBe('open')
   })
 
-  it('a divider is never cancelled', () => {
-    const ctx = testCtx()
-    let rows = pad(OUTLINE, ctx)
-    const a = idOf(rows, 'A')
-    rows = setKind(rows, ctx, [a], 'divider')
-    expect(toggleCancelled(rows, ctx, [a])[a]).toMatchObject({ done: false, cancelled: false })
-    expect(setState(rows, ctx, [a], 'cancelled')[a]).toMatchObject({ done: false, cancelled: false })
-  })
-
   it('sharedState is the state every line has, or null for a mixed set', () => {
     const ctx = testCtx()
     let rows = pad(OUTLINE, ctx)
@@ -160,6 +151,15 @@ describe('text, done, collapse', () => {
 })
 
 describe('remove', () => {
+  it('makes no row for a line the table does not have', () => {
+    const ctx = testCtx()
+    const rows = pad(OUTLINE, ctx)
+    expect(remove(rows, ctx, ['gone'])).toBe(rows)
+    const out = remove(rows, ctx, ['gone', idOf(rows, 'A')])
+    expect(Object.keys(out)).toHaveLength(5)
+    expect(out.gone).toBeUndefined()
+  })
+
   it('tombstones the subtree and leaves the rows in place for sync', () => {
     const ctx = testCtx()
     const rows = pad(OUTLINE, ctx)
@@ -369,11 +369,6 @@ describe('mergeIntoPrev', () => {
     expect(mergeIntoPrev(rows, ctx, idOf(rows, 'B'))).toBeNull()
   })
 
-  it('refuses a node with children under a divider', () => {
-    const ctx = testCtx()
-    const rows = pad('--- Part\nB\n  B1', ctx)
-    expect(mergeIntoPrev(rows, ctx, idOf(rows, 'B'))).toBeNull()
-  })
 })
 
 describe('sweepDone', () => {
@@ -469,7 +464,7 @@ describe('colliding ranks', () => {
   // Two devices created "the first line" offline: both picked rank a0. Inserting between
   // them must re-rank instead of throwing, and keep their id order.
   function twins(): Rows {
-    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, checkbox: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null, trashed: false }
+    const base = { parentId: null, text: '', done: false, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, checkbox: false, pad: false, slot: null, category: null, pinned: false, countHidden: false, icon: null, color: null, hidden: false, padType: null, home: null, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-10-28T00:00:00.000Z', deletedAt: null, trashed: false }
     return {
       a: { ...base, id: 'a', rank: 'a0', text: 'A' },
       b: { ...base, id: 'b', rank: 'a0', text: 'B' },
@@ -632,6 +627,46 @@ describe('a type typed in front of a line', () => {
     expect(kindOf(box[id]!)).toBe('checkbox')
     expect(kindOf(setKind(box, testCtx(), [id], 'header')[id]!)).toBe('header')
     expect(setKind(box, testCtx(), [id], 'header')[id]!.checkbox).toBe(false)
-    expect(setKind(setKind(rows, testCtx(), [id], 'divider'), testCtx(), [id], 'checkbox')[id]).toMatchObject({ divider: false, checkbox: true })
+  })
+})
+
+describe('invertOrder', () => {
+  const ids = (rows: Rows, ...texts: string[]) => texts.map((t) => idOf(rows, t))
+
+  it('turns a run of lines upside down, each with what is under it', () => {
+    const ctx = testCtx()
+    const rows = pad('A\nB\n  B1\n  B2\nC\nD', ctx)
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C')))).toBe('C\nB\n  B1\n  B2\nA\nD')
+  })
+
+  it('lines picked apart trade places across what is between them, whatever order they were picked in', () => {
+    const ctx = testCtx()
+    const rows = pad('A\nB\nC\nD\nE', ctx)
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'E', 'A', 'B')))).toBe('E\nB\nC\nD\nA')
+  })
+
+  it('each level is inverted by itself, and a line picked with the line it is under goes with it', () => {
+    const ctx = testCtx()
+    const rows = pad('A\n  A1\n  A2\n  A3\nB\n  B1\n  B2', ctx)
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A1', 'A3', 'B1', 'B2')))).toBe('A\n  A3\n  A2\n  A1\nB\n  B2\n  B1')
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'A1', 'B')))).toBe('B\n  B1\n  B2\nA\n  A1\n  A2\n  A3')
+  })
+
+  it('one line of a level, a zone or a side of the pins stays put', () => {
+    const ctx = testCtx()
+    let rows = pad('A\nB\nC\nD', ctx)
+    expect(invertOrder(rows, ctx, ids(rows, 'A'))).toBe(rows)
+    const a = idOf(rows, 'A')
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C', 'D'), (id) => (id === a ? 'x' : 'y')))).toBe('A\nD\nC\nB')
+    rows = { ...rows, [a]: { ...rows[a]!, pinned: true } }
+    expect(shape(invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C')))).toBe('^A\nC\nB\nD')
+  })
+
+  it('writes only the lines that moved', () => {
+    const ctx = testCtx()
+    const rows = pad('A\nB\nC', ctx)
+    const out = invertOrder(rows, ctx, ids(rows, 'A', 'B', 'C'))
+    expect(out[idOf(rows, 'B')]).toBe(rows[idOf(rows, 'B')])
+    expect(out[idOf(rows, 'A')]!.updatedAt > rows[idOf(rows, 'A')]!.updatedAt).toBe(true)
   })
 })

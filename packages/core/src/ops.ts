@@ -49,7 +49,7 @@ function makeNode(ctx: OpCtx, parentId: string | null, rank: string, text: strin
     pad: false,
     slot: null,
     pinned: false,
-    countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null,
+    countHidden: false, icon: null, color: null, hidden: false, padType: null, home: null, laterRank: null, slotRank: null,
     due: null,
     fresh: false,
     repeat: null,
@@ -150,7 +150,7 @@ export function setDone(rows: Rows, ctx: OpCtx, ids: Iterable<string>, done: boo
   let out = rows
   for (const id of ids) {
     const r = out[id]
-    if (!r || (!archived && !isLive(r)) || (done && r.divider)) continue // a divider is never done
+    if (!r || (!archived && !isLive(r))) continue
     const now = ctx.now()
     if (r.done !== done) out = { ...out, [id]: { ...r, done, doneAt: done ? now : null, doing: false, cancelled: done && cancelled === true, updatedAt: now } }
     else if (done && cancelled !== undefined && r.cancelled !== cancelled) out = { ...out, [id]: { ...r, cancelled, updatedAt: now } }
@@ -164,7 +164,7 @@ export function setState(rows: Rows, ctx: OpCtx, ids: Iterable<string>, state: L
   if (state === 'done' || state === 'cancelled') return setDone(rows, ctx, list, true, false, state === 'cancelled')
   let out = setDone(rows, ctx, list, false)
   const doing = state === 'doing'
-  for (const id of list) if (out[id]!.doing !== doing && !(doing && out[id]!.divider)) out = patch(out, ctx, id, { doing })
+  for (const id of list) if (out[id]!.doing !== doing) out = patch(out, ctx, id, { doing })
   return out
 }
 
@@ -198,9 +198,9 @@ export function toggleDone(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows 
 }
 
 // Cancelled (the toolbar's More): with every target cancelled already they open again;
-// otherwise they are all done as cancelled, a done line switched over. Dividers are left out.
+// otherwise they are all done as cancelled, a done line switched over.
 export function toggleCancelled(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
-  const list = [...ids].filter((id) => isLive(rows[id]) && !rows[id]!.divider)
+  const list = [...ids].filter((id) => isLive(rows[id]))
   const all = list.length > 0 && list.every((id) => rows[id]!.cancelled)
   return setState(rows, ctx, list, all ? 'open' : 'cancelled')
 }
@@ -231,9 +231,7 @@ export function setNumbered(rows: Rows, ctx: OpCtx, ids: Iterable<string>, numbe
   return out
 }
 
-// Switch lines between plain, numbered, header and divider. The flags never overlap.
-// A divider holds nothing and is not an item: the lines under it come out to its own
-// level, right after it (ungroup), and it is open again if it was done or being done.
+// Switch lines between plain, numbered, header and checkbox. The flags never overlap.
 export function setKind(rows: Rows, ctx: OpCtx, ids: Iterable<string>, kind: NodeKind): Rows {
   let out = rows
   const list = [...ids]
@@ -244,11 +242,9 @@ export function setKind(rows: Rows, ctx: OpCtx, ids: Iterable<string>, kind: Nod
   for (const id of spread) {
     if (!isLive(out[id]) || kindOf(out[id]!) === kind) continue
     out = patch(out, ctx, id, {
-      numbered: kind === 'numbered', header: kind === 'header', divider: kind === 'divider', checkbox: kind === 'checkbox',
-      ...(kind === 'divider' ? { done: false, doneAt: null, doing: false, cancelled: false, collapsed: false } : {}),
+      numbered: kind === 'numbered', header: kind === 'header', divider: false, checkbox: kind === 'checkbox',
     })
   }
-  if (kind === 'divider') out = ungroup(out, ctx, list.filter((id) => isLive(out[id]) && out[id]!.divider))
   return out
 }
 
@@ -312,6 +308,8 @@ export function remove(rows: Rows, ctx: OpCtx, ids: Iterable<string>, trashed = 
   const index = buildIndex(rows)
   const victims = new Set<string>()
   for (const id of topmost(index, ids)) {
+    // (A line the table does not have is not made: the row would have no id.)
+    if (!rows[id]) continue
     victims.add(id)
     for (const d of descendantIds(index, id)) victims.add(d)
   }
@@ -337,8 +335,7 @@ export function restore(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
 }
 
 // Move a set of nodes (with their subtrees) to one spot, keeping their document order.
-// Refused (rows returned unchanged) when the target is inside one of the moved subtrees,
-// or is a divider: nothing goes under one.
+// Refused (rows returned unchanged) when the target is inside one of the moved subtrees.
 export function moveNodes(rows: Rows, ctx: OpCtx, ids: Iterable<string>, p: Placement, archived = false): Rows {
   const index = buildIndex(rows)
   // With `archived` (an open hour lists its archived lines), an archived line moves as it
@@ -352,7 +349,6 @@ export function moveNodes(rows: Rows, ctx: OpCtx, ids: Iterable<string>, p: Plac
   if (moving.length === 0) return rows
   const movingSet = new Set(moving)
   if (p.parentId !== null) {
-    if (rows[p.parentId]?.divider) return rows
     if (movingSet.has(p.parentId)) return rows
     for (const m of moving) if (isAncestor(index, m, p.parentId)) return rows
   }
@@ -382,8 +378,7 @@ function nextSiblingExcluding(index: TreeIndex, id: string, exclude: ReadonlySet
 
 // Tab: each node becomes the last child of the nearest unselected sibling above it.
 // A run of selected siblings therefore lands under the same node, in order. The new
-// parent is expanded so the moved nodes stay visible. A line right under a divider stays
-// where it is: a divider takes no lines.
+// parent is expanded so the moved nodes stay visible.
 export function indent(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   const index0 = buildIndex(rows)
   const moving = topmost(index0, ids)
@@ -391,7 +386,7 @@ export function indent(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
   let out = rows
   for (const id of moving) {
     const prev = prevSiblingExcluding(index0, id, movingSet)
-    if (!prev || prev.divider) continue
+    if (!prev) continue
     const index = buildIndex(out)
     const last = childrenOf(index, prev.id).at(-1)
     out = moveNodes(out, ctx, [id], { parentId: prev.id, afterId: last?.id ?? null })
@@ -425,14 +420,14 @@ export function dedent(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Rows {
 // A line that went in or came out to another level takes that level's numbering (Kevin, 2026-11-27):
 // numbered when the line beside it there is numbered, plain when it is plain. The line
 // beside it is the one before it, or after it when that one is a header (a header is never
-// numbered, so it says nothing; the same for a divider). A header or a divider itself stays as it is, and so does a line with
+// numbered, so it says nothing). A header itself stays as it is, and so does a line with
 // no plain or numbered neighbour.
 function adoptLevelNumbering(rows: Rows, ctx: OpCtx, id: string): Rows {
   const r = rows[id]
-  if (!r || r.header || r.divider) return rows
+  if (!r || r.header) return rows
   const sibs = childrenOf(buildIndex(rows), r.parentId)
   const i = sibs.findIndex((x) => x.id === id)
-  const beside = [sibs[i - 1], sibs[i + 1]].find((x) => x && !x.header && !x.divider && !x.pad)
+  const beside = [sibs[i - 1], sibs[i + 1]].find((x) => x && !x.header && !x.pad)
   if (!beside || beside.numbered === r.numbered) return rows
   return patch(rows, ctx, id, { numbered: beside.numbered })
 }
@@ -625,17 +620,46 @@ export function moveToBottom(rows: Rows, ctx: OpCtx, ids: Iterable<string>): Row
   return out
 }
 
+// Invert order: the targets that share a level trade places among themselves, the first
+// with the last and so on, and every other line stays where it is (Kevin, 2026-12-24). So a
+// run of lines is turned upside down, and lines picked apart swap across what is between
+// them. Each line keeps what is under it. Pinned lines trade only with pinned ones, and
+// `zone` can keep others apart too (a view's sections: a line never crosses a heading). The
+// ranks are the ones the lines had, handed round, so nothing else is written.
+export function invertOrder(rows: Rows, ctx: OpCtx, ids: Iterable<string>, zone?: (id: string) => string): Rows {
+  const index = buildIndex(rows)
+  const moving = new Set(topmost(index, ids).filter((id) => isLive(rows[id])))
+  const groups = new Map<string, NodeRow[]>()
+  const parents = new Set<string | null>()
+  for (const id of moving) parents.add(index.parentOf.get(id) ?? null)
+  for (const parentId of parents) {
+    // In the order they are drawn, whatever order they were picked in.
+    for (const s of childrenOf(index, parentId)) {
+      if (!moving.has(s.id)) continue
+      const key = `${parentId ?? ''}|${s.pinned ? 1 : 0}|${zone?.(s.id) ?? ''}`
+      groups.set(key, [...(groups.get(key) ?? []), s])
+    }
+  }
+  let out = rows
+  for (const group of groups.values()) {
+    const n = group.length
+    for (let i = 0; i < n; i++) {
+      const rank = group[n - 1 - i]!.rank
+      if (rank !== group[i]!.rank) out = patch(out, ctx, group[i]!.id, { rank })
+    }
+  }
+  return out
+}
+
 // Backspace at the start of a node: fold its text into the visible node above and delete
 // it. The rules, in order:
 // - Nothing above (the first visible line): refused.
-// - The node is a divider: refused. Its words are its own; Archive removes it.
-// - The node has no children: its text joins the line above, whatever that line has
-//   (a divider above included).
-// - The node has children and the line above has none (not even hidden under a fold) and
-//   is not a divider: its text joins the line above and its children move under that line,
+// - The node has no children: its text joins the line above, whatever that line has.
+// - The node has children and the line above has none (not even hidden under a fold):
+//   its text joins the line above and its children move under that line,
 //   in order, with their subtrees; the line above takes the node's fold.
-// - The node has children and the line above has some too, or is a divider: refused.
-//   There is no one obvious place for two lists, a divider holds none, and losing a list
+// - The node has children and the line above has some too: refused.
+//   There is no one obvious place for two lists, and losing a list
 //   by accident is the worst outcome for a scratchpad.
 export function mergeIntoPrev(
   rows: Rows,
@@ -643,7 +667,6 @@ export function mergeIntoPrev(
   id: string,
 ): { rows: Rows; prevId: string; caret: number } | null {
   const index = buildIndex(rows)
-  if (rows[id]?.divider) return null
   const vis = flatten(index, true)
   const i = vis.findIndex((r) => r.id === id)
   if (i <= 0) return null
@@ -651,7 +674,7 @@ export function mergeIntoPrev(
   const prev = live(rows, prevId)
   const me = live(rows, id)
   const kids = childrenOf(index, id).map((k) => k.id)
-  if (kids.length > 0 && (prev.divider || childrenOf(index, prevId).length > 0)) return null
+  if (kids.length > 0 && childrenOf(index, prevId).length > 0) return null
   let out = patch(rows, ctx, prevId, kids.length ? { text: prev.text + me.text, collapsed: me.collapsed } : { text: prev.text + me.text })
   if (kids.length) out = moveNodes(out, ctx, kids, { parentId: prevId, afterId: null })
   // The line that was folded in is deleted, not archived: its words live on in the line above.

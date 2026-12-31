@@ -83,6 +83,24 @@ describe("Hours' settings", () => {
     expect(saved).toEqual(['23-7', '22-7', '22-8']);
   });
 
+  // "No chimes when assigned" is a toggle (Kevin, 2026-12-26), on until it is turned off.
+  it('turns off leaving an hour with items out of the chimes', async () => {
+    const saved: boolean[] = [];
+    await setup(
+      createChimeStore({
+        apply: async () => 'on',
+        resume: () => 'on',
+        save: async () => {},
+        saveFilledQuiet: async (quiet) => void saved.push(quiet),
+      }),
+    );
+    expect(await screen.findByText('Hours with items do not chime')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'No chimes in an hour with items', checked: true }));
+    expect(await screen.findByText('Hours with items chime too')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'No chimes in an hour with items', checked: false })).toBeTruthy();
+    expect(saved).toEqual([false]);
+  });
+
   // The chimes that rang (Kevin, 2026-12-15): the newest first, the unread ones marked, and
   // read once the list has been looked at.
   it('lists the chimes that rang, marks the new one and reads it', async () => {

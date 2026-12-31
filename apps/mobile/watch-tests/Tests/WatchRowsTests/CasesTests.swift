@@ -96,7 +96,8 @@ final class CasesTests: XCTestCase {
   func testTheKindsOfLine() {
     let inbox = Outline.pad(drawing(), nil, name: "Inbox")
     func item(_ id: String) -> WatchLine? { inbox.items.first { $0.id == id } }
-    XCTAssertEqual(item("i13")?.kind, .divider)
+    XCTAssertEqual(item("i13")?.kind, .line)
+    XCTAssertEqual(item("i13")?.text, "--- Errands")
     XCTAssertEqual(item("i14")?.kind, .heading)
     XCTAssertEqual(item("i14")?.subs, 2)
     XCTAssertEqual(item("i17")?.kind, .checkbox)

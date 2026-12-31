@@ -3,7 +3,7 @@
 // is the heading drawn before the first row of each group; the first one also carries the
 // section's name. The same as the web's (apps/web/src/pad/Boomerangs.tsx).
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { dueLabel, FOREVER, groupPad, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
+import { dueLabel, groupPad, SECTION_TITLE, type PadId, type SectionHead as Head } from '@hissypad/core'
 import { cmdFoldEverything, cmdFoldLater, cmdFoldSection, cmdSortBegin, padName, sectionSortScope, usePad } from '@hissypad/state'
 import { CategoryBadge, SortMark } from '@hissypad/ui'
 import { dayOf } from '@hissypad/core/hours'
@@ -112,34 +112,6 @@ export function ArchiveHead({ label, first, theme }: { label: string; first: boo
   )
 }
 
-// The templates of the recurring items: a section of its own, under everything else in
-// Today and in Hours' Schedule. The same as the web's.
-export function RecurringHead({ theme }: { theme: Theme }) {
-  return (
-    <View style={[s.wrap, s.first, { borderTopColor: theme.rule }]}>
-      <View style={s.head}>
-        <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>↻ Recurring</Text>
-      </View>
-    </View>
-  )
-}
-
-export function DueHead({ due, first, theme }: { due: string; first: boolean; theme: Theme }) {
-  // The day this moment belongs to, by the hour a day starts at in Hours.
-  const today = dayOf(new Date(), hoursIfOpen()?.day.getState().start ?? 0)
-  if (due === FOREVER) return <RecurringHead theme={theme} />
-  return (
-    <View style={[s.wrap, first && s.first, first && { borderTopColor: theme.rule }]}>
-      {first && (
-        <View style={s.head}>
-          <LineIcon icon="boomerang" color={theme.inkSoft} ground={theme.paper} />
-          <Text accessibilityRole="header" style={[s.title, { color: theme.inkSoft }]}>Later</Text>
-        </View>
-      )}
-      <Text accessibilityRole="header" style={[s.day, { color: theme.inkMute }]}>{dueLabel(due, today).toUpperCase()}</Text>
-    </View>
-  )
-}
 
 const s = StyleSheet.create({
   wrap: { marginLeft: GUTTER, marginRight: 12 },

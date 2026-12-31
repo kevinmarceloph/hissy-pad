@@ -31,7 +31,7 @@ export interface RowLayout {
   mark: number // the middle of the bullet's column
   left: number // where the words start
   right: number
-  lines: Run[][] // empty for a divider with no words
+  lines: Run[][]
 }
 export interface CardLayout {
   width: number
@@ -50,7 +50,6 @@ export const CARD = {
   size: TEXT_SIZE,
   footGap: 20,
   footHeight: 54,
-  dividerSize: 12,
   pillSize: 0.82,
   pillPad: 0.5,
   codeSize: 0.86,
@@ -123,17 +122,6 @@ export function layoutCard(lines: readonly ShareLine[], measure: Measure): CardL
   const right = CARD.width - CARD.pad
   for (const line of lines) {
     const start = CARD.pad + line.depth * CARD.indent
-    if (line.kind === 'divider') {
-      const f = font({ size: CARD.dividerSize, spacing: CARD.dividerSize * 0.08 })
-      const words = line.text.trim().toUpperCase()
-      const max = right - start - 2 * 26
-      const text = words === '' ? '' : clip(words, f, max, measure)
-      const w = text === '' ? 0 : measure(text, f)
-      const run: Run = { text, x: (start + right - w) / 2, w, font: f, strike: false, underline: false, highlight: false, code: false, pill: false }
-      rows.push({ line, top, mark: start, left: start, right, lines: text === '' ? [] : [[run]] })
-      top += CARD.line
-      continue
-    }
     const left = start + CARD.gutter
     // The pad keeps a wide gutter however deep a line is; a picture this narrow cannot, so
     // past the point where a line would have no room its words keep a third of the width.

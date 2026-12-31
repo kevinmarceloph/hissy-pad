@@ -13,8 +13,8 @@ export interface NodeRow {
   collapsed: boolean        // synced across devices on purpose
   numbered: boolean         // shown as "1." within its run of consecutive numbered siblings
   header: boolean           // bold, with a "#" for a bullet; never numbered at the same time
-  divider: boolean          // a section divider: a rule across the pad with its text, if any, centered and gray; never has lines under it, never done
-  checkbox: boolean         // a bullet with a box beside it that one click ticks: ticked is `done` (2026-12-23); never numbered, a header or a divider at the same time
+  divider: boolean          // retired, 2026-12-25: a section divider, from 2026-11-27 until then. Always false in the store: retireDividers (divider.ts) makes a row that still has it a bullet whose words start with "--- ". Kept because the server has the column and a build from before still writes it
+  checkbox: boolean         // a bullet with a box beside it that one click ticks: ticked is `done` (2026-12-23); never numbered or a header at the same time
   pad: boolean              // a root-level node that is a pad of its own (pads.ts); its subtree is that pad
   slot: string | null       // the hour this line is assigned to in Hours, 'YYYY-MM-DDTHH' (a calendar day and hour, device local time; slot.ts)
   pinned: boolean           // kept at the top of its pad, above a divider (pins.ts); only ever true on a pad's top-level line
@@ -22,6 +22,8 @@ export interface NodeRow {
   icon: string | null       // a pad's or a sub-pad's own icon, one emoji (look.ts, 2026-12-09): the pad is the category; null for none, and on any other row
   color: string | null      // a pad's or a sub-pad's own color, a palette key, never a hex; null for none, and on any other row
   hidden: boolean           // a pad row left out of the list of pads; only ever true on a pad row
+  padType: string | null    // a pad row's type, a word of PAD_TYPES (padtype.ts, 2026-12-27): the list of pads is grouped by it. null on a Project, which is what every pad from before is, and on any other row; read it through padTypeOf
+  home: string | null       // a sub item's own pad (home.ts, 2026-12-27): the id of a pad's or a sub-pad's row, or 'inbox'; the line stays under its line and takes that pad's look. null on a line that is of the place it lives in, which is every line at the top level of one
   due: string | null        // a reminder: the day the line is in Later until, 'YYYY-MM-DD' (boomerang.ts); from that day on it is in Later's Now. The line stays in its pad
   slotRank: string | null   // the line's place among the lines of its hour and of its day (slot.ts: an hour and Today keep their own order); null until it is moved there, and with no slot
   laterRank: string | null  // the line's place in Later's own order (later.ts): among Now's lines, or among its day's; null with no reminder
@@ -58,6 +60,8 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
     icon: r.icon || null,
     color: r.color || null,
     hidden: r.hidden === true && r.pad === true,
+    padType: r.pad === true ? (r.padType || null) : null,
+    home: r.pad === true ? null : (r.home || null),
     due: r.due ?? null,
     laterRank: (r.due ?? null) === null ? null : (r.laterRank ?? null),
     fresh: r.fresh === true,
@@ -73,7 +77,7 @@ export function normalizeRow(r: Partial<NodeRow> & { id: string }): NodeRow {
 // new NodeRow field is added here too, which is what keeps sameRow honest.
 const ROW_FIELDS: Record<keyof NodeRow, true> = {
   id: true, parentId: true, rank: true, text: true, done: true, doneAt: true, doing: true, cancelled: true, collapsed: true,
-  numbered: true, header: true, divider: true, checkbox: true, pad: true, slot: true, slotRank: true, pinned: true, countHidden: true, icon: true, color: true, hidden: true, due: true, laterRank: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true, trashed: true,
+  numbered: true, header: true, divider: true, checkbox: true, pad: true, slot: true, slotRank: true, pinned: true, countHidden: true, icon: true, color: true, hidden: true, padType: true, home: true, due: true, laterRank: true, fresh: true, repeat: true, origin: true, updatedAt: true, deletedAt: true, trashed: true,
 }
 export const ROW_KEYS = Object.keys(ROW_FIELDS) as (keyof NodeRow)[]
 
@@ -82,9 +86,10 @@ export function sameRow(a: Partial<NodeRow>, b: Partial<NodeRow>): boolean {
   return ROW_KEYS.every((k) => a[k] === b[k])
 }
 
-// The five ways a line can look. Stored as four booleans (numbered, header, divider, checkbox) so the column
-// set only ever grows; kindOf/setKind keep them exclusive.
-export type NodeKind = 'plain' | 'numbered' | 'header' | 'divider' | 'checkbox'
+// The four ways a line can look. Stored as booleans (numbered, header, checkbox) so the column
+// set only ever grows; kindOf/setKind keep them exclusive. A fifth, the section divider, was
+// retired on 2026-12-25 (divider.ts).
+export type NodeKind = 'plain' | 'numbered' | 'header' | 'checkbox'
 
 // The states a line goes through: open (•), doing (a dot in a ring), done (×), and cancelled
 // (−), a way of being done: dropped rather than finished. Stored as three booleans (done,
@@ -96,8 +101,8 @@ export function stateOf(r: Pick<NodeRow, 'done' | 'doing'> & { cancelled?: boole
   return r.done ? (r.cancelled ? 'cancelled' : 'done') : r.doing ? 'doing' : 'open'
 }
 
-export function kindOf(r: Pick<NodeRow, 'numbered' | 'header'> & { divider?: boolean; checkbox?: boolean }): NodeKind {
-  return r.numbered ? 'numbered' : r.header ? 'header' : r.divider ? 'divider' : r.checkbox ? 'checkbox' : 'plain'
+export function kindOf(r: Pick<NodeRow, 'numbered' | 'header'> & { checkbox?: boolean }): NodeKind {
+  return r.numbered ? 'numbered' : r.header ? 'header' : r.checkbox ? 'checkbox' : 'plain'
 }
 
 // The client's whole local copy, keyed by id. Ops take one and return a new one with

@@ -7,14 +7,12 @@ import { mountTurnstile, TURNSTILE_SITE_KEY } from '../platform/turnstile'
 import { sentNote, signinTarget } from './target'
 import { leaveIfMoved } from '../platform/moved'
 import '../styles.css'
+import { drawStoredTheme } from '../platform/look'
 
 // At the address of before (a phone build from before opens it there): on to the site as it is.
 leaveIfMoved()
 
-try {
-  const theme = localStorage.getItem('hissypad.theme')
-  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
-} catch { /* the device's own */ }
+drawStoredTheme()
 
 const to = signinTarget(location.search, location.origin)
 const form = document.getElementById('signin') as HTMLFormElement

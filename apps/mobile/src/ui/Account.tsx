@@ -131,7 +131,7 @@ export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnl
       <Text style={[s.foot, { color: theme.inkMute }]}>{line} </Text>
       {sync?.state === 'error' && <Pressable onPress={requestSync}><Text style={[s.foot, { color: theme.link }]}>Retry </Text></Pressable>}
       <Text style={[s.foot, { color: theme.inkSoft }]}>{session.user.email} </Text>
-      <Pressable onPress={() => { signOutOthers(); void clearShareToken().finally(() => supabase!.auth.signOut()) }}><Text style={[s.foot, { color: theme.link, textDecorationLine: 'underline' }]}>Sign out</Text></Pressable>
+      <Pressable onPress={() => { signOutOthers(); void clearShareToken().finally(() => supabase!.auth.signOut({ scope: 'local' })) }}><Text style={[s.foot, { color: theme.link, textDecorationLine: 'underline' }]}>Sign out</Text></Pressable>
     </View>
   )
 }

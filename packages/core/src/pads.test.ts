@@ -343,15 +343,14 @@ describe('fixed pads', () => {
     }
     const plain = put('plain', today, null)
     const timed = put('timed', today, plain, { slot: '2026-11-28T09+2' })
-    const rule = put('rule', today, timed, { divider: true })
-    const parent = put('parent', today, rule)
+    const parent = put('parent', today, timed)
     const sub = put('sub', parent, null)
     const out = settleFixedPads(rows, ctx, '2026-11-29')
-    expect(shape(out)).toBe('plain\ntimed\n=rule\nparent\n  sub\nA\nB\n@Today')
-    expect([out[plain]!.parentId, out[timed]!.parentId, out[rule]!.parentId, out[parent]!.parentId, out[sub]!.parentId]).toEqual([null, null, null, null, parent])
-    // The plain line and the one with a sub item are the day's; the hours are kept; a divider
-    // and a sub item get nothing.
-    expect([out[plain]!.slot, out[timed]!.slot, out[rule]!.slot, out[parent]!.slot, out[sub]!.slot]).toEqual(['2026-11-29', '2026-11-28T09+2', null, '2026-11-29', null])
+    expect(shape(out)).toBe('plain\ntimed\nparent\n  sub\nA\nB\n@Today')
+    expect([out[plain]!.parentId, out[timed]!.parentId, out[parent]!.parentId, out[sub]!.parentId]).toEqual([null, null, null, parent])
+    // The plain line and the one with a sub item are the day's; the hours are kept; a sub
+    // item gets nothing.
+    expect([out[plain]!.slot, out[timed]!.slot, out[parent]!.slot, out[sub]!.slot]).toEqual(['2026-11-29', '2026-11-28T09+2', '2026-11-29', null])
     // The Inbox's own lines and the sub item are as they were.
     expect([out[idOf(out, 'A')], out[idOf(out, 'B')], out[sub]]).toEqual([rows[idOf(rows, 'A')], rows[idOf(rows, 'B')], rows[sub]])
     // The row stays, alive and empty, and is no pad to the app.
@@ -359,9 +358,9 @@ describe('fixed pads', () => {
     expect(out[today]!.deletedAt).toBeNull()
     expect(shape(scopePad(out, today))).toBe('')
     expect(listPads(out)).toEqual([])
-    expect(shape(scopePad(out, null))).toBe('plain\ntimed\n=rule\nparent\n  sub\nA\nB')
+    expect(shape(scopePad(out, null))).toBe('plain\ntimed\nparent\n  sub\nA\nB')
     // The moved lines are stamped, so they sync.
-    expect(changedRows(rows, out).map((r) => r.text).sort()).toEqual(['parent', 'plain', 'rule', 'timed'])
+    expect(changedRows(rows, out).map((r) => r.text).sort()).toEqual(['parent', 'plain', 'timed'])
     expect(settleFixedPads(out, ctx, '2026-11-29')).toBe(out)
     expect(settleFixedPads(out, ctx, '2026-11-30')).toBe(out)
   })

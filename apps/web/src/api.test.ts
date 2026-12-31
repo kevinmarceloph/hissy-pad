@@ -192,3 +192,38 @@ describe('api: writes', () => {
     expect(c.end).toHaveBeenCalledOnce()
   })
 })
+
+// Every tool of the connector over plain HTTP (Kevin, 2026-12-29).
+describe('api: the tools', () => {
+  const tools = (pads: string[] | null = null): Context => {
+    const c = ctx(pads)
+    return { ...c, tools: { rows: c.rows, clock: c.clock, add: async () => ({}), write: async (w: Write) => w.ids, writes: async (w: Write[]) => w.flatMap((x) => x.ids), now: () => NOW, whole: !pads, inbox: !pads || pads.includes(INBOX) } }
+  }
+
+  it('lists them with their input, and says which ones write', async () => {
+    const { status, body } = await ask('GET', '/v1/tools', tools())
+    expect(status).toBe(200)
+    const byName = Object.fromEntries(body.tools.map((t: { name: string }) => [t.name, t]))
+    expect(byName.schedule_lines).toMatchObject({ writes: true, input: { type: 'object', required: ['ids'] } })
+    expect(byName.read_pad.writes).toBe(false)
+    expect((await ask('POST', '/v1/tools', tools())).status).toBe(405)
+  })
+
+  it('calls one by its name with its input as the body, and answers with what the tool says', async () => {
+    const read = await ask('POST', '/v1/tools/read_pad', tools(), { pad: 'Watch' })
+    expect(read.status).toBe(200)
+    expect(read.body.text).toMatch(/^# Watch\n/)
+    const done = await ask('POST', '/v1/tools/schedule_lines', tools(), { ids: ['i1'], day: 'tomorrow' })
+    expect(done).toEqual({ status: 200, body: { scheduled: [{ id: 'i1', text: 'buy milk' }], when: '2026-12-25' } })
+  })
+
+  it('a tool that refuses is a 400 with its words, an unknown one a 404, and a pad not picked is no pad', async () => {
+    expect(await ask('POST', '/v1/tools/schedule_lines', tools(), { ids: ['i1'] })).toMatchObject({ status: 400, body: { error: expect.stringMatching(/Give a day/) } })
+    expect((await ask('POST', '/v1/tools/delete_everything', tools(), {})).status).toBe(404)
+    expect((await ask('POST', '/v1/tools/read_pad', tools(), null)).status).toBe(400)
+    expect((await ask('GET', '/v1/tools/read_pad', tools())).status).toBe(405)
+    expect((await ask('POST', '/v1/tools/read_pad', tools(['watch']), { pad: 'Diary' })).status).toBe(400)
+    expect((await ask('POST', '/v1/tools/create_pad', tools(['watch']), { name: 'New' })).body.error).toMatch(/only the pads picked/)
+    expect((await ask('POST', '/v1/tools/read_pad', ctx(), {})).status).toBe(501)
+  })
+})

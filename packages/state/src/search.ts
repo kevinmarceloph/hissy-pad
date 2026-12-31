@@ -29,7 +29,7 @@ export interface SearchHit {
   archived: boolean   // the line is archived; going to it opens the Archive at it
   done: boolean
   doing: boolean
-  kind: NodeKind      // plain, numbered, a header, a divider or a checkbox
+  kind: NodeKind      // plain, numbered, a header or a checkbox
   number: number | null // a numbered line's place in its run, as its pad shows it
   children: number    // the lines right under it (a pad's own lines), blank ones not counted
   category: string | null // its category's id (Hours' list), drawn as a mark in front of its text
@@ -233,7 +233,7 @@ function archivedHits(all: Rows, terms: readonly string[]): SearchHit[] {
 export interface HitBullet {
   kind: NodeKind
   state: LineState
-  label: string | null // '#' for a header, '3.' for a numbered line; null for a dot or a divider's rule
+  label: string | null // '#' for a header, '3.' for a numbered line; null for a dot
 }
 export function hitBullet(h: SearchHit): HitBullet | null {
   if (h.isPad) return null
@@ -245,8 +245,8 @@ export function hitBullet(h: SearchHit): HitBullet | null {
 export function hitBulletSaid(h: SearchHit): string {
   const b = hitBullet(h)
   if (!b) return ''
-  const kind = b.kind === 'header' ? 'header' : b.kind === 'numbered' ? `number ${h.number ?? 1}` : b.kind === 'divider' ? 'divider' : ''
-  const state = b.kind === 'divider' || b.state === 'open' ? '' : b.state
+  const kind = b.kind === 'header' ? 'header' : b.kind === 'numbered' ? `number ${h.number ?? 1}` : ''
+  const state = b.state === 'open' ? '' : b.state
   return [kind, state].filter(Boolean).join(', ')
 }
 export function hitNote(h: SearchHit): string {

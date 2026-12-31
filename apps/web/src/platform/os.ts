@@ -12,7 +12,10 @@ export function shortcut(keys: string): string {
 // The Mac app (apps/mac): the same page in a window of its own, which says so before the
 // page runs. There the page has a sidebar in place of the top bar, signs in through a
 // hissypad:// link, and asks the app for what a browser would do itself.
-type Shell = { version: string; notifications: boolean }
+// `windows`: a shell that has more than one window (2026-12-28) and passes what one says to
+// the others (platform/peers.ts). `window` is 'main' for the first, which syncs and rings,
+// and 'extra' for the rest; `card` is a window that is the new item's card and nothing else.
+type Shell = { version: string; notifications: boolean; windows?: boolean; window?: 'main' | 'extra'; card?: boolean }
 type ShellWindow = Window & {
   hissypadMac?: Shell
   webkit?: { messageHandlers?: { hissypad?: { postMessage(message: unknown): Promise<unknown> } } }

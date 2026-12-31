@@ -175,17 +175,6 @@ struct LineList: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .listRowBackground(Color.clear)
         .accessibilityAddTraits(.isHeader)
-    case .divider:
-      // A section divider: a rule with its words in the middle. Never an item.
-      HStack(spacing: 6) {
-        Rectangle().fill(.secondary.opacity(0.5)).frame(height: 1)
-        if !item.text.isEmpty {
-          Text(item.text).font(.system(.caption2, design: serif)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-        }
-        Rectangle().fill(.secondary.opacity(0.5)).frame(height: 1)
-      }
-      .listRowBackground(Color.clear)
-      .accessibilityElement(children: .combine)
     case .heading:
       // A header line: a sub-pad at a pad's top level. It is opened, not crossed out.
       Button {

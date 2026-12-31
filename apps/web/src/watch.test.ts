@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  buildIndex, childrenOf, compareSiblings, dayKey, fromWire, isBlank, listPads, padCounts, padLines, parseDayKey, dayPlace, scopePad, scopeSlot,
+  buildIndex, childrenOf, retireDividers, compareSiblings, dayKey, fromWire, isBlank, listPads, padCounts, padLines, parseDayKey, dayPlace, scopePad, scopeSlot,
   shelveTimed, slotHolds, slotLabel, slotOpenTops, type NodeRow, type Rows, type WireNode,
 } from '@hissypad/core'
 
@@ -82,7 +82,8 @@ const SLOTS = ['2026-12-24', '2026-12-23', '2026-12-25', '2026-12-28', '2026-12-
 function answers() {
   const all: Record<string, NodeRow> = {}
   for (const w of WIRE) all[w.id] = fromWire(w).row
-  const rows: Rows = all
+  // A row that still says it is a divider is a plain line there, as the store settles it.
+  const rows: Rows = retireDividers(all, { now: () => all.i13!.updatedAt, newId: () => 'x' } as never)
   const index = buildIndex(rows)
   const whole = dayKey(NOW.day, NOW.start)
   const day = parseDayKey(whole)!
@@ -99,7 +100,7 @@ function answers() {
 
   const pad = (id: string | null) => {
     const { rows: shown, shelved } = shelveTimed(scopePad(rows, id, 'shown'), whole, NOW.day)
-    const tops = Object.values(shown).filter((r) => r.parentId === null).sort(compareSiblings).filter((r) => r.divider || kept(rows[r.id]!))
+    const tops = Object.values(shown).filter((r) => r.parentId === null).sort(compareSiblings).filter((r) => kept(rows[r.id]!))
     const count = id === null ? padLines(index, null, true, NOW.day).filter((r) => !slotHolds(r, whole)).length : padCounts(rows, NOW.day).get(id) ?? 0
     return {
       own: tops.filter((r) => !shelved.has(r.id)).map((r) => r.id),

@@ -10,7 +10,7 @@
 import { sameRow, type NodeRow, type Rows } from './types'
 import { buildIndex, childrenOf, compareSiblings, descendantIds } from './tree'
 import { between, ranksBetween } from './rank'
-import { FOREVER, NOW, isBoomeranged, laterGroup, laterOrder } from './boomerang'
+import { FOREVER, NOW, laterGroup, laterOrder } from './boomerang'
 import { dayKey, dayPlace, parseDayKey, scopeSlot, type DayKey, type When } from './slot'
 
 export interface LaterView {
@@ -351,7 +351,3 @@ export function unscopeLater(all: Rows, view: LaterView, changed: readonly NodeR
   return out
 }
 
-// Whether a row is one Later lists (a reminder that is not a template's).
-export function inLater(r: NodeRow | undefined): boolean {
-  return isBoomeranged(r) && r.due !== FOREVER
-}

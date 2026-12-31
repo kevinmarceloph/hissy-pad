@@ -259,7 +259,7 @@ export function FocusScreen({ at, clock = realClock, onGo }: Props) {
         <PullIndicator list={list} onRefresh={pulled} />
         <View style={styles.main} onLayout={column.onLayout}>
         <View style={[styles.main, column.list]}>
-        <ScrollView ref={list} role="main" refreshControl={refreshControl} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
+        <ScrollView ref={list} role={MAIN} refreshControl={refreshControl} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
           {behind && firstBehind && behind.count > 0 && (
             <Tap
               aria-label={`${behind.count} open ${behind.count === 1 ? 'line' : 'lines'} in earlier hours today. Go to ${hourLabel(firstBehind.hour)}`}
@@ -361,7 +361,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
   const [tab, setTab] = useState<TodayTab>(() => (usePad.getState().later ? usePad.getState().laterPart : 'today'));
   const on = only ?? tab;
   const later = on !== 'today';
-  const name = only === 'future' ? 'Future' : only === 'remind' ? 'Remind' : 'Today';
+  const name = only === 'future' ? 'Future' : only === 'remind' ? 'Later' : 'Today';
   useEffect(() => usePad.subscribe((s, was) => {
     if (laterShown(s) && (!laterShown(was) || s.laterPart !== was.laterPart)) setTab(s.laterPart);
     else if (todayShown(s) && !todayShown(was)) setTab('today');
@@ -375,10 +375,10 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
   const TABS: { tab: TodayTab; label: string; n: number; said: string }[] = [
     { tab: 'today', label: 'Today', n: waiting, said: `${waiting} to schedule` },
     { tab: 'future', label: 'Future', n: 0, said: '' },
-    { tab: 'remind', label: 'Remind', n: came, said: `${came} now` },
+    { tab: 'remind', label: 'Later', n: came, said: `${came} now` },
   ];
   const tabs = (
-    <View role="tablist" aria-label="Today, Future or Remind" style={[styles.tabs, { borderBottomColor: theme.rule }]}>
+    <View role="tablist" aria-label="Today, Future or Later" style={[styles.tabs, { borderBottomColor: theme.rule }]}>
       {TABS.map((t) => (
         <Tap key={t.tab} role="tab" aria-selected={on === t.tab} aria-label={t.n > 0 ? `${t.label}, ${t.said}` : t.label} onPress={() => setTab(t.tab)} style={[styles.tab, on === t.tab && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
           <Text numberOfLines={1} style={[styles.tabText, { color: on === t.tab ? theme.ink : theme.inkSoft }, on === t.tab && styles.tabOn]}>{t.label}{t.n > 0 ? `  ${t.n}` : ''}</Text>
@@ -387,7 +387,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
     </View>
   );
   // (A template is no card: Future's Recurring lines do not count.)
-  const sortable = usePad((s) => (todayShown(s) || laterShown(s)) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.divider && !r.repeat && r.text.trim() !== ''));
+  const sortable = usePad((s) => (todayShown(s) || laterShown(s)) && Object.values(s.rows).some((r) => r.parentId === null && !r.done && !r.repeat && r.text.trim() !== ''));
   const notes = (
     <>
           {archived > 0 && (
@@ -406,7 +406,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
               at its heading. */}
           {sortable && (
             <Tap
-              aria-label={on === 'future' ? "Sort Future's lines, one at a time" : on === 'remind' ? "Sort Remind's lines, one at a time" : "Sort today's lines, one at a time"}
+              aria-label={on === 'future' ? "Sort Future's lines, one at a time" : on === 'remind' ? "Sort Later's lines, one at a time" : "Sort today's lines, one at a time"}
               onPress={() => cmdSortBegin(on === 'future' ? { kind: 'future' } : on === 'remind' ? { kind: 'later' } : { kind: 'day' })}
               hitSlop={6}
               style={styles.note}
@@ -421,7 +421,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
       <View style={styles.column}>
         <View style={styles.top}>
           {brand}
-          <View style={[styles.head, brand ? styles.headRight : null]}>
+          <View style={[styles.head, brand ? styles.headRight : styles.headFlush]}>
             <View style={styles.when}>
               <Text role="heading" aria-level={1} style={[styles.day, { color: theme.ink }, brand ? styles.right : null]}>
                 {name}
@@ -441,7 +441,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
         <View testID="today-notes" style={styles.notes}>{notes}</View>
         <View style={styles.main} onLayout={column.onLayout}>
           <View style={[styles.main, column.list]}>
-          <ScrollView ref={list} role="main" keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
+          <ScrollView ref={list} role={MAIN} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.body, column.lines]}>
             {on === 'today' ? <TodayLines /> : <LaterLines part={on} />}
           </ScrollView>
           </View>
@@ -453,7 +453,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
                   line where it is let go, with the when of the line before it or of the
                   section it was dropped at the top of. */}
               <Tap
-                aria-label={on === 'future' ? 'New line in Future' : on === 'remind' ? 'New line in Remind' : 'New line in Today'}
+                aria-label={on === 'future' ? 'New line in Future' : on === 'remind' ? 'New line in Later' : 'New line in Today'}
                 {...addDrag?.props}
                 onPress={() => {
                   if (addDrag?.dragged()) return;
@@ -496,6 +496,10 @@ function Plus({ color, size }: { color: string; size: number }) {
 // The phone's pad keeps its floating buttons 12pt from the edge, 8 under 380pt wide.
 const FLOAT_RIGHT = Platform.OS === 'web' ? 0 : -(GUTTER - (Dimensions.get('window').width < 380 ? 8 : 12));
 
+// The screen's own landmark, where the host has none: the web's shell is a <main> already,
+// and two of them leave a screen reader with no one main part to go to.
+const MAIN = Platform.OS === 'web' ? undefined : 'main';
+
 const styles = StyleSheet.create({
   // The pad's own note style at the top right ("Hide archived items", "Archive N completed").
   archivedText: { fontFamily: serif, fontSize: 13 },
@@ -525,6 +529,9 @@ const styles = StyleSheet.create({
   stepButton: { width: 26, height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
   hour: { fontFamily: serif, fontSize: 30, lineHeight: 38, fontWeight: '700', fontVariant: ['tabular-nums'] },
   when: { flexShrink: 1 },
+  // Today's name has no arrow before it, so it starts where the lines' column does (the hour
+  // line's -6 is for its arrows).
+  headFlush: { marginLeft: 0 },
   // With the app's name at the left (the phone): the row holds both, and the head is at the right.
   top: { flexDirection: 'row', alignItems: 'center' },
   // The row is as tall as the first row of the host's other screens (48pt on the phone), so the

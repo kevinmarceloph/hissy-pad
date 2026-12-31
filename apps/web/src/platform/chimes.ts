@@ -127,12 +127,15 @@ const outcome = (minutes: number[]): ChimeOutcome =>
   minutes.length === 0 ? 'off' : canNotify() && permission() === 'granted' ? 'on' : 'sound';
 
 // From a press: starts the timer and asks, once, whether notifications may show.
-async function applyChimes(minutes: number[], sleep: ChimeSleep, hours: HourSource): Promise<ChimeOutcome> {
+// `rings` is false in a window that leaves the ringing to another (quietChimes below).
+async function applyChimes(minutes: number[], sleep: ChimeSleep, hours: HourSource, rings = true): Promise<ChimeOutcome> {
   const chosen = cleanChimes(minutes);
-  source = hours;
-  chimer.set(chosen, sleep);
+  if (rings) {
+    source = hours;
+    chimer.set(chosen, sleep);
+  }
   if (chosen.length > 0) {
-    unlockSound();
+    if (rings) unlockSound();
     if (canNotify() && permission() === 'default') {
       try {
         if (viaMac()) await readMacState('notifyAsk');
@@ -158,4 +161,13 @@ export const webChimes: ChimePlatform = {
   resume: resumeChimes,
   needsPageOpen: true,
   sound: soundChime,
+}
+
+// A second window of the Mac app (platform/peers.ts): the first one rings, from the same
+// settings, which follow the account. This one only asks whether notifications may show and
+// says how the chimes stand.
+export const quietChimes: ChimePlatform = {
+  ...webChimes,
+  apply: (minutes, sleep, hours) => applyChimes(minutes, sleep, hours, false),
+  resume: (minutes) => outcome(cleanChimes(minutes)),
 }

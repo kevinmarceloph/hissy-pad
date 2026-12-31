@@ -191,3 +191,57 @@ test('Share makes a picture of the selected lines and shows it where there is no
   // The lines are still selected: sharing changed nothing.
   await expect(page.getByRole('toolbar', { name: 'Selected lines' })).toBeVisible()
 })
+
+// More > Invert order: the selected lines trade places, the first with the last.
+test('Invert order, under More, turns the selected lines round', async ({ page }, info) => {
+  await page.goto('/#pad')
+  const row = (text: string) => page.locator('.row', { has: page.locator('.text', { hasText: new RegExp(`^${text}$`) }) })
+  const kids = () => page.locator('.row[aria-level="2"] .text').allInnerTexts()
+  const before = ['Oat milk', 'Eggs', 'Kitchen towels']
+  await expect.poll(async () => (await kids()).filter((t) => before.includes(t))).toEqual(before)
+
+  // One line has no order to invert.
+  await row('Oat milk').getByRole('button', { name: 'Select line' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Invert order' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  await row('Kitchen towels').getByRole('button', { name: 'Select line' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/invert-menu-${info.project.name}.png` })
+  await page.getByRole('menuitem', { name: 'Invert order' }).click()
+  await expect.poll(async () => (await kids()).filter((t) => before.includes(t))).toEqual(['Kitchen towels', 'Eggs', 'Oat milk'])
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/invert-done-${info.project.name}.png` })
+})
+
+// A sub item is not taken out from under its line (2026-12-27): Move to… gives it the pad,
+// and it says so where it is.
+test('Move to… on a sub item gives it the pad and leaves it under its line', async ({ page }, info) => {
+  await page.goto('/#pad')
+  await newPad(page)
+  await page.getByLabel('Pad name').fill('Work')
+  await page.getByRole('button', { name: 'Create' }).click()
+  await page.keyboard.press('Escape')
+  await openPad(page, /^Inbox/)
+  const texts = await page.locator('.row .text').allTextContents()
+  // The welcome's second line is under its first.
+  await page.getByRole('button', { name: 'Select line' }).nth(1).click()
+  const button = page.getByRole('button', { name: 'Move to…' })
+  // The button says where the line is now.
+  await expect(button).toHaveText('Inbox')
+  await button.scrollIntoViewIfNeeded()
+  await button.click()
+  await page.getByRole('menuitem', { name: 'Work' }).click()
+  await expect(page.getByRole('status')).toContainText('1 line now of “Work”, still under its line.')
+  await expect(page.locator('.row > .slot.going')).toHaveCount(0)
+  const sub = page.locator('.row').nth(1)
+  await expect(sub.locator('.slot.source')).toHaveText('Work')
+  await expect(button).toHaveText('Work')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sub-item-pad-${info.project.name}.png` })
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  // Still the second line of the Inbox, under the first, with its pad said.
+  await expect(page.locator('.row .text')).toHaveText(texts.map((t, i) => (i === 1 ? `${t}Work` : t)))
+  await expect(sub.locator('.slot.source')).toHaveText('Work')
+  await openPad(page, /^Work/)
+  await expect(page.locator('.row .text').filter({ hasText: texts[1]! })).toHaveCount(0)
+})

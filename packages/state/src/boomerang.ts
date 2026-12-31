@@ -50,8 +50,6 @@ export function cmdRemindNow(ids: readonly string[] = targets()): number {
   if (n) applyAll((rows, ctx) => boomerang(rows, ctx, ids, today, today), { label: 'cmdRemindNow' })
   return n
 }
-// The old name, for the callers of before.
-export const cmdComeBack = cmdRemindNow
 
 // No reminder: the lines are only in their pads again.
 export function cmdClearLater(ids: readonly string[] = targets()): number {

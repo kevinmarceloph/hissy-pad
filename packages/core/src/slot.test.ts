@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REPEAT_DAY, nightKey, nightSlot, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotHolds, slotCounts, slotsOpen, slotsUndone, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
+import { REPEAT_DAY, nightKey, nightSlot, dayKey, dayPlace, daySlot, lateLabel, parseDayKey, parseSlot, slotHolds, slotCounts, slotsOpen, slotsPlanned, slotsUndone, slotCovers, slotDoneElsewhere, slotDoneExtra, slotHours, slotKey, slotOfHours, slotRuns, lineOrder, scopeSlot, slotChip, slotLabel, slotLeftovers, slotLines, slotProgress, slotCurrent, slotPast, slotShown, slotTops, unscopeSlot } from './slot'
 import type { NodeRow, Rows } from './types'
 import { buildIndex, homeNumbers, listNumbers } from './tree'
 import { toOutline, toOutlineHtml } from './paste'
@@ -11,7 +11,7 @@ import { hourCard } from './slot'
 
 const row = (id: string, slot: string | null, done = false): NodeRow => ({
   id, parentId: null, rank: id, text: id, done, doneAt: null, doing: false, cancelled: false, collapsed: false, numbered: false, header: false, divider: false, checkbox: false, pad: false,
-  slot, pinned: false, countHidden: false, icon: null, color: null, hidden: false, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-11-24T00:00:00.000Z', deletedAt: null, trashed: false,
+  slot, pinned: false, countHidden: false, icon: null, color: null, hidden: false, padType: null, home: null, laterRank: null, slotRank: null, due: null, fresh: false, repeat: null, origin: null, updatedAt: '2026-11-24T00:00:00.000Z', deletedAt: null, trashed: false,
 })
 const table = (...rs: NodeRow[]): Rows => Object.fromEntries(rs.map((r) => [r.id, r]))
 
@@ -126,7 +126,7 @@ describe('lines crossed out during an hour', () => {
 describe("an hour's current item", () => {
   const H = '2026-11-24T14'
   it('is its first line left to do, and says how many are left', () => {
-    const all = table(row('a', H, true), { ...row('b', H), divider: true }, row('c', H), row('d', H), row('e', '2026-11-24T15'))
+    const all = table(row('a', H, true), row('c', H), row('d', H), row('e', '2026-11-24T15'))
     expect(slotCurrent(all, H)).toMatchObject({ line: { id: 'c' }, left: 2 })
     expect(slotCurrent(all, '2026-11-24T15')).toMatchObject({ line: { id: 'e' }, left: 1 })
   })
@@ -152,11 +152,15 @@ describe('an hour as a pad of its own', () => {
     expect(slotProgress(one, H)).toMatchObject({ top: { id: 'a' }, more: 0, count: { done: 0, open: 1 } })
     const many = table(row('a', H), under('a1', 'a', { done: true }), row('b', H, true), row('c', H, true))
     expect(slotProgress(many, H)).toMatchObject({ top: { id: 'a' }, more: 2, count: { done: 2, open: 1 } })
-    // A divider is not an item: never the top, never counted.
-    expect(slotProgress(table({ ...row('0', H), divider: true }, row('a', H), row('b', H)), H)).toMatchObject({ top: { id: 'a' }, more: 1 })
     // A line under another line of the same hour is listed under it, not counted beside it.
     expect(slotProgress(table(row('a', H), under('a1', 'a', { slot: H, done: true })), H).count).toEqual({ done: 0, open: 1 })
     expect(slotProgress(table(), H)).toEqual({ top: undefined, more: 0, count: { done: 0, open: 0 } })
+    // A cancelled line is left out: the next line is the hour's, and an hour of cancelled lines is empty.
+    const gone = (id: string): NodeRow => ({ ...row(id, H, true), cancelled: true })
+    expect(slotProgress(table(gone('a'), row('b', H)), H)).toMatchObject({ top: { id: 'b' }, more: 0, count: { done: 0, open: 1 } })
+    expect(slotProgress(table(gone('a')), H)).toEqual({ top: undefined, more: 0, count: { done: 0, open: 0 } })
+    expect(slotsPlanned(table(gone('a'))).has(H)).toBe(false)
+    expect(slotsPlanned(table(row('a', H, true))).has(H)).toBe(true)
   })
 })
 
@@ -617,9 +621,8 @@ describe('the card of an open hour', () => {
     expect(said(mark(rows, 'b2', { done: true }))).toEqual(['b:first', 'b1:mid', 'b2:last'])
   })
 
-  it('passes over dividers, cancelled and archived lines, and is nothing when all is done', () => {
-    let rows = pad('rule\ngone\ndropped\nlast')
-    rows = mark(rows, 'rule', { divider: true })
+  it('passes over cancelled and archived lines, and is nothing when all is done', () => {
+    let rows = pad('gone\ndropped\nlast')
     rows = mark(rows, 'dropped', { done: true, cancelled: true })
     expect(said(rows, new Set([idOf(rows, 'gone')]))).toEqual(['last:only'])
     expect(said(mark(rows, 'last', { done: true }), new Set([idOf(rows, 'gone')]))).toEqual([])

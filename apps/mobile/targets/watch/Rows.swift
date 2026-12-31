@@ -96,7 +96,6 @@ struct Row: Codable, Equatable {
   // The rest are optional for the same reason, and nil for false: a file kept by a build
   // from before has none of them, and every row is fetched once more (columnsEpoch).
   var header: Bool?   // a header line: a sub-pad at the top level of a pad
-  var divider: Bool?  // a section divider: a rule, never an item
   var checkbox: Bool? // drawn with a box
   var doing: Bool?    // being done
   var hidden: Bool?   // a pad left out of the list of pads
@@ -128,9 +127,11 @@ struct Row: Codable, Equatable {
     // One type at most, in the order core reads them (fromWire in sync/wire.ts).
     let numbered = w.numbered == true
     let isHeader = w.header == true && !numbered
+    // The section divider is retired (2026-12-25): a row that still says it is one is an
+    // ordinary line whose words start with "--- ", as retiredText in core's divider.ts has it.
     let isDivider = w.divider == true && !numbered && !isHeader
     if isHeader { header = true }
-    if isDivider { divider = true }
+    if isDivider { text = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "---" : "--- " + text }
     if w.checkbox == true && !numbered && !isHeader && !isDivider { checkbox = true }
     if w.doing == true && !w.done { doing = true }
     if w.hidden == true && w.pad == true { hidden = true }
@@ -577,7 +578,6 @@ struct WatchLine: Identifiable, Hashable {
     case line     // a circle that crosses it out
     case checkbox // a box that ticks it
     case heading  // a header line (a sub-pad at a pad's top level): opens what is under it
-    case divider  // a section divider: a rule with its words
     case section  // a heading the list itself makes ("Hourly Items", "Scheduled")
   }
   let id: String
@@ -702,12 +702,12 @@ enum Outline {
   }
 
   // A row as a line of a list, with how many lines are under it. A blank line is not
-  // counted (the counting rule, isBlank in core), nor is a divider.
+  // counted (the counting rule, isBlank in core).
   private static func item(_ d: Drawing, _ r: Row, when: String = "") -> WatchLine {
     func under(_ id: String) -> Int {
-      (d.tree.children[id] ?? []).reduce(0) { $0 + ($1.blank || $1.divider == true ? 0 : 1) + under($1.id) }
+      (d.tree.children[id] ?? []).reduce(0) { $0 + ($1.blank ? 0 : 1) + under($1.id) }
     }
-    let kind: WatchLine.Kind = r.divider == true ? .divider : r.header == true ? .heading : r.checkbox == true ? .checkbox : .line
+    let kind: WatchLine.Kind = r.header == true ? .heading : r.checkbox == true ? .checkbox : .line
     return WatchLine(id: r.id, text: title(r), subs: under(r.id), kind: kind, doing: r.doing == true && !r.done, done: r.done, when: when)
   }
 
@@ -715,7 +715,7 @@ enum Outline {
     WatchLine(id: "section:" + key, text: title, kind: .section)
   }
 
-  // The lines left to do in a list: what its number says. A divider is not an item.
+  // The lines left to do in a list: what its number says.
   private static func left(_ items: [WatchLine]) -> Int {
     items.filter { ($0.kind == .line || $0.kind == .checkbox || $0.kind == .heading) && !$0.done }.count
   }
@@ -791,11 +791,11 @@ enum Outline {
   // core). A line that waits for a reminder's day is left out, as is a recurring item's
   // template (`out`, as padLines in core skips `due`).
   static func pad(_ d: Drawing, _ id: String?, name: String) -> WatchList {
-    let rows = (d.tree.children[id] ?? []).filter { !$0.pad && !$0.away(today: d.now.day) && (listed(d, $0) || $0.divider == true) }
+    let rows = (d.tree.children[id] ?? []).filter { !$0.pad && !$0.away(today: d.now.day) && listed(d, $0) }
     var own: [WatchLine] = []
     var timed: [WatchLine] = []
     for r in rows {
-      if r.divider != true, let slot = r.slot, Slot.place(r, d.now) != nil {
+      if let slot = r.slot, Slot.place(r, d.now) != nil {
         timed.append(item(d, r, when: Slot.label(slot, d.now)))
       } else {
         own.append(item(d, r))
@@ -825,7 +825,7 @@ enum Outline {
   // top-level lines are left out for that). Nil when the line is gone.
   static func under(_ d: Drawing, _ id: String) -> WatchList? {
     guard let line = d.tree.rows[id] else { return nil }
-    let items = (d.tree.children[id] ?? []).filter { listed(d, $0) || $0.divider == true }.map { r in
+    let items = (d.tree.children[id] ?? []).filter { listed(d, $0) }.map { r in
       item(d, r, when: r.slot.map { Slot.label($0, d.now) } ?? "")
     }
     return WatchList(id: id, name: title(line), count: left(items), items: items)

@@ -30,7 +30,8 @@ test('Esc from Search gives the caret back where it was', async ({ page }) => {
   await expect(page.locator('.pad .row textarea.text')).toHaveValue('one and two')
 
   // A line gone to from Search is selected, and the caret is not put back in the old one.
-  await page.keyboard.press('End')
+  // (On a Mac End scrolls and leaves the caret: Cmd+Right is the end of the line there.)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
   await page.keyboard.press('Enter')
   await page.keyboard.type('somewhere else')
   await page.keyboard.press('ControlOrMeta+k')
@@ -315,6 +316,21 @@ test('G and a letter goes to a screen, N opens the new item\'s card, Shift+S is 
   await page.keyboard.press('t')
   await expect.poll(at).toBe('/today')
   await page.keyboard.press('g')
+  await page.keyboard.press('b')
+  await expect.poll(at).toBe('/timeblock')
+  await expect(page.getByRole('heading', { name: 'Timeblock' })).toBeVisible()
+  await page.keyboard.press('g')
+  await page.keyboard.press('d')
+  await expect.poll(at).toBe('/diary')
+  // The Diary opens with the caret in its box; Esc leaves it, and the letters go places again.
+  await expect(page.getByRole('textbox', { name: 'Write' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  // The Sort view: a place of the nav, which G leaves like any other.
+  await page.keyboard.press('g')
+  await page.keyboard.press('s')
+  await expect.poll(at).toBe('/sort/mix')
+  await expect(page.getByRole('heading', { name: 'Sort' })).toBeVisible()
+  await page.keyboard.press('g')
   await page.keyboard.press(',')
   await expect.poll(at).toBe('/settings')
   await page.keyboard.press('g')
@@ -377,4 +393,27 @@ test('the hour picker by keyboard: arrows go through it as a grid, Space picks a
   await expect(picker).toHaveCount(0)
   // The line has its hour, and the keyboard is back on it.
   await expect(page.locator('.pad .row', { hasText: 'Eggs' }).first()).toContainText('11pm')
+})
+
+// The Mac app's Line and Go menus reach the page as an event (phase 10).
+test('the Mac menus\' events: a line action by its id, the two lists and the find field', async ({ page }) => {
+  await page.goto('/#pad')
+  const cursor = page.locator('.pad .row.is-cursor')
+  await expect(cursor).toHaveCount(1)
+  const menu = (detail: string) => page.evaluate((d) => { window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: d })) }, detail)
+  await menu('line:done')
+  await expect(cursor).toHaveClass(/is-done/)
+  await menu('line:done')
+  await expect(cursor).not.toHaveClass(/is-done/)
+  await menu('line:type')
+  await expect(page.getByRole('dialog', { name: 'Line type' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await menu('find')
+  await expect(page.getByRole('textbox', { name: 'Find a line on this screen' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  // In a line being typed in, the action is that line's.
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.pad .row textarea.text')).toBeFocused()
+  await menu('line:done')
+  await expect(page.locator('.pad .row.is-done textarea.text')).toHaveCount(1)
 })

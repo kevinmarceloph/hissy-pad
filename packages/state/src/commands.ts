@@ -2,7 +2,7 @@
 // handler (Pad). Each one picks its targets from the store and decides where the caret or
 // selection goes afterwards.
 import {
-  buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop, remove, removeDone, ungroup, splitOpen, duplicate,
+  buildIndex, childrenOf, countLines, setCollapsed, dedent, indent, insertAfter, insertAt, insertAtTop, insertBefore, mergeIntoPrev, moveNodes, moveSibling, moveToBottom, moveToTop, invertOrder, remove, removeDone, ungroup, splitOpen, duplicate,
   homeNumbers, setKind, setText as setTextOp, splitNode, togglePinned, toggleDone, toggleCancelled, setDone, setState, toggleNumbered, type LineState, type NodeRow, toOutline, toOutlineHtml, type NodeKind, type Placement, type Rows, NOW, type When,
 } from '@hissypad/core'
 // The platform registers how text reaches the clipboard (web: navigator.clipboard with a
@@ -44,7 +44,7 @@ export async function refreshClipboard() {
 import { create } from 'zustand'
 import { SITE, spotUrl } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
-import { apply, applyAll, archiveShown, everythingOnScreen, everythingShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, usePad, type SectionRef } from './store'
+import { apply, applyAll, archiveShown, everythingOnScreen, everythingShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, dayHeads, headKey, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
 import { cursorMode, cursorTo, edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
@@ -104,22 +104,27 @@ export function cmdAddBelow() {
 }
 
 // Toolbar "+ child": a new blank line as the last sub item of the current one (the last of
-// a selection), unfolding it first so the new line shows. A divider takes no sub items.
+// a selection), unfolding it first so the new line shows.
 export function cmdAddChild() {
   const id = targets().at(-1)
   if (id) cmdAddChildOf(id)
 }
 
 // A new sub item under one line of the view, after its last one, ready to type into: the
-// small button on a card's own line (an hour's current item).
-export function cmdAddChildOf(id: string) {
+// small button on a card's own line (an hour's current item). With a caret in the middle of
+// the line's words (Alt+Enter while typing, Kevin, 2026-12-27) the line splits there: the
+// words before the caret stay and the ones after it are the new sub item's, as Enter splits
+// a line. A caret at the start or the end splits nothing, so the line is never left blank.
+export function cmdAddChildOf(id: string, caret?: number) {
   const row = usePad.getState().rows[id]
-  if (!row || row.divider) return
+  if (!row) return
+  const at = caret !== undefined && caret > 0 && caret < row.text.length ? caret : null
   let newId = ''
   apply((rows, ctx) => {
     const kids = childrenOf(buildIndex(rows), id)
-    const base = rows[id]!.collapsed ? setCollapsed(rows, ctx, id, false) : rows
-    const res = insertAt(base, ctx, { parentId: id, afterId: kids.at(-1)?.id ?? null }, '')
+    const open = rows[id]!.collapsed ? setCollapsed(rows, ctx, id, false) : rows
+    const base = at === null ? open : setTextOp(open, ctx, id, row.text.slice(0, at))
+    const res = insertAt(base, ctx, { parentId: id, afterId: kids.at(-1)?.id ?? null }, at === null ? '' : row.text.slice(at))
     newId = res.newId
     return res.rows
   }, { label: 'cmdAddChild' })
@@ -327,6 +332,28 @@ export function cmdMoveToTop() {
 export function cmdMoveToBottom() {
   const ids = targets()
   if (ids.length) apply((rows, ctx) => moveToBottom(rows, ctx, ids), { label: 'cmdMoveToBottom' })
+}
+
+// Invert order: the targets of a level trade places, first with last (core's invertOrder).
+// Where the screen has headings (Today, Remind, All Items, a pad's bottom sections) the
+// top-level lines trade only within their own section: turning lines round is no way to
+// give one another day, reminder or pad. Returns whether anything moved.
+export function cmdInvertOrder(ids: readonly string[] = targets()): boolean {
+  if (ids.length < 2) return false
+  const s = usePad.getState()
+  const heads = dayHeads(s)
+  const zones = new Map<string, string>()
+  if (heads && heads.size > 0) {
+    let zone = ''
+    for (const r of childrenOf(buildIndex(s.rows), null)) {
+      const over = heads.get(r.id)
+      if (over?.length) zone = headKey(over.at(-1)!)
+      zones.set(r.id, zone)
+    }
+  }
+  const before = s.rows
+  apply((rows, ctx) => invertOrder(rows, ctx, ids, (id) => zones.get(id) ?? ''), { label: 'cmdInvertOrder' })
+  return usePad.getState().rows !== before
 }
 
 // Pin: the top-level lines among the targets go to the very top of the pad, above the

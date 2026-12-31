@@ -11,6 +11,7 @@ import type { NodeRow, OpCtx, Rows } from './types'
 import { isPadNode, isSubPad, moveToPlace, placeOf } from './pads'
 import { boomerang } from './boomerang'
 import { byOutline, isLive } from './tree'
+import { homeRow, isSubItem, setHome } from './home'
 
 export interface PadLook {
   id: string            // the pad's or the sub-pad's row
@@ -38,12 +39,22 @@ export function lookOfRow(r: NodeRow): PadLook {
 }
 
 // The pad or sub-pad row a line takes its look from: itself when it is one that has a look,
-// else the nearest sub-pad over it that has one, else its pad when that has one. Read from
-// the whole table, never from a view: a view lifts its lines to the top level.
+// else the nearest sub-pad over it that has one, else its pad when that has one. A sub item
+// given a pad of its own (home.ts) is of that pad, with what is under it, whatever line it
+// is under. Read from the whole table, never from a view: a view lifts its lines to the top
+// level.
 export function lookRow(all: Rows, id: string): NodeRow | null {
   let cur: NodeRow | undefined = all[id]
   for (let n = 0; cur && n < 64; n++) {
     if (hasLook(cur) && canHaveLook(all, cur)) return cur
+    if (cur.home) {
+      const to = homeRow(all, cur)
+      if (to === null) return null
+      if (to) {
+        cur = to
+        continue
+      }
+    }
     if (cur.parentId === null) return null
     cur = all[cur.parentId]
   }
@@ -90,9 +101,10 @@ export function setHidden(all: Rows, ctx: OpCtx, padId: string, hidden: boolean)
 
 // A pad's emoji typed in front of a line moves the line to that pad (Kevin, 2026-12-09; it
 // gave the line a category before): "🛒 oat milk" becomes "oat milk" at the top of the pad
-// or sub-pad whose icon is 🛒, with a reminder for now, so it is in Later too. The emoji has
+// or sub-pad whose icon is 🛒, with a reminder for now, so it is in Later too. A sub item is
+// given the pad and stays under its line (home.ts, 2026-12-27). The emoji has
 // to be followed by a space, so one still being typed is left alone. A line that already
-// lives there only loses the emoji. Pads, sub-pads, dividers and templates are left alone.
+// lives there only loses the emoji. Pads, sub-pads and templates are left alone.
 // `today` is Hours' day. Returns `all` itself when nothing changes.
 const VS16 = /\uFE0F/g
 export function moveByEmoji(all: Rows, ctx: OpCtx, ids: Iterable<string>, today: string): Rows {
@@ -102,7 +114,7 @@ export function moveByEmoji(all: Rows, ctx: OpCtx, ids: Iterable<string>, today:
   let out = all
   for (const id of ids) {
     const r = out[id]
-    if (!isLive(r) || r.divider || r.repeat || canHaveLook(out, r)) continue
+    if (!isLive(r) || r.repeat || canHaveLook(out, r)) continue
     const m = /^(\S+)\s+/u.exec(r.text)
     if (!m) continue
     if (!icons) {
@@ -116,7 +128,7 @@ export function moveByEmoji(all: Rows, ctx: OpCtx, ids: Iterable<string>, today:
     if (lookRow(out, id)?.id === to) continue
     // (A line with a day or an hour keeps it and gets no reminder: scheduled or in Later,
     // never both, and a move is no reason to take a line out of its hour.)
-    out = moveToPlace(out, ctx, [id], place)
+    out = isSubItem(out, out[id]) ? setHome(out, ctx, [id], place) : moveToPlace(out, ctx, [id], place)
     if (!out[id]?.slot) out = boomerang(out, ctx, [id], today, today)
   }
   return out

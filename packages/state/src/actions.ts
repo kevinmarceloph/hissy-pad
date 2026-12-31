@@ -12,7 +12,7 @@
 // schedule or the reminder off (Kevin, 2026-12-11).
 import { buildIndex, childrenOf, FOREVER, isBoomeranged, isTemplate, topmost, type NodeKind, type Rows } from '@hissypad/core'
 import {
-  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCopyLink, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
+  cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCopyLink, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdInvertOrder, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
 import { cmdLineToPad } from './pads'
 import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
@@ -25,7 +25,7 @@ import { cmdShareImage } from './shareImage'
 // What the current targets allow, so an impossible action reads as disabled instead of
 // silently doing nothing.
 export interface LineAbilities {
-  indent: boolean   // some target has an unselected sibling right above it to nest under, and that one is not a divider
+  indent: boolean   // some target has an unselected sibling right above it to nest under
   dedent: boolean   // some target is not at the top level
   up: boolean
   down: boolean
@@ -37,13 +37,14 @@ export interface LineAbilities {
   pads: boolean     // the rows are a pad as itself: not an open hour, not a zoomed line's sub items
   pin: boolean      // some target is one of the pad's top-level lines (it can be pinned)
   pinned: boolean   // every such target is pinned already (so Pin reads Unpin)
-  child: boolean    // the last target can take a sub item (it is not a divider)
+  child: boolean    // the last target can take a sub item 
   paste: boolean    // the clipboard may hold text (off only where the platform can tell it does not)
   cancelled: boolean // every target that can be done is cancelled (so Mark as Cancelled reads Reopen)
   archive: boolean  // the rows are the Archive's: a line there is edited where it is, and cannot be moved among the others
   slotted: boolean  // some target is scheduled: it has a day, an hour or a night (a recurring item's template has none of its own)
   reminded: boolean // some target has a reminder, so it is in Later (a template is out for good, which is no reminder)
   focused: boolean  // the rows are the focused lines' (so Focus reads Leave focus)
+  invert: boolean   // two targets or more share a level and a side of the pins: there is an order to invert
 }
 
 // `hour`: the rows are an open hour's lines. The hour keeps its own order (core's
@@ -59,16 +60,20 @@ export function lineAbilities(
   const tops = topmost(index, ids).filter((id) => rows[id] !== undefined)
   const set = new Set(tops)
   const pads = !hour && !zoomed && !archive && !everythingShown()
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused }
+  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused, invert: false }
   let open = false
   let unpinned = false
+  const levels = new Set<string>()
   for (const id of tops) {
     const parent = index.parentOf.get(id) ?? null
+    const level = `${parent ?? ''}|${rows[id]!.pinned ? 1 : 0}`
+    if (levels.has(level)) can.invert = true
+    levels.add(level)
     const sibs = childrenOf(index, parent)
     const i = sibs.findIndex((s) => s.id === id)
     const pinned = rows[id]!.pinned
     const before = sibs.slice(0, i).filter((s) => !set.has(s.id))
-    if (before.length) { if (!before.at(-1)!.divider) can.indent = true; if (before.some((s) => s.pinned === pinned)) can.up = true }
+    if (before.length) { can.indent = true; if (before.some((s) => s.pinned === pinned)) can.up = true }
     if (sibs.slice(i + 1).some((s) => !set.has(s.id) && s.pinned === pinned)) can.down = true
     if (pads && parent === null && !rows[id]!.pad) { can.pin = true; if (!pinned) unpinned = true }
     if (parent !== null) can.dedent = true
@@ -80,15 +85,15 @@ export function lineAbilities(
     }
   }
   const last = tops.at(-1)
-  can.child = last !== undefined && !rows[last]!.divider
+  can.child = last !== undefined
   can.folded = can.children && !open
   can.pinned = can.pin && !unpinned
-  const doable = ids.filter((id) => rows[id] && !rows[id]!.divider && !rows[id]!.pad)
+  const doable = ids.filter((id) => rows[id] && !rows[id]!.pad)
   can.cancelled = doable.length > 0 && doable.every((id) => rows[id]!.cancelled)
   can.slotted = ids.some((id) => !!rows[id]?.slot && !isTemplate(rows[id]))
   can.reminded = ids.some((id) => isBoomeranged(rows[id]) && rows[id]!.due !== FOREVER)
   // The Archive keeps the order things were archived in: nothing moves there.
-  if (archive) Object.assign(can, { indent: false, dedent: false, up: false, down: false, mixed: false })
+  if (archive) Object.assign(can, { indent: false, dedent: false, up: false, down: false, mixed: false, invert: false })
   return can
 }
 
@@ -190,6 +195,12 @@ export const LINE_ACTIONS: readonly LineAction[] = [
     id: 'pin', group: 'move', label: 'Pin to top', name: 'Pin to top', hint: 'Pin to the top of the pad, above a divider', more: true,
     offered: (c) => c.pads, enabled: (c) => c.pin, run: () => cmdTogglePin(),
     flip: { when: (c) => c.pinned, label: 'Unpin', name: 'Unpin', hint: 'Unpin: it goes back to the top of the lines under the divider' },
+  },
+  {
+    // The selected lines of a level trade places, first with last; the rest stay (2026-12-24).
+    id: 'invert', group: 'move', label: 'Invert order', name: 'Invert order', hint: 'Invert order: the selected lines trade places, the first with the last', more: true,
+    enabled: (c) => c.invert,
+    run: () => (cmdInvertOrder() ? undefined : 'Nothing to invert: it needs two lines of the same level and section.'),
   },
   // A new line beside it: the first two buttons of the second row at phone width.
   { id: 'addAbove', key: 'O', group: 'add', label: '+ above', name: 'Add a line above', hint: 'New line above', icon: 'addAbove', run: cmdAddAbove },
@@ -313,13 +324,13 @@ export function barItems(can: LineAbilities): BarItem[] {
 }
 export const barGroup = (item: BarItem): LineActionGroup => item.menu ? item.menu.group : item.action.group
 
-// The four line types, for the switcher both toolbars draw.
+// The four line types, for the switcher both toolbars draw. (A fifth, the section divider,
+// was retired on 2026-12-25: core's divider.ts.)
 export const LINE_KINDS: readonly { kind: NodeKind; glyph: string; name: string; hint: string; keys?: string }[] = [
   { kind: 'plain', glyph: '·', name: 'Bullet', hint: 'Plain bullet' },
   { kind: 'header', glyph: '#', name: 'Header', hint: 'Header: bold, with a # bullet' },
   { kind: 'numbered', glyph: '1.', name: 'Numbered list', hint: 'Numbered list', keys: '⌘⇧7' },
   { kind: 'checkbox', glyph: '☐', name: 'Checkbox', hint: 'Checkbox: a bullet with a box beside it that one click ticks (done) or unticks' },
-  { kind: 'divider', glyph: '—', name: 'Divider', hint: 'Section divider: a rule across the pad, its words centered and gray; its sub items come out beside it' },
 ]
 
 // "1 line" / "3 lines", for the counts the app reports.
