@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryStore } from '@hissypad/core'
 import { configureLocalStore, getLocalStore } from './store'
 import { configureWipe } from './account'
-import { agentName, configureDevice, DEVICE_KEY, deviceDay, deviceRevoked, deviceSays, leaveDevice, myDevices, nameDevice, readDevices, signOutDevice, takeLeftNote } from './devices'
+import { agentName, configureDevice, DEVICE_KEY, deviceActive, deviceAgo, deviceDay, deviceDetail, deviceGroups, deviceRevoked, deviceSays, deviceWhere, renameDevice, leaveDevice, myDevices, nameDevice, readDevices, signOutDevice, takeLeftNote } from './devices'
 
 beforeEach(() => {
   configureLocalStore(createMemoryStore())
@@ -30,9 +30,15 @@ it('reads the list, naming a session that never named itself by what signed in',
     null,
   ] })
   expect(list).toEqual([
-    { id: 'a', name: 'iPhone', signedIn: Date.parse('2026-12-20T03:00:00Z'), seen: Date.parse('2026-12-24T03:00:00Z'), here: true },
-    { id: 'b', name: 'An Android device', signedIn: null, seen: null, here: false },
+    { id: 'a', name: 'iPhone', label: null, own: 'iPhone', ip: null, signedIn: Date.parse('2026-12-20T03:00:00Z'), seen: Date.parse('2026-12-24T03:00:00Z'), here: true },
+    { id: 'b', name: 'An Android device', label: null, own: 'An Android device', ip: null, signedIn: null, seen: null, here: false },
   ])
+  // The name the person gave it is the one the list says; where it is comes with it.
+  const named = readDevices({ devices: [{ id: 'c', name: 'Chrome on Mac', label: ' Work laptop ', ip: ' 203.0.113.7 ' }, { id: 'd', name: 'x', label: '  ', ip: '' }] })!
+  expect(named[0]).toMatchObject({ name: 'Work laptop', label: 'Work laptop', own: 'Chrome on Mac', ip: '203.0.113.7' })
+  expect(named[1]).toMatchObject({ name: 'x', label: null, ip: null })
+  expect(deviceWhere(named[0]!)).toBe('203.0.113.7')
+  expect(deviceWhere(named[1]!)).toBe('')
   expect(readDevices(null)).toBeNull()
   expect(readDevices({ devices: 'no' })).toBeNull()
 })
@@ -43,8 +49,18 @@ it('says a day as near as the server knows it', () => {
   expect(deviceDay(new Date(2026, 11, 23, 23).getTime(), now)).toBe('yesterday')
   expect(deviceDay(new Date(2026, 11, 2).getTime(), now)).toBe('2 Dec')
   expect(deviceDay(new Date(2025, 5, 9).getTime(), now)).toBe('9 Jun 2025')
-  expect(deviceSays({ id: 'a', name: 'x', here: false, signedIn: new Date(2026, 11, 2).getTime(), seen: new Date(2026, 11, 24).getTime() }, now)).toBe('Signed in 2 Dec, last active today')
-  expect(deviceSays({ id: 'a', name: 'x', here: false, signedIn: null, seen: null }, now)).toBe('')
+  const dev = { id: 'a', name: 'x', label: null, own: 'x', ip: null, here: false }
+  expect(deviceSays({ ...dev, signedIn: new Date(2026, 11, 2).getTime(), seen: new Date(2026, 11, 24, 12).getTime() }, now)).toBe('Last active 3 hours ago, signed in 2 Dec')
+  expect(deviceSays({ ...dev, here: true, signedIn: new Date(2026, 11, 2).getTime(), seen: new Date(2026, 11, 24, 12).getTime() }, now)).toBe('Active now, signed in 2 Dec')
+  expect(deviceSays({ ...dev, signedIn: null, seen: null }, now)).toBe('')
+  const seen = { ...dev, ip: '203.0.113.7', signedIn: new Date(2026, 11, 2).getTime(), seen: new Date(2026, 11, 24, 12).getTime() }
+  expect([deviceActive(seen, now), deviceDetail(seen, now)]).toEqual(['Last active 3 hours ago', 'Signed in 2 Dec · 203.0.113.7'])
+  expect([deviceActive({ ...seen, here: true }, now), deviceDetail({ ...seen, ip: null }, now)]).toEqual(['Active now', 'Signed in 2 Dec'])
+  expect(deviceGroups([{ ...seen, here: true }, seen]).map((g) => [g.title, g.devices.length])).toEqual([['This device', 1], ['Other devices', 1]])
+  expect(deviceGroups([seen]).map((g) => g.title)).toEqual(['Other devices'])
+  const ago = (ms: number) => deviceAgo(now - ms, now)
+  const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
+  expect([ago(30_000), ago(5 * MIN), ago(HOUR), ago(3.5 * HOUR), ago(30 * HOUR), ago(4 * DAY), ago(22 * DAY)]).toEqual(['just now', '5 minutes ago', '1 hour ago', '3 hours ago', 'yesterday', '4 days ago', '2 Dec'])
 })
 
 it('asks the server for the list and to sign one out', async () => {
@@ -103,4 +119,16 @@ it('a device that leaves signs out, is emptied, starts again, and says why once'
   // Signed out from its own row: nothing to explain afterwards.
   await leaveDevice(false)
   expect(await takeLeftNote()).toBe(false)
+})
+
+it('asks the server to rename a device, and to take the name off', async () => {
+  const rpc = vi.fn(async (_fn: string, _args?: unknown) => ({ data: true as unknown, error: null as unknown }))
+  expect(await renameDevice({ rpc } as never, 'a', '  Work laptop  ')).toBe('done')
+  expect(rpc).toHaveBeenLastCalledWith('rename_device', { device: 'a', label: 'Work laptop' })
+  expect(await renameDevice({ rpc } as never, 'a', '')).toBe('done')
+  expect(rpc).toHaveBeenLastCalledWith('rename_device', { device: 'a', label: '' })
+  rpc.mockResolvedValueOnce({ data: false, error: null })
+  expect(await renameDevice({ rpc } as never, 'a', 'x')).toBe('gone')
+  rpc.mockResolvedValueOnce({ data: null, error: { message: 'no' } })
+  expect(await renameDevice({ rpc } as never, 'a', 'x')).toBe('failed')
 })

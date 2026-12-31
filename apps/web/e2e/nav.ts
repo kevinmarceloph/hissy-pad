@@ -54,16 +54,16 @@ export const goPads = (page: Page) =>
 // To Later's lines, the ones with a reminder: Remind (2026-12-11; Later for a day before),
 // an item of the sidebar under Today, and with no sidebar a tab of the Today screen.
 export const goLater = async (page: Page) => {
-  if (isDesk(page)) await page.getByRole('button', { name: 'Remind', exact: true }).click()
+  if (isDesk(page)) await page.getByRole('button', { name: 'Later', exact: true }).click()
   else {
     await page.getByRole('button', { name: 'Today', exact: true }).click()
-    await page.getByRole('tab', { name: /^Remind/ }).click()
+    await page.getByRole('tab', { name: /^Later/ }).click()
   }
   await openLaterDays(page)
 }
 // Remind is the screen that is up.
 export const expectLater = (page: Page) =>
-  isDesk(page) ? expectMode(page, 'Remind') : expect(page.getByRole('tab', { name: /^Remind/ })).toHaveAttribute('aria-selected', 'true')
+  isDesk(page) ? expectMode(page, 'Later') : expect(page.getByRole('tab', { name: /^Later/ })).toHaveAttribute('aria-selected', 'true')
 // Today says how many of its lines wait for an hour (`n`: a number, or its pattern): beside
 // its item in the sidebar, and on its tab where there is none.
 export const expectWaiting = (page: Page, n: string) =>

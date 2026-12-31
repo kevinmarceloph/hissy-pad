@@ -151,6 +151,15 @@ describe('text, done, collapse', () => {
 })
 
 describe('remove', () => {
+  it('makes no row for a line the table does not have', () => {
+    const ctx = testCtx()
+    const rows = pad(OUTLINE, ctx)
+    expect(remove(rows, ctx, ['gone'])).toBe(rows)
+    const out = remove(rows, ctx, ['gone', idOf(rows, 'A')])
+    expect(Object.keys(out)).toHaveLength(5)
+    expect(out.gone).toBeUndefined()
+  })
+
   it('tombstones the subtree and leaves the rows in place for sync', () => {
     const ctx = testCtx()
     const rows = pad(OUTLINE, ctx)

@@ -6,10 +6,14 @@ import { themeCss, type ThemeChoice } from '@hissypad/core'
 import { initThemeChoice } from '@hissypad/state'
 import { CSS_KEY, drawTheme } from '../platform/look'
 
-initThemeChoice({
-  get: (k) => localStorage.getItem(k),
-  set: (k, v) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)),
-})
+// Read again when another window of this device has changed it (platform/peers.ts).
+export function readTheme() {
+  initThemeChoice({
+    get: (k) => localStorage.getItem(k),
+    set: (k, v) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)),
+  })
+}
+readTheme()
 
 export function applyTheme(choice: ThemeChoice) {
   const css = themeCss(choice)

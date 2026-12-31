@@ -6,7 +6,7 @@
 // the swipe itself is the app's.
 import { create } from 'zustand'
 import { nightKey, nightSlot,
-  buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
+  buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, listPads, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
   isLegacyName, isAway, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeEverything, groupPad, scopeSlot, dayPlace, daySection, parseDayKey, shelveTimed, SECTION_TITLE, between, unscopeSlot, unscopeLater, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
 } from '@hissypad/core'
@@ -34,10 +34,13 @@ const KEY: Record<SortSide, string> = { left: 'sort.left', right: 'sort.right' }
 
 export const useSort = create<Record<SortSide, SortChoice>>(() => ({ left: null, right: null }))
 
-export async function loadSortTargets(): Promise<void> {
+// Answers whether the Sort view's source was another one than the device had in hand (the
+// view deals again then).
+export async function loadSortTargets(): Promise<boolean> {
   const store = getLocalStore()
-  const [left, right] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right), loadSortSlot(), loadBoomerangDistance()])
+  const [left, right, , , source] = await Promise.all([store.getMeta(KEY.left), store.getMeta(KEY.right), loadSortSlot(), loadBoomerangDistance(), loadSortSource()])
   useSort.setState({ left: left || null, right: right || null })
+  return source
 }
 
 export function setSortTarget(choice: SortChoice, side: SortSide = 'left') {
@@ -212,7 +215,8 @@ export function sortScopeName(all: Rows = usePad.getState().all, padId: PadId = 
   if (scope.kind === 'day') return scope.section ? `Today, ${SECTION_TITLE[scope.section]}` : 'Today'
   if (scope.kind === 'future') return 'Future'
   if (scope.kind === 'everything') return ALL_ITEMS
-  if (scope.kind === 'later') return scope.group === undefined ? 'Remind' : `Remind, ${dueLabel(scope.group, dayNow().day)}`
+  if (scope.kind === 'mix') return `${sortSourceName(all)}${useSortSource.getState().random ? ', random' : ''}`
+  if (scope.kind === 'later') return scope.group === undefined ? 'Later' : `Later, ${dueLabel(scope.group, dayNow().day)}`
   const name = placeName(all, { padId, subId: null })
   if (scope.take) return `${name}, Take ${TAKE}`
   return scope.section ? `${name}, ${SECTION_TITLE[scope.section]}` : name
@@ -228,7 +232,8 @@ export function sortRows(state: { all: Rows; padId: PadId } = usePad.getState())
   const scope = sortScope()
   const { day, start } = dayNow()
   // A card's sub items are lines of any pad, wherever the card was dealt from: the table whole.
-  if (scope.kind === 'under') return state.all
+  // (So are the Sort view's own: lines of several pads, some of them under other lines.)
+  if (scope.kind === 'under' || scope.kind === 'mix') return state.all
   if (scope.kind === 'day') {
     const v = scopeSlot(state.all, dayKey(day, start, 'today'))
     if (v.archived.size === 0) return v.rows
@@ -269,6 +274,8 @@ export function sortQueue(rows: Rows = sortRows()): string[] {
   if (scope.kind === 'under') return sortableUnder(rows, scope.id)
   // Take 5: the lines that were taken, in the order they came out, while each is still open.
   if (scope.kind === 'pad' && scope.take) return scope.take.filter((id) => isLive(rows[id]) && !rows[id]!.done)
+  // The Sort view's own deal: the lines it was dealt, in that order, while each is still open.
+  if (scope.kind === 'mix') return scope.take.filter((id) => isLive(rows[id]) && !rows[id]!.done)
   if (scope.kind === 'pad' && scope.section) {
     const { shelved } = shelveTimed(rows, dayKey(today, start), today)
     return [...tops].sort(compareSiblings).filter((r) => open(r) && shelved.get(r.id) === scope.section).map((r) => r.id)
@@ -354,8 +361,10 @@ export const sortCanTake = (): boolean => {
 }
 // What a taken card is under, for its first line ("Recipes › Soups"): a line taken out of a
 // folder says which. Nothing for a top-level line, or for a card that was not taken.
+// A card of the Sort view's own deal starts with its pad: the cards are of several.
 export function sortCardUnder(id: string, all: Rows = usePad.getState().all): string {
-  if (!sortTaking()) return ''
+  const mixing = sortScope().kind === 'mix'
+  if (!sortTaking() && !mixing) return ''
   const out: string[] = []
   let cur = all[id]?.parentId ?? null
   for (let n = 0; cur !== null && n < 1000; n++) {
@@ -364,6 +373,7 @@ export function sortCardUnder(id: string, all: Rows = usePad.getState().all): st
     out.unshift(r.text.trim() || '…')
     cur = r.parentId
   }
+  if (mixing) out.unshift(placeName(all, { padId: padOf(all, id), subId: null }))
   return out.join(' › ')
 }
 // Take 5 of the open pad: Sort comes up dealing them, or deals them next when it is up
@@ -379,6 +389,113 @@ export function cmdTake(random: () => number = Math.random): number {
   log('sort:take', { n: take.length })
   openSort?.()
   return take.length
+}
+
+// ---- the Sort view ----------------------------------------------------------------------------
+// Sort is a screen of the nav again (Kevin, 2026-12-31: "since we have many configurable views
+// now, let's bring back the dedicated Sort view (keep the sort buttons) + add a Random Sort
+// mode (pull from everywhere or selected pads)"). The view deals lines of every pad, or of
+// the pads picked for it, and in one of two orders:
+//   in order: what each pad's own Sort would deal, pad after pad (All Items' deal);
+//   at random: what Take 5 can take of those pads (the lines inside folders too), all of
+//     them, shuffled.
+// What it deals from and whether at random is the source, kept per device. The lines dealt
+// are `take` on the scope, so the queue is the same however often it is read.
+export interface SortSource {
+  pads: readonly string[] | null // null: everywhere. Else pad row ids, SOURCE_INBOX for the Inbox
+  random: boolean
+}
+export const SOURCE_INBOX = 'inbox'
+export const EVERYWHERE = 'Everywhere'
+const SOURCE_KEY = 'sort.source'
+const SOURCE_DEFAULT: SortSource = { pads: null, random: false }
+export const useSortSource = create<SortSource>(() => SOURCE_DEFAULT)
+const sameSource = (a: SortSource, b: SortSource) => a.random === b.random && (a.pads === null ? b.pads === null : b.pads !== null && a.pads.length === b.pads.length && a.pads.every((k) => b.pads!.includes(k)))
+export function setSortSource(source: SortSource) {
+  useSortSource.setState(source, true)
+  void getLocalStore().setMeta(SOURCE_KEY, JSON.stringify(source)).catch(() => {})
+}
+// Returns whether what was kept is another source than the one in hand.
+async function loadSortSource(): Promise<boolean> {
+  const raw = await getLocalStore().getMeta(SOURCE_KEY).catch(() => null)
+  let kept = SOURCE_DEFAULT
+  try {
+    const v = raw ? JSON.parse(raw) as { pads?: unknown; random?: unknown } : null
+    if (v) kept = { pads: Array.isArray(v.pads) && v.pads.every((k) => typeof k === 'string') && v.pads.length > 0 ? v.pads as string[] : null, random: v.random === true }
+  } catch { /* an old setting: back to the default */ }
+  const changed = !sameSource(kept, useSortSource.getState())
+  if (changed) useSortSource.setState(kept, true)
+  return changed
+}
+export const sourceKey = (padId: PadId): string => padId ?? SOURCE_INBOX
+// The pads a source names that are still pads, in the order the list of pads has them. Null
+// for everywhere, and for a source whose pads are all gone.
+function pickedPads(all: Rows, source: SortSource): PadId[] | null {
+  if (source.pads === null) return null
+  const picked = ([null, ...listPads(all).map((p) => p.id)] as PadId[]).filter((id) => source.pads!.includes(sourceKey(id)))
+  return picked.length > 0 ? picked : null
+}
+// The pads the view deals from: the Inbox first, then the pads as their list has them.
+export function sortSourcePads(all: Rows = usePad.getState().all, source: SortSource = useSortSource.getState()): PadId[] {
+  return pickedPads(all, source) ?? [null, ...listPads(all).map((p) => p.id)]
+}
+// The source in a few words: "Everywhere", "Work", "Work and Home", "Work and 2 more".
+export function sortSourceName(all: Rows = usePad.getState().all, source: SortSource = useSortSource.getState()): string {
+  const picked = pickedPads(all, source)
+  if (!picked) return EVERYWHERE
+  const names = picked.map((padId) => placeName(all, { padId, subId: null }))
+  return names.length === 1 ? names[0]! : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]} and ${names.length - 1} more`
+}
+// Every pad there is to tick, for the list the view picks from, with whether it is ticked.
+export function sortSourceChoices(all: Rows = usePad.getState().all, source: SortSource = useSortSource.getState()): { key: string; name: string; on: boolean }[] {
+  const picked = pickedPads(all, source)
+  return ([null, ...listPads(all).map((p) => p.id)] as PadId[]).map((padId) => ({ key: sourceKey(padId), name: placeName(all, { padId, subId: null }), on: picked !== null && picked.includes(padId) }))
+}
+// A pad ticked or unticked in the source (null: everywhere). With none left it is everywhere.
+export function toggleSourcePad(source: SortSource, key: string | null): SortSource {
+  if (key === null) return { ...source, pads: null }
+  const had = source.pads ?? []
+  const pads = had.includes(key) ? had.filter((k) => k !== key) : [...had, key]
+  return { ...source, pads: pads.length > 0 ? pads : null }
+}
+// What the view deals of a source, in the order it deals them.
+export function mixQueue(all: Rows = usePad.getState().all, source: SortSource = useSortSource.getState(), random: () => number = Math.random): string[] {
+  const today = dayNow().day
+  const pads = sortSourcePads(all, source)
+  if (source.random) {
+    const pool = pads.flatMap((padId) => takeable(scopePad(all, padId, false, today)))
+    return takeSome(pool, pool.length, random)
+  }
+  return pads.flatMap((padId) => {
+    const rows = scopePad(all, padId, false, today)
+    const index = buildIndex(rows)
+    return childrenOf(index, null)
+      .filter((r) => !r.pad && !r.done && !r.pinned && !r.slot && !r.repeat && !isAway(r, today) && (r.text.trim() !== '' || childrenOf(index, r.id).length > 0))
+      .map((r) => r.id)
+  })
+}
+// Whether Sort is the view of the nav, dealing its own source (whatever card it stepped into).
+export const sortMixing = (): boolean => sortRootScope().kind === 'mix'
+function dealMix(random: () => number): number {
+  stopEditing()
+  if (usePad.getState().zoomId !== null) zoomTo(null)
+  const take = mixQueue(usePad.getState().all, useSortSource.getState(), random)
+  setSortScope({ kind: 'mix', take })
+  usePad.setState({ selection: [], anchorId: null, focusId: null })
+  log('sort:mix', { n: take.length, random: useSortSource.getState().random })
+  return take.length
+}
+// The nav's Sort: the view comes up dealing its source. Returns how many lines were dealt.
+export function cmdSortMix(random: () => number = Math.random): number {
+  const n = dealMix(random)
+  openSort?.()
+  return n
+}
+// The source is changed from the view (a pad ticked, Random turned on or off), or dealt
+// again as it is: Sort deals it from the start. Its screen starts a new session then.
+export function cmdSortSource(next: SortSource = useSortSource.getState(), random: () => number = Math.random): number {
+  if (next !== useSortSource.getState()) setSortSource(next)
+  return dealMix(random)
 }
 
 export interface SortResult {
@@ -435,6 +552,7 @@ export function sendToTarget(all: Rows, ctx: OpCtx, id: string, dir: Exclude<Sor
 //   Remind: last of its group (Now, or its day), in Later's order (unscopeLater).
 //   A pad's Scheduled or Later section: last of its pad, which is the section's order.
 //   All Items: last of its pad.
+//   The Sort view's own deal: last of the lines it is under, or of its pad.
 //   A card's sub items: last of the lines under that card.
 //   Future: nowhere. Its lines are in the order of their days, and the card only comes
 //     round again.
@@ -476,7 +594,7 @@ export function cycleInView(all: Rows, ctx: OpCtx, id: string, scope: SortScope)
     const put = moved(view.rows, (r) => !!r.due && laterGroup(r.due, today) === group)
     return put ? write(unscopeLater(all, view, [put], today, ctx.now)) : all
   }
-  if ((scope.kind === 'pad' || scope.kind === 'everything' || scope.kind === 'under') && all[id]) {
+  if ((scope.kind === 'pad' || scope.kind === 'everything' || scope.kind === 'mix' || scope.kind === 'under') && all[id]) {
     const parentId = all[id]!.parentId
     const last = childrenOf(buildIndex(all), parentId).filter((r) => !r.pad).at(-1)
     return !last || last.id === id ? all : moveNodes(all, ctx, [id], { parentId, afterId: last.id })
@@ -498,7 +616,8 @@ export function cmdSortSend(id: string, dir: SortDir): SortResult | null {
   if (!isLive(scoped ? state.all[id] : state.rows[id])) return null
   const undoDepth = state.past.length
   // (Of All Items, the pad the card is in.)
-  const here = sortRootScope().kind === 'everything' ? padOf(state.all, id) : state.padId
+  const root = sortRootScope().kind
+  const here = root === 'everything' || root === 'mix' ? padOf(state.all, id) : state.padId
   if (dir === 'skip') return { dir, pad: '', moved: false, undoDepth }
   stopEditing()
   if (dir === 'cycle') {
@@ -624,7 +743,7 @@ export function sortSessionStart(rows: Rows = sortRows()): SortSession {
 export function sortSessionCard(session: SortSession, rows: Rows = sortRows()): { id: string | null; index: number } {
   let i = session.pos
   const scope = sortScope()
-  const taken = scope.kind === 'pad' && scope.take !== undefined
+  const taken = (scope.kind === 'pad' && scope.take !== undefined) || scope.kind === 'mix'
   while (i < session.queue.length) {
     const r = rows[session.queue[i]!]
     // (A line taken at random can be under another: Take 5. A card's sub items are under it.)

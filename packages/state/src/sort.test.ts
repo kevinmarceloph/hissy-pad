@@ -465,7 +465,7 @@ describe('Sort on Today\'s tab and on one of Later\'s days', () => {
     openLater()
     cmdSortBegin({ kind: 'later', group: next(3) })
     setSortMode(true)
-    expect(sortScopeName()).toMatch(/^Remind, /)
+    expect(sortScopeName()).toMatch(/^Later, /)
     let session = sortSessionStart()
     expect(session.queue.map((i) => all()[i]!.text)).toEqual(['D'])
     session = sortSessionSend(session, 'right')
@@ -549,7 +549,7 @@ describe('Sort on each of Today\'s tabs and on one section', () => {
     const { laterShown } = await import('./store')
     cmdSortBegin({ kind: 'later' })
     setSortMode(true)
-    expect(sortScopeName()).toBe('Remind')
+    expect(sortScopeName()).toBe('Later')
     expect(names(sortQueue()).sort()).toEqual(['F', 'G'])
     cmdSortClose()
     expect(laterShown()).toBe(true)
@@ -830,6 +830,125 @@ describe("a card's sub items", () => {
     expect(names(session.queue)).toEqual(['B1', 'B2', 'B3'])
     cmdSortClose()
     expect(todayShown()).toBe(true)
+    setSortOpener(null)
+  })
+})
+
+describe('the Sort view', () => {
+  const names = (ids: readonly string[]) => ids.map((i) => all()[i]!.text)
+  const first = () => 0
+  let work = ''
+  let home = ''
+  // Lines put in a pad, top to bottom; "Parent>Child" is a line under another.
+  async function fill(padId: string, lines: string[]) {
+    const { applyAll } = await import('./store')
+    const { insertAt, buildIndex, childrenOf } = await import('@hissypad/core')
+    applyAll((rows, ctx) => {
+      let out = rows
+      for (const line of lines) {
+        const [parent, child] = line.split('>')
+        const parentId = child ? idOf(out, parent!) : padId
+        const last = childrenOf(buildIndex(out), parentId).at(-1)
+        out = insertAt(out, ctx, { parentId, afterId: last?.id ?? null }, child ?? parent!).rows
+      }
+      return out
+    })
+  }
+  beforeEach(async () => {
+    resetStore('A\nB')
+    await loadPad()
+    await loadBoomerangDistance()
+    work = cmdNewPad('Work')!
+    home = cmdNewPad('Home')!
+    await fill(work, ['W1', 'Folder', 'Folder>W2', 'Folder>W3'])
+    await fill(home, ['H1'])
+    openPad(null)
+    const { setSortSource } = await import('./sort')
+    setSortSource({ pads: null, random: false })
+  })
+  afterEach(() => {
+    setSortMode(false)
+    stopBoomerangTimer()
+  })
+
+  it('deals every pad in order, pad after pad, as each pad\'s own Sort would', async () => {
+    const { cmdSortMix, setSortOpener, sortScopeName, sortMixing } = await import('./sort')
+    let opened = 0
+    setSortOpener(() => { opened++; setSortMode(true) })
+    expect(cmdSortMix()).toBe(5)
+    expect(opened).toBe(1)
+    expect(sortMixing()).toBe(true)
+    expect(sortScopeName()).toBe('Everywhere')
+    expect(names(sortSessionStart().queue)).toEqual(['A', 'B', 'W1', 'Folder', 'H1'])
+    setSortOpener(null)
+  })
+
+  it('deals only the pads picked, and says which', async () => {
+    const { cmdSortSource, toggleSourcePad, useSortSource, sortScopeName, sortSourceName, SOURCE_INBOX, loadSortTargets } = await import('./sort')
+    setSortMode(true)
+    expect(cmdSortSource(toggleSourcePad(useSortSource.getState(), work))).toBe(2)
+    expect(sortScopeName()).toBe('Work')
+    expect(names(sortSessionStart().queue)).toEqual(['W1', 'Folder'])
+    cmdSortSource(toggleSourcePad(useSortSource.getState(), SOURCE_INBOX))
+    expect(sortSourceName()).toBe('Inbox and Work')
+    expect(names(sortSessionStart().queue)).toEqual(['A', 'B', 'W1', 'Folder'])
+    // Kept for the device: read back as it was set.
+    expect(await loadSortTargets()).toBe(false)
+    useSortSource.setState({ pads: null, random: false }, true)
+    expect(await loadSortTargets()).toBe(true)
+    expect(useSortSource.getState().pads).toEqual([work, SOURCE_INBOX])
+    // The last pad unticked is everywhere again, and so is a source whose pads are gone.
+    expect(toggleSourcePad({ pads: [work], random: false }, work).pads).toBeNull()
+    expect(sortSourceName(all(), { pads: ['gone'], random: false })).toBe('Everywhere')
+  })
+
+  it('at random deals what can be taken of the pads, the lines in folders too, each once', async () => {
+    const { cmdSortSource, sortScopeName, sortCardUnder } = await import('./sort')
+    setSortMode(true)
+    expect(cmdSortSource({ pads: null, random: true }, first)).toBe(6)
+    expect(sortScopeName()).toBe('Everywhere, random')
+    let session = sortSessionStart()
+    expect(names(session.queue)).toEqual(['A', 'B', 'W1', 'W2', 'W3', 'H1'])
+    // Another draw is another order of the same lines.
+    cmdSortSource(undefined, () => 0.99)
+    session = sortSessionStart()
+    expect(names(session.queue)).toEqual(['H1', 'W3', 'W2', 'W1', 'B', 'A'])
+    cmdSortSource({ pads: [work], random: true }, first)
+    session = sortSessionStart()
+    expect(names(session.queue)).toEqual(['W1', 'W2', 'W3'])
+    // A card says its pad, and what it is under.
+    expect(sortCardUnder(id('W1'))).toBe('Work')
+    expect(sortCardUnder(id('W2'))).toBe('Work › Folder')
+  })
+
+  it('sends a card of any pad where it is, and Back takes it back', async () => {
+    const { cmdSortSource } = await import('./sort')
+    setSortMode(true)
+    cmdSortSource({ pads: [work, home], random: true }, first)
+    let session = sortSessionStart()
+    // Right gives W1 to today in its pad; up crosses W2 out under its folder.
+    session = sortSessionSend(session, 'right')
+    expect(all()[id('W1')]).toMatchObject({ slot: dayNow().day, parentId: work })
+    session = sortSessionSend(session, 'up')
+    expect(all()[id('W2')]).toMatchObject({ done: true, parentId: id('Folder') })
+    session = sortSessionBack(session)
+    expect(all()[id('W2')]!.done).toBe(false)
+    expect(sortSessionCard(session).id).toBe(id('W2'))
+    // Cycle puts it last of the lines it is under, and it comes round again.
+    session = sortSessionSend(session, 'cycle')
+    const kids = Object.values(all()).filter((r) => r.parentId === id('Folder')).sort((a, b) => (a.rank < b.rank ? -1 : 1)).map((r) => r.text)
+    expect(kids).toEqual(['W3', 'W2'])
+    expect(names(session.queue.slice(session.pos))).toEqual(['W3', 'H1', 'W2'])
+    expect(sortSessionProgress(session)).toEqual({ at: 2, total: 4, left: 3 })
+  })
+
+  it('closing it leaves Sort as a pad\'s again', async () => {
+    const { cmdSortMix, cmdSortClose, setSortOpener, sortMixing, sortScopeName } = await import('./sort')
+    setSortOpener(() => setSortMode(true))
+    cmdSortMix()
+    cmdSortClose()
+    expect(sortMixing()).toBe(false)
+    expect(sortScopeName()).toBe('Inbox')
     setSortOpener(null)
   })
 })

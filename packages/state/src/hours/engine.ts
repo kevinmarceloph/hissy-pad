@@ -75,7 +75,8 @@ export const cursorKey = (table: string) => `sync.cursor.${table}`;
 // 3: 2026-11-24, categories got an icon: a device on the older code pulled them without it.
 // 4: 2026-11-24, hours got a state (open, doing, done): a device on the older code pulled them without it.
 // 5: 2026-12-19, an hour can be lost: a device on the older code pulled the rows without it.
-export const PULL_EPOCH = '5';
+// 6: 2026-12-29, a diary's paragraph got styles: a device on the older code pulled the rows without them.
+export const PULL_EPOCH = '6';
 const EPOCH_KEY = 'sync.epoch';
 const TABLES = ['settings', 'flags', 'entries', 'diary'];
 

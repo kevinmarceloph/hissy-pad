@@ -30,7 +30,7 @@ const goPad = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.ge
 // its Later tab for a day before).
 async function goLater(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Today' }))
-  await user.click(await screen.findByRole('tab', { name: /^Remind/ }, { timeout: 8000 }))
+  await user.click(await screen.findByRole('tab', { name: /^Later/ }, { timeout: 8000 }))
 }
 const rowByText = (t: string) => screen.getAllByRole('treeitem').find((el) => (el.textContent ?? '').replace(/​/g, '').trim() === t)!
 
@@ -383,7 +383,7 @@ describe('the modes', () => {
   it('has no Categories mode: a pad is the category', async () => {
     await mount('a\n  a1\nb')
     const modes = within(screen.getByRole('group', { name: 'Mode' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(modes).toEqual(['Hours', 'Timeblock', 'Today', 'Focus', 'Diary', 'New item', 'Pads', 'Settings'])
+    expect(modes).toEqual(['Hours', 'Timeblock', 'Today', 'Focus', 'Diary', 'Sort view', 'New item', 'Pads', 'Settings'])
     expect(screen.queryByRole('button', { name: 'Categories' })).toBeNull()
   })
 })

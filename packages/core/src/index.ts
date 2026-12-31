@@ -148,13 +148,17 @@ export {
   type Repeat, type RepeatChoice, type RepeatMode, type RepeatUnit, type RepeatKeep, type RepeatLink,
 } from './repeat'
 export { SITE, OLD_HOSTS, movedUrl } from './site'
+export { NAV_ITEMS, NAV_NAME, NAV_SAYS, NAV_DEFAULT, NAV_BIG_DEFAULT, parseNav, formatNav, toggleNav, moveNav, navRest, parseNavBig, navBig, type NavItem } from './nav'
 export { buildLines, checkWords, siteIsNewer, type BuildCheck, type BuildInfo } from './build'
 export { DATA_VERSION, DATA_HEADER, dataSaid, dataHeaders, versionBefore, readFloor, blockFor, blockSaid, type Floor, type FloorPlatform, type ClientBuild, type Block } from './version'
 export { scrubEvent, scrubMessage, scrubUrl, isNoise, eventIsNoise, type ReportEvent, type ScrubOptions } from './report'
 export { BLOCK_KEY, BLOCK_INBOX, blockKey, readBlock, blockMap, blockPad, blockPlace, blockKnown, dayBlocks, blockPreview, blockSpan, type BlockMap, type BlockSlot, type TimeBlock, type BlockPreview } from './timeblock'
 export {
   EMPTY_DRAFT, DIARY_TEXT_MAX, DIARY_TITLE_MAX, NOTE_FOLD_CHARS, NOTE_FOLD_LINES, MENTION_MAX, cleanLinks, cleanDiaryRow, cleanDraft, diaryParas, diaryNotes, diaryAnswers, diaryGroups, runningTitle, gist as diaryGist,
+  paraRuns, paraCount, diaryTotals, monthDays, readGoal, DIARY_GOAL, LOG_MARK, logText, logOf, diaryLogs, diaryLines, lineDids, paraLogs,
   paraPieces, paraWords, wordSpan, paraLines, noteLong, noteFolded, atMention, refWords, putMention, putRef, moveRefs, writeDraft, refLinks, lockDraft, reopenPara, linkPara, unlinkPara, titlePara, groupSpan, diaryText,
-  type DiaryKind, type DiaryLink, type DiaryRow, type DiaryRef, type DiaryDraft, type DiaryRows, type DiaryGroup, type DiaryPiece, type DiaryWord,
+  type DiaryKind, type DiaryLink, type DiaryRow, type DiaryRef, type DiaryDraft, type DiaryRows, type DiaryGroup, type DiaryPiece, type DiaryWord, type DiaryRun, type DiaryRunLine, type DiaryDid, type DiaryLog, type LoggedLine,
+  DIARY_IDLE, draftIdle,
 } from './diary'
 export { parseSpot, parseSpotPath, spotHash, spotPath, spotUrl, INBOX_WORD, type Spot } from './spot'
+export * from './diarydoc'

@@ -7,15 +7,15 @@
 // web's. A phone has no selection to read in a locked paragraph, so words are tapped
 // instead: "Link words", then the first and the last word.
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useStore } from 'zustand'
 import {
-  atMention, diaryAnswers, diaryGist, diaryGroups, diaryNotes, diaryParas, groupSpan, noteFolded, noteLong, paraLines, paraPieces, paraWords, refLinks, runningTitle, wordSpan,
-  type DiaryGroup, type DiaryRow, type DiaryWord, type Rows,
+  atMention, bulletOf, diaryAnswers, diaryGist, diaryGroups, diaryLogs, diaryNotes, diaryParas, diaryTotals, docDrawn, docEnter, docInList, docLines, docUndrawn, docWords, groupSpan, monthDays, noteFolded, noteLong, paraLines, paraLogs, paraRuns, paraWords, refLinks, runningTitle, wordSpan,
+  type DiaryGroup, type DiaryLog, type DiaryRow, type DiaryWord, type DocStyle, type Rows,
 } from '@hissypad/core'
 import { dayDate, dayOf } from '@hissypad/core/hours'
-import { lineHit, search, usePad, type SearchHit } from '@hissypad/state'
+import { dayNow, lineHit, search, slotWords, usePad, type SearchHit } from '@hissypad/state'
 import { cmdDiaryItem, openHours, type DiaryState, type HoursStores } from '@hissypad/state/hours'
 import { askText, menu } from './Menu'
 import { HitFace } from './Search'
@@ -23,6 +23,36 @@ import { GUTTER, LINE, SHEET_TOP, SIZE, serif, type Theme } from '../theme'
 
 const ANDROID = Platform.OS === 'android'
 const PICK_MAX = 7
+
+const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`
+const shortDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' })
+// What a shut stream says it holds. The web's `streamSays`.
+const streamSays = (lines: number, notes: number, logs: number) => [lines > 0 && `${lines} ${lines === 1 ? 'line' : 'lines'}`, logs > 0 && `${logs} ${logs === 1 ? 'change' : 'changes'}`, notes > 0 && `${notes} ${notes === 1 ? 'comment' : 'comments'}`].filter(Boolean).join(', ')
+// What was done to a line, in words. The web's `logSays`: change the two together.
+function logSays(log: DiaryLog): string {
+  switch (log.did) {
+    case 'done': return 'Done'
+    case 'cancelled': return 'Cancelled'
+    case 'doing': return 'Doing'
+    case 'open': return 'Open again'
+    case 'slot': return log.to ? `Given ${slotWords(log.to)}` : 'Given a time'
+    case 'unslot': return 'Not scheduled any more'
+    case 'later': return log.to ? `Later ${shortDay(log.to)}` : 'Given a reminder'
+    case 'unlater': return 'Reminder taken off'
+  }
+}
+// A style of the words, as a text style.
+function runStyle(styles: readonly DocStyle[], theme: Theme): TextStyle | undefined {
+  if (styles.length === 0) return undefined
+  const lines = [styles.includes('underline') && 'underline', styles.includes('strike') && 'line-through'].filter(Boolean).join(' ')
+  return {
+    ...(styles.includes('bold') ? { fontWeight: '700' as const } : null),
+    ...(styles.includes('italic') ? { fontStyle: 'italic' as const } : null),
+    ...(lines ? { textDecorationLine: lines as TextStyle['textDecorationLine'] } : null),
+    ...(styles.includes('highlight') ? { backgroundColor: theme.accentSoft } : null),
+    ...(styles.includes('code') ? { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: SIZE - 2 } : null),
+  }
+}
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -165,6 +195,14 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
   const paras = useMemo(() => diaryParas(rows, draft.reopened), [rows, draft.reopened])
   const groups = useMemo(() => diaryGroups(paras), [paras])
   const notes = useMemo(() => diaryNotes(rows), [rows])
+  const logs = useMemo(() => diaryLogs(rows), [rows])
+  const goal = useStore(store, (st: DiaryState) => st.goal)
+  const today = dayNow().day
+  const totals = useMemo(() => diaryTotals(paras, (at) => dayOf(new Date(at), start)), [paras, start])
+  // The streams that are open: a paragraph's lines, changes and comments are shut until
+  // they are asked for, so what is said about a paragraph adds nothing to the writing.
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
+  const show = (id: string, on: boolean) => setShown((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next })
   const answers = useMemo(() => diaryAnswers(paras), [paras])
   const byId = useMemo(() => new Map(paras.map((p) => [p.id, p])), [paras])
   const running = useMemo(() => runningTitle(paras), [paras])
@@ -201,9 +239,25 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600)
   }
 
+  // A paragraph left in the box is closed by itself: asked as the screen opens, then now and then.
+  useEffect(() => {
+    const settle = () => { store.getState().settle(true) }
+    settle()
+    const timer = setInterval(settle, 20_000)
+    return () => clearInterval(timer)
+  }, [store])
+  // Return locks the paragraph, but in a list it is the next item (numbers counted on), in an
+  // empty item under another one level out, and in an empty first-level item the list's end.
   const lock = () => {
     stick.current = true
-    act.lock()
+    const [from, to] = range
+    if (from <= draft.text.length && docInList(draft, from)) {
+      const next = docEnter({ text: draft.text, styles: {} }, from, to)
+      if (next.lock.length === 0 && next.doc.text !== draft.text) { act.write(next.doc.text); setCaretTo(next.at); return }
+      const line = docLines(draft.text).find((l) => l.from <= from && from <= l.to)
+      if (line && !draft.text.slice(line.start, line.to).trim()) act.write(draft.text.slice(0, Math.max(0, line.from - 1)) + draft.text.slice(line.to))
+    }
+    act.lock(true)
   }
   const back = () => {
     if (act.reopen()) return true
@@ -242,6 +296,18 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
       { text: 'Cancel', style: 'cancel' as const },
     ])
   }
+  // What can be done with a locked paragraph, from a tap on its words.
+  const paraMenu = (p: DiaryRow, group: DiaryGroup, notes: number, replies: readonly DiaryRow[], beside: number, open: boolean) => {
+    menu(`${dayDate(dayOf(new Date(p.at), start))}, ${clock(p.at)}`, diaryGist(p.text, 80), [
+      { text: 'Reply', onPress: () => { act.replyTo(p.id); toBox() } },
+      { text: notes ? `Comment (${notes} so far)` : 'Comment', onPress: () => { stick.current = false; show(p.id, true); setEditing(act.addNote(p.id)) } },
+      { text: 'Title…', onPress: () => titleMenu(p, group) },
+      { text: 'Link words to a line', onPress: () => setTapping({ id: p.id, a: null, b: null }) },
+      ...(beside > 0 ? [{ text: open ? 'Hide what is said about it' : 'Show what is said about it', onPress: () => show(p.id, !open) }] : []),
+      ...replies.map((r, i) => ({ text: replies.length === 1 ? 'Go to its reply' : `Go to reply ${i + 1}`, onPress: () => go(r.id) })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ])
+  }
   const draftTitle = () => askText('Title', 'For the paragraph being written and the ones after it.', draft.title ?? '', (text) => act.titleDraft(text))
 
   const draftSel: Picked | null = range[1] > range[0] && draft.text.slice(range[0], range[1]).trim() !== '' ? { id: null, from: range[0], to: range[1], words: draft.text.slice(range[0], range[1]) } : null
@@ -255,12 +321,15 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
     const said = notes.get(p.id) ?? []
     const replies = answers.get(p.id) ?? []
     const lines = paraLines(p)
+    const done = paraLogs(p, logs)
+    const beside = lines.length + said.length + done.length
+    const open = shown.has(p.id)
     const tap = tapping?.id === p.id ? tapping : null
     const span = tap?.a ? wordSpan(tap.a, tap.b ?? tap.a) : null
     const picked: Picked | null = span ? { id: p.id, from: span.from, to: span.to, words: p.text.slice(span.from, span.to) } : null
     return (
       <View key={p.id} onLayout={(e) => void ys.current.set(p.id, e.nativeEvent.layout.y)} style={[s.para, flash === p.id && { borderLeftColor: theme.accent }]} accessibilityLabel={`Paragraph, ${clock(p.at)}`}>
-        {newDay && <Text style={[s.day, { color: theme.inkMute, borderBottomColor: theme.rule }]}>{dayDate(day).toUpperCase()}</Text>}
+        {newDay && <Text style={[s.day, { color: theme.inkMute, borderBottomColor: theme.rule }]}>{dayDate(day).toUpperCase()}  ·  {count(totals.get(day) ?? 0)}</Text>}
         {p.about !== null && (
           <Pressable disabled={!to} onPress={() => to && go(to.id)} accessibilityRole="button" accessibilityLabel={to ? `In reply to: ${diaryGist(to.text, 70)}` : 'In reply to a paragraph that is not here'}>
             <Text numberOfLines={1} style={[s.small, s.italic, { color: theme.inkMute }]}>↩ {to ? diaryGist(to.text, 70) : 'A paragraph that is not here'}</Text>
@@ -287,17 +356,25 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
           </Text>
         ) : (
           // Locked words are quiet on purpose: what is being written is what is to be read.
-          <Text style={[s.text, { color: theme.inkMute }]}>
-            {paraPieces(p).map((piece) => {
-              if (piece.line === null) return piece.text
-              const line = all[piece.line]
-              return (
-                <Text key={piece.from} accessibilityRole="link" onPress={() => onLine(piece.line!)} style={[{ color: theme.inkSoft, textDecorationLine: line?.done ? 'underline line-through' : 'underline' }, !line && s.italic]}>
-                  {piece.text}
+          <Pressable onPress={() => paraMenu(p, group, said.length, replies, beside, open)} accessibilityRole="button" accessibilityHint="Opens what can be done with this paragraph">
+            {paraRuns(p).map((ln) => (
+              <View key={ln.from} style={[s.line, ln.depth > 0 && { marginLeft: ln.depth * 20 }]}>
+                {ln.kind === 'bullet' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{bulletOf(ln.depth)}</Text>}
+                {ln.kind === 'number' && <Text style={[s.text, s.sign, { color: theme.inkMute }]}>{ln.n}.</Text>}
+                <Text style={[s.text, s.grow, { color: theme.inkMute }, ln.kind === 'heading' && { fontWeight: '700' }]}>
+                  {ln.runs.map((run) => {
+                    if (run.line === null) return <Text key={run.from} style={runStyle(run.styles, theme)}>{run.text}</Text>
+                    const line = all[run.line]
+                    return (
+                      <Text key={run.from} accessibilityRole="link" onPress={() => onLine(run.line!)} style={[runStyle(run.styles, theme), { color: theme.inkSoft, textDecorationLine: line?.done ? 'underline line-through' : 'underline' }, !line && s.italic]}>
+                        {run.text}
+                      </Text>
+                    )
+                  })}
                 </Text>
-              )
-            })}
-          </Text>
+              </View>
+            ))}
+          </Pressable>
         )}
         {tap ? (
           <View style={s.tools}>
@@ -312,21 +389,24 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
             <Tool label="Cancel" onPress={() => setTapping(null)} theme={theme} />
           </View>
         ) : (
-          <View style={s.tools}>
-            <Text style={[s.small, { color: theme.inkMute }]}>{clock(p.at)}</Text>
-            <Tool label="Reply" onPress={() => { act.replyTo(p.id); toBox() }} theme={theme} />
-            <Tool label="Title" onPress={() => titleMenu(p, group)} theme={theme} />
-            <Tool label={said.length ? `Comment ${said.length}` : 'Comment'} said={said.length ? `Comment. ${said.length} so far` : 'Comment'} onPress={() => { stick.current = false; setEditing(act.addNote(p.id)) }} theme={theme} />
-            <Tool label="Link words" said="Link words of this paragraph to a line" onPress={() => setTapping({ id: p.id, a: null, b: null })} theme={theme} />
-            {replies.map((r, i) => (
-              <Tool key={r.id} label={replies.length === 1 ? '1 reply' : `Reply ${i + 1}`} onPress={() => go(r.id)} theme={theme} />
-            ))}
-          </View>
+          // No buttons under a paragraph (Kevin, 2026-12-29: they made it "look more like a
+          // feed than a diary"): a tap on its words opens its menu, and all that is under it
+          // is one quiet line when something was said about it or in answer to it.
+          (beside > 0 || replies.length > 0) ? (
+            <Pressable onPress={() => (beside > 0 ? show(p.id, !open) : go(replies[0]!.id))} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityLabel={beside > 0 ? (open ? 'Hide what is said about this paragraph' : `Show ${streamSays(lines.length, said.length, done.length)}`) : 'Go to the reply'}>
+              <Text style={[s.small, s.italic, { color: theme.inkMute }]}>{[beside > 0 && streamSays(lines.length, said.length, done.length), replies.length > 0 && (replies.length === 1 ? '1 reply' : `${replies.length} replies`)].filter(Boolean).join(' · ')}{beside > 0 ? (open ? '  ▴' : '  ▾') : ''}</Text>
+            </Pressable>
+          ) : null
         )}
-        {(lines.length > 0 || said.length > 0) && (
+        {beside > 0 && open && (
           <View style={s.stream} accessibilityLabel="Lines and comments">
             {lines.map((id) => (
               <LineCard key={id} all={all} id={id} onOpen={onLine} onUnlink={() => { for (const l of p.links) if (l.line === id) store.getState().unlink(p.id, l.from) }} theme={theme} />
+            ))}
+            {done.map((l) => (
+              <Text key={l.id} style={[s.small, { color: theme.inkMute }]}>
+                → <Text style={{ color: theme.inkSoft }}>{logSays(l)}</Text>{lines.length > 1 && all[l.line] ? `  ${diaryGist(all[l.line]!.text, 28)}` : ''}  {dayOf(new Date(l.at), start) === day ? clock(l.at) : `${shortDay(dayOf(new Date(l.at), start))}, ${clock(l.at)}`}
+              </Text>
             ))}
             {said.map((n) => (
               <Note key={n.id} note={n} editing={editing === n.id} onEdit={() => { stick.current = false; setEditing(n.id) }} onSave={(text) => { act.setNote(n.id, text); setEditing((e) => (e === n.id ? null : e)) }} theme={theme} />
@@ -339,6 +419,27 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
 
   return (
     <>
+      {/* The month, as the web's head has it: a square a day, filled as far as the day got
+          toward the goal, a frame for a day that reached it and a bar under today. */}
+      <View style={s.month}>
+        <Pressable onPress={() => askText('Words a day', 'How many words a day you are after.', String(goal), (t) => { const n = Math.round(Number(t)); if (n > 0) act.setGoal(n) })} accessibilityRole="button" accessibilityLabel={`${count((totals.get(today) ?? 0) + docWords(draft.text))} today, of ${goal}. Change the goal`}>
+          <Text style={[s.small, { color: theme.inkMute }]}>{count((totals.get(today) ?? 0) + docWords(draft.text))} today of <Text style={{ textDecorationLine: 'underline' }}>{goal.toLocaleString()}</Text></Text>
+        </Pressable>
+        <View style={s.days} accessibilityLabel={new Date(`${today}T12:00:00`).toLocaleDateString([], { month: 'long', year: 'numeric' })}>
+          {monthDays(today).map((d) => {
+            const n = (totals.get(d) ?? 0) + (d === today ? docWords(draft.text) : 0)
+            const first = paras.find((p) => dayOf(new Date(p.at), start) === d)
+            return (
+              <Pressable key={d} style={s.sqHit} disabled={!first} onPress={() => first && go(first.id)} accessibilityLabel={`${shortDay(d)}: ${n === 0 ? 'nothing written' : count(n)}${n >= goal ? ', the goal' : ''}${d === today ? ', today' : ''}`}>
+                <View style={[s.sq, { backgroundColor: d > today ? 'transparent' : theme.rule, borderColor: n >= goal ? theme.ink : d > today ? theme.rule : 'transparent' }]}>
+                  <View style={{ height: `${Math.min(100, Math.round((n / goal) * 100))}%`, backgroundColor: n >= goal ? theme.accent : theme.inkSoft }} />
+                </View>
+                <View style={[s.sqToday, d === today && { backgroundColor: theme.ink }]} />
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
       <ScrollView
         ref={scroller}
         style={s.root}
@@ -387,13 +488,13 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
               multiline
               scrollEnabled={false}
               autoCorrect
-              // Return locks the paragraph, as Enter does on the web; a new line in it is the
-              // button under the box.
+              // Return locks the paragraph, as Enter does on the web, or goes on with a list; a
+              // new line in it is the button under the box. A bullet's sign is shown as its mark.
               submitBehavior="submit"
               onSubmitEditing={lock}
-              value={ANDROID ? undefined : draft.text}
+              value={ANDROID ? undefined : docDrawn(draft.text)}
               selection={caretTo === null ? undefined : { start: caretTo, end: caretTo }}
-              onChangeText={(text) => { stick.current = true; act.write(text) }}
+              onChangeText={(text) => { stick.current = true; act.write(docUndrawn(text)) }}
               onSelectionChange={(e) => { setRange([e.nativeEvent.selection.start, e.nativeEvent.selection.end]); if (caretTo !== null) setCaretTo(null) }}
               onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && draft.text === '') back() }}
               onFocus={() => { stick.current = true; setTimeout(() => { if (stick.current) scroller.current?.scrollToEnd({ animated: true }) }, 250) }}
@@ -403,7 +504,7 @@ function DiaryPage({ stores, onLine, onSaid, theme }: { stores: HoursStores; onL
               accessibilityHint="Return locks the paragraph. @ names a line."
               style={[s.text, s.input, { color: theme.ink }]}
             >
-              {ANDROID ? <Text style={s.textLine}>{draft.text}</Text> : null}
+              {ANDROID ? <Text style={s.textLine}>{docDrawn(draft.text)}</Text> : null}
             </TextInput>
             {mention && (
               <View style={s.stream}>
@@ -488,6 +589,13 @@ const s = StyleSheet.create({
   // The rule a paragraph flashes when it is gone to: there, clear, at all times.
   para: { paddingVertical: 6, gap: 4, borderLeftWidth: 2, borderLeftColor: 'transparent', paddingLeft: 6, marginLeft: -8 },
   text: { fontFamily: serif, fontSize: SIZE, lineHeight: LINE },
+  line: { flexDirection: 'row', minHeight: LINE },
+  sign: { width: 20, textAlign: 'center' },
+  month: { paddingLeft: GUTTER + 8, paddingRight: 16, paddingBottom: 4, gap: 4 },
+  days: { flexDirection: 'row', gap: 2 },
+  sqHit: { flex: 1, paddingVertical: 4 },
+  sq: { height: 10, borderRadius: 2, borderWidth: StyleSheet.hairlineWidth, justifyContent: 'flex-end', overflow: 'hidden' },
+  sqToday: { height: 2, marginTop: 2 },
   textLine: { lineHeight: LINE },
   input: { padding: 0, margin: 0, textAlignVertical: 'top', minHeight: LINE },
   tools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 6, minHeight: 22 },

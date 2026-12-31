@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { diaryNotes, diaryParas, shape } from '@hissypad/core'
 import { createMemoryBackend } from '@hissypad/core/hours'
-import { resetStore, usePad } from '@hissypad/state'
+import { cmdStepLine, resetStore, usePad } from '@hissypad/state'
 import { configureHoursBackend, openHours, resetHours } from '@hissypad/state/hours'
 import { App } from '../app/App'
 import { useToast } from '../app/toast'
@@ -13,21 +13,22 @@ async function mount(outline = 'Buy milk\nCall the dentist\n  Ask about Friday\n
   useToast.setState({ text: null, at: 0 })
   history.replaceState(null, '', '/diary')
   render(<App />)
-  return (await screen.findByRole('textbox', { name: 'Write' })) as HTMLTextAreaElement
+  return (await screen.findByRole('textbox', { name: 'Write' })) as HTMLElement
 }
 
 const diary = async () => (await openHours()).diary.getState()
 const paras = async () => { const s = await diary(); return diaryParas(s.rows, s.draft.reopened) }
 const region = () => within(screen.getByRole('region', { name: 'Diary' }))
-const said = () => [...document.querySelectorAll('.diary-text')].map((el) => el.textContent)
+const said = () => [...document.querySelectorAll('.diary-text')].map((el) => [...el.querySelectorAll('.diary-line')].map((l) => l.textContent).join('\n'))
 
 // Selects words of a locked paragraph, as a drag over them would.
 function selectWords(words: string) {
   for (const el of document.querySelectorAll('.diary-text')) {
-    for (const span of el.childNodes) {
-      const node = span.firstChild
-      const at = node?.textContent?.indexOf(words) ?? -1
-      if (!node || at < 0) continue
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) {
+      const node = walk.currentNode
+      const at = node.textContent?.indexOf(words) ?? -1
+      if (at < 0) continue
       const range = document.createRange()
       range.setStart(node, at)
       range.setEnd(node, at + words.length)
@@ -65,7 +66,7 @@ describe('the Diary', () => {
     await user.keyboard('What matters this week{Shift>}{Enter}{/Shift}and why{Enter}The next thought')
     expect(said()).toEqual(['What matters this week\nand why'])
     expect((await paras()).map((p) => p.text)).toEqual(['What matters this week\nand why'])
-    expect(screen.getByRole('textbox', { name: 'Write' })).toHaveValue('The next thought')
+    expect(screen.getByRole('textbox', { name: 'Write' })).toHaveTextContent('The next thought')
     expect(screen.getAllByRole('textbox')).toHaveLength(1)
   })
 
@@ -74,7 +75,7 @@ describe('the Diary', () => {
     await mount()
     await user.keyboard('Frist{Enter}{Backspace}')
     expect(said()).toEqual([])
-    expect(screen.getByRole('textbox', { name: 'Write' })).toHaveValue('Frist')
+    expect(screen.getByRole('textbox', { name: 'Write' })).toHaveTextContent('Frist')
     await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}irst{Enter}')
     expect(said()).toEqual(['First'])
     expect(await paras()).toHaveLength(1)
@@ -137,7 +138,7 @@ describe('the Diary', () => {
     const option = await screen.findByRole('option', { name: /Call the dentist/ })
     expect(option).toHaveAttribute('aria-selected', 'true')
     await user.keyboard('{Enter}')
-    expect(screen.getByRole('textbox', { name: 'Write' })).toHaveValue('I should @Call the dentist ')
+    expect(screen.getByRole('textbox', { name: 'Write' })).toHaveTextContent('I should @Call the dentist')
     await user.keyboard('today{Enter}')
     expect(said()).toEqual(['I should @Call the dentist today'])
     const rows = usePad.getState().all
@@ -180,5 +181,49 @@ describe('the Diary', () => {
     await user.click(region().getByRole('button', { name: 'Take the link off' }))
     expect((await paras())[0]!.links).toEqual([])
     expect(usePad.getState().all[line.id]!.deletedAt).toBeNull()
+  })
+
+  it('writes rich text: a list as it is typed, a style from its Markdown, kept when locked', async () => {
+    const user = userEvent.setup()
+    const box = await mount()
+    await user.keyboard('- milk{Enter}**eggs**{Enter}{Enter}')
+    // Enter in an item made the next one, and in the empty item after it ended the list and locked.
+    expect(box).toHaveTextContent('')
+    const p = (await paras())[0]!
+    expect(p.text).toBe('- milk\n- eggs')
+    expect(p.styles).toEqual({ bold: [[9, 13]] })
+    const lines = [...document.querySelectorAll('.diary-text .diary-line')]
+    expect(lines.map((l) => [l.className, l.textContent])).toEqual([['diary-line is-bullet', 'milk'], ['diary-line is-bullet', 'eggs']])
+    expect(document.querySelector('.diary-text .is-bold')).toHaveTextContent('eggs')
+  })
+
+  it('counts the words, by day and by month, against a goal that can be changed', async () => {
+    const user = userEvent.setup()
+    await mount()
+    await user.keyboard('one two three{Enter}four')
+    expect(document.querySelector('.diary-n')).toHaveTextContent('4 words today of 750')
+    expect(document.querySelector('.diary-day-n')).toHaveTextContent('3 words')
+    const today = screen.getByRole('button', { name: /4 words, today/ })
+    expect(today).toHaveAttribute('aria-current', 'date')
+    await user.click(screen.getByRole('button', { name: '750' }))
+    const goal = screen.getByRole('spinbutton', { name: 'Words a day' })
+    await user.clear(goal)
+    await user.type(goal, '4{Enter}')
+    expect((await diary()).goal).toBe(4)
+    expect(screen.getByRole('button', { name: /4 words, the goal, today/ })).toBeInTheDocument()
+  })
+
+  it('logs what is done to a line the diary names, in that paragraph\'s stream', async () => {
+    const user = userEvent.setup()
+    await mount()
+    await user.keyboard('I should @dent')
+    await screen.findByRole('option', { name: /Call the dentist/ })
+    await user.keyboard('{Enter}today{Enter}')
+    const line = Object.values(usePad.getState().all).find((r) => r.text === 'Call the dentist')!
+    cmdStepLine(line.id)
+    const stream = within(region().getByRole('complementary', { name: 'Lines and comments' }))
+    expect(await stream.findByText('Doing')).toBeInTheDocument()
+    // A log is no comment.
+    expect(diaryNotes((await diary()).rows).size).toBe(0)
   })
 })

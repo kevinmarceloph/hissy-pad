@@ -4,11 +4,17 @@ import HissyPadKit
 import UserNotifications
 import WebKit
 
-// HissyPad for the Mac. One window around the web app, served from a folder on this Mac
+// HissyPad for the Mac. Windows around the web app, served from a folder on this Mac
 // under the app's own scheme (app://hissypad/), so it opens with no network. What the shell
 // adds: the menu bar, a link scheme for sign-in (hissypad://), notifications for chimes, a
 // copy of the live site's build fetched in the background (HissyPadKit's Updater), and
 // quick capture: a line for the Inbox from any app (QuickCapture.swift).
+//
+// The first window is the app as it always was: closing it hides it, and its page is the
+// one that syncs and rings. Since 2026-12-28 there can be others (File > New Window, New
+// Item Window), each a page of its own at a place of its own, so a focus, a sort and a new
+// item can be up side by side. The pages share what is stored, and what one writes it says
+// to the others through here (`peers`; apps/web/src/platform/peers.ts).
 //
 // The page knows it is here by `window.hissypadMac` (apps/web/src/platform/os.ts) and talks
 // back through `window.webkit.messageHandlers.hissypad`.
@@ -61,15 +67,49 @@ func titleDoubleClick(_ window: NSWindow) {
   if action == "Minimize" { window.performMiniaturize(nil) } else if action != "None" { window.zoom(nil) }
 }
 
+// One window and its page.
+final class Pane {
+  let window: NSWindow
+  let web: PageView
+  // nil for the first window.
+  let kind: WindowKind?
+  var loaded = false
+  var titleWatch: NSKeyValueObservation?
+
+  init(window: NSWindow, web: PageView, kind: WindowKind?) {
+    self.window = window
+    self.web = web
+    self.kind = kind
+  }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
-  private var window: NSWindow!
-  private var web: PageView!
+  // The first window, and the others in the order they were opened.
+  private var main: Pane!
+  private var extras: [Pane] = []
+  private var panes: [Pane] { main == nil ? extras : [main!] + extras }
+  private var window: NSWindow { main.window }
+  private var web: PageView { main.web }
+  // The window a menu command is for: the one in front.
+  private var current: Pane {
+    let front = NSApp.keyWindow ?? NSApp.mainWindow
+    return panes.first { $0.window === front } ?? main!
+  }
+  // The same for a command that goes somewhere or acts on lines: a window that is only the
+  // new item's card has no places, so the first window takes it.
+  private var page: Pane { current.kind == .card ? main! : current }
+  private func paneOf(_ view: WKWebView?) -> Pane? { panes.first { $0.web === view } }
+  // What every page keeps its data in: the app's own, or one that is gone at quit for a probe.
+  private lazy var dataStore: WKWebsiteDataStore = probe != nil ? .nonPersistent() : .default()
+  // The other windows that were open at the last quit are opened once the first has its rows.
+  private var restored = false
+  private var quitting = false
   private let files = Files()
   private var showing: WebBundle?
   private var waiting: WebBundle?
   private var updater: Updater?
   private var checkedAt = Date.distantPast
-  private var loaded = false
+  private var loaded: Bool { main?.loaded ?? false }
   // Quick capture: Control-Option-Space in any app, or File > Quick Capture.
   private let quick = QuickCapture()
   private var hotKey: HotKey?
@@ -104,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     files.folder = showing?.folder
 
     NSApp.mainMenu = buildMenu()
-    buildWindow()
+    main = buildPane(kind: nil)
     if canNotify { UNUserNotificationCenter.current().delegate = self }
     quick.send = { [weak self] text, card, done in
       guard let self, self.loaded else { return done(nil) }
@@ -129,18 +169,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     if probe != nil { runProbe() }
   }
 
-  private func buildWindow() {
+  // A window and its page. `kind` is nil for the first window; another is the whole app
+  // again or the new item's card (HissyPadKit's Windows.swift). The page is told which it
+  // is before it runs: `window` is 'main' for the one that syncs and rings, 'extra' for the
+  // rest, and `card` for a window that is the card and nothing else.
+  private func buildPane(kind: WindowKind?) -> Pane {
     let config = WKWebViewConfiguration()
     // Tab goes to every control of the page, links too, as in a browser with full keyboard access.
     config.preferences.tabFocusesLinks = true
+    // The first window rings the chimes whichever window is being worked in, so its sound
+    // cannot wait for a press on its own page.
+    config.mediaTypesRequiringUserActionForPlayback = []
     config.setURLSchemeHandler(files, forURLScheme: scheme)
-    if probe != nil { config.websiteDataStore = .nonPersistent() }
+    config.websiteDataStore = dataStore
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-    let hello = "window.hissypadMac = { version: \(json(version)), notifications: \(canNotify) }; document.documentElement.classList.add('is-mac');"
+    let hello = "window.hissypadMac = { version: \(json(version)), notifications: \(canNotify), windows: true, window: \(json(kind == nil ? "main" : "extra")), card: \(kind == .card) }; document.documentElement.classList.add('is-mac');"
     config.userContentController.addUserScript(WKUserScript(source: hello, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "hissypad")
 
-    web = PageView(frame: .zero, configuration: config)
+    let web = PageView(frame: .zero, configuration: config)
     web.navigationDelegate = self
     web.uiDelegate = self
     web.allowsBackForwardNavigationGestures = false
@@ -151,30 +198,114 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     // The page draws under the title bar and says where its empty title places are, which
     // move the window (PageView); it keeps its top 28pt free of anything to press.
-    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-    window.title = "HissyPad"
+    let size = kind == .card ? NSSize(width: 520, height: 600) : kind == .app ? NSSize(width: 1040, height: 760) : NSSize(width: 1180, height: 820)
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.title = windowTitle(page: nil, card: kind == .card)
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
-    window.backgroundColor = paper
-    window.minSize = NSSize(width: 760, height: 480)
+    // Each window is one of the app's own, not a tab of another.
+    window.tabbingMode = .disallowed
+    if let first = main {
+      window.appearance = first.window.appearance
+      window.backgroundColor = first.window.backgroundColor
+    } else {
+      window.backgroundColor = paper
+    }
+    window.minSize = kind == .card ? NSSize(width: 360, height: 320) : kind == .app ? NSSize(width: 560, height: 400) : NSSize(width: 760, height: 480)
     window.isReleasedWhenClosed = false
     window.delegate = self
     window.contentView = web
     window.center()
-    window.setFrameAutosaveName("HissyPad")
+    if kind == nil { window.setFrameAutosaveName("HissyPad") }
+    let pane = Pane(window: window, web: web, kind: kind)
+    // The window is named for where its page is, for the Window menu and Mission Control.
+    if kind != .card {
+      pane.titleWatch = web.observe(\.title, options: [.new]) { [weak pane] _, change in
+        let title = change.newValue ?? nil
+        DispatchQueue.main.async { pane?.window.title = windowTitle(page: title) }
+      }
+    }
+    return pane
+  }
+
+  // Another window: the whole app at `place` ("#focus"; where the app starts when empty),
+  // or the new item's card. `frame` is where it was when the app last quit.
+  @discardableResult
+  private func openWindow(kind: WindowKind, place: String, frame: String = "") -> Pane? {
+    guard showing != nil else { return nil }
+    let from = current.window
+    let pane = buildPane(kind: kind)
+    extras.append(pane)
+    if frame.isEmpty {
+      // Beside the window it was opened from, a step down and to the right.
+      let at = from.isVisible ? from.frame : pane.window.frame
+      pane.window.setFrameTopLeftPoint(NSPoint(x: at.minX + 28, y: at.maxY - 28))
+    } else {
+      pane.window.setFrame(from: frame)
+    }
+    pane.web.load(URLRequest(url: URL(string: home.absoluteString + cleanPlace(place)) ?? home))
+    pane.window.makeKeyAndOrderFront(nil)
+    saveWindows()
+    return pane
+  }
+
+  // The other windows as they are now, kept for the next start.
+  private func saveWindows() {
+    guard probe == nil else { return }
+    let open = extras.compactMap { pane -> SavedWindow? in
+      guard let kind = pane.kind else { return nil }
+      return SavedWindow(kind: kind, place: kind == .card ? "#pad/inbox" : cleanPlace(pane.web.url?.fragment), frame: pane.window.frameDescriptor)
+    }
+    UserDefaults.standard.set(windowsToSave(open), forKey: "windows")
+  }
+
+  // Once, when the first window's page has its rows (its `ready`; a build of the page from
+  // before says nothing, so a little after it has loaded): a first run's welcome is made
+  // by the first window alone.
+  private func restoreWindows() {
+    guard !restored else { return }
+    restored = true
+    if let place = env["HISSYPAD_PROBE_WINDOW"] {
+      openWindow(kind: place == "card" ? .card : .app, place: place == "card" ? "#pad/inbox" : place)
+      return
+    }
+    guard probe == nil else { return }
+    for saved in savedWindows(from: UserDefaults.standard.array(forKey: "windows")) {
+      openWindow(kind: saved.kind, place: saved.place, frame: saved.frame)
+    }
+    main.window.makeKeyAndOrderFront(nil)
   }
 
   // ---- the window stays the app --------------------------------------------------------------
 
-  // Closing the window hides it: the page keeps ringing its chimes, and the Dock brings it back.
+  // Closing the first window hides it: the page keeps syncing and ringing its chimes, and
+  // the Dock brings it back. Any other window is closed for good, with its page.
   func windowShouldClose(_ sender: NSWindow) -> Bool {
-    if probe != nil { return true }
+    if probe != nil || sender !== main.window { return true }
     sender.orderOut(nil)
     return false
   }
 
+  func windowWillClose(_ note: Notification) {
+    guard let closed = note.object as? NSWindow, let at = extras.firstIndex(where: { $0.window === closed }) else { return }
+    let pane = extras.remove(at: at)
+    pane.titleWatch = nil
+    pane.web.configuration.userContentController.removeScriptMessageHandler(forName: "hissypad", contentWorld: .page)
+    pane.web.navigationDelegate = nil
+    pane.web.uiDelegate = nil
+    pane.web.stopLoading()
+    if !quitting { saveWindows() }
+  }
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    // The windows that are open now are the ones the next start opens, each where it is.
+    saveWindows()
+    quitting = true
+    return .terminateNow
+  }
+
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-    window.makeKeyAndOrderFront(nil)
+    if !hasVisibleWindows { window.makeKeyAndOrderFront(nil) }
     return true
   }
 
@@ -191,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
   // hissypad://auth#access_token=…: the way back in from a sign-in in the browser.
   func application(_ application: NSApplication, open urls: [URL]) {
-    window?.makeKeyAndOrderFront(nil)
+    main?.window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
     for url in urls where url.scheme == "hissypad" {
       if loaded { hand(url) } else { links.append(url) }
@@ -203,9 +334,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    loaded = true
+    guard let pane = paneOf(webView) else { return }
+    pane.loaded = true
+    guard pane === main else { return }
     links.forEach(hand)
     links = []
+    DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.restoreWindows() }
   }
 
   // Only the app's own pages open in the window. Anything else (a link in a line, the
@@ -227,7 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let panel = NSOpenPanel()
     panel.allowsMultipleSelection = parameters.allowsMultipleSelection
     panel.canChooseDirectories = false
-    panel.beginSheetModal(for: window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
+    panel.beginSheetModal(for: paneOf(webView)?.window ?? window) { answer in completionHandler(answer == .OK ? panel.urls : nil) }
   }
 
   // The web process can be put down under memory pressure: bring the page back.
@@ -240,20 +374,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
     guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == scheme,
           let body = message.body as? [String: Any], let type = body["type"] as? String else { return replyHandler(nil, "not understood") }
+    // The window whose page is asking.
+    let from = paneOf(message.webView) ?? main!
+    let window = from.window
     switch type {
     case "theme":
-      // "light", "dark", or anything else for the system's.
+      // "light", "dark", or anything else for the system's. The theme is the device's, so
+      // every window follows.
       let theme = body["theme"] as? String
-      window.appearance = theme == "dark" ? NSAppearance(named: .darkAqua) : theme == "light" ? NSAppearance(named: .aqua) : nil
-      let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-      window.backgroundColor = dark ? paperDark : paper
+      for pane in panes {
+        pane.window.appearance = theme == "dark" ? NSAppearance(named: .darkAqua) : theme == "light" ? NSAppearance(named: .aqua) : nil
+        let dark = pane.window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        pane.window.backgroundColor = dark ? paperDark : paper
+      }
       replyHandler(nil, nil)
     case "titleDoubleClick":
       // A double click where a title bar would be, from a page that says no drag regions.
       titleDoubleClick(window)
       replyHandler(nil, nil)
     case "dragRegions":
-      web.regions = DragRegions(message: body)
+      from.web.regions = DragRegions(message: body)
+      replyHandler(nil, nil)
+    case "peers":
+      // What one window's page says to the others (apps/web/src/platform/peers.ts): the rows
+      // it wrote, how its sync stands. Passed on as it came, to every other page that is up.
+      if let said = body["message"] {
+        let script = "window.hissypadPeer && window.hissypadPeer(\(json(said)))"
+        for pane in panes where pane !== from && pane.loaded { pane.web.evaluateJavaScript(script, completionHandler: nil) }
+      }
+      replyHandler(nil, nil)
+    case "ready":
+      // The first window's page has its rows: the other windows can open.
+      if from === main { restoreWindows() }
       replyHandler(nil, nil)
     case "notifyState":
       notifyState(replyHandler)
@@ -347,14 +499,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     showing = next
     files.folder = next.folder
     updater?.prune(keeping: [next.manifest.version])
-    if web.url?.scheme == scheme { web.reload() } else { web.load(URLRequest(url: home)) }
+    // Every window gets the new build, each where it is.
+    for pane in panes {
+      pane.loaded = false
+      if pane.web.url?.scheme == scheme { pane.web.reload() } else { pane.web.load(URLRequest(url: home)) }
+    }
   }
 
   private func say(_ title: String, _ text: String) {
     let alert = NSAlert()
     alert.messageText = title
     alert.informativeText = text
-    alert.beginSheetModal(for: window)
+    alert.beginSheetModal(for: current.window.isVisible ? current.window : window)
   }
 
   // ---- menus ---------------------------------------------------------------------------------
@@ -388,6 +544,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     menu("File") { m in
       add(m, "New Item", #selector(pageCommand(_:)), "n", tag: 0)
+      // Another window on the app, where the one in front is; and one that is only the new
+      // item's card, which opens the next card when one is added.
+      add(m, "New Window", #selector(newWindow), "n", [.command, .shift])
+      add(m, "New Item Window", #selector(newCardWindow), "n", [.command, .option])
+      m.addItem(.separator())
       add(m, "Search…", #selector(pageCommand(_:)), "k", tag: 1)
       // The same key works from any other app (HotKey).
       add(m, "Quick Capture", #selector(quickCapture), " ", [.control, .option])
@@ -434,7 +595,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       add(m, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
       add(m, "Zoom", #selector(NSWindow.performZoom(_:)))
       m.addItem(.separator())
-      add(m, "HissyPad", #selector(showWindow))
+      // The first window, which closing only hides; the others are listed under it by name.
+      add(m, "Main Window", #selector(showWindow), "0", [.command, .option])
       NSApp.windowsMenu = m
     }
     menu("Help") { m in
@@ -444,7 +606,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   private let modes: [(title: String, hash: String)] = [("Hours", "#hours"), ("Today", "#today"), ("Focus", "#focus"), ("Pads", "#pads")]
-  private let places: [(title: String, hash: String)] = [("Future", "#future"), ("Remind", "#remind"), ("Inbox", "#pad/inbox"), ("Archive", "#archive"), ("Sort", "#sort")]
+  private let places: [(title: String, hash: String)] = [("Future", "#future"), ("Later", "#remind"), ("Inbox", "#pad/inbox"), ("Archive", "#archive"), ("Sort", "#sort")]
   // The page's line actions by their ids (packages/state/src/actions.ts), `move` and `type`
   // for its two lists; an empty id is a rule between groups.
   private let lineActions: [(title: String, id: String)] = [
@@ -455,46 +617,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     ("Archive", "delete"), ("Delete", "trash"),
   ]
 
+  // The commands below are for the window in front (`page`), which they also bring up when
+  // it is the first window and was closed.
+  private func go(_ hash: String) {
+    let to = page
+    to.window.makeKeyAndOrderFront(nil)
+    to.web.evaluateJavaScript("location.hash = \(json(hash))", completionHandler: nil)
+  }
+
+  private func tell(_ name: String) {
+    let to = page
+    to.window.makeKeyAndOrderFront(nil)
+    to.web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: \(json(name)) }))", completionHandler: nil)
+  }
+
   @objc private func showMode(_ sender: NSMenuItem) {
-    window.makeKeyAndOrderFront(nil)
-    web.evaluateJavaScript("location.hash = \(json(modes[sender.tag].hash))", completionHandler: nil)
+    go(modes[sender.tag].hash)
   }
 
   @objc private func showPlace(_ sender: NSMenuItem) {
-    window.makeKeyAndOrderFront(nil)
-    web.evaluateJavaScript("location.hash = \(json(places[sender.tag].hash))", completionHandler: nil)
+    go(places[sender.tag].hash)
   }
 
   @objc private func lineCommand(_ sender: NSMenuItem) {
-    window.makeKeyAndOrderFront(nil)
-    let name = "line:" + lineActions[sender.tag].id
-    web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: \(json(name)) }))", completionHandler: nil)
+    tell("line:" + lineActions[sender.tag].id)
   }
 
   @objc private func showSettings() {
-    window.makeKeyAndOrderFront(nil)
-    web.evaluateJavaScript("location.hash = '#settings'", completionHandler: nil)
+    go("#settings")
   }
 
   // New Item, Search, Find and the shortcuts sheet are the page's own: it hears them as an
   // event (app/TopBar.tsx, pad/Pad.tsx).
   @objc private func pageCommand(_ sender: NSMenuItem) {
-    window.makeKeyAndOrderFront(nil)
-    let name = ["new", "search", "find", "shortcuts"][sender.tag]
-    web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('hissypad:menu', { detail: \(json(name)) }))", completionHandler: nil)
+    tell(["new", "search", "find", "shortcuts"][sender.tag])
+  }
+
+  // Another window on the app, at the place the one in front is at.
+  @objc private func newWindow() {
+    openWindow(kind: .app, place: cleanPlace(page.web.url?.fragment))
+  }
+
+  @objc private func newCardWindow() {
+    openWindow(kind: .card, place: "#pad/inbox")
   }
 
   @objc private func quickCapture() {
     quick.show()
   }
 
+  // The zoom is one setting: every window takes it.
   @objc private func zoom(_ sender: NSMenuItem) {
-    let next = sender.tag == 0 ? 1 : min(2, max(0.6, web.pageZoom + CGFloat(sender.tag) * 0.1))
-    web.pageZoom = next
+    let next = sender.tag == 0 ? 1 : min(2, max(0.6, current.web.pageZoom + CGFloat(sender.tag) * 0.1))
+    for pane in panes { pane.web.pageZoom = next }
     UserDefaults.standard.set(Double(next), forKey: "zoom")
   }
 
   @objc private func reload() {
+    let web = current.web
     if showing == nil { checkForUpdate(force: true) } else if web.url?.scheme == scheme { web.reload() } else { web.load(URLRequest(url: home)) }
   }
 
@@ -513,6 +693,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   // the window to shot.png, and quits. HISSYPAD_PROBE_QUICK=<words> first opens the quick
   // capture line, types the words, writes the line to quick.png and presses Return (or
   // Command-Return, which only adds the line, with HISSYPAD_PROBE_QUICK_ONLY set).
+  // HISSYPAD_PROBE_WINDOW=<place> ("#focus", or "card" for the new item's card) opens a
+  // second window once the first is up; see probeSecond.
   private func runProbe() {
     guard let folder = probe.map({ URL(fileURLWithPath: $0, isDirectory: true) }) else { return }
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -546,9 +728,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if let tiff = image?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
               try? png.write(to: folder.appendingPathComponent("shot.png"))
             }
-            NSApp.terminate(nil)
+            self.probeSecond(folder)
           }
         }
+      }
+    }
+  }
+
+  // The second window, when HISSYPAD_PROBE_WINDOW opened one: HISSYPAD_PROBE_JS2 is run in
+  // its page after the first window's script, so it can say what reached it from there.
+  private func probeSecond(_ folder: URL) {
+    guard let second = extras.first else { return NSApp.terminate(nil) }
+    let script = env["HISSYPAD_PROBE_JS2"] ?? "return { shell: window.hissypadMac, text: document.body.innerText.slice(0, 400) }"
+    second.web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
+      var out: Any = NSNull()
+      switch result {
+      case .success(let value): out = ["ok": value]
+      case .failure(let error): out = ["error": "\(error)"]
+      }
+      let data = (try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .fragmentsAllowed])) ?? Data("{\"error\":\"not json\"}".utf8)
+      try? data.write(to: folder.appendingPathComponent("probe-2.json"))
+      second.web.takeSnapshot(with: nil) { image, _ in
+        if let tiff = image?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+          try? png.write(to: folder.appendingPathComponent("shot-2.png"))
+        }
+        NSApp.terminate(nil)
       }
     }
   }

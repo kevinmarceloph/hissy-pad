@@ -1,6 +1,6 @@
 -- pgTAP: RLS, last-write-wins and the shape of public.diary_entries. Run with `supabase test db`.
 begin;
-select plan(12);
+select plan(15);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -47,6 +47,12 @@ select throws_ok($$ insert into public.diary_entries (id, text, links, updated_a
   '23514', null, 'links that are no list are rejected');
 select throws_ok($$ insert into public.diary_entries (id, text, updated_at) values ('no spaces', 'x', 1) $$,
   '23514', null, 'an id that is no id is rejected');
+-- A paragraph's styles: {} for a row that says none, and only ever an object.
+select is((select styles from public.diary_entries where id = 'p1'), '{}'::jsonb, 'a row with no styles has none');
+update public.diary_entries set styles = '{"bold":[[0,4]]}', updated_at = 5000 where id = 'p1';
+select is((select styles -> 'bold' -> 0 ->> 1 from public.diary_entries where id = 'p1'), '4', 'styles are kept as they are sent');
+select throws_ok($$ insert into public.diary_entries (id, text, styles, updated_at) values ('x3', 'x', '[]', 1) $$,
+  '23514', null, 'styles that are no object are rejected');
 select throws_ok($$ delete from public.diary_entries $$, '42501', null, 'clients cannot delete');
 
 -- B sees none of A's diary.

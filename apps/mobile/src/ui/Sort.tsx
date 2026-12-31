@@ -28,6 +28,7 @@ import { marked } from './Row'
 import { HoursIcon, PadIcon } from './TopIcons'
 import { CrossIcon, LineIcon } from './LineIcons'
 import { cmdFocus, cmdPickBoomerang, cmdSortMoveTo, focusShown, moveFace } from '@hissypad/state'
+import { cmdSortSource, sortMixing, sortSourceChoices, sortSourceName, toggleSourcePad, useSortSource, EVERYWHERE, type SortSource } from '@hissypad/state'
 
 const SLOP = 10 // px before a touch on the card becomes a drag
 
@@ -119,7 +120,28 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
   const pan = useRef(new Animated.ValueXY()).current
   const busy = useRef(false)
 
-  useEffect(() => { void loadSortTargets() }, [])
+  // The Sort view of the nav (Kevin, 2026-12-31): it deals its own source, lines of every pad
+  // or of the pads ticked, in order or at random, and has no pad to close back to.
+  const mixing = sortMixing()
+  const source = useSortSource()
+  // The source dealt from the start: as it was changed, or again as it is (another shuffle).
+  function deal(next?: SortSource) {
+    cmdSortSource(next)
+    setSession(sortSessionStart())
+  }
+  // The targets and the source are the device's, read as Sort opens. A source that was not
+  // in hand yet is dealt once it is.
+  useEffect(() => {
+    let here = true
+    void loadSortTargets().then((changed) => { if (here && changed && sortMixing()) deal() })
+    return () => { here = false }
+  }, [])
+  // The pads to deal from, as a list of choices: a tap ticks one or unticks it and deals.
+  const pickSource = () => menu('What Sort deals', 'Lines of every pad, or only of the pads ticked.', [
+    { text: `${source.pads === null ? '✓ ' : ''}${EVERYWHERE}`, onPress: () => deal(toggleSourcePad(source, null)) },
+    ...sortSourceChoices(all, source).map((p) => ({ text: `${p.on ? '✓ ' : ''}${p.name}`, onPress: () => deal(toggleSourcePad(source, p.key)) })),
+    { text: 'Cancel', style: 'cancel' as const },
+  ])
 
   const { queue, sent } = session
   const { id } = sortSessionCard(session, rows)
@@ -287,9 +309,21 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
         </View>
         <View style={s.titleRow}>
           {/* No pad chips in Sort, and no pad to pick: it deals the pad it was opened from. */}
+          {mixing ? (
+            <>
+              <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]} numberOfLines={1}>Sort</Text>
+              <Pressable onPress={pickSource} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Sorting ${sortSourceName(all, source)}`} accessibilityHint="Picks the pads Sort deals from" style={({ pressed }) => [s.backBtn, s.upBtn, { opacity: pressed ? 0.5 : 1 }]}>
+                <Text style={[s.back, { color: theme.inkSoft, fontStyle: 'italic' }]} numberOfLines={1}>{sortSourceName(all, source)}</Text>
+              </Pressable>
+              <Pressable onPress={() => deal({ ...source, random: !source.random })} hitSlop={8} accessibilityRole="switch" accessibilityState={{ checked: source.random }} accessibilityLabel="Random" accessibilityHint="Deals the lines in a random order, the ones inside folders too" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
+                <Text style={[s.back, { color: theme.inkSoft }]}>{source.random ? '☑ Random' : '☐ Random'}</Text>
+              </Pressable>
+            </>
+          ) : (
           <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]} numberOfLines={1}>
             Sort <Text style={{ fontStyle: 'italic' }}>{sortScopeName(all, padId)}</Text>
           </Text>
+          )}
           {sortCanTake() && !sortTaking() && (
             <Pressable onPress={take} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take ${TAKE}`} accessibilityHint={`Sort ${TAKE} lines of this pad, picked at random`} style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
               <Text style={[s.back, { color: theme.inkSoft }]}>Take {TAKE}</Text>
@@ -300,7 +334,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
               <Text style={[s.back, { color: theme.inkSoft }]} numberOfLines={1}>Up to {outer}</Text>
             </Pressable>
           )}
-          {onClose && (
+          {onClose && !mixing && (
             <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close Sort" accessibilityHint="Back to the pad" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
               <Text style={[s.back, { color: theme.inkSoft }]}>Close</Text>
             </Pressable>
@@ -351,11 +385,16 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
             </Animated.View>
           ) : (
             <View style={s.empty} accessibilityRole="summary">
-              <Text style={[s.emptyTitle, { color: theme.inkSoft }]}>{queue.length === 0 ? (outer !== null ? 'Nothing to sort under this line.' : 'Nothing to sort in this pad.') : 'All sorted.'}</Text>
+              <Text style={[s.emptyTitle, { color: theme.inkSoft }]}>{queue.length === 0 ? (outer !== null ? 'Nothing to sort under this line.' : mixing ? (source.pads === null ? 'Nothing to sort in any pad.' : 'Nothing to sort in the pads picked.') : 'Nothing to sort in this pad.') : 'All sorted.'}</Text>
               {summary !== '' && <Text style={[s.lede, { color: theme.inkMute, marginTop: 4 }]}>{summary}</Text>}
               {sortTaking() && queue.length > 0 && (
                 <Pressable onPress={take} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take ${TAKE} more`} style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
                   <Text style={[s.back, { color: theme.inkSoft }]}>Take {TAKE} more</Text>
+                </Pressable>
+              )}
+              {mixing && outer === null && queue.length > 0 && (
+                <Pressable onPress={() => deal()} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.5 : 1 }]}>
+                  <Text style={[s.back, { color: theme.inkSoft }]}>{source.random ? 'Shuffle and deal again' : 'Deal again'}</Text>
                 </Pressable>
               )}
               {outer !== null && (

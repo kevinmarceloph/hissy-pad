@@ -62,7 +62,7 @@ const hourLines = () => (
 export function Hours({ screen = 'focus', split = false, at, onAt, onPad }: { screen?: 'focus' | 'today' | 'future' | 'remind' | 'blocks'; split?: boolean; at: { day: string; hour: number } | null; onAt: (slot: { day: string; hour: number } | null) => void; onPad?: (pad: string | null) => void }) {
   const scheme = useScheme()
   return (
-    <section className="hours" aria-label={screen === 'blocks' ? 'Timeblock' : screen === 'future' ? 'Future' : screen === 'remind' ? 'Remind' : screen === 'today' ? 'Today' : 'Hours'}>
+    <section className="hours" aria-label={screen === 'blocks' ? 'Timeblock' : screen === 'future' ? 'Future' : screen === 'remind' ? 'Later' : screen === 'today' ? 'Today' : 'Hours'}>
       <Suspense fallback={<p className="hint" aria-busy="true">Opening your hours…</p>}>
         <HoursApp scheme={scheme} renderLines={hourLines} screen={screen} split={split} addDrag={addDragHost} at={at} onAt={onAt} {...(onPad ? { onPad } : {})} />
       </Suspense>

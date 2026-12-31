@@ -488,6 +488,34 @@ describe('SlotPicker', () => {
     }
   });
 
+  it('opens on today for a line left to do whose day has passed, with nothing checked', async () => {
+    // An hour of two days ago, a day with no hour, a night.
+    for (const value of ['2026-11-17T09', '2026-11-18', '2026-11-18N']) {
+      const view = await render(<SlotPicker value={value} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+      expect(screen.getByRole('navigation', { name: 'Days' })).toHaveTextContent(`Today${dayDate('2026-11-19')}`);
+      expect(screen.getByRole('checkbox', { name: '2pm, now' })).toBeTruthy();
+      expect(screen.queryByRole('checkbox', { checked: true })).toBeNull();
+      // It can be given to today with no hour, or taken out of its old time.
+      expect(screen.getByRole('button', { name: 'Today, no hour' })).not.toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name: 'Not scheduled' })).not.toHaveAttribute('aria-disabled', 'true');
+      await view.unmount();
+    }
+  });
+
+  it('opens on the first day still to come of a line with hours behind and ahead', async () => {
+    await render(<SlotPicker value="2026-11-17T09,2026-11-21T08" onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    expect(screen.getByRole('navigation', { name: 'Days' })).toHaveTextContent(dayDate('2026-11-21'));
+    expect(screen.getByRole('checkbox', { name: '8am' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('opens a done line on the past day it is in', async () => {
+    await setup();
+    await act(async () => void cross(id('call the bank')));
+    await render(<SlotPicker value="2026-11-17T09" ids={[id('call the bank')]} onPick={() => {}} onCancel={() => {}} clock={clock} />);
+    expect(screen.getByRole('navigation', { name: 'Days' })).toHaveTextContent(dayDate('2026-11-17'));
+    expect(screen.getByRole('checkbox', { name: '9am' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('opens a run with its hours checked', async () => {
     await render(<SlotPicker value="2026-11-19T14+2" onPick={() => {}} onCancel={() => {}} clock={clock} />);
     expect(screen.getByRole('checkbox', { name: '2pm, now' })).toHaveAttribute('aria-checked', 'true');

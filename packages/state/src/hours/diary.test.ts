@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryBackend, HoursStore } from '@hissypad/core/hours';
-import { diaryNotes, diaryParas } from '@hissypad/core';
+import { DIARY_IDLE, diaryLogs, diaryNotes, diaryParas, paraLogs, type NodeRow, type Rows } from '@hissypad/core';
 
 import { createDiaryStore } from './diary';
 import { createSyncEngine } from './engine';
@@ -12,7 +12,7 @@ async function device(backend = createMemoryBackend(), name = 'a') {
   await store.open();
   let t = 1000;
   let n = 0;
-  const diary = createDiaryStore(store, store.sync, () => (t += 1000), () => `${name}${++n}`);
+  const diary = createDiaryStore(store, store.sync, () => (t += 1000), () => `${name}${++n}`, store);
   await diary.getState().load();
   const paras = () => diaryParas(diary.getState().rows, diary.getState().draft.reopened);
   return { store, diary, paras, backend };
@@ -31,6 +31,31 @@ describe('the diary store', () => {
     // An empty box locks nothing.
     expect(diary.getState().lock()).toBeNull();
     expect(paras()).toHaveLength(1);
+  });
+
+  it('closes a paragraph with words that was left alone, and only then', async () => {
+    const store = new HoursStore(createMemoryBackend());
+    await store.open();
+    let t = 1_000_000;
+    const diary = createDiaryStore(store, store.sync, () => t, () => 'p1', store);
+    expect(diary.getState().settle()).toBeNull();
+    diary.getState().write('A thought left');
+    t += DIARY_IDLE - 1000;
+    expect(diary.getState().settle()).toBeNull();
+    diary.getState().write('A thought left here');
+    t += DIARY_IDLE - 1000;
+    expect(diary.getState().settle()).toBeNull();
+    t += 1000;
+    expect(diary.getState().settle()).toBe('p1');
+    expect(diary.getState().draft.text).toBe('');
+    expect(diaryParas(diary.getState().rows).map((p) => p.text)).toEqual(['A thought left here']);
+    // Taken back with Backspace, it is not closed again at once.
+    expect(diary.getState().reopen()).toBe(true);
+    expect(diary.getState().settle()).toBeNull();
+    // Only spaces: nothing to close.
+    diary.getState().write('   ');
+    t += DIARY_IDLE;
+    expect(diary.getState().settle()).toBeNull();
   });
 
   it('keeps the paragraph being written on its device, through a restart, and sends it nowhere', async () => {
@@ -142,5 +167,38 @@ describe('the diary store', () => {
     await engine(a).sync();
     expect(diaryNotes(a.diary.getState().rows).get(one)!.map((n) => n.text)).toEqual(['Seen on the other one']);
     expect(await a.store.sync.diary.dirty()).toEqual([]);
+  });
+
+  it('locks rich words, a part of them at a time, and reads the Markdown of a plain field', async () => {
+    const { diary, paras } = await device();
+    diary.getState().write('one two', { bold: [[4, 7]] });
+    expect(diary.getState().draft.styles).toEqual({ bold: [[4, 7]] });
+    // Enter in the middle: the first part locks, the rest stays in the box.
+    expect(diary.getState().lockDoc({ text: 'one', styles: {} })).toBe('a1');
+    diary.getState().write('two', { bold: [[0, 3]] });
+    diary.getState().lock();
+    expect(paras().map((p) => [p.text, p.styles])).toEqual([['one', {}], ['two', { bold: [[0, 3]] }]]);
+    diary.getState().write('- a **b**');
+    diary.getState().lock(true);
+    expect(paras()[2]).toMatchObject({ text: '- a b', styles: { bold: [[4, 5]] } });
+  });
+
+  it('keeps the goal with the account, and logs what this device does to a line the diary names', async () => {
+    const { store, diary, paras } = await device();
+    expect(diary.getState().goal).toBe(750);
+    diary.getState().setGoal(500);
+    expect(store.getSetting('diary.goal')).toBe('500');
+    diary.getState().write('call the dentist');
+    diary.getState().refDraft(0, 4, 'L1');
+    diary.getState().lock();
+    const line = { id: 'L1', done: false, cancelled: false, doing: false, slot: null, due: null, deletedAt: null } as unknown as NodeRow;
+    const other = { ...line, id: 'L2' } as NodeRow;
+    const prev = { L1: line, L2: other } as Rows;
+    diary.getState().watch(prev, [{ ...line, doing: true, slot: '2026-12-29T14' } as NodeRow, { ...other, done: true } as NodeRow]);
+    const logs = paraLogs(paras()[0]!, diaryLogs(diary.getState().rows));
+    expect(logs.map((l) => [l.did, l.to])).toEqual([['doing', null], ['slot', '2026-12-29T14']]);
+    // A log is a row to push like any other, and no comment.
+    expect((await store.sync.diary.dirty()).length).toBe(3);
+    expect(diaryNotes(diary.getState().rows).get(paras()[0]!.id)).toBeUndefined();
   });
 });

@@ -130,8 +130,10 @@ export function stepSelection(dir: -1 | 1, extend: boolean) {
 // is selected or typed in.
 export function targets(): string[] {
   const { selection, editing, cursorId, rows } = get()
-  if (selection.length > 0) return selection
-  if (editing) return [editing.id]
+  // (Only lines that are on screen: a selection can outlast the view it was made in, and an
+  // op handed a line it does not have wrote a row with no id, which blanked the app, 2026-12-31.)
+  if (selection.length > 0) return selection.every((id) => id in rows) ? selection : selection.filter((id) => id in rows)
+  if (editing) return editing.id in rows ? [editing.id] : []
   return cursorMode() && cursorId !== null && cursorId in rows ? [cursorId] : []
 }
 

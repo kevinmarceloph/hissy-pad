@@ -361,7 +361,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
   const [tab, setTab] = useState<TodayTab>(() => (usePad.getState().later ? usePad.getState().laterPart : 'today'));
   const on = only ?? tab;
   const later = on !== 'today';
-  const name = only === 'future' ? 'Future' : only === 'remind' ? 'Remind' : 'Today';
+  const name = only === 'future' ? 'Future' : only === 'remind' ? 'Later' : 'Today';
   useEffect(() => usePad.subscribe((s, was) => {
     if (laterShown(s) && (!laterShown(was) || s.laterPart !== was.laterPart)) setTab(s.laterPart);
     else if (todayShown(s) && !todayShown(was)) setTab('today');
@@ -375,10 +375,10 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
   const TABS: { tab: TodayTab; label: string; n: number; said: string }[] = [
     { tab: 'today', label: 'Today', n: waiting, said: `${waiting} to schedule` },
     { tab: 'future', label: 'Future', n: 0, said: '' },
-    { tab: 'remind', label: 'Remind', n: came, said: `${came} now` },
+    { tab: 'remind', label: 'Later', n: came, said: `${came} now` },
   ];
   const tabs = (
-    <View role="tablist" aria-label="Today, Future or Remind" style={[styles.tabs, { borderBottomColor: theme.rule }]}>
+    <View role="tablist" aria-label="Today, Future or Later" style={[styles.tabs, { borderBottomColor: theme.rule }]}>
       {TABS.map((t) => (
         <Tap key={t.tab} role="tab" aria-selected={on === t.tab} aria-label={t.n > 0 ? `${t.label}, ${t.said}` : t.label} onPress={() => setTab(t.tab)} style={[styles.tab, on === t.tab && { borderBottomColor: theme.accent }]} activeStyle={{ backgroundColor: theme.paperRaised }}>
           <Text numberOfLines={1} style={[styles.tabText, { color: on === t.tab ? theme.ink : theme.inkSoft }, on === t.tab && styles.tabOn]}>{t.label}{t.n > 0 ? `  ${t.n}` : ''}</Text>
@@ -406,7 +406,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
               at its heading. */}
           {sortable && (
             <Tap
-              aria-label={on === 'future' ? "Sort Future's lines, one at a time" : on === 'remind' ? "Sort Remind's lines, one at a time" : "Sort today's lines, one at a time"}
+              aria-label={on === 'future' ? "Sort Future's lines, one at a time" : on === 'remind' ? "Sort Later's lines, one at a time" : "Sort today's lines, one at a time"}
               onPress={() => cmdSortBegin(on === 'future' ? { kind: 'future' } : on === 'remind' ? { kind: 'later' } : { kind: 'day' })}
               hitSlop={6}
               style={styles.note}
@@ -453,7 +453,7 @@ export function TodayScreen({ only = null }: { only?: TodayTab | null }) {
                   line where it is let go, with the when of the line before it or of the
                   section it was dropped at the top of. */}
               <Tap
-                aria-label={on === 'future' ? 'New line in Future' : on === 'remind' ? 'New line in Remind' : 'New line in Today'}
+                aria-label={on === 'future' ? 'New line in Future' : on === 'remind' ? 'New line in Later' : 'New line in Today'}
                 {...addDrag?.props}
                 onPress={() => {
                   if (addDrag?.dragged()) return;
