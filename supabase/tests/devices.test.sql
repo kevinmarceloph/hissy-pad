@@ -1,7 +1,7 @@
 -- pgTAP: devices (name_device(), my_devices(), sign_out_device(), session_revoked() and the
 -- "live sessions" policies). Run with `supabase test db`.
 begin;
-select plan(24);
+select plan(39);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -54,6 +54,55 @@ select is((select (list -> 'devices' -> 0 ->> 'here')::boolean from got), true, 
 select is((select list -> 'devices' -> 1 ->> 'name' from got), 'Chrome on Mac', 'then the last active');
 select is((select list -> 'devices' -> 2 ->> 'agent' from got), 'okhttp/4.12.0', 'one with no name is listed by what signed in');
 select ok((select list::text from got) !~ 'a line', 'and never a word of the account''s lines');
+
+-- Round 2: where a device is, and the name the person gives it.
+reset role;
+create or replace function pg_temp.from_where(headers text) returns void language plpgsql as $$
+begin
+  perform set_config('request.headers', headers, true);
+end $$;
+select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
+select pg_temp.from_where('{"x-forwarded-for":"203.0.113.7, 10.0.0.1","cf-ipcountry":"ph"}');
+select public.name_device('iPhone 17');
+reset role;
+select is((select ip || ' ' || country from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7 PH', 'naming a session notes the address and the country it came from');
+select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
+select pg_temp.from_where('{"x-forwarded-for":"not an address","cf-ipcountry":"XX"}');
+select public.name_device('iPhone 17');
+reset role;
+select is((select ip || ' ' || country from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7 PH', 'what cannot be read leaves what was noted');
+select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
+select pg_temp.from_where('{"x-forwarded-for":"2001:db8::1"}');
+select public.name_device('iPhone 17');
+reset role;
+select is((select ip from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '2001:db8::1', 'a new address is taken');
+select is((select country from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), null, 'and the old country does not stay with it');
+select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
+select pg_temp.from_where('{"x-forwarded-for":"198.51.100.9, 203.0.113.7","cf-connecting-ip":"203.0.113.7","cf-ipcountry":"PH"}');
+select public.name_device('iPhone 17');
+reset role;
+select is((select ip from public.devices where session_id = 'a1111111-0000-0000-0000-000000000002'), '203.0.113.7', 'the address the front took the request from wins over one a client can write');
+select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
+select pg_temp.from_where('{"x-forwarded-for":"2001:db8::1"}');
+select public.name_device('iPhone 17');
+reset role;
+select pg_temp.from_where('');
+
+select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
+select is(public.rename_device('a1111111-0000-0000-0000-000000000001', '  Work laptop  '), true, 'the person names another of their devices');
+select is(public.rename_device('a1111111-0000-0000-0000-000000000003', 'Old Oppo'), true, 'and one that never named itself');
+select is(public.rename_device('b1111111-0000-0000-0000-000000000001', 'Mine now'), false, 'not another account''s');
+create temp table got2 as select public.my_devices() as list;
+grant select on got2 to authenticated;
+select is((select list -> 'devices' -> 1 ->> 'label' from got2), 'Work laptop', 'the list has the given name');
+select is((select list -> 'devices' -> 1 ->> 'name' from got2), 'Chrome on Mac', 'beside the app''s own');
+select is((select (list -> 'devices' -> 2 ->> 'label') || '|' || coalesce(list -> 'devices' -> 2 ->> 'name', 'null') from got2), 'Old Oppo|null', 'a session named only by the person has no name of the app''s');
+select is((select list -> 'devices' -> 0 ->> 'ip' from got2), '2001:db8::1', 'and each device''s address');
+select is(public.rename_device('a1111111-0000-0000-0000-000000000001', '   '), true, 'blanks take the name off');
+reset role;
+select is((select label from public.devices where session_id = 'a1111111-0000-0000-0000-000000000001'), null, 'back to the app''s own');
+select is((select count(*)::int from public.devices where user_id = '22222222-2222-2222-2222-222222222222'), 0, 'B has no row made for it');
+select pg_temp.become('11111111-1111-1111-1111-111111111111', 'a1111111-0000-0000-0000-000000000002');
 
 -- Nobody signs out another account's device.
 select is(public.sign_out_device('b1111111-0000-0000-0000-000000000001'), false, 'another account''s session is not signed out');

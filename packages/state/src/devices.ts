@@ -16,7 +16,11 @@ type Client = Pick<SupabaseClient, 'rpc'>
 
 export interface Device {
   id: string
-  name: string
+  name: string // what the list calls it: the name the person gave it, else its own
+  label: string | null // the name the person gave it
+  own: string // what its app calls it, or what signed in
+  ip: string | null // where it last asked from
+  country: string | null // two letters, as the network in front of the server read the address
   signedIn: number | null // ms
   seen: number | null // ms: when it last got a new token, so within the hour
   here: boolean // the device that asked
@@ -63,9 +67,15 @@ export function readDevices(data: unknown): Device[] | null {
   for (const d of list as Record<string, unknown>[]) {
     if (!d || typeof d.id !== 'string') continue
     const named = typeof d.name === 'string' ? d.name.trim() : ''
+    const own = named || agentName(typeof d.agent === 'string' ? d.agent : '')
+    const label = typeof d.label === 'string' && d.label.trim() ? d.label.trim() : null
     out.push({
       id: d.id,
-      name: named || agentName(typeof d.agent === 'string' ? d.agent : ''),
+      name: label ?? own,
+      label,
+      own,
+      ip: typeof d.ip === 'string' && d.ip.trim() ? d.ip.trim() : null,
+      country: typeof d.country === 'string' && /^[A-Za-z]{2}$/.test(d.country) ? d.country.toUpperCase() : null,
       signedIn: ms(d.signed_in),
       seen: ms(d.seen),
       here: d.here === true,
@@ -111,13 +121,61 @@ export function deviceDay(at: number | null, now = Date.now()): string {
   return `${d.getDate()} ${d.toLocaleString('en-US', { month: 'short' })}${year}`
 }
 
-// The line under a device's name.
+// How long ago, as the list says it: "just now", "5 minutes ago", "3 hours ago", "yesterday",
+// "4 days ago", and past a week the day itself. The server knows a device's last new token,
+// which it gets about once an hour while it is in use.
+export function deviceAgo(at: number | null, now = Date.now()): string {
+  if (at === null) return ''
+  const mins = Math.floor((now - at) / 60_000)
+  if (mins < 2) return 'just now'
+  if (mins < 60) return `${mins} minutes ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return hours === 1 ? '1 hour ago' : `${hours} hours ago`
+  const days = Math.floor(hours / 24)
+  if (days === 1) return 'yesterday'
+  if (days < 7) return `${days} days ago`
+  return deviceDay(at, now)
+}
+
+// The line under a device's name: when it was last active, then when it signed in.
 export function deviceSays(d: Device, now = Date.now()): string {
   const parts: string[] = []
-  if (d.signedIn !== null) parts.push(`Signed in ${deviceDay(d.signedIn, now)}`)
-  if (d.seen !== null) parts.push(`${parts.length ? 'last' : 'Last'} active ${deviceDay(d.seen, now)}`)
+  if (d.here) parts.push('Active now')
+  else if (d.seen !== null) parts.push(`Last active ${deviceAgo(d.seen, now)}`)
+  if (d.signedIn !== null) parts.push(`${parts.length ? 'signed in' : 'Signed in'} ${deviceDay(d.signedIn, now)}`)
   return parts.join(', ')
 }
+
+// A country's name from its two letters, where the platform can say it; the letters otherwise.
+export function countryName(code: string | null): string {
+  if (!code) return ''
+  try {
+    const names = new (Intl as unknown as { DisplayNames: new (l: string[], o: { type: string }) => { of(c: string): string | undefined } }).DisplayNames(['en'], { type: 'region' })
+    return names.of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+// Where a device last asked from: its country, then its address. '' when neither is known.
+export function deviceWhere(d: Device): string {
+  return [countryName(d.country), d.ip].filter(Boolean).join(' · ')
+}
+
+// The person names a device; nothing typed takes the name off, back to the device's own.
+export const DEVICE_NAME_MAX = 80
+export type Renamed = 'done' | 'gone' | 'failed'
+export async function renameDevice(client: Client | null, id: string, label: string): Promise<Renamed> {
+  if (!client) return 'failed'
+  try {
+    const { data, error } = await client.rpc('rename_device', { device: id, label: label.trim().slice(0, DEVICE_NAME_MAX) })
+    if (error) return 'failed'
+    return data === true ? 'done' : 'gone'
+  } catch {
+    return 'failed'
+  }
+}
+export const RENAME_FAILED = 'Could not rename it. Are you online?'
 
 // What the list says over itself, and what a sign-out asks first.
 export const DEVICES_SAY = 'Everywhere this account is signed in. Signing a device out also empties it: your lines stay in your account and on your other devices.'
