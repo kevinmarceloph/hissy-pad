@@ -112,3 +112,18 @@ export const asksCancel = (body: unknown): boolean => obj(body)?.cancel === true
 // Whether Paddle's answer (a subscription, from a cancel or a read) says it is cancelled.
 export const saysCanceled = (answer: unknown): boolean => str(obj(obj(answer)?.data)?.status) === 'canceled'
 
+
+// The app asks for the account's subscription to be moved to the plan with the chat
+// (PLAN.md, "The chat"): { upgrade: true }.
+export const asksUpgrade = (body: unknown): boolean => obj(body)?.upgrade === true
+
+// What Paddle is asked for that: the subscription's one item becomes the chat's price, and
+// the difference for the rest of the period is charged at once, so the chat is paid for
+// from the moment it is there.
+export const upgradeBody = (price: string) => ({ items: [{ price_id: price, quantity: 1 }], proration_billing_mode: 'prorated_immediately' })
+
+// Whether Paddle's answer (a subscription) says it is on this price now.
+export function saysPrice(answer: unknown, price: string): boolean {
+  const items = obj(obj(answer)?.data)?.items
+  return Array.isArray(items) && items.length === 1 && str(obj(obj(items[0])?.price)?.id) === price
+}

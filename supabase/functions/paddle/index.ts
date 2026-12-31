@@ -16,7 +16,7 @@
 // Secrets: PADDLE_WEBHOOK_SECRET (the destination's secret key) and PADDLE_API_KEY (a
 // sandbox key talks to the sandbox). Without the first, nothing is taken.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { apiFor, asksCancel, portalUrl, readEvent, saysCanceled, signed } from './shape.ts'
+import { apiFor, asksCancel, asksUpgrade, portalUrl, readEvent, saysCanceled, saysPrice, signed, upgradeBody } from './shape.ts'
 import { report, watched } from '../_shared/report.ts'
 
 const CORS = {
@@ -66,19 +66,43 @@ async function cancelNow(key: string, subscription: string): Promise<Response> {
   return json({ error: 'Paddle did not cancel it' }, 502)
 }
 
+// A subscription to sync is moved to the plan with the chat: its one item becomes the chat's
+// price (PADDLE_CHAT_PRICE_ID, the same id the web build has as VITE_PADDLE_CHAT_PRICE_ID),
+// and Paddle charges the difference at once. Only a subscription that is live and paid up:
+// the row is written by Paddle's webhook when the change has taken, never from here.
+async function upgradeNow(key: string, row: { subscription_id: string; status: string; price_id: string | null }): Promise<Response> {
+  const price = Deno.env.get('PADDLE_CHAT_PRICE_ID') ?? ''
+  if (!price) return json({ error: 'That plan is not set up' }, 503)
+  if (row.status !== 'active') return json({ error: 'Only a subscription that is paid up can be changed' }, 409)
+  if (row.price_id === price) return json({ upgraded: true })
+  const res = await fetch(`${apiFor(key)}/subscriptions/${encodeURIComponent(row.subscription_id)}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(upgradeBody(price)),
+    signal: AbortSignal.timeout(12000),
+  })
+  if (res.ok && saysPrice(await res.json(), price)) return json({ upgraded: true })
+  await res.body?.cancel().catch(() => {})
+  await report(new Error(`Paddle upgrade: ${res.status}`), 'paddle', 'upgrade')
+  return json({ error: 'Paddle did not change it' }, 502)
+}
+
 async function fromApp(req: Request): Promise<Response> {
   const bearer = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
   const db = admin()
   const { data: who, error } = await db.auth.getUser(bearer)
   if (error || !who?.user) return json({ error: 'Sign in first' }, 401)
-  const cancel = asksCancel(await req.json().catch(() => null))
-  const { data: row, error: unread } = await db.from('subscriptions').select('customer_id, subscription_id, status').eq('user_id', who.user.id).maybeSingle()
+  const asked = await req.json().catch(() => null)
+  const cancel = asksCancel(asked)
+  const upgrade = !cancel && asksUpgrade(asked)
+  const { data: row, error: unread } = await db.from('subscriptions').select('customer_id, subscription_id, status, price_id').eq('user_id', who.user.id).maybeSingle()
   if (unread) throw new Error(`subscriptions: ${unread.code ?? 'failed'}`)
   if (!row) return cancel ? json({ cancelled: 'none' }) : json({ error: 'No subscription' }, 404)
   if (cancel && row.status === 'canceled') return json({ cancelled: 'already' })
   const key = Deno.env.get('PADDLE_API_KEY') ?? ''
   if (!key) return json({ error: 'Billing is not set up' }, 503)
   if (cancel) return await cancelNow(key, row.subscription_id as string)
+  if (upgrade) return await upgradeNow(key, row as { subscription_id: string; status: string; price_id: string | null })
   const res = await fetch(`${apiFor(key)}/customers/${encodeURIComponent(row.customer_id as string)}/portal-sessions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },

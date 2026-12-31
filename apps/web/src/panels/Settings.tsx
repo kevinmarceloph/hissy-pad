@@ -5,7 +5,7 @@
 // event, app/TopBar.tsx), since the dialogs live there.
 import { useState, type ReactNode } from 'react'
 import { COLOR_THEMES, FONTS, SITE as SITE_URL, type SchemeChoice } from '@hissypad/core'
-import { cmdClearWelcome, cmdFullRefresh, logEnabled, setThemeChoice, suggestOpen, SYNC_PRICE, telegramReady, usePad, useSuggest, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
+import { cmdClearWelcome, cmdFullRefresh, logEnabled, setThemeChoice, suggestOpen, SYNC_PRICE, useChatPlan, telegramReady, usePad, useSuggest, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
 import { isMacApp } from '../platform/os'
@@ -49,6 +49,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
 
   // The day's own suggestions, while they have not been looked at.
   const suggested = useSuggest((s) => (s.fresh ? suggestOpen(s) : 0))
+  const chatPlan = useChatPlan()
 
   const row = (label: string, says: string, onClick: () => void, disabled = false) => (
     <button type="button" className="settings-row" onClick={onClick} disabled={disabled} aria-label={label} title={says}>
@@ -76,7 +77,9 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {row('Deleted', 'Lines you deleted: restore one from here', onDeleted)}
       </>)}
       {syncEnabled && signedIn && group('Sort it out', <>
-        {row('Suggestions…', `${suggested > 0 ? `${suggested} new. ` : ''}Claude reads the loose lines of your Inbox and suggests where they go, what comes next and what to let go of`, () => ask('suggest'))}
+        {chatPlan
+          ? row('Claude…', `${suggested > 0 ? `${suggested} new suggestions. ` : ''}Ask Claude to tidy a pad, plan a day or note what you did, with a screenshot if you have one; or let it suggest where to start`, () => ask('suggest'))
+          : row('Suggestions…', `${suggested > 0 ? `${suggested} new. ` : ''}Claude reads the loose lines of your Inbox and suggests where they go, what comes next and what to let go of`, () => ask('suggest'))}
       </>)}
       {group('Set up', <>
         {welcome > 0 && row('Clear the welcome', 'Removes the sample lines you have not changed, and the Someday pad. What you typed stays', clearWelcome)}

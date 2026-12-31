@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   cmdSuggest, cmdSuggestApprove, cmdSuggestClear, cmdSuggestDismiss, cmdSuggestSay, loadSuggest, setSuggestDaily, suggestLines, suggestOutline, suggestSeen, suggestSource, suggestTarget,
-  SUGGEST_DOES, usePad, useSuggest, type SuggestItem,
+  CHAT_PRICE, SUGGEST_DOES, usePad, useSuggest, type SuggestItem,
 } from '@hissypad/state'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '../platform/supabase'
 import { isMacApp } from '../platform/os'
+import { PADDLE_KEYS } from '../platform/paddle'
 
 // Suggestions (packages/state/src/suggest.ts; PLAN.md, "Suggestions"): Claude reads the loose
 // lines of what Sort is on (`where` 'sort') or of the Inbox, and suggests what to do with
@@ -15,7 +16,8 @@ import { isMacApp } from '../platform/os'
 // for (Sort's Suggest link, Settings > Suggestions…), and it opens itself.
 const SHOWN_LINES = 4
 
-function Card({ item, index, busy }: { item: SuggestItem; index: number; busy: boolean }) {
+// (The chat draws the same cards, with a way to talk one over: app/Chat.tsx.)
+export function Card({ item, index, busy, onDiscuss }: { item: SuggestItem; index: number; busy: boolean; onDiscuss?: (item: SuggestItem) => void }) {
   // (Read again as the lines change: an approved card's lines may have new words.)
   usePad((s) => s.all)
   const lines = suggestLines(item)
@@ -37,6 +39,7 @@ function Card({ item, index, busy }: { item: SuggestItem; index: number; busy: b
       {item.state === 'open'
         ? (
           <div className="suggest-acts">
+            {onDiscuss && <button type="button" className="link suggest-discuss" onClick={() => onDiscuss(item)} disabled={busy} aria-label={`Talk it over: ${item.title}`}>Talk it over</button>}
             <button type="button" onClick={() => cmdSuggestDismiss(index)} disabled={busy} aria-label={`Dismiss: ${item.title}`}>Dismiss</button>
             <button type="button" className="primary" onClick={() => cmdSuggestApprove(index)} disabled={busy} aria-label={`Approve: ${item.title}`} title={`${does}. Undo takes it back`}>Approve</button>
           </div>
@@ -133,6 +136,8 @@ export function SuggestDialog({ where, onClose, client = supabase }: { where: 's
           An ask sends these lines to Anthropic, whose Claude reads them. They are not kept on HissyPad's server, and what is suggested stays on {here}.
           {s.left !== null && s.left <= 10 ? ` ${s.left} ${s.left === 1 ? 'ask' : 'asks'} left today.` : ''}
         </p>
+        {/* An account whose plan has the chat gets it in place of this dialog (app/Chat.tsx). */}
+        {signedIn && PADDLE_KEYS?.chat && <p className="settings-says">With Claude in your plan ({CHAT_PRICE}, sync included) this is a chat: it reads your pads, takes a screenshot, and makes the changes when you ask. Settings &gt; Sync.</p>}
         <div className="actions">
           {kept && <button type="button" onClick={cmdSuggestClear} disabled={asking}>Clear</button>}
           <button type="submit">Close</button>
