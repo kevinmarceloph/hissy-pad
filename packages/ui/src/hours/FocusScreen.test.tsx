@@ -294,9 +294,9 @@ describe('Today inside Hours', () => {
     expect(screen.getByRole('tab', { name: 'Future' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('host-rows').textContent).toBe('water the plants');
     // Remind has the lines with a reminder and nothing else; from tab to tab Later is never given back.
-    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Remind' })));
+    await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Later' })));
     expect([laterShown(), usePad.getState().laterPart]).toEqual([true, 'remind']);
-    expect(screen.getByRole('tab', { name: 'Remind' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Later' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('host-rows').textContent).toBe('');
     expect(screen.queryByLabelText('New line in Today')).toBeNull();
     await act(async () => fireEvent.press(screen.getByRole('tab', { name: /^Today/ })));
@@ -366,10 +366,10 @@ describe('Today inside Hours', () => {
     expect(line.textContent).toBe('Archive 1 completed');
     // Future and Remind have their own, while they have a line to deal.
     await act(async () => applyAll((rows, ctx) => boomerang(rows, ctx, [idOf(rows, 'draft the post')], shiftDay(dayNow().day, 2), dayNow().day)));
-    await fireEvent.press(screen.getByRole('tab', { name: /Remind/ }));
+    await fireEvent.press(screen.getByRole('tab', { name: /Later/ }));
     let scope: unknown = null;
     setSortOpener(() => { scope = sortScope(); });
-    await fireEvent.press(screen.getByLabelText("Sort Remind's lines, one at a time"));
+    await fireEvent.press(screen.getByLabelText("Sort Later's lines, one at a time"));
     expect(scope).toEqual({ kind: 'later' });
     setSortOpener(null);
     await fireEvent.press(screen.getByRole('tab', { name: /Future/ }));

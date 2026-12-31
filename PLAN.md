@@ -1230,6 +1230,8 @@ Kevin: "On web/desktop: Later should be a separate sidebar item separate from To
 
 ## Today, Future and Remind, 2026-12-11
 
+(Since 2026-12-31 the apps call Remind Later: Kevin, "Change Remind to Later". Only the words changed, on the tab, the sidebar's item, Sort's title, the Diary's log, the welcome's line and the Mac app's Go menu, which says it from its next build; the code's `'remind'` and the addresses `#remind` and `/remind` are as they were. Below, Remind is that screen.)
+
 Kevin: "Make the Today/Later into Today/Future/Remind and take up the whole horizontal space on mobile/mobile web. On desktop/desktop web they'll be three tabs now after Hours." Later is two things now, and the apps no longer say Later for the screen:
 
 - **Remind** is Later's own lines: the lines with a reminder, Now and then each day ahead, each group under its heading with its count and its Sort, as before.

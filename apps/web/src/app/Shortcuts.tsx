@@ -84,7 +84,7 @@ title: 'Selecting and moving',
     rows: [
       [['N'], 'A new item, on its card'],
       [[['G', 'H'], ['G', 'T']], 'Go to Hours, or Today'],
-      [[['G', 'U'], ['G', 'R'], ['G', 'F']], 'Go to Future, Remind, or Focus'],
+      [[['G', 'U'], ['G', 'R'], ['G', 'F']], 'Go to Future, Later, or Focus'],
       [[['G', 'B'], ['G', 'D'], ['G', 'S']], 'Go to Timeblock, the Diary, or the Sort view'],
       [[['G', 'P'], ['G', 'I'], ['G', 'A']], 'Go to Pads, the Inbox, or the Archive'],
       [['G', ','], 'Go to Settings'],
