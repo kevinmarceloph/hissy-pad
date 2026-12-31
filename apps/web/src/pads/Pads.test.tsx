@@ -338,12 +338,16 @@ describe('pads', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Inbox → trip' }))
     await user.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(texts()).toBe('keep\n#trip\n  later\n  flights')
-    // From another pad, the list has the sub-pad under the Inbox, and opens the Inbox at it.
+    // From another pad, the list has the sub-pad under the Inbox, and opens it as a screen of its own.
     await newPad(user, 'Work')
     await toList(user)
     await user.click(within(screen.getByRole('navigation', { name: 'Pads' })).getByRole('button', { name: 'trip' }))
+    expect(openName()).toBe('trip')
+    expect(texts()).toBe('later\nflights')
+    // The way up is the Inbox, where it is still a line.
+    await user.click(screen.getByRole('button', { name: 'Up to Inbox' }))
     expect(openName()).toBe('Inbox')
-    expect(usePad.getState().reveal?.id).toBe(rowByText('trip').getAttribute('data-id'))
+    expect(texts()).toBe('keep\n#trip\n  later\n  flights')
   })
 
   it('Fold in turns the open pad back into a line of the pad picked, with its lines under it', async () => {

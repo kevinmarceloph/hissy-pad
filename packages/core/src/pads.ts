@@ -33,6 +33,13 @@ export function isSubPad(all: Rows, r: NodeRow | undefined): boolean {
   return r.header && !r.pad && (r.parentId === null || isPadNode(all[r.parentId]))
 }
 
+// A row that opens as a screen of its own (2026-12-31, the pads as one tree, step 3): a pad's
+// row, or a sub-pad wherever it is. Its lines are what is under it (scopePad), so the store's
+// `padId` is such a row's id, or null for the Inbox.
+export function isScreen(all: Rows, r: NodeRow | undefined): boolean {
+  return isPadNode(r) || isSubPad(all, r)
+}
+
 // The pad a row is in: the pad's row at the top of its parents, null for the Inbox (and for
 // a row whose parents end at one that is gone).
 export function padOver(all: Rows, r: NodeRow | undefined): PadId {
@@ -175,7 +182,7 @@ export function scopePad(all: Rows, padId: PadId, out: boolean | 'shown' = false
       take(r)
     }
   } else {
-    if (!isPadNode(all[padId])) return {}
+    if (!isScreen(all, all[padId])) return {}
     for (const r of childrenOf(index, padId)) {
       if (skip(r)) continue
       res[r.id] = lift(r)

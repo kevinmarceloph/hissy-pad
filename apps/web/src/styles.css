@@ -1503,6 +1503,10 @@ dialog.import .pad-types label { display: inline-flex; align-items: center; gap:
 .desk-head { position: sticky; top: 0; z-index: 3; margin: -2.4rem 0 0; padding: 2.4rem 0 1.5rem; background: var(--paper); display: flex; align-items: center; gap: 0.5rem; }
 /* Sort, right after the pad's name: the top right is where Archive N completed is. */
 .desk-head .desk-sort { flex: none; width: 28px; height: 28px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-mute); }
+/* The way up from a sub-pad on screen as itself: the name of what is over it, then a mark. */
+.crumb { flex: none; padding: 0 0.15rem; font: inherit; font-size: 1.15rem; font-style: italic; color: var(--ink-mute); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.crumb:hover, .crumb:focus-visible { color: var(--ink); text-decoration: underline; }
+.crumb-sep { flex: none; color: var(--ink-mute); }
 .desk-head .desk-sort:hover { color: var(--ink); background: var(--paper-raised); }
 .desk-head h2 { margin: 0; display: flex; align-items: center; font-size: 1.15rem; font-weight: 400; font-style: italic; letter-spacing: 0.01em; color: var(--ink-soft); }
 .app.is-desk .top.side .clear-row { position: fixed; z-index: 5; top: 2.45rem; bottom: auto; right: var(--edge); margin: 0; }
