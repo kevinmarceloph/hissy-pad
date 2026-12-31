@@ -3,14 +3,15 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import { App } from './app/App'
-import { bindAuth, usePad, configureLocalStore, configureWipe, configureDevice, agentName, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater, setCaretReader, setCursorMode } from '@hissypad/state'
+import { bindAuth, usePad, onPeer, postPeer, useThemeChoice, configureLocalStore, configureWipe, configureDevice, agentName, initLog, initPrefs, setClipboard, setClipboardReader, setImageSharer, setSamplePlain, setSampleTouch, setSyncTriggers, configureBuild, setUpdater, setCaretReader, setCursorMode } from '@hissypad/state'
 import { configureChimes, configureHoursBackend } from '@hissypad/state/hours'
 import { createIdbStore } from './platform/idb'
-import { webChimes } from './platform/chimes'
+import { quietChimes, webChimes } from './platform/chimes'
+import { bindPeers, isExtraWindow, shared } from './platform/peers'
 import { supabase } from './platform/supabase'
 import { copyText, readClipboard } from './platform/clipboard'
 import { shareImage } from './platform/shareImage'
-import { isMacApp, macShell } from './platform/os'
+import { isMacApp, macAsk, macShell } from './platform/os'
 import { webUpdater } from './platform/update'
 import { bindMacCapture, bindMacLinks } from './platform/mac'
 import { showToast } from './app/toast'
@@ -21,6 +22,7 @@ import { caretNow, watchCaret } from './pad/caretNow'
 import { watchDialogs } from './pad/giveBack'
 import { watchAreas } from './app/areas'
 import { watchDialogKeys } from './app/dialogKeys'
+import { readTheme } from './app/theme'
 import './styles.css'
 
 // First, so that what breaks while the app starts is heard of.
@@ -66,8 +68,11 @@ setSyncTriggers((kick) => {
     document.removeEventListener('visibilitychange', onVis)
   }
 })
-const idb = createIdbStore()
-configureLocalStore(idb)
+// The other windows of this device (the Mac app's windows, a browser's tabs) are told what
+// this one writes, and this one takes what they say (platform/peers.ts).
+bindPeers()
+const idb = shared(createIdbStore())
+configureLocalStore(idb.local)
 configureWipe(idb.wipe)
 // This device in Settings > Devices, and what it does when it is signed out from another:
 // lets go of its session, is emptied (the wipe above) and starts again on an empty pad. A
@@ -78,7 +83,8 @@ configureDevice({
   restart: () => window.location.replace(isMacApp() ? window.location.pathname : '/pad'),
 })
 configureHoursBackend(idb.hours)
-configureChimes(webChimes)
+// One window rings: the Mac app's first.
+configureChimes(isExtraWindow() ? quietChimes : webChimes)
 // Which build this is and how it gets a newer one, for what the server requires (floor.ts).
 configureBuild({ platform: isMacApp() ? 'mac' : 'web', native: macShell()?.version ?? null })
 setUpdater(webUpdater)
@@ -86,6 +92,14 @@ setUpdater(webUpdater)
 bindAuth(supabase, /[#&?](access_token|code)=/.test(location.hash + location.search))
 // The day's own suggestions, when this device's setting is on (platform/suggest.ts).
 bindSuggest(supabase)
+// The theme is the device's: picked in one window, it is drawn in the others.
+let themeTold = false
+useThemeChoice.subscribe(() => { if (!themeTold) postPeer({ kind: 'theme' }) })
+onPeer((m) => {
+  if (m.kind !== 'theme') return
+  themeTold = true
+  try { readTheme() } finally { themeTold = false }
+})
 // Crash reports go only from a device that is signed in.
 setReportsOn(usePad.getState().session !== null)
 usePad.subscribe((st, was) => { if (st.session !== was.session) setReportsOn(st.session !== null) })
@@ -93,6 +107,13 @@ usePad.subscribe((st, was) => { if (st.session !== was.session) setReportsOn(st.
 if (isMacApp()) {
   bindMacLinks(supabase, showToast)
   bindMacCapture(import.meta.env.VITE_SUPABASE_URL as string | undefined)
+  // The shell opens its other windows once this one has its rows (a first run's welcome is
+  // made once, by the first window).
+  const up = usePad.subscribe((st) => {
+    if (st.load !== 'ready') return
+    up()
+    void macAsk({ type: 'ready' })
+  })
 }
 else {
   registerSW({ immediate: true })
