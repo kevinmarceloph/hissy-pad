@@ -10,6 +10,7 @@ import { Pad } from './src/ui/Pad'
 import { Joining } from './src/ui/Joining'
 import { UpdateNeeded } from './src/ui/UpdateNeeded'
 import { MenuHost } from './src/ui/Menu'
+import { DevicesHost } from './src/ui/Devices'
 import { ShareShotHost } from './src/ui/ShareShot'
 import { completeAuthFromUrl } from './src/ui/Account'
 import { useTheme } from './src/theme'
@@ -50,6 +51,7 @@ export default function App() {
         <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
           <StatusBar style="auto" />
           {ready && (block ? <UpdateNeeded block={block} /> : joining ? <Joining /> : <Pad />)}
+          <DevicesHost />
           <MenuHost />
           <ShareShotHost />
         </SafeAreaView>
