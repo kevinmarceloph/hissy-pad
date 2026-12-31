@@ -155,39 +155,59 @@ export const COLOR_THEMES: ColorTheme[] = [
 // The fonts. Serif, Sans and Mono are the device's own, so nothing is fetched for them. The
 // rest are shipped with the app (Kevin, 2026-12-25: "bundle more fonts, and a nicer
 // typewriter"), each under an open license: the web has them as files of the build
-// (apps/web/src/fonts, fetched when text is first drawn in one and kept for offline). A phone
-// draws only what its build has, so it offers the ones with a name here for it (`phoneFonts`):
-// Typewriter there is still the system's until a build embeds the files.
+// (apps/web/src/fonts, fetched when text is first drawn in one and kept for offline), and a
+// phone's build embeds them (apps/mobile/assets/fonts, named in app.json; Kevin, 2027-01-01:
+// "keep all"). A phone's build from before has none of them and still gets this code as an
+// update, so a phone offers only what its build can draw: `phoneFonts`, `phoneFont`.
 export type FontKey = 'serif' | 'literata' | 'sans' | 'legible' | 'typewriter' | 'elite' | 'duo' | 'quattro' | 'mono' | 'plex'
 export interface FontChoice {
   key: FontKey
   name: string
   web: string // a CSS font stack
-  ios?: string
-  android?: string
+  // The family as a phone names it. For a shipped font it is the family in the font's own
+  // file (iOS reads it from there) and the one app.json gives it on Android.
+  ios: string
+  android: string
+  own?: boolean // the device's own: every build can draw it
 }
 const SERIF = "Charter, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif"
 const SANS = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
 const MONO = "ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace"
+const shipped = (family: string) => ({ ios: family, android: family })
 export const FONTS: FontChoice[] = [
-  { key: 'serif', name: 'Serif', web: SERIF, ios: 'Charter', android: 'serif' },
+  { key: 'serif', name: 'Serif', web: SERIF, ios: 'Charter', android: 'serif', own: true },
   // A book face, made for long reading on a screen.
-  { key: 'literata', name: 'Literata', web: `Literata, ${SERIF}` },
-  { key: 'sans', name: 'Sans', web: SANS, ios: 'System', android: 'sans-serif' },
+  { key: 'literata', name: 'Literata', web: `Literata, ${SERIF}`, ...shipped('Literata') },
+  { key: 'sans', name: 'Sans', web: SANS, ios: 'System', android: 'sans-serif', own: true },
   // Letters drawn to be told apart at a glance.
-  { key: 'legible', name: 'Hyperlegible', web: `'Atkinson Hyperlegible Next', ${SANS}` },
+  { key: 'legible', name: 'Hyperlegible', web: `'Atkinson Hyperlegible Next', ${SANS}`, ...shipped('Atkinson Hyperlegible Next') },
   // Courier as a screenwriter's typewriter has it, with a true italic and bold.
-  { key: 'typewriter', name: 'Typewriter', web: "'Courier Prime', 'Courier New', Courier, monospace", ios: 'American Typewriter', android: 'serif-monospace' },
-  // A worn machine with an inked ribbon. One weight: bold and italic are the browser's.
-  { key: 'elite', name: 'Special Elite', web: "'Special Elite', 'Courier Prime', 'Courier New', Courier, monospace" },
+  { key: 'typewriter', name: 'Typewriter', web: "'Courier Prime', 'Courier New', Courier, monospace", ...shipped('Courier Prime') },
+  // A worn machine with an inked ribbon. One weight: bold and italic are the device's.
+  { key: 'elite', name: 'Special Elite', web: "'Special Elite', 'Courier Prime', 'Courier New', Courier, monospace", ...shipped('Special Elite') },
   // The pseudo-monos: a typewriter's rhythm, with room given to the wide letters (m, w).
-  { key: 'duo', name: 'Duo', web: `'iA Writer Duo', ${MONO}` },
-  { key: 'quattro', name: 'Quattro', web: `'iA Writer Quattro', ${SANS}` },
-  { key: 'mono', name: 'Mono', web: MONO, ios: 'Menlo', android: 'monospace' },
-  { key: 'plex', name: 'Plex Mono', web: `'IBM Plex Mono', ${MONO}` },
+  // The phone's files are the static cuts, whose family ends in S.
+  { key: 'duo', name: 'Duo', web: `'iA Writer Duo', ${MONO}`, ...shipped('iA Writer Duo S') },
+  { key: 'quattro', name: 'Quattro', web: `'iA Writer Quattro', ${SANS}`, ...shipped('iA Writer Quattro S') },
+  { key: 'mono', name: 'Mono', web: MONO, ios: 'Menlo', android: 'monospace', own: true },
+  { key: 'plex', name: 'Plex Mono', web: `'IBM Plex Mono', ${MONO}`, ...shipped('IBM Plex Mono') },
 ]
-// The fonts a phone can draw: the ones it has a name for.
-export const phoneFonts = (): FontChoice[] => FONTS.filter((f) => f.ios && f.android)
+// What a build's fonts are called is not one thing: Android answers with families
+// ("Courier Prime") and iOS with each face's own name ("CourierPrime-Bold"). So a family is
+// there when a name starts with it, letters and digits only.
+const bare = (s: string) => s.replace(/[^a-z0-9]/gi, '').toLowerCase()
+const drawn = (f: FontChoice, embedded: readonly string[]) => f.own === true || embedded.some((n) => bare(n).startsWith(bare(f.ios)))
+// Typewriter was the system's before a build had Courier Prime, and still is on such a build.
+const OLD_TYPEWRITER = { ios: 'American Typewriter', android: 'serif-monospace' }
+// The font a phone draws for a choice, given the fonts its build embeds: the choice, or the
+// serif when the build cannot draw it.
+export function phoneFont(key: FontKey, embedded: readonly string[]): FontChoice {
+  const f = fontChoice(key)
+  if (drawn(f, embedded)) return f
+  return f.key === 'typewriter' ? { ...f, ...OLD_TYPEWRITER } : FONTS[0]!
+}
+// The fonts a phone offers: the ones its build can draw.
+export const phoneFonts = (embedded: readonly string[]): FontChoice[] => FONTS.filter((f) => f.key === 'typewriter' || drawn(f, embedded))
 
 export type SchemeChoice = 'system' | 'light' | 'dark'
 export interface ThemeChoice {
@@ -214,12 +234,14 @@ export const fontChoice = (key: FontKey): FontChoice => FONTS.find((f) => f.key 
 // when it started: the phone's theme reads its storage first and leaves the key here for
 // the shared screens (packages/ui), which cannot read that storage themselves. A change of
 // font there is a restart.
-export function setBootFont(key: string | null) {
-  ;(globalThis as { hissypadFont?: string | null }).hissypadFont = key
+export function setBootFont(key: string | null, embedded: readonly string[] = []) {
+  const g = globalThis as { hissypadFont?: string | null; hissypadFonts?: readonly string[] }
+  g.hissypadFont = key
+  g.hissypadFonts = embedded
 }
 export const bootFont = (): FontChoice => {
-  const kept = fontChoice(parseThemeChoice(null, (globalThis as { hissypadFont?: string | null }).hissypadFont ?? null, null).font)
-  return kept.ios && kept.android ? kept : FONTS[0]!
+  const g = globalThis as { hissypadFont?: string | null; hissypadFonts?: readonly string[] }
+  return phoneFont(parseThemeChoice(null, g.hissypadFont ?? null, null).font, g.hissypadFonts ?? [])
 }
 
 // The web's stylesheet has Paper and the serif. Any other choice is these rules over it:

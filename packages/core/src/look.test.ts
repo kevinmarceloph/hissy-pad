@@ -61,17 +61,42 @@ describe('themes', () => {
 })
 
 describe('the font a phone started with', () => {
+  // What a build answers when asked for its fonts: Android with families, iOS with faces.
+  const android = ['Literata', 'Atkinson Hyperlegible Next', 'Courier Prime', 'Special Elite', 'iA Writer Duo S', 'iA Writer Quattro S', 'IBM Plex Mono']
+  const ios = ['Literata-Regular', 'Literata-Bold', 'AtkinsonHyperlegibleNext-Regular', 'CourierPrime-Regular', 'CourierPrime-BoldItalic', 'SpecialElite-Regular', 'iAWriterDuoS-Regular', 'iAWriterQuattroS-Bold', 'IBMPlexMono-Regular']
+
   it('is the serif until the phone says otherwise, and for a font it does not know', async () => {
-    const { bootFont, phoneFonts, setBootFont } = await import('./look')
+    const { bootFont, setBootFont } = await import('./look')
     expect(bootFont().key).toBe('serif')
-    setBootFont('typewriter')
-    expect(bootFont().ios).toBe('American Typewriter')
     setBootFont('comic')
     expect(bootFont().key).toBe('serif')
-    // A font the phone's build does not have (kept by a build that had it, say) is the serif.
+    setBootFont(null)
+  })
+
+  it('is what a build from before can draw: its own fonts, and the system\'s typewriter', async () => {
+    const { bootFont, phoneFonts, setBootFont } = await import('./look')
+    setBootFont('typewriter')
+    expect(bootFont().key).toBe('typewriter')
+    expect(bootFont().ios).toBe('American Typewriter')
+    expect(bootFont().android).toBe('serif-monospace')
+    // A font the build does not have (kept by a build that had it, say) is the serif.
     setBootFont('duo')
     expect(bootFont().key).toBe('serif')
-    expect(phoneFonts().map((f) => f.key)).toEqual(['serif', 'sans', 'typewriter', 'mono'])
+    expect(phoneFonts([]).map((f) => f.key)).toEqual(['serif', 'sans', 'typewriter', 'mono'])
+    setBootFont(null)
+  })
+
+  it('is any of the ten on a build that embeds the shipped ones, whichever way it names them', async () => {
+    const { bootFont, phoneFont, phoneFonts, setBootFont, FONTS } = await import('./look')
+    for (const embedded of [android, ios]) {
+      expect(phoneFonts(embedded).map((f) => f.key)).toEqual(FONTS.map((f) => f.key))
+      expect(phoneFont('typewriter', embedded).ios).toBe('Courier Prime')
+      expect(phoneFont('duo', embedded).android).toBe('iA Writer Duo S')
+      setBootFont('plex', embedded)
+      expect(bootFont().ios).toBe('IBM Plex Mono')
+    }
+    // Duo is not there because Quattro is.
+    expect(phoneFont('duo', ['iAWriterQuattroS-Regular']).key).toBe('serif')
     setBootFont(null)
   })
 })

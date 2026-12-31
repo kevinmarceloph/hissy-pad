@@ -65,6 +65,204 @@
             ]
           }
         }
+      ],
+      [
+        "expo-font",
+        {
+          "ios": {
+            "fonts": [
+              "./assets/fonts/literata/literata_regular.ttf",
+              "./assets/fonts/literata/literata_italic.ttf",
+              "./assets/fonts/literata/literata_bold.ttf",
+              "./assets/fonts/literata/literata_bold_italic.ttf",
+              "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_regular.ttf",
+              "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_italic.ttf",
+              "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_bold.ttf",
+              "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_bold_italic.ttf",
+              "./assets/fonts/courier-prime/courier_prime_regular.ttf",
+              "./assets/fonts/courier-prime/courier_prime_italic.ttf",
+              "./assets/fonts/courier-prime/courier_prime_bold.ttf",
+              "./assets/fonts/courier-prime/courier_prime_bold_italic.ttf",
+              "./assets/fonts/special-elite/special_elite_regular.ttf",
+              "./assets/fonts/ia-writer-duo/ia_writer_duo_regular.ttf",
+              "./assets/fonts/ia-writer-duo/ia_writer_duo_italic.ttf",
+              "./assets/fonts/ia-writer-duo/ia_writer_duo_bold.ttf",
+              "./assets/fonts/ia-writer-duo/ia_writer_duo_bold_italic.ttf",
+              "./assets/fonts/ia-writer-quattro/ia_writer_quattro_regular.ttf",
+              "./assets/fonts/ia-writer-quattro/ia_writer_quattro_italic.ttf",
+              "./assets/fonts/ia-writer-quattro/ia_writer_quattro_bold.ttf",
+              "./assets/fonts/ia-writer-quattro/ia_writer_quattro_bold_italic.ttf",
+              "./assets/fonts/ibm-plex-mono/ibm_plex_mono_regular.ttf",
+              "./assets/fonts/ibm-plex-mono/ibm_plex_mono_italic.ttf",
+              "./assets/fonts/ibm-plex-mono/ibm_plex_mono_bold.ttf",
+              "./assets/fonts/ibm-plex-mono/ibm_plex_mono_bold_italic.ttf"
+            ]
+          },
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Literata",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/literata/literata_regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/literata/literata_italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/literata/literata_bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/literata/literata_bold_italic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Atkinson Hyperlegible Next",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/atkinson-hyperlegible-next/atkinson_hyperlegible_next_bold_italic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Courier Prime",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/courier-prime/courier_prime_regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/courier-prime/courier_prime_italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/courier-prime/courier_prime_bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/courier-prime/courier_prime_bold_italic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "Special Elite",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/special-elite/special_elite_regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "iA Writer Duo S",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/ia-writer-duo/ia_writer_duo_regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/ia-writer-duo/ia_writer_duo_italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/ia-writer-duo/ia_writer_duo_bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/ia-writer-duo/ia_writer_duo_bold_italic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "iA Writer Quattro S",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/ia-writer-quattro/ia_writer_quattro_regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/ia-writer-quattro/ia_writer_quattro_italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/ia-writer-quattro/ia_writer_quattro_bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/ia-writer-quattro/ia_writer_quattro_bold_italic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  }
+                ]
+              },
+              {
+                "fontFamily": "IBM Plex Mono",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/ibm-plex-mono/ibm_plex_mono_regular.ttf",
+                    "weight": 400,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/ibm-plex-mono/ibm_plex_mono_italic.ttf",
+                    "weight": 400,
+                    "style": "italic"
+                  },
+                  {
+                    "path": "./assets/fonts/ibm-plex-mono/ibm_plex_mono_bold.ttf",
+                    "weight": 700,
+                    "style": "normal"
+                  },
+                  {
+                    "path": "./assets/fonts/ibm-plex-mono/ibm_plex_mono_bold_italic.ttf",
+                    "weight": 700,
+                    "style": "italic"
+                  }
+                ]
+              }
+            ]
+          }
+        }
       ]
     ],
     "scheme": "hissypad",

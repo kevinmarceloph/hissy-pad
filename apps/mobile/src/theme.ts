@@ -36,7 +36,16 @@ applyScheme(boot.scheme)
 // The font is the one the app started with: every style sheet is made once, from these two
 // names, so a change of font is kept and then the app starts again (`pickFont`). `serif` is
 // named for the only font there was.
-setBootFont(boot.font)
+// A build draws the shipped fonts only if it embeds them (app.json's expo-font), and this code
+// reaches builds from before as an update: ask the build what it has.
+export const EMBEDDED: readonly string[] = (() => {
+  try {
+    return (require('expo-font') as { getLoadedFonts(): string[] }).getLoadedFonts()
+  } catch {
+    return []
+  }
+})()
+setBootFont(boot.font, EMBEDDED)
 const face = bootFont()
 export const FONT = face.key
 export const serif = Platform.select({ ios: face.ios, android: face.android, default: 'serif' })

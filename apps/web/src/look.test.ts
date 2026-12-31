@@ -36,10 +36,9 @@ describe('the pad\'s type sizes', () => {
 describe('the fonts shipped with the app', () => {
   const dir = join(process.cwd(), 'src/fonts')
   const css = readFileSync(join(dir, 'fonts.css'), 'utf8')
-  const SYSTEM = ['serif', 'sans', 'mono']
-
+  
   it('has a regular face for every font that is not the device\'s own', () => {
-    const shipped = FONTS.filter((f) => !SYSTEM.includes(f.key))
+    const shipped = FONTS.filter((f) => !f.own)
     expect(shipped.length).toBeGreaterThan(0)
     for (const f of shipped) {
       const family = /^'?([^',]+)'?,/.exec(f.web)![1]!
@@ -53,6 +52,29 @@ describe('the fonts shipped with the app', () => {
     for (const file of files) {
       expect(existsSync(join(dir, file)), file).toBe(true)
       expect(existsSync(join(dir, file.split('/')[0]!, 'LICENSE')), file).toBe(true)
+    }
+  })
+})
+
+// The phone's build embeds the same families (apps/mobile/app.json's expo-font): every shipped
+// font is named there for both phones, as core names it, with its files and its license.
+describe('the fonts a phone\'s build embeds', () => {
+  const root = join(process.cwd(), '../mobile')
+  const app = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8')) as { expo: { plugins: unknown[] } }
+  const plugin = app.expo.plugins.find((p) => Array.isArray(p) && p[0] === 'expo-font') as [string, { ios: { fonts: string[] }; android: { fonts: { fontFamily: string; fontDefinitions: { path: string; weight: number }[] }[] } }]
+  const { ios, android } = plugin[1]
+
+  it('names every shipped font for Android, with a regular face, and hands iOS the same files', () => {
+    const shipped = FONTS.filter((f) => !f.own)
+    expect(android.fonts.map((f) => f.fontFamily).sort()).toEqual(shipped.map((f) => f.android).sort())
+    for (const f of android.fonts) expect(f.fontDefinitions.some((d) => d.weight === 400), f.fontFamily).toBe(true)
+    expect([...ios.fonts].sort()).toEqual(android.fonts.flatMap((f) => f.fontDefinitions.map((d) => d.path)).sort())
+  })
+
+  it('has every file, with the family\'s license', () => {
+    for (const file of ios.fonts) {
+      expect(existsSync(join(root, file)), file).toBe(true)
+      expect(existsSync(join(root, file, '../LICENSE')), file).toBe(true)
     }
   })
 })

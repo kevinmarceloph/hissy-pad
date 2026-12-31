@@ -5,7 +5,7 @@
 // 2026-12-16 (a tile at the top here before).
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { FONT, pickColors, pickFont, pickScheme, serif, type Theme } from '../theme'
+import { EMBEDDED, FONT, pickColors, pickFont, pickScheme, serif, type Theme } from '../theme'
 import * as Updates from 'expo-updates'
 import { checkWords, colorTheme, COLOR_THEMES, fontChoice, phoneFonts, NAV_NAME, NAV_SAYS, navBig, navRest, type BuildCheck, type NavItem } from '@hissypad/core'
 import { cmdClearWelcome, cmdFullRefresh, cmdMoveNav, cmdSetNavBig, cmdToggleNav, useNavChoice, syncBrief, syncRowShown, usePad, useSyncPlan, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
@@ -60,7 +60,7 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
     ])
   const fontMenu = () =>
     menu('Font', 'HissyPad starts again to change it', [
-      ...phoneFonts().map((f) => ({
+      ...phoneFonts(EMBEDDED).map((f) => ({
         text: tick(f.key === FONT, f.name),
         onPress: () => {
           if (pickFont(f.key)) void Updates.reloadAsync().catch(() => menu('Font', 'Close HissyPad and open it again to see it.', [{ text: 'OK' }]))
