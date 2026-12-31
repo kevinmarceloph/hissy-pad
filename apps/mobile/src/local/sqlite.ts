@@ -35,6 +35,7 @@ interface Row {
   checkbox: number | null
   pad_type: string | null
   home: string | null
+  listed: number | null
   updated_at: string
   deleted_at: string | null
 }
@@ -54,6 +55,7 @@ const toRow = (r: Row): NodeRow => ({
   hidden: r.hidden === 1 && r.pad === 1,
   padType: r.pad === 1 ? (r.pad_type || null) : null,
   home: r.pad === 1 ? null : (r.home || null),
+  listed: r.listed === 1 ? true : r.listed === 0 ? false : null,
   due: r.due ?? null,
   laterRank: (r.due ?? null) === null ? null : (r.later_rank ?? null),
   fresh: r.fresh === 1,
@@ -78,7 +80,7 @@ const toRow = (r: Row): NodeRow => ({
 const NODE_COLUMNS = [
   'id', 'parent_id', 'rank', 'text', 'done', 'done_at', 'collapsed', 'numbered', 'header', 'pad', 'updated_at', 'deleted_at',
   'slot', 'doing', 'pinned', 'count_hidden', 'due', 'fresh', 'divider', 'repeat', 'origin', 'cancelled', 'trashed',
-  'icon', 'color', 'hidden', 'later_rank', 'slot_rank', 'checkbox', 'pad_type', 'home',
+  'icon', 'color', 'hidden', 'later_rank', 'slot_rank', 'checkbox', 'pad_type', 'home', 'listed',
 ] as const
 const UPSERT_NODE =
   `insert into nodes (${NODE_COLUMNS.join(', ')}) values (${NODE_COLUMNS.map(() => '?').join(', ')}) ` +
@@ -126,6 +128,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
       if (!cols.some((c) => c.name === 'checkbox')) await d.execAsync('alter table nodes add column checkbox integer not null default 0')
       if (!cols.some((c) => c.name === 'pad_type')) await d.execAsync('alter table nodes add column pad_type text')
       if (!cols.some((c) => c.name === 'home')) await d.execAsync('alter table nodes add column home text')
+      if (!cols.some((c) => c.name === 'listed')) await d.execAsync('alter table nodes add column listed integer')
       return d
     })())
 
@@ -188,7 +191,7 @@ export function createSqliteStore(name = 'hissypad.db'): LocalStore & { hours: H
         for (const r of rows) {
           await d.runAsync(
             UPSERT_NODE,
-            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null, r.cancelled ? 1 : 0, r.trashed ? 1 : 0, r.icon ?? null, r.color ?? null, r.hidden ? 1 : 0, r.laterRank ?? null, r.slotRank ?? null, r.checkbox ? 1 : 0, r.padType ?? null, r.home ?? null,
+            r.id, r.parentId, r.rank, r.text, r.done ? 1 : 0, r.doneAt ?? null, r.collapsed ? 1 : 0, r.numbered ? 1 : 0, r.header ? 1 : 0, r.pad ? 1 : 0, r.updatedAt, r.deletedAt, r.slot ?? null, r.doing ? 1 : 0, r.pinned ? 1 : 0, r.countHidden ? 1 : 0, r.due ?? null, r.fresh ? 1 : 0, r.divider ? 1 : 0, r.repeat ?? null, r.origin ?? null, r.cancelled ? 1 : 0, r.trashed ? 1 : 0, r.icon ?? null, r.color ?? null, r.hidden ? 1 : 0, r.laterRank ?? null, r.slotRank ?? null, r.checkbox ? 1 : 0, r.padType ?? null, r.home ?? null, r.listed === null ? null : r.listed ? 1 : 0,
           )
           if (opts.dirty) await d.runAsync('insert or ignore into dirty (id) values (?)', r.id)
         }

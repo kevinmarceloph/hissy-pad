@@ -111,7 +111,8 @@ export const CURSOR_KEY = 'sync.cursor'
 // can repair them.
 // 18: 2026-12-27. The `pad_type` column (a pad is a Project, a List or a Habit), the same as 3-9.
 // 19: 2026-12-27. The `home` column (a sub item's own pad), the same as 3-9.
-export const PULL_EPOCH = '19'
+// 20: 2026-12-31. The `listed` column (whether a row is shown in the lists of pads), the same as 3-9.
+export const PULL_EPOCH = '20'
 export const EPOCH_KEY = 'sync.epoch'
 
 export function createSyncEngine(o: SyncEngineOptions): SyncEngine {

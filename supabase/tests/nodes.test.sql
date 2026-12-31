@@ -1,6 +1,6 @@
 -- pgTAP: RLS and last-write-wins on public.nodes. Run with `supabase test db`.
 begin;
-select plan(80);
+select plan(83);
 
 -- Two users, created directly (no GoTrue in a db test).
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -221,6 +221,13 @@ select is((select home from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000
 update public.nodes set pad = true, updated_at = '2026-12-27T04:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select is((select home from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'a pad has no home');
 select throws_ok($$update public.nodes set pad = false, home = 'something far too long to be the id of a row', updated_at = '2026-12-27T05:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001'$$, '23514', null, 'a home is an id or a short word');
+
+-- listed (2026-12-31): whether a row is shown in the lists of pads. Null until a client says it; the server keeps what it is given.
+select is((select listed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), null, 'listed defaults to null');
+update public.nodes set listed = false, updated_at = '2026-12-31T00:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select listed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), false, 'a row keeps that it is not listed');
+update public.nodes set listed = true, updated_at = '2026-12-31T01:00:00Z' where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select is((select listed from public.nodes where id = 'aaaaaaaa-0000-0000-0000-000000000001'), true, 'listed round-trips');
 
 select * from finish();
 rollback;
