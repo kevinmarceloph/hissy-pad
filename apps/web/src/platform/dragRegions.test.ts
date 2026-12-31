@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { TITLE_STRIP, dragRegions } from './dragRegions'
+import { CARD_STRIP, TITLE_STRIP, dragRegions } from './dragRegions'
 
 // jsdom lays nothing out: each element says where it is through data-at="x y w h".
 function at(html: string) {
@@ -35,5 +35,15 @@ describe('dragRegions', () => {
   it('moves nothing while a dialog is up', () => {
     at(`<header class="top side" data-at="0 0 240 800"><div class="side-top" data-at="8 38 224 32"></div></header><dialog open></dialog>`)
     expect(dragRegions()).toEqual({ areas: [], holes: [] })
+  })
+
+  // A window that is the new item's card and nothing else always has a dialog up.
+  it('a card\'s window is still moved by its top strip', () => {
+    at(`<main class="app is-desk is-card"><dialog open></dialog></main>`)
+    const { areas, holes } = dragRegions()
+    expect(areas).toHaveLength(1)
+    expect(areas[0]!.slice(0, 2)).toEqual([0, 0])
+    expect(areas[0]![3]).toBe(CARD_STRIP)
+    expect(holes).toEqual([])
   })
 })
