@@ -126,7 +126,19 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
     const pos = editing!.caret === 'end' ? ta.value.length : Math.min(editing!.caret, ta.value.length)
     if (document.activeElement !== ta) ta.focus({ preventScroll: true })
     ta.setSelectionRange(pos, pos)
-    ta.scrollIntoView({ block: 'nearest' })
+    // Into view, and clear of the toolbar, which is drawn over the bottom of the page (and is
+    // lifted by the keyboard, which comes a moment after the focus): a line typed at the end
+    // of a long list was behind it (Kevin, 2027-01-01).
+    const show = () => {
+      const bar = document.querySelector('.selwrap')?.getBoundingClientRect()
+      const room = bar && bar.height > 0 ? document.documentElement.clientHeight - bar.top + 8 : 0
+      ta.style.scrollMarginBottom = room > 0 ? `${Math.ceil(room)}px` : ''
+      ta.scrollIntoView?.({ block: 'nearest' })
+    }
+    show()
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', show)
+    return () => vv?.removeEventListener('resize', show)
   }, [isEditing, editing?.rev])
 
   // Auto-grow. scrollHeight is a whole number, but a line is 25.5px (17px * 1.5), so copying

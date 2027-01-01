@@ -1248,6 +1248,14 @@ dialog.sort-source ul { list-style: none; margin: 0; }
 .sort :where(.sort-actions, .sort-minor) button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); flex: none; }
 .sort kbd { font: inherit; color: var(--ink-mute); }
 .sort { padding-bottom: 5rem; }
+/* With the toolbar up (a sub item typed in or selected), room to bring the last line over it. */
+.app:has(.selwrap) .sort { padding-bottom: 60vh; }
+/* A finger on the sub items scrolls the page; anywhere else on the card it deals it. What a
+   touch may do is the least of what every box around it allows, so a card with sub items
+   cannot say none itself: each of its other parts says it. */
+.sort-card:has(> .create-subs) { touch-action: auto; }
+.sort-card:has(> .create-subs) > :not(.create-subs) { touch-action: none; }
+.sort-card > .create-subs { touch-action: pan-y; }
 .sort-stage { position: relative; display: grid; min-height: 15rem; margin: 0 auto; max-width: 30rem; }
 .sort-card {
   position: relative; grid-area: 1 / 1; align-self: start;
