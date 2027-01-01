@@ -11,6 +11,8 @@
 //     once (the app asks before it deletes the account, which takes the row that knows the
 //     subscription with it). Answers { cancelled: 'none' | 'already' | 'now' }; 502 when
 //     Paddle did not do it, and the app then deletes nothing.
+//   A subscription bought in a phone's app is the store's: the portal is 409 with its
+//     `source`, and a cancel answers { cancelled: 'store', source } and cancels nothing.
 //
 // The rows are written with the service role, so every query here names the user.
 // Secrets: PADDLE_WEBHOOK_SECRET (the destination's secret key) and PADDLE_API_KEY (a
@@ -108,10 +110,14 @@ async function fromApp(req: Request): Promise<Response> {
   const asked = await req.json().catch(() => null)
   const cancel = asksCancel(asked)
   const upgrade = !cancel && asksUpgrade(asked)
-  const { data: row, error: unread } = await db.from('subscriptions').select('customer_id, subscription_id, status, price_id').eq('user_id', who.user.id).maybeSingle()
+  const { data: row, error: unread } = await db.from('subscriptions').select('customer_id, subscription_id, status, price_id, source').eq('user_id', who.user.id).maybeSingle()
   if (unread) throw new Error(`subscriptions: ${unread.code ?? 'failed'}`)
   if (!row) return cancel ? json({ cancelled: 'none' }) : json({ error: 'No subscription' }, 404)
   if (cancel && row.status === 'canceled') return json({ cancelled: 'already' })
+  // Bought in a phone's app (functions/revenuecat): the store has it, and only the buyer
+  // can cancel it there. The app is told which store, so it can say so before it deletes
+  // an account or in place of Manage.
+  if (row.source && row.source !== 'paddle') return cancel ? json({ cancelled: 'store', source: row.source }) : json({ error: 'Managed in the store', source: row.source }, 409)
   const key = Deno.env.get('PADDLE_API_KEY') ?? ''
   if (!key) return json({ error: 'Billing is not set up' }, 503)
   if (cancel) return await cancelNow(key, row.subscription_id as string)

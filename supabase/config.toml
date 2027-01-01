@@ -442,6 +442,11 @@ verify_jwt = false
 [functions.paddle]
 verify_jwt = false
 
+# Sync bought in the phone's apps (functions/revenuecat) is called by RevenueCat, with the
+# Authorization header typed in its dashboard, which the function checks.
+[functions.revenuecat]
+verify_jwt = false
+
 # Feedback's email (functions/feedback) is called by the app with a session's token, which
 # the function checks itself.
 [functions.feedback]

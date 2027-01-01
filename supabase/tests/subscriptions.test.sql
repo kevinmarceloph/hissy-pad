@@ -1,7 +1,7 @@
 -- pgTAP: paid sync's tables (subscriptions, billing), what an account's sync stands on and
 -- taking Paddle's events. Run with `supabase test db`.
 begin;
-select plan(28);
+select plan(41);
 
 -- A is a week old, B is two months old.
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -77,6 +77,27 @@ select is(pg_temp.take('22222222-2222-2222-2222-222222222222', 'sub_2', 'active'
 select is(pg_temp.take('22222222-2222-2222-2222-222222222222', 'sub_1', 'canceled', now() - interval '30 minutes'), 'applied', 'a cancellation is taken');
 select is(public.sync_state('22222222-2222-2222-2222-222222222222') ->> 'state', 'lapsed', 'and the account lapses');
 select is(pg_temp.take('22222222-2222-2222-2222-222222222222', 'sub_2', 'active', now() - interval '1 hour'), 'applied', 'a new subscription takes a canceled one''s place');
+
+-- The stores' events, through RevenueCat (functions/revenuecat). At this point B is on
+-- Paddle's sub_2, alive, and A has no subscription.
+create or replace function pg_temp.store(uid text, sub text, status text, at timestamptz, source text default 'app_store') returns text language sql as $$
+  select public.apply_store_subscription(uid::uuid, source, sub, 'sync_monthly', status, case when status = 'canceled' then null else at + interval '1 month' end, null, at);
+$$;
+select pg_temp.become('11111111-1111-1111-1111-111111111111');
+select throws_ok($$select public.apply_store_subscription('11111111-1111-1111-1111-111111111111', 'app_store', 's', 'p', 'active', now(), null, now())$$, '42501', null, 'a client cannot write a store''s subscription');
+reset role;
+select is(public.sync_state('22222222-2222-2222-2222-222222222222') ->> 'source', 'paddle', 'a subscription from before is Paddle''s');
+select is(pg_temp.store('22222222-2222-2222-2222-222222222222', 'app_store:100', 'active', now() - interval '20 minutes'), 'other', 'a store''s subscription does not replace a live one of Paddle''s');
+select is(pg_temp.store('33333333-3333-3333-3333-333333333333', 'app_store:100', 'active', now() - interval '20 minutes'), 'nobody', 'a purchase for no account is dropped');
+select throws_ok($$select public.apply_store_subscription('11111111-1111-1111-1111-111111111111', 'paddle', 's', 'p', 'active', now(), null, now())$$, '22023', null, 'and Paddle is no store');
+select is(pg_temp.store('11111111-1111-1111-1111-111111111111', 'app_store:200', 'active', now() - interval '20 minutes'), 'applied', 'a purchase in the app makes the row');
+select is(public.sync_state('11111111-1111-1111-1111-111111111111') ->> 'state', 'active', 'and its account is active');
+select is(public.sync_state('11111111-1111-1111-1111-111111111111') ->> 'source', 'app_store', 'which says where it was bought');
+select is(pg_temp.store('22222222-2222-2222-2222-222222222222', 'app_store:200', 'active', now() - interval '10 minutes'), 'other', 'one store subscription is not a second account''s to take');
+select is(pg_temp.take('11111111-1111-1111-1111-111111111111', 'sub_3', 'active', now() - interval '10 minutes'), 'other', 'nor does Paddle''s replace a live one of a store''s');
+select is(pg_temp.store('11111111-1111-1111-1111-111111111111', 'app_store:200', 'canceled', now() - interval '5 minutes'), 'applied', 'the store''s expiry is taken');
+select is(pg_temp.take('11111111-1111-1111-1111-111111111111', 'sub_3', 'active', now() - interval '1 minute'), 'applied', 'and then Paddle''s takes its place');
+select is(public.sync_state('11111111-1111-1111-1111-111111111111') ->> 'source', 'paddle', 'and the row says so');
 
 select * from finish();
 rollback;

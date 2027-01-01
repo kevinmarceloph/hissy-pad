@@ -16,7 +16,7 @@ export interface Account {
   email: string // '' for an account with none
   createdAt: string
   lastSignInAt: string | null
-  provider: string // 'email', 'google'
+  provider: string // 'email', 'google', 'apple'
   sync: SyncStatus
   paddle: Paddle | null
   lines: number // rows of nodes, archived and deleted ones too: what the row cap counts
@@ -147,7 +147,7 @@ export function syncSaid(a: Account, now: number): string {
   return s.until ? `Subscribed, renews ${day(s.until, now)}` : 'Subscribed'
 }
 
-export const providerSaid = (provider: string) => (provider === 'google' ? 'Google' : provider === 'email' ? 'Email link' : provider)
+export const providerSaid = (provider: string) => (provider === 'google' ? 'Google' : provider === 'apple' ? 'Apple' : provider === 'email' ? 'Email link' : provider)
 
 // The accounts whose email or id has the words typed in the filter.
 export function matching(accounts: readonly Account[], typed: string): Account[] {

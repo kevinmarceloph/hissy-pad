@@ -116,9 +116,9 @@ export function SignInDialog({ dialog }: { dialog: RefObject<HTMLDialogElement |
     setNote(error ? error.message : `Link sent to ${email}. Open it on this ${isMacApp() ? 'Mac: it comes back to this window' : 'device'}.`)
   }
 
-  async function google() {
+  async function oauth(provider: 'google' | 'apple') {
     if (!supabase) return
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: authRedirect() } })
+    const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: authRedirect() } })
     if (error) setNote(error.message)
   }
 
@@ -140,7 +140,8 @@ export function SignInDialog({ dialog }: { dialog: RefObject<HTMLDialogElement |
         <p className="signin-legal">By signing in you agree to the <a href={isMacApp() ? SITE + '/terms.html' : '/terms.html'} target="_blank" rel="noopener">terms</a> and the <a href={isMacApp() ? SITE + '/privacy.html' : '/privacy.html'} target="_blank" rel="noopener">privacy page</a>.</p>
         <div className="actions">
           <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
-          <button type="button" onClick={google}>Continue with Google</button>
+          <button type="button" onClick={() => void oauth('apple')}>Continue with Apple</button>
+          <button type="button" onClick={() => void oauth('google')}>Continue with Google</button>
           <button type="submit" className="primary" disabled={viaSite() ? false : busy || !email || (needsToken && token === null)}>{viaSite() ? 'Email link…' : 'Send link'}</button>
         </div>
       </form>

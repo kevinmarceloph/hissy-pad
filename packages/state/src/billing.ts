@@ -29,7 +29,21 @@ export interface SyncStatus {
   ends: string | null // when a cancellation that was asked for takes effect
   late: boolean // a payment failed and Paddle is trying the card again
   chat?: boolean // the plan has the chat with Claude (chat.ts); a server from before it says nothing, which is a no
+  source?: SyncSource // who was paid, for a subscription; a server from before the stores says nothing, which is Paddle
 }
+
+// Who a subscription was bought from: Paddle on the web, or a store in a phone's app
+// through RevenueCat (supabase/functions/revenuecat). A store's is managed and cancelled
+// in the store, by the buyer alone: nothing of ours can.
+export type SyncSource = 'paddle' | 'app_store' | 'play_store' | 'test_store'
+const SOURCES: readonly SyncSource[] = ['paddle', 'app_store', 'play_store', 'test_store']
+// The store a subscription is in, null for Paddle's and for an account with none.
+export const storeOf = (status: SyncStatus | null): Exclude<SyncSource, 'paddle'> | null =>
+  status?.state === 'active' && status.source !== undefined && status.source !== 'paddle' ? status.source : null
+export const storeName = (source: SyncSource) => (source === 'app_store' ? 'the App Store' : source === 'play_store' ? 'Google Play' : source === 'test_store' ? 'the test store' : 'Paddle')
+// Where the buyer manages a store's subscription.
+export const storeManage = (source: SyncSource) =>
+  source === 'app_store' ? "your Apple account's subscriptions" : source === 'play_store' ? "Google Play's subscriptions" : 'the test store'
 
 const STATES: readonly SyncState[] = ['free', 'trial', 'active', 'lapsed']
 const day = (v: unknown): string | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null)
@@ -38,7 +52,8 @@ export function readSyncStatus(data: unknown): SyncStatus | null {
   if (data === null || typeof data !== 'object') return null
   const d = data as Record<string, unknown>
   const state = STATES.find((s) => s === d.state)
-  return state ? { state, until: day(d.until), ends: day(d.ends), late: d.late === true, chat: d.chat === true } : null
+  const source = SOURCES.find((s) => s === d.source)
+  return state ? { state, until: day(d.until), ends: day(d.ends), late: d.late === true, chat: d.chat === true, ...(source ? { source } : {}) } : null
 }
 
 type Client = Pick<SupabaseClient, 'rpc'>
@@ -87,6 +102,13 @@ export function syncSaid(status: SyncStatus | null, now = Date.now(), priced = t
     return `Sync is free until ${onDay(status.until)} (${n} ${n === 1 ? 'day' : 'days'} left)${then}.`
   }
   if (status.state === 'active') {
+    const store = storeOf(status)
+    if (store) {
+      const where = `It was bought in ${storeName(store)}: manage it in ${storeManage(store)}.`
+      if (status.late) return `Your last payment did not go through. ${storeName(store)[0]!.toUpperCase()}${storeName(store).slice(1)} will try again; update how you pay in ${storeManage(store)}.`
+      if (status.ends) return `Subscribed. Cancelled: sync stops on ${onDay(status.ends)}. ${where}`
+      return `Subscribed${at}.${status.until ? ` Renews on ${onDay(status.until)}.` : ''} ${where}`
+    }
     if (status.late) return 'Your last payment did not go through. Paddle will try again; update your card under Manage.'
     if (status.ends) return `Subscribed. Cancelled: sync stops on ${onDay(status.ends)}.`
     return status.until ? `Subscribed${at}. Renews on ${onDay(status.until)}.` : `Subscribed${at}.`
@@ -122,11 +144,12 @@ export function syncRowSays(status: SyncStatus | null, now = Date.now()): string
 // Whether the account can be offered the checkout (it has nothing live at Paddle) or the
 // portal (it has).
 export const canSubscribe = (status: SyncStatus | null) => status !== null && status.state !== 'active'
-export const canManage = (status: SyncStatus | null) => status !== null && status.state === 'active'
+// A store's subscription has no portal of ours: syncSaid says where it is managed.
+export const canManage = (status: SyncStatus | null) => status !== null && status.state === 'active' && storeOf(status) === null
 // A subscription to sync alone that is not on its way out can be moved up to the plan with
 // the chat, where the build has that price.
 export const canUpgrade = (status: SyncStatus | null, keys: PaddleKeys | null) =>
-  status !== null && status.state === 'active' && status.chat !== true && !status.ends && !status.late && keys?.chat !== undefined
+  status !== null && status.state === 'active' && storeOf(status) === null && status.chat !== true && !status.ends && !status.late && keys?.chat !== undefined
 
 // The build's Paddle keys: the client-side token and the price's id, both public. With
 // either missing there is no Sync row at all.
@@ -210,7 +233,11 @@ export async function upgradeToChat(client: Pick<SupabaseClient, 'functions'>): 
 // what knows the subscription, and it goes with the account, so this comes first.
 // 'none': nothing to cancel. 'failed': it could not be read or Paddle did not cancel it,
 // and the account must not be deleted, or the card would be charged for nothing.
-export type CancelOutcome = 'none' | 'cancelled' | 'failed'
+// 'store': it was bought in a phone's app, and only the buyer can cancel it, in the
+// store. The account is deleted all the same (a store asks that an account can always be
+// deleted in the app), and the dialog says beforehand that the store goes on charging
+// until it is cancelled there (storeKeepsCharging).
+export type CancelOutcome = 'none' | 'cancelled' | 'store' | 'failed'
 export async function cancelSubscription(client: Pick<SupabaseClient, 'from' | 'functions'>): Promise<CancelOutcome> {
   try {
     const { data: row, error: unread } = await client.from('subscriptions').select('status').maybeSingle()
@@ -218,8 +245,17 @@ export async function cancelSubscription(client: Pick<SupabaseClient, 'from' | '
     if (!row || (row as { status?: unknown }).status === 'canceled') return 'none'
     const { data, error } = await client.functions.invoke('paddle', { method: 'POST', body: { cancel: true } })
     const said = error ? null : (data as { cancelled?: unknown } | null)?.cancelled
-    return said === 'now' || said === 'already' ? 'cancelled' : said === 'none' ? 'none' : 'failed'
+    return said === 'now' || said === 'already' ? 'cancelled' : said === 'none' ? 'none' : said === 'store' ? 'store' : 'failed'
   } catch {
     return 'failed'
   }
+}
+
+// What a delete-account dialog says before it deletes an account whose subscription is a
+// store's: deleting it does not cancel that one. Null when there is nothing to say.
+export function storeKeepsCharging(status: SyncStatus | null): string | null {
+  const store = storeOf(status)
+  if (!store || status?.ends) return null
+  const name = storeName(store)
+  return `Your subscription was bought in ${name}, and deleting your account does not cancel it: ${name} goes on charging until you cancel it in ${storeManage(store)}. Cancel it there first.`
 }

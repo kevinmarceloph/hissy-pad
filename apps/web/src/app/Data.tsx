@@ -1,7 +1,7 @@
 // Settings > Export… and Settings > Delete account… (Going public, 2026-12-08). Both are
 // about the person's own data: take it with you, or take it away.
 import { useState, type RefObject } from 'react'
-import { cmdDeleteAccount, cmdExport, DELETE_CONFIRM, deleteConfirmed, usePad } from '@hissypad/state'
+import { cmdDeleteAccount, cmdExport, DELETE_CONFIRM, deleteConfirmed, storeKeepsCharging, usePad, useSyncPlan } from '@hissypad/state'
 import { supabase } from '../platform/supabase'
 import { saveFile, type Saved } from '../platform/download'
 import { isMacApp } from '../platform/os'
@@ -61,6 +61,7 @@ export function DeleteAccountDialog({ dialog, onExport }: { dialog: RefObject<HT
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
+  const keeps = storeKeepsCharging(useSyncPlan((s) => s.status))
   const here = isMacApp() ? 'this Mac' : 'this browser'
 
   async function run() {
@@ -81,6 +82,7 @@ export function DeleteAccountDialog({ dialog, onExport }: { dialog: RefObject<HT
         <h2 id="delete-account-title">Delete account</h2>
         <p>This deletes {who ? <b>{who}</b> : 'your account'} and every line, hour and setting in it from the server, at once and for good. There is no undo and no copy kept.</p>
         <p>{here[0]!.toUpperCase() + here.slice(1)} is emptied too. Your other devices keep what they have until they are signed out.</p>
+        {keeps && <p role="note">{keeps}</p>}
         <p>Want a copy first? <button type="button" className="link" onClick={onExport}>Export</button></p>
         <label className="field">
           <span>Type “{DELETE_CONFIRM}” to confirm</span>

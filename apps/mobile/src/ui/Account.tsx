@@ -76,16 +76,20 @@ export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnl
     await WebBrowser.openBrowserAsync(SIGNIN_PAGE)
   }
 
-  async function google() {
-    const { data, error } = await supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true } })
-    if (error || !data.url) return setNote(error?.message ?? 'Could not start Google sign-in')
+  // Google and Apple are the same road: the provider's page in the browser sheet, back
+  // through AUTH_REDIRECT. Apple's is there because the App Store asks for it beside
+  // Google's (2027-01-01), and in the sheet it works on Android too.
+  async function oauth(provider: 'google' | 'apple') {
+    const name = provider === 'apple' ? 'Apple' : 'Google'
+    const { data, error } = await supabase!.auth.signInWithOAuth({ provider, options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true } })
+    if (error || !data.url) return setNote(error?.message ?? `Could not start ${name} sign-in`)
     const res = await WebBrowser.openAuthSessionAsync(data.url, AUTH_REDIRECT)
     if (res.type === 'success') {
       const msg = await completeAuthFromUrl(res.url)
       setNote(msg)
       if (msg === 'Signed in.') setOpen(false)
     } else {
-      setNote(`Google sign-in ${res.type}. If the browser showed the web app instead of returning here, hissypad://** is missing from Supabase's redirect URLs.`)
+      setNote(`${name} sign-in ${res.type}. If the browser showed the web app instead of returning here, hissypad://** is missing from Supabase's redirect URLs.`)
     }
   }
 
@@ -116,7 +120,8 @@ export function Account({ theme, statusOnly = false }: { theme: Theme; statusOnl
             </Text>
             <View style={s.actions}>
               <Pressable onPress={() => setOpen(false)} style={[s.btn, { borderColor: theme.rule }]}><Text style={[s.btnText, { color: theme.ink }]}>Cancel</Text></Pressable>
-              <Pressable onPress={google} style={[s.btn, { borderColor: theme.rule }]}><Text style={[s.btnText, { color: theme.ink }]}>Continue with Google</Text></Pressable>
+              <Pressable onPress={() => void oauth('apple')} accessibilityRole="button" style={[s.btn, { borderColor: theme.rule }]}><Text style={[s.btnText, { color: theme.ink }]}>Continue with Apple</Text></Pressable>
+              <Pressable onPress={() => void oauth('google')} accessibilityRole="button" style={[s.btn, { borderColor: theme.rule }]}><Text style={[s.btnText, { color: theme.ink }]}>Continue with Google</Text></Pressable>
               <Pressable onPress={emailLink} style={[s.btn, { backgroundColor: theme.ink, borderColor: theme.ink }]}><Text style={[s.btnText, { color: theme.paper }]}>Email me a link</Text></Pressable>
             </View>
           </View>

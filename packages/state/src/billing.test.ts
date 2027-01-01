@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canManage, canSubscribe, canUpgrade, CHAT_PRICE, checkoutOrder, paddleKeys, paddleSandbox, priceFor, sellsYearly, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowSays, syncRowShown, syncSaid, syncStatus } from './billing'
+import { canManage, canSubscribe, canUpgrade, CHAT_PRICE, checkoutOrder, paddleKeys, paddleSandbox, priceFor, sellsYearly, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowSays, syncRowShown, syncSaid, syncStatus, storeKeepsCharging, storeOf } from './billing'
 
 const NOW = Date.parse('2026-12-14T00:00:00Z')
 const rpc = (answer: { data: unknown; error: unknown }) => ({ rpc: async () => answer }) as never
@@ -159,5 +159,43 @@ describe('Settings > Sync', () => {
     expect(setSyncPlan(at('active'))).toBe(true)
     expect(syncPaused()).toBe(false)
     setSyncPlan(null)
+  })
+})
+
+describe('a subscription bought in a store', () => {
+  const until = '2027-02-01T00:00:00.000Z'
+  const apple = readSyncStatus({ state: 'active', until, ends: null, late: false, chat: false, source: 'app_store' })
+  const play = readSyncStatus({ state: 'active', until, ends: null, late: false, chat: false, source: 'play_store' })
+  const paddle = readSyncStatus({ state: 'active', until, ends: null, late: false, chat: false, source: 'paddle' })
+  const before = readSyncStatus({ state: 'active', until, ends: null, late: false })
+
+  it('is read with its source, and a server from before says none', () => {
+    expect(apple?.source).toBe('app_store')
+    expect(before?.source).toBeUndefined()
+    expect(readSyncStatus({ state: 'active', source: 'elsewhere' })?.source).toBeUndefined()
+    expect(storeOf(apple)).toBe('app_store')
+    expect(storeOf(paddle)).toBeNull()
+    expect(storeOf(before)).toBeNull()
+    expect(storeOf(readSyncStatus({ state: 'lapsed', source: 'app_store' }))).toBeNull()
+  })
+  it('has no portal of ours and no upgrade through Paddle', () => {
+    expect(canManage(apple)).toBe(false)
+    expect(canManage(paddle)).toBe(true)
+    expect(canManage(before)).toBe(true)
+    expect(canSubscribe(apple)).toBe(false)
+    expect(canUpgrade(apple, { token: 't', price: 'p', chat: 'c' })).toBe(false)
+    expect(canUpgrade(paddle, { token: 't', price: 'p', chat: 'c' })).toBe(true)
+  })
+  it('says where it is managed', () => {
+    expect(syncSaid(apple)).toContain("bought in the App Store: manage it in your Apple account's subscriptions")
+    expect(syncSaid(play)).toContain("bought in Google Play: manage it in Google Play's subscriptions")
+    expect(syncSaid(paddle)).not.toContain('bought in')
+    expect(syncSaid({ ...apple!, late: true })).toMatch(/^Your last payment did not go through\. The App Store will try again/)
+  })
+  it('is not cancelled by deleting the account, and the dialog says so', () => {
+    expect(storeKeepsCharging(apple)).toContain('the App Store goes on charging until you cancel it')
+    expect(storeKeepsCharging(paddle)).toBeNull()
+    expect(storeKeepsCharging(null)).toBeNull()
+    expect(storeKeepsCharging({ ...apple!, ends: until })).toBeNull()
   })
 })
