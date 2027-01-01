@@ -68,7 +68,7 @@ export { ARCHIVE_GAP_MS, archiveBatches, archiveSource, batchSubtree, unarchiveT
 export { slotKey, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slotsPlanned, slotCounts, slotsOpen, slotsUndone, slotDoneExtra, slotDoneElsewhere, slotDoneIn, slotLines, slotTops, slotProgress, slotCurrent, slotOpenTops, slotArchived, slotLeftovers, slotShown, lineOrder, scopeSlot, keepSlotView, unscopeSlot, slotLabel, slotChip, slotHoursLabel, REPEAT_DAY, onRepeatDay, slotPast, todayKey, MAX_SLOT_HOURS, type SlotCount, type SlotHome, type SlotView, type When } from './slot'
 export { canHaveLook, hasLook, lookOfRow, lookRow, lookKey, padLooks, setLook, setHidden, moveByEmoji, type PadLook } from './padlook'
 export { isListed } from './listed'
-export { isScreen, padOver, setListed } from './pads'
+export { isScreen, padOver, setListed, raisePad } from './pads'
 export { HOME_INBOX, HOME_NONE, isSubItem, homeRow, homeNone, homePlace, setHome, setNone, clearNone, settleHomes } from './home'
 export {
   type PadId,

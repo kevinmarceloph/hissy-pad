@@ -21,7 +21,7 @@ const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, {
 // `onDeleted` and `onFresh` go to those screens (the Archive is a tab of the pads since
 // 2026-12-01, not a screen: what is here is Deleted, the lines Delete took); `onClose` goes back to where Settings was
 // opened from.
-export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => void; onFresh: () => void; onClose: () => void }) {
+export function Settings({ onTree, onDeleted, onFresh, onClose }: { onTree: () => void; onDeleted: () => void; onFresh: () => void; onClose: () => void }) {
   const theme = useThemeChoice()
   const here = isMacApp() ? 'this Mac' : 'this browser'
   const who = usePad((s) => s.session?.user.email ?? null)
@@ -75,6 +75,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', () => ask('done'))}
         {row('Deleted', 'Lines you deleted: restore one from here', onDeleted)}
+        {row('Full tree', 'The Inbox and every pad as one outline, with everything under them', onTree)}
       </>)}
       {syncEnabled && signedIn && group('Sort it out', <>
         {chatPlan
