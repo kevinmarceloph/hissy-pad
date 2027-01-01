@@ -4,7 +4,7 @@
 import { Linking, Share } from 'react-native'
 import * as Updates from 'expo-updates'
 import { SITE } from '@hissypad/core'
-import { cmdDeleteAccount, cmdExport, DELETE_CONFIRM, deleteConfirmed } from '@hissypad/state'
+import { cmdDeleteAccount, cmdExport, DELETE_CONFIRM, deleteConfirmed, storeKeepsCharging, useSyncPlan } from '@hissypad/state'
 import { openHours } from '@hissypad/state/hours'
 import { supabase } from '../supabase'
 import { signOutOthers } from '../widget'
@@ -35,9 +35,10 @@ async function signOutHere() {
 }
 
 export function deleteAccountMenu(email: string | null) {
+  const keeps = storeKeepsCharging(useSyncPlan.getState().status)
   menu(
     'Delete account',
-    `This deletes ${email ?? 'your account'} and every line, hour and setting in it from the server, for good. There is no undo. This phone is emptied too; other devices keep what they have until signed out.`,
+    `This deletes ${email ?? 'your account'} and every line, hour and setting in it from the server, for good. There is no undo. This phone is emptied too; other devices keep what they have until signed out.${keeps ? `\n\n${keeps}` : ''}`,
     [
       { text: 'Export first', onPress: exportMenu },
       {
