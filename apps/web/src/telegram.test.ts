@@ -127,9 +127,11 @@ describe('telegram: the tools', () => {
       row('e2', 'e1', 'The long ones'),
       row('e3', 'e', 'Of a pad that is gone', { home: 'nowhere' }),
       row('f', 'p', 'At the top level a home is none', { home: 'q' }),
+      row('g', 'p', 'Of no pad, at the top level', { home: 'none' }),
+      row('g1', 'g', 'Under a line of no pad'),
     ])
     const of = (id: string) => categoryOf(mine, mine.byId.get(id)!)
-    expect([of('b'), of('b1'), of('e'), of('e1'), of('e2'), of('e3'), of('f')]).toEqual(['IGS', '', '', 'Home', 'Home', '', 'IGS'])
+    expect([of('b'), of('b1'), of('e'), of('e1'), of('e2'), of('e3'), of('f'), of('g'), of('g1')]).toEqual(['IGS', '', '', 'Home', 'Home', '', 'IGS', '', ''])
   })
 
   it('searches archived lines unless told not to', () => {

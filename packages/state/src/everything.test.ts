@@ -39,7 +39,7 @@ describe('All Items', () => {
     expect(heads.get(id('W1'))).toEqual([{ section: 'away', folded: false, count: 2, group: padGroup(work) }])
     // No pad is the one on screen, and a line can be moved to any pad.
     expect(padList(st().all).some((p) => isPadItemOpen(p))).toBe(false)
-    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
+    expect(moveList().map((p) => p.label)).toEqual(['No pad', 'Inbox', 'Work'])
   })
 
   it('a pad opened, or the Archive, ends it', () => {

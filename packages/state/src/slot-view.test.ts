@@ -290,15 +290,15 @@ describe('the toolbar in an open hour', () => {
 
   it('Move to lists places only: no Today, since when a line is for is not where it lives', () => {
     const { day } = dayNow()
-    expect(moveList().map((p) => p.label)).toEqual(['Inbox'])
+    expect(moveList().map((p) => p.label)).toEqual(['No pad', 'Inbox'])
     // From an open hour every pad is offered.
     openSlot(H)
-    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
+    expect(moveList().map((p) => p.label)).toEqual(['No pad', 'Inbox', 'Work'])
     closeSlot()
     // And with the day on screen; a move there leaves the day on the line.
     applyAll((rows, ctx) => setSlot(rows, ctx, [id('B')], day))
     openToday()
-    expect(moveList().map((p) => p.label)).toEqual(['Inbox', 'Work'])
+    expect(moveList().map((p) => p.label)).toEqual(['No pad', 'Inbox', 'Work'])
     select([id('B')], id('B'))
     expect(cmdMoveToPad(null)).toBe(1)
     expect(all()[id('B')]).toMatchObject({ parentId: null, slot: day })

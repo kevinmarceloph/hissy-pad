@@ -241,7 +241,7 @@ describe('Later\'s view', () => {
     expect([isPadItemOpen(tab), laterShown(), todayScreenShown()]).toEqual([true, true, true])
     expect(placeList(usePad.getState().all).map((p) => p.label)).toEqual(['Inbox'])
     // Lines from any pad: the Inbox is a place to move one to.
-    expect(moveList().map((p) => p.label)).toEqual(['Inbox'])
+    expect(moveList().map((p) => p.label)).toEqual(['No pad', 'Inbox'])
     expect(view()).toBe(`>${D1} A\n  a1\n>${D1} B\n>${D2} C`)
     expect([...laterOnScreen()!.heads.values()]).toEqual([D1, D2])
     const { sortRows } = await import('./sort')
