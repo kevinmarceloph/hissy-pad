@@ -43,7 +43,7 @@ const GROUPS: readonly { title: string; rows: readonly (readonly [Keys, string])
       [['M'], 'Move to… a pad: type to narrow the list, Enter moves'],
       [['T'], 'The line\'s type: bullet, header, numbered, checkbox'],
       [['F'], 'Focus: these lines alone on the screen'],
-      [['S'], 'Share as an image'],
+      [['S'], 'Share as text or an image'],
       [[['O'], ['Shift', 'O']], 'A new line below, or above'],
       [['Shift', 'Backspace'], 'Delete (Backspace alone archives)'],
       [[MOD, 'Shift', 'C'], 'Copy a link to the line'],

@@ -9,7 +9,7 @@ import { MOD } from '../platform/os'
 import type { KeyChoice } from './KeyMenu'
 
 function say(a: LineAction, said: string | void) {
-  if (said) showToast(a.group === 'clip' || a.group === 'share' ? said : `${said} ${MOD}+Z undoes it.`)
+  if (said) showToast(a.group === 'clip' ? said : `${said} ${MOD}+Z undoes it.`)
 }
 function run(a: LineAction | null): boolean {
   if (!a) return false

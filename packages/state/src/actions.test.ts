@@ -73,11 +73,11 @@ describe('the toolbar registry', () => {
     expect(LINE_KINDS.map((k) => k.kind)).toEqual(['plain', 'header', 'numbered', 'checkbox']) // no divider: retired, 2026-12-25
   })
 
-  it('the bar has one dropdown for Duplicate, Copy, Cut and Paste, where the first of them was, and Share after it', () => {
+  it('the bar has one dropdown for Duplicate, Copy, Cut, Paste and Share, where the first of them was', () => {
     pick('B')
     const items = barItems(lineAbilities(usePad.getState().rows, usePad.getState().selection))
     const said = items.map((it) => (it.menu ? `[${it.actions.map((a) => a.id).join(' ')}]` : it.action.id))
-    expect(said.slice(said.indexOf('fold'))).toEqual(['fold', 'focus', '[duplicate copy cut paste]', 'shareImage', 'delete'])
+    expect(said.slice(said.indexOf('fold'))).toEqual(['fold', 'focus', '[duplicate copy cut paste shareImage]', 'delete'])
     // Nothing that floats or is under More is on the bar, and no action is there twice.
     const ids = items.flatMap((it) => (it.menu ? it.actions : [it.action])).map((a) => a.id)
     expect(new Set(ids).size).toBe(ids.length)

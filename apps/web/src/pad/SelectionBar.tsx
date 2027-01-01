@@ -16,7 +16,7 @@ const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', do
 const GLYPH: Record<LineState, string> = { open: '•', doing: '', done: '×', cancelled: '' }
 
 // A rule is drawn before the first button of these groups.
-const RULE_BEFORE: ReadonlySet<LineActionGroup> = new Set(['add', 'move', 'tree', 'clip', 'share', 'pad', 'remove'])
+const RULE_BEFORE: ReadonlySet<LineActionGroup> = new Set(['add', 'move', 'tree', 'clip', 'pad', 'remove'])
 
 interface MenuItem {
   key: string
@@ -255,7 +255,7 @@ export function SelectionBar() {
   // What an action says back: a plain line (Paste could not read the clipboard) is shown as
   // it is; anything that changed the pad also says how to undo it.
   function say(a: LineAction, said: string | void) {
-    if (said) showToast(a.group === 'clip' || a.group === 'share' ? said : `${said} ${MOD}+Z undoes it.`)
+    if (said) showToast(a.group === 'clip' ? said : `${said} ${MOD}+Z undoes it.`)
   }
   function run(a: LineAction) {
     const said = a.run()
@@ -376,7 +376,7 @@ export function SelectionBar() {
               {opens && group === 'remove' && menus}
             </>
           )
-          // A group that is one dropdown (Duplicate, Copy, Cut, Paste): its actions are the menu's lines.
+          // A group that is one dropdown (Duplicate, Copy, Cut, Paste, Share): its actions are the menu's lines.
           if (item.menu) {
             return (
               <Fragment key={item.menu.group}>

@@ -409,11 +409,11 @@ describe('Done panel', () => {
     await mount('a\nb\n  b1\nc')
     await startEditing('b')
     const bar = screen.getByRole('toolbar', { name: 'Current line' })
-    for (const name of ['Add a line above', 'Add a line below', 'Add a sub item', 'Outdent', 'Indent', 'Move down', 'Move up', 'Move to top', 'Fold', 'Copy, cut and paste', 'Share as an image', 'Archive']) {
+    for (const name of ['Add a line above', 'Add a line below', 'Add a sub item', 'Outdent', 'Indent', 'Move down', 'Move up', 'Move to top', 'Fold', 'Copy, cut and paste', 'Archive']) {
       expect(within(bar).getByRole('button', { name })).toBeInTheDocument()
     }
-    // Duplicate, Copy, Cut and Paste are one dropdown (2026-12-15), not four buttons.
-    for (const name of ['Duplicate', 'Copy', 'Cut', 'Paste']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
+    // Duplicate, Copy, Cut and Paste are one dropdown (2026-12-15), not four buttons, and Share is its last line (2027-01-01).
+    for (const name of ['Duplicate', 'Copy', 'Cut', 'Paste', 'Share']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
     // Done and Hour… float above the bar instead. There is no Category…: a line's category is its pad.
     for (const name of ['Done', 'Put in an hour']) expect(within(bar).queryByRole('button', { name })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Put in an hour' })).toBeInTheDocument()
@@ -426,7 +426,7 @@ describe('Done panel', () => {
     expect(texts()).toBe('b\n  b1\na\nc')
     expect(within(bar).getByRole('button', { name: 'Move to top' })).toBeDisabled()
     await user.click(within(bar).getByRole('button', { name: 'Copy, cut and paste' }))
-    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Duplicate', 'Copy', 'Cut', 'Paste'])
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Duplicate', 'Copy', 'Cut', 'Paste', 'Share…'])
     await user.click(screen.getByRole('menuitem', { name: 'Cut' }))
     expect(texts()).toBe('a\nc')
   })

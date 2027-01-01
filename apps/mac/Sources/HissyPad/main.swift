@@ -613,7 +613,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     ("Done", "done"), ("Mark as Cancelled", "cancel"), ("", ""),
     ("Hour…", "slot"), ("Later…", "boomerang"), ("Move to…", "move"), ("Type…", "type"), ("", ""),
     ("New Line Below", "addBelow"), ("New Line Above", "addAbove"), ("New Sub Item", "addChild"), ("", ""),
-    ("Focus", "focus"), ("Share as an Image", "shareImage"), ("Copy Link", "copyLink"), ("", ""),
+    ("Focus", "focus"), ("Share…", "shareImage"), ("Copy Link", "copyLink"), ("", ""),
     ("Archive", "delete"), ("Delete", "trash"),
   ]
 
