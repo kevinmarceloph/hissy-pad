@@ -3,10 +3,11 @@ import { pad, shape, idOf, testCtx } from './testing'
 import { buildIndex, countLines } from './tree'
 import { toggleDone } from './ops'
 import { todayKey } from './slot'
-import { createPad, FIXED_PADS, ROW_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, settleFixedPads, freshStart, lineToPad, padToLine, MAIN_PLACE, isPlace, isSubPad, listSubPads, moveToPlace, placeOf, listPads, padCounts, padLines, movePad, moveToPad, resolveSides, scopePad, sendTo, sideRows, unscopeRow } from './pads'
-import { dedent, insertAt, remove, setText } from './ops'
+import { createPad, FIXED_PADS, ROW_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, settleFixedPads, freshStart, isScreen, padOver, setListed, padToLine, MAIN_PLACE, isPlace, isSubPad, listSubPads, moveToPlace, placeOf, listPads, padCounts, padLines, movePad, moveToPad, resolveSides, scopePad, sendTo, sideRows, unscopeRow } from './pads'
+import { dedent, duplicate, insertAt, kindByPrefix, remove, setKind, setText } from './ops'
 import { changedRows } from './sync/store'
 import type { NodeRow } from './types'
+import { insertOutline, parseOutline } from './paste'
 
 // A table with a main pad (A, B with children) and a second pad "Work" (W1, W2 with a child).
 function table() {
@@ -123,18 +124,18 @@ describe('counts', () => {
 })
 
 describe('sub-pads', () => {
-  // B (main) and W2 (Work) become headers at the top of their pads; B2 is a nested header.
+  // Rows as a build from before left them: B (main) and
+  // W2 (Work) are headers at the top of their pads; B2 is a nested header.
   function withSubs() {
     const t = table()
     const id = (s: string) => idOf(t.rows, s)
     const head = (rows: typeof t.rows, s: string) => ({ ...rows, [id(s)]: { ...rows[id(s)]!, header: true } })
     return { ...t, id, rows: head(head(head(t.rows, 'B'), 'W2'), 'B2') }
   }
-  it('a header at the top level of a pad is a sub-pad; a nested header is not', () => {
+  it('with nothing said, a header at the top level of a pad is a sub-pad; a nested header is not', () => {
     const t = withSubs()
-    const index = buildIndex(t.rows)
-    expect(listSubPads(index, null).map((r) => r.text)).toEqual(['B'])
-    expect(listSubPads(index, t.w).map((r) => r.text)).toEqual(['W2'])
+    expect(listSubPads(t.rows, null).map((r) => r.text)).toEqual(['B'])
+    expect(listSubPads(t.rows, t.w).map((r) => r.text)).toEqual(['W2'])
     expect(isSubPad(t.rows, t.rows[t.id('B2')])).toBe(false)
     expect(placeOf(t.rows, t.id('B'))).toEqual({ padId: null, subId: t.id('B') })
     expect(placeOf(t.rows, t.id('W2'))).toEqual({ padId: t.w, subId: t.id('W2') })
@@ -160,29 +161,65 @@ describe('sub-pads', () => {
   })
 })
 
-describe('a line becomes a pad', () => {
-  it('goes to the end of the pads with its subtree as the content, line marks dropped', () => {
+describe('a line is listed where it is', () => {
+  it('any line, whatever its depth and its type: one row written, nothing moved, a place under the pad over it', () => {
     const t = table()
-    let rows = t.rows
-    const b = idOf(rows, 'B')
-    rows = { ...rows, [b]: { ...rows[b]!, done: true, doneAt: 'x', header: true, collapsed: true, text: 'B\n  two' } }
-    const res = lineToPad(rows, t.ctx, b)!
-    expect(res.name).toBe('B two')
-    expect(listPads(res.rows).map((p) => p.text)).toEqual(['Work', 'B two'])
-    expect(res.rows[b]).toMatchObject({ pad: true, parentId: null, done: false, doneAt: null, header: false, collapsed: false })
-    expect(shape(scopePad(res.rows, b))).toBe('B1\nB2')
-    expect(shape(scopePad(res.rows, null))).toBe('A\nC')
-    expect(changedRows(rows, res.rows).map((r) => r.id)).toEqual([b])
+    const [b2, w2a, a] = [idOf(t.rows, 'B2'), idOf(t.rows, 'W2a'), idOf(t.rows, 'A')]
+    let rows = setListed(t.rows, t.ctx, w2a, true)
+    expect(changedRows(t.rows, rows).map((r) => r.id)).toEqual([w2a])
+    expect(rows[w2a]).toMatchObject({ listed: true, pad: false, header: false, parentId: idOf(t.rows, 'W2') })
+    expect(shape(rows)).toBe(shape(t.rows))
+    expect(placeOf(rows, w2a)).toEqual({ padId: t.w, subId: w2a })
+    expect(isPlace(rows, { padId: t.w, subId: w2a })).toBe(true)
+    expect(isPlace(rows, { padId: null, subId: w2a })).toBe(false)
+    expect(padOver(rows, rows[w2a])).toBe(t.w)
+    expect(padOver(rows, rows[t.w])).toBeNull()
+    rows = setListed(setListed(rows, t.ctx, b2, true), t.ctx, a, true)
+    // A pad's sub-pads are in the order of its lines, whatever their depth.
+    expect(listSubPads(rows, null).map((r) => r.text)).toEqual(['A', 'B2'])
+    expect(listSubPads(rows, t.w).map((r) => r.text)).toEqual(['W2a'])
+    expect(listPads(rows).map((p) => p.text)).toEqual(['Work'])
+    // Lines are moved to it, and it is taken off again.
+    const moved = moveToPlace(rows, t.ctx, [idOf(rows, 'C')], { padId: null, subId: b2 })
+    expect(shape(scopePad(moved, null))).toBe('A\nB\n  B1\n  B2\n    C')
+    expect(setListed(rows, t.ctx, a, true)).toBe(rows)
+    const off = setListed(rows, t.ctx, a, false)
+    expect(off[a]!.listed).toBe(false)
+    expect(listSubPads(off, null).map((r) => r.text)).toEqual(['B2'])
   })
-  it('works from inside another pad and for a nested line; a pad node or a blank name is handled', () => {
+  it('a header is only a type of line: one made now says it is not listed, one from before is until it says so', () => {
     const t = table()
-    const w2a = idOf(t.rows, 'W2a')
-    const res = lineToPad(t.rows, t.ctx, w2a)!
-    expect(listPads(res.rows).map((p) => p.text)).toEqual(['Work', 'W2a'])
-    expect(shape(scopePad(res.rows, t.w))).toBe('W1\nW2')
-    expect(lineToPad(t.rows, t.ctx, t.w)).toBeNull()
-    const blank = insertAt(t.rows, t.ctx, { parentId: null, afterId: null }, '  ')
-    expect(lineToPad(blank.rows, t.ctx, blank.newId)!.name).toBe('Untitled pad')
+    const [a, c] = [idOf(t.rows, 'A'), idOf(t.rows, 'C')]
+    // A line says nothing until it is made a header, which says false.
+    expect(t.rows[a]!.listed).toBeNull()
+    const rows = setKind(t.rows, t.ctx, [a], 'header')
+    expect(rows[a]).toMatchObject({ header: true, listed: false })
+    expect(isSubPad(rows, rows[a])).toBe(false)
+    // A pasted header says the same.
+    const pasted = insertOutline(t.rows, t.ctx, parseOutline('# H\nplain'), { parentId: null, afterId: null }).rows
+    expect([pasted[idOf(pasted, 'H')]!.listed, pasted[idOf(pasted, 'plain')]!.listed]).toEqual([false, null])
+    // Typing "# " is the same.
+    const typed = { ...t.rows, [c]: { ...t.rows[c]!, listed: null, text: '# C' } }
+    expect(kindByPrefix(typed, t.ctx, [c], t.rows)[c]).toMatchObject({ header: true, listed: false, text: 'C' })
+    // A header from before is a sub-pad, and is taken off the lists with its type left.
+    const old = { ...t.rows, [c]: { ...t.rows[c]!, listed: null, header: true } }
+    expect(isSubPad(old, old[c])).toBe(true)
+    expect(setListed(old, t.ctx, c, false)[c]).toMatchObject({ header: true, listed: false })
+    // A listed line that is given another type stays listed.
+    const on = setListed(t.rows, t.ctx, a, true)
+    expect(isSubPad(on, setKind(setKind(on, t.ctx, [a], 'header'), t.ctx, [a], 'plain')[a])).toBe(true)
+  })
+  it("a pad's own row, a row out of the pads and a missing one are left alone; a copy is not listed", () => {
+    const t = table()
+    expect(setListed(t.rows, t.ctx, t.w, false)).toBe(t.rows)
+    expect(setListed(t.rows, t.ctx, t.w, true)).toBe(t.rows)
+    expect(setListed(t.rows, t.ctx, 'nope', true)).toBe(t.rows)
+    const gone = remove(t.rows, t.ctx, [idOf(t.rows, 'A')])
+    expect(setListed(gone, t.ctx, idOf(t.rows, 'A'), true)).toBe(gone)
+    const on = setListed(t.rows, t.ctx, idOf(t.rows, 'A'), true)
+    const copy = duplicate(on, t.ctx, [idOf(t.rows, 'A')])
+    expect(copy.rows[copy.newIds[0]!]!.listed).toBe(false)
+    expect(duplicate(t.rows, t.ctx, [idOf(t.rows, 'C')]).rows[idOf(t.rows, 'C')]!.listed).toBeNull()
   })
 })
 
@@ -195,10 +232,10 @@ describe('a pad folds back into a line', () => {
     expect(shape(scopePad(out, null)).startsWith('Work\n  W1\n  W2\n    W2a')).toBe(true)
     expect(changedRows(t.rows, out).map((r) => r.id)).toEqual([t.w])
   })
-  it('folds into a pad other than main, undoes a Make pad, and refuses a line, itself or a missing target', () => {
+  it('folds into a pad other than main and refuses a line, itself or a missing target', () => {
     const t = table()
     const b = idOf(t.rows, 'B')
-    const made = lineToPad(t.rows, t.ctx, b)!.rows
+    const made = { ...t.rows, [b]: { ...t.rows[b]!, pad: true } }
     const out = padToLine(made, t.ctx, b, { padId: t.w, subId: null })!
     expect(listPads(out).map((p) => p.text)).toEqual(['Work'])
     expect(shape(scopePad(out, t.w)).startsWith('B\n  B1\n  B2\nW1')).toBe(true)
@@ -322,9 +359,6 @@ describe('fixed pads', () => {
     expect(listPads(out)).toEqual([])
     expect(fixedPadOf(out, made.padId)).toBeNull()
     expect([...padCounts(out)]).toEqual([[null, 1]])
-    // A line cannot be made a pad of that name.
-    const line = insertAt(out, ctx, { parentId: null, afterId: null }, 'today')
-    expect(lineToPad(line.rows, ctx, line.newId)).toBeNull()
     // A row of that name that is no pad, or is under a line, is not one.
     expect(isLegacyPad({ ...out[made.padId]!, pad: false })).toBe(false)
     expect(isLegacyPad({ ...out[made.padId]!, parentId: idOf(out, 'A') })).toBe(false)
@@ -449,5 +483,24 @@ describe('fixed pads', () => {
     expect(order()).toEqual(['Two', 'One'])
     rows = movePad(rows, ctx, listPads(rows).find((p) => p.text === 'Two')!.id, 1)
     expect(order()).toEqual(['One', 'Two'])
+  })
+})
+
+describe('a sub-pad opens as a screen', () => {
+  it('scopes to what is under it, at any depth, and a row that is not listed scopes to nothing', () => {
+    const t = table()
+    const [w2, w2a] = [idOf(t.rows, 'W2'), idOf(t.rows, 'W2a')]
+    expect(isScreen(t.rows, t.rows[t.w])).toBe(true)
+    expect(isScreen(t.rows, t.rows[w2])).toBe(false)
+    expect(scopePad(t.rows, w2)).toEqual({})
+    let rows = setListed(t.rows, t.ctx, w2, true)
+    expect(isScreen(rows, rows[w2])).toBe(true)
+    expect(shape(scopePad(rows, w2))).toBe('W2a')
+    expect(scopePad(rows, w2)[w2a]!.parentId).toBeNull()
+    // In its pad it is still a line with its lines under it.
+    expect(shape(scopePad(rows, t.w))).toBe('W1\nW2\n  W2a')
+    rows = setListed(rows, t.ctx, w2a, true)
+    expect(shape(scopePad(rows, w2a))).toBe('')
+    expect(isScreen(rows, undefined)).toBe(false)
   })
 })

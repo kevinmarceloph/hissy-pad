@@ -19,6 +19,8 @@ const LINE_ICONS: Record<LineIconId, ReactNode> = {
   addBelow: <Icon d="M3 4.5h14M3 9h14M5 12v5M2.5 14.5h5M10.5 14.5h7" />,
   // The same plus and stroke, set in under the line: a new sub item.
   addChild: <Icon d="M3 5h14M9 9v5M6.5 11.5h5M13.5 11.5h3.5" />,
+  // A line coming in under the one that is there: an arrow from the right, set in.
+  pull: <Icon d="M3 5h14M17 12H7.5M10.5 9l-3 3 3 3" />,
   // Plain arrows, drawn like Move to top's: left and right (outdent, indent), down and up.
   dedent: <Icon d="M16 10H4.5M8.5 6l-4 4 4 4" />,
   indent: <Icon d="M4 10h11.5M11.5 6l4 4-4 4" />,

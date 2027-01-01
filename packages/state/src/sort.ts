@@ -5,7 +5,7 @@
 // given sub items before it goes. This file holds the queue, the targets and the commands;
 // the swipe itself is the app's.
 import { create } from 'zustand'
-import { nightKey, nightSlot,
+import { nightKey, nightSlot, padOver,
   buildIndex, childrenOf, createPad, insertAt, isLive, isPadNode, listPads, isPlace, isSubPad, moveNodes, moveToPlace, remove, scopePad, setDone, setText,
   type OpCtx, type PadId, type Place, type Rows,
   isLegacyName, isAway, boomerang, clearLater, compareSiblings, dayKey, dueLabel, isBlank, laterGroup, scopeLater, scopeEverything, groupPad, scopeSlot, dayPlace, daySection, parseDayKey, shelveTimed, SECTION_TITLE, between, unscopeSlot, unscopeLater, setSlot, daySlot, daysBetween, shiftSlot, slotHoursLabel, slotLabel, slotStartDay,
@@ -96,7 +96,7 @@ export function sortTarget(all: Rows, side: SortSide, choice: SortChoice = useSo
   if (choice === 'main') return { padId: null, subId: null, name: MAIN_PAD_NAME, exists: true, isDefault: false, act: 'pad' }
   if (choice !== null && isPadNode(all[choice])) return { padId: choice, subId: null, name: all[choice].text || 'Untitled pad', exists: true, isDefault: false, act: 'pad' }
   if (choice !== null && isSubPad(all, all[choice])) {
-    const place = { padId: all[choice]!.parentId, subId: choice }
+    const place = { padId: padOver(all, all[choice]), subId: choice }
     return { ...place, name: placeName(all, place), exists: true, isDefault: false, act: 'pad' }
   }
   const { day, start } = dayNow()

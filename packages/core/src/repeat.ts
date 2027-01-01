@@ -762,6 +762,10 @@ function comingIn(all: Rows, day: string, start: number): Map<string, NodeRow> {
   for (const t of templates) {
     const rule = parseRepeat(t.repeat)!
     if (rule.mode !== 'every' || day < rule.next || onOrAfter(rule, day) !== day) continue
+    // Nor on a day whose instance was made ahead (2027-01-01: one cancelled before its day
+    // still showed in that day's hours as coming): open, it is in its own hours; ended, the
+    // day has none.
+    if (all[derivedId(t.id, day)]) continue
     const put = (slot: string | null, line: NodeRow) => {
       for (const hour of slotHours(slot)) if (!out.has(hour)) out.set(hour, line)
     }
@@ -780,7 +784,11 @@ export function repeatNote(all: Rows, templateId: string, today: string, start: 
   const t = all[templateId]
   const rule = isTemplate(t) ? parseRepeat(t!.repeat) : null
   if (!rule) return ''
-  const day = rule.mode === 'every' ? rule.next : afterDay(all, t!, rule, start)
+  let day = rule.mode === 'every' ? rule.next : afterDay(all, t!, rule, start)
+  // One made ahead for that day and ended before it came (cancelled, crossed out, archived)
+  // is not the next: the one after it is, as spawnUpcoming has it.
+  const over = (d: string) => { const r = all[derivedId(t!.id, d)]; return !!r && d > today && (r.done || r.deletedAt !== null) }
+  for (let i = 0; day && i < AHEAD && over(day); i++) day = stepDay(rule, day)
   const hours = slotHoursLabel(rule.slot)
   if (!day) return hours ? `${repeatLabel(rule)}, at ${hours}` : repeatLabel(rule)
   const label = day <= today ? 'today' : dueLabel(day, today)

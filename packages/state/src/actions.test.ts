@@ -16,7 +16,7 @@ describe('line abilities', () => {
   const can = (...texts: string[]) => lineAbilities(rows, texts.map((t) => idOf(rows, t)))
 
   it('says what the targets allow', () => {
-    expect(can('A')).toEqual({ indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
+    expect(can('A')).toEqual({ listed: false, indent: false, dedent: false, up: false, down: true, children: false, folded: false, single: true, mixed: false, hour: false, pads: true, pin: true, pinned: false, child: true, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
     expect(can('B')).toMatchObject({ indent: true, up: true, down: true, children: true, dedent: false })
     expect(can('B1')).toMatchObject({ indent: false, dedent: true, up: false, down: true })
     expect(can('C')).toMatchObject({ indent: true, up: true, down: false })
@@ -25,7 +25,7 @@ describe('line abilities', () => {
     expect(can('B', 'B1').single).toBe(true)
     expect(can('A', 'B').single).toBe(false)
     expect(can('A', 'B', 'C')).toMatchObject({ indent: false, up: false, down: false }) // every sibling selected
-    expect(lineAbilities(rows, [])).toEqual({ indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
+    expect(lineAbilities(rows, [])).toEqual({ listed: false, indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: false, mixed: false, hour: false, pads: true, pin: false, pinned: false, child: false, paste: true, cancelled: false, archive: false, slotted: false, reminded: false, focused: false, invert: false })
   })
 
   it('a target that is not among the rows is passed over (a line just archived out of an open hour)', () => {
@@ -73,11 +73,11 @@ describe('the toolbar registry', () => {
     expect(LINE_KINDS.map((k) => k.kind)).toEqual(['plain', 'header', 'numbered', 'checkbox']) // no divider: retired, 2026-12-25
   })
 
-  it('the bar has one dropdown for Duplicate, Copy, Cut and Paste, where the first of them was, and Share after it', () => {
+  it('the bar has one dropdown for Duplicate, Copy, Cut, Paste and Share, where the first of them was', () => {
     pick('B')
     const items = barItems(lineAbilities(usePad.getState().rows, usePad.getState().selection))
     const said = items.map((it) => (it.menu ? `[${it.actions.map((a) => a.id).join(' ')}]` : it.action.id))
-    expect(said.slice(said.indexOf('fold'))).toEqual(['fold', 'focus', '[duplicate copy cut paste]', 'shareImage', 'delete'])
+    expect(said.slice(said.indexOf('fold'))).toEqual(['fold', 'focus', '[duplicate copy cut paste shareImage]', 'delete'])
     // Nothing that floats or is under More is on the bar, and no action is there twice.
     const ids = items.flatMap((it) => (it.menu ? it.actions : [it.action])).map((a) => a.id)
     expect(new Set(ids).size).toBe(ids.length)
@@ -243,8 +243,13 @@ describe('the toolbar registry', () => {
   it('Make pad says what it did, and is off for more than one line', () => {
     pick('B')
     expect(action('makePad').enabled!(lineAbilities(usePad.getState().rows, usePad.getState().selection))).toBe(true)
-    expect(action('makePad').run()).toBe('“B” is a pad now.')
-    expect(padList(usePad.getState().all).map((p) => p.name)).toEqual(['Today', 'Inbox', 'Later', 'B'])
+    expect(action('makePad').run()).toBe('“B” is a pad under Inbox now.')
+    expect(padList(usePad.getState().all).find((p) => p.fixed === 'Inbox')!.subs.map((s) => s.name)).toEqual(['B'])
+    // The line is still there and still picked: the button now reads Not a pad.
+    const can = lineAbilities(usePad.getState().rows, usePad.getState().selection)
+    expect(actionFace(action('makePad'), can).label).toBe('Not a pad')
+    expect(action('makePad').run()).toBe('“B” is not a pad any more.')
+    expect(padList(usePad.getState().all).find((p) => p.fixed === 'Inbox')!.subs).toEqual([])
     usePad.setState({ selection: [] })
     expect(action('makePad').run()).toBeUndefined()
   })

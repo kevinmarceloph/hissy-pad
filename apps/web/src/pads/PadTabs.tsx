@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactElement } from 'react'
-import { ALL_ITEMS, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padMoves, padSections, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
-import { PAD_TYPES, PAD_TYPE_NAME, PAD_TYPE_TITLE, padTypeOf, type PadType } from '@hissypad/core'
+import { ALL_ITEMS, subScreen, archiveShown, cmdSortBegin, everythingShown, openArchive, openEverything, cmdDeletePad, cmdMovePad, cmdNewPad, cmdPadToLine, cmdRenamePad, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padMoves, padSections, hiddenPadCount, setHiddenPadsShown, useHiddenPads, isPadItemOpen, openPad, openPadItem, openSubPad, padKey, tabList, padTopLines, placeList, usePad, type FixedTab, type PadItem } from '@hissypad/state'
+import { PAD_TYPES, PAD_TYPE_NAME, PAD_TYPE_TITLE, padTypeOf, type PadId, type PadType } from '@hissypad/core'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { CatMark } from '../pad/CatMark'
 import { LookFields } from './LookFields'
@@ -27,6 +27,16 @@ export type SidePads = { active: boolean; go: (open: () => void) => void }
 
 // `head` (no sidebar): the pad's own first row instead of the list. The way back to the
 // list, the pad's name, its menu (name, place, look, fold in, archive), then Sort.
+// Over a sub-pad on screen as itself: the way up, to the listed row over it or its pad.
+export function UpCrumb({ up }: { up: { id: PadId; name: string } }) {
+  return (
+    <>
+      <button type="button" className="crumb" aria-label={`Up to ${up.name}`} title={`Up to ${up.name}`} onClick={() => openPad(up.id)}>{up.name}</button>
+      <span className="crumb-sep" aria-hidden="true">›</span>
+    </>
+  )
+}
+
 export type PadHeadAsk = { onBack: () => void; onSort: () => void }
 
 export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } = {}) {
@@ -40,6 +50,9 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   // All Items stands there too.
   const inEverything = usePad(everythingShown)
   const isOpen = (p: PadItem) => !inArchive && !inEverything && isPadItemOpen(p, { padId, dayId, later })
+  // A sub-pad opens as a screen of its own (2026-12-31): it is then the open one, not its pad.
+  const subOpen = (id: string) => !inArchive && !inEverything && dayId === null && !later && padId === id
+  const sub = useMemo(() => (inArchive || inEverything || dayId !== null || later ? null : subScreen(all, padId)), [all, padId, dayId, later, inArchive, inEverything])
   // The day's key is in the list's count, so the list follows the day too.
   // The hidden pads are left out until the list's "Hidden pads" entry shows them.
   const hiddenShown = useHiddenPads((h) => h.shown)
@@ -207,7 +220,7 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
           {p.subs.length > 0 && (
             <div className={p.subs.some((sp) => sp.category) ? 'side-subs has-marks' : 'side-subs'}>
               {p.subs.map((sp) => (
-                <button key={sp.id} type="button" className="side-item is-sub" title={`${p.name}: ${sp.name}`} onClick={() => side.go(() => { openPad(p.id); openSubPad(sp.id) })}>
+                <button key={sp.id} type="button" className={side.active && subOpen(sp.id) ? 'side-item is-sub is-here' : 'side-item is-sub'} aria-current={side.active && subOpen(sp.id) ? 'page' : undefined} title={`Open ${p.name}: ${sp.name}`} onClick={() => side.go(() => openSubPad(sp.id))}>
                   <span className="glyph" aria-hidden="true"><CatMark id={sp.category} /></span>
                   <span className="name">{sp.name}</span>
                   {p.countShown && sp.count > 0 && <span className="n" aria-hidden="true">{sp.count}</span>}
@@ -257,7 +270,8 @@ export function PadTabs({ side, head }: { side?: SidePads; head?: PadHeadAsk } =
   const open = inArchive || inEverything ? null : pads.find(isOpen)
   return (
     <div className="pad-head">
-      <h2>{!inArchive && !inEverything && <CatMark id={open?.category ?? null} />}<span className="name">{inArchive ? 'Archive' : inEverything ? ALL_ITEMS : (open?.name ?? 'Pad')}</span></h2>
+      {sub && <UpCrumb up={sub.up} />}
+      <h2>{!inArchive && !inEverything && <CatMark id={sub ? sub.category : (open?.category ?? null)} />}<span className="name">{inArchive ? 'Archive' : inEverything ? ALL_ITEMS : sub ? sub.name : (open?.name ?? 'Pad')}</span></h2>
       {open && open.id !== null && !open.fixed && (
         <button type="button" className="tool edit" aria-label={`Rename, fold in or delete ${open.name}`} title="Rename, fold in or delete this pad" onClick={() => setSheet({ mode: 'edit', padId: open.id! })}>…</button>
       )}

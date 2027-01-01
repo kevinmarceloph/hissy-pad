@@ -6,7 +6,7 @@ import { copyText } from '../platform/clipboard'
 import { DonePanel } from '../panels/Lists'
 import { SearchPanel } from '../panels/Search'
 import { HoursSettingsDialog } from '../panels/Hours'
-import { clearLog, dumpLog, holdEditing, resumeEditing, useChatPlan, useThemeChoice } from '@hissypad/state'
+import { clearLog, dumpLog, setPullFinder, holdEditing, resumeEditing, useChatPlan, useThemeChoice } from '@hissypad/state'
 import { PadTabs } from '../pads/PadTabs'
 import { Account, SignInDialog, signOut } from './Account'
 import { ShortcutsDialog } from './Shortcuts'
@@ -34,7 +34,7 @@ import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideL
 // 'doing' is the Focus view (Kevin, 2026-12-23): the lines being done (panels/Doing.tsx).
 // 'blocks' is Timeblock (Kevin, 2026-12-28): the day as blocks of hours, each given to a pad.
 // 'diary' is the Diary (Kevin, 2026-12-29): free writing, a paragraph at a time (panels/Diary.tsx).
-export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'tree' | 'settings'
 
 // Sort was no mode from 2026-12-04, a screen of the open pad behind the button beside the
 // pads' (PadTabs; the column's title in the Mac app, DeskHead). Since 2026-12-31 it is both:
@@ -101,6 +101,8 @@ export function TopBar({ view, onView, onSort, sorting = false, onCreate, onArch
   // The hour Search was opened for, from that hour's search button in Hours: the line
   // picked is put in it. Null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
+  // The line Search was opened for, from the toolbar's Pull in: the line picked goes under it.
+  const [under, setUnder] = useState<string | null>(null)
   // The line being typed in is noted first: the dialog takes the focus, and Esc gives the
   // caret back where it was (SearchPanel's onDone).
   const openSearch = () => {
@@ -118,7 +120,13 @@ export function TopBar({ view, onView, onSort, sorting = false, onCreate, onArch
       holdEditing()
       searchDialog.current?.showModal()
     })
-    return () => setSlotFinder(null)
+    // The toolbar's Pull in: Search, opened to move the line found under that line.
+    setPullFinder((id) => {
+      setUnder(id)
+      holdEditing()
+      searchDialog.current?.showModal()
+    })
+    return () => { setSlotFinder(null); setPullFinder(null) }
   }, [])
   const [logText, setLogText] = useState('')
   const [hoursSettings, setHoursSettings] = useState(false)
@@ -270,7 +278,7 @@ export function TopBar({ view, onView, onSort, sorting = false, onCreate, onArch
       <SignInDialog dialog={signInDialog} />
       <ShortcutsDialog dialog={shortcutsDialog} />
       {hoursSettings && <HoursSettingsDialog onClose={() => setHoursSettings(false)} />}
-      <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} onDone={() => { setAssign(null); resumeEditing() }} />
+      <SearchPanel dialog={searchDialog} onOpen={() => onView(side && laterShown() ? usePad.getState().laterPart : todayScreenShown() ? 'today' : 'pad')} onArchived={onArchived} assign={assign} under={under} onDone={() => { setAssign(null); setUnder(null); resumeEditing() }} />
       {telegram && <TelegramDialog onClose={() => setTelegram(false)} />}
       {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
       {suggest && (chatPlan ? <ChatDialog where={suggest} onClose={() => setSuggest(null)} /> : <SuggestDialog where={suggest} onClose={() => setSuggest(null)} />)}

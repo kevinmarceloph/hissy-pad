@@ -5,7 +5,7 @@
 // event, app/TopBar.tsx), since the dialogs live there.
 import { useState, type ReactNode } from 'react'
 import { COLOR_THEMES, FONTS, SITE as SITE_URL, type SchemeChoice } from '@hissypad/core'
-import { cmdClearWelcome, cmdFullRefresh, logEnabled, setThemeChoice, suggestOpen, SYNC_PRICE, useChatPlan, telegramReady, usePad, useSuggest, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
+import { cmdClearWelcome, cmdFullRefresh, logEnabled, setThemeChoice, suggestOpen, syncRowSays, useChatPlan, useSyncPlan, telegramReady, usePad, useSuggest, useThemeChoice, useWelcome, welcomeLeft } from '@hissypad/state'
 import { showToast } from '../app/toast'
 import { syncEnabled } from '../app/Account'
 import { isMacApp } from '../platform/os'
@@ -21,7 +21,7 @@ const ask = (what: string) => window.dispatchEvent(new CustomEvent(MENU_EVENT, {
 // `onDeleted` and `onFresh` go to those screens (the Archive is a tab of the pads since
 // 2026-12-01, not a screen: what is here is Deleted, the lines Delete took); `onClose` goes back to where Settings was
 // opened from.
-export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => void; onFresh: () => void; onClose: () => void }) {
+export function Settings({ onTree, onDeleted, onFresh, onClose }: { onTree: () => void; onDeleted: () => void; onFresh: () => void; onClose: () => void }) {
   const theme = useThemeChoice()
   const here = isMacApp() ? 'this Mac' : 'this browser'
   const who = usePad((s) => s.session?.user.email ?? null)
@@ -50,6 +50,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
   // The day's own suggestions, while they have not been looked at.
   const suggested = useSuggest((s) => (s.fresh ? suggestOpen(s) : 0))
   const chatPlan = useChatPlan()
+  const plan = useSyncPlan((s) => s.status)
 
   const row = (label: string, says: string, onClick: () => void, disabled = false) => (
     <button type="button" className="settings-row" onClick={onClick} disabled={disabled} aria-label={label} title={says}>
@@ -75,6 +76,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
       {group('Look back', <>
         {row('Recently done', 'What was crossed out, newest first', () => ask('done'))}
         {row('Deleted', 'Lines you deleted: restore one from here', onDeleted)}
+        {row('Full tree', 'The Inbox and every pad as one outline, with everything under them', onTree)}
       </>)}
       {syncEnabled && signedIn && group('Sort it out', <>
         {chatPlan
@@ -146,7 +148,7 @@ export function Settings({ onDeleted, onFresh, onClose }: { onDeleted: () => voi
         {row('Export…', `Every pad as plain text, or everything ${here === 'this Mac' ? 'here' : 'this browser holds'} as JSON`, () => ask('export'))}
       </>)}
       {(syncEnabled || logEnabled()) && group('Account', <>
-        {syncEnabled && signedIn && PADDLE_KEYS && row('Sync…', `Your subscription: ${SYNC_PRICE} after 30 free days`, () => ask('sync'))}
+        {syncEnabled && signedIn && PADDLE_KEYS && row('Sync…', syncRowSays(plan), () => ask('sync'))}
         {syncEnabled && signedIn && row(refreshing ? 'Refreshing…' : 'Refresh from the server', `Reads your whole account again, for when ${here} and another device disagree. Nothing you typed is lost`, fullRefresh, refreshing)}
         {syncEnabled && signedIn && row('Connect an AI…', 'Let Claude or another AI app read your lines as context, and see the sites you connected', () => ask('connect'))}
         {syncEnabled && signedIn && telegramReady() && row('Telegram…', 'Ask a chat bot about your lines: link a Telegram chat to this account', () => ask('telegram'))}

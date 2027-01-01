@@ -2,9 +2,9 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, listSubPads, moveToPlace, unarchiveTo, isSubItem, setHome, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, lineToPad, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, lookKey, lookRow, lookOfRow, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, setListed, listSubPads, moveToPlace, unarchiveTo, raisePad, isSubItem, setHome, setNone, clearNone, homeNone, HOME_NONE, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, isSubPad, isScreen, lookKey, lookRow, lookOfRow, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
-import { apply, applyAll, archiveShown, everythingShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, revealRow, setOnEmptied, shownSlot, usePad } from './store'
+import { apply, applyAll, archiveShown, everythingShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
 import { log } from './log'
 import { padOf } from './lists'
@@ -14,7 +14,24 @@ export const MAIN_PAD_NAME = 'Inbox'
 
 export function padName(all: Rows, padId: PadId): string {
   if (padId === null) return MAIN_PAD_NAME
-  return all[padId]?.text || 'Untitled pad'
+  const r = all[padId]
+  // A sub-pad on screen as itself is named as the lists name it.
+  if (r && !r.pad && isSubPad(all, r)) return subName(r.text)
+  return r?.text || 'Untitled pad'
+}
+
+// A sub-pad that is on screen as itself (2026-12-31, the pads as one tree, step 3: any listed
+// row opens as its own screen): its name, its look, and the way up, the nearest listed row
+// over it or else its pad (the Inbox's id is null). null for a pad's own row and the Inbox.
+export interface SubScreen { id: string; name: string; category: string | null; up: { id: PadId; name: string } }
+export function subScreen(all: Rows, padId: PadId): SubScreen | null {
+  const r = padId === null ? undefined : all[padId]
+  if (!r || (r.pad && r.parentId === null) || !isSubPad(all, r)) return null
+  let over: PadId = null
+  for (let cur = r.parentId === null ? undefined : all[r.parentId], n = 0; cur && n < 256; cur = cur.parentId === null ? undefined : all[cur.parentId], n++) {
+    if (isScreen(all, cur)) { over = cur.id; break }
+  }
+  return { id: r.id, name: subName(r.text), category: hasLook(r) ? r.id : null, up: { id: over, name: padName(all, over) } }
 }
 
 // The pads in switcher order: the fixed three (Today, Inbox, Later; Inbox is the root level),
@@ -75,7 +92,7 @@ function makePadList(all: Rows): PadItem[] {
   const { day, start } = dayNow()
   const counts = padCounts(all, day)
   const index = buildIndex(all)
-  const subs = (id: PadId): SubPadItem[] => listSubPads(index, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true, day).length, category: hasLook(r) ? r.id : null }))
+  const subs = (id: PadId): SubPadItem[] => listSubPads(all, id).map((r) => ({ id: r.id, name: subName(r.text), count: padLines(index, r.id, true, day).length, category: hasLook(r) ? r.id : null }))
   const item = (id: PadId, name: string, fixed: FixedPad | null): PadItem => ({ id, name, count: counts.get(id) ?? 0, subs: subs(id), fixed, countShown: fixed !== null || id === null || all[id]?.countHidden !== true, category: id !== null && hasLook(all[id]) ? id : null, hidden: id !== null && all[id]?.hidden === true, type: id !== null && fixed === null ? padTypeOf(all[id]) : null })
   // Today is a view, not a pad: its id is null like the Inbox's, and `fixed` tells them
   // apart (open it with openToday). Its count is the day's own open lines, the ones with no
@@ -158,7 +175,10 @@ export function isFixedPad(all: Rows, padId: PadId): boolean {
 // "Pad → Sub-pad". `key` is one string for the place (a select's value, a stored choice):
 // 'main', a pad's id, or a sub-pad's row id.
 export const PLACE_ARROW = '→'
-export interface PlaceItem extends Place { key: string; label: string; count: number; category: string | null }
+// (`none`: Move to…'s "No pad", which is no place: the lines stay where they are and are of no pad.)
+export interface PlaceItem extends Place { key: string; label: string; count: number; category: string | null; none?: boolean }
+export const NO_PAD = 'No pad'
+const NONE_ITEM: PlaceItem = { padId: null, subId: null, key: 'none', label: NO_PAD, count: 0, category: null, none: true }
 
 export function placeKey(place: Place): string {
   return place.subId ?? place.padId ?? 'main'
@@ -180,13 +200,12 @@ export function placeList(all: Rows): PlaceItem[] {
   ])
 }
 
-// Jump to a sub-pad: open its pad if another one is shown, then scroll to its header.
+// Open a sub-pad as a screen of its own: its lines are what is under it (2026-12-31; until
+// then its pad was opened and scrolled to it). False for a row that is no sub-pad.
 export function openSubPad(subId: string): boolean {
   const place = placeOf(usePad.getState().all, subId)
   if (!place || place.subId === null) return false
-  if (usePad.getState().padId !== place.padId) openPad(place.padId)
-  revealRow(subId)
-  return true
+  return openPad(subId)
 }
 
 // How many top-level lines a pad holds, crossed-out ones included and blank ones not: what
@@ -262,19 +281,6 @@ export function cmdSetPadCount(padId: string, shown: boolean) {
   applyAll((all, ctx) => setCountHidden(all, ctx, padId, !shown), { label: 'cmdSetPadCount' })
 }
 
-// The category of the pad a line is in, or null. A line carrying that same category does not
-// show its icon there: in a category's own pad, the bullet's color says it (Kevin, 2026-11-27).
-// Only in the pad as itself: where pads mix (Today, an open hour, Later, the Archive) every
-// line of a pad or a sub-pad says it with its icon (Kevin, 2026-12-10; since the pads became
-// the categories on 2026-12-09 a line's category was always its pad's, so none showed).
-export function usePadCategoryOf(id: string): string | null {
-  return usePad((s) => {
-    if (shownSlot(s) !== null || laterShown(s) || archiveShown(s)) return null
-    const pad = padOf(s.all, id)
-    return pad ? lookKey(s.all, pad) : null
-  })
-}
-
 // A pad's or a sub-pad's own icon and color (the pad is the category, Kevin, 2026-12-09):
 // what its lines are drawn with wherever pads mix. '' or null takes one away.
 export function cmdSetLook(id: string, look: { icon?: string | null; color?: string | null }) {
@@ -327,12 +333,15 @@ export function cmdMoveToPad(padId: PadId): number {
 export function moveList(s: Pick<ReturnType<typeof usePad.getState>, 'all' | 'padId' | 'slotId' | 'zoomId' | 'dayId' | 'partId' | 'archive'> & { later?: boolean } = usePad.getState(), homed: boolean = targetsHomed()): PlaceItem[] {
   // (The focused lines too: they are of any pad, and the one that is open is not on screen.)
   const any = homed || shownSlot(s) !== null || s.archive || (s.later ?? usePad.getState().later) || usePad.getState().everything || (s.zoomId !== null && focusShown())
-  return placeList(s.all).filter((p) => any || p.subId !== null || p.padId !== s.padId)
+  const places = placeList(s.all).filter((p) => any || p.subId !== null || p.padId !== s.padId)
+  // No pad is the list's first choice (Kevin, 2027-01-01), but in the Archive, where a move
+  // is the way out.
+  return s.archive ? places : [NONE_ITEM, ...places]
 }
 
 // Whether a target is a sub item with a pad of its own: what `moveList` asks.
 export function targetsHomed(s: Pick<ReturnType<typeof usePad.getState>, 'all'> = usePad.getState()): boolean {
-  return targets().some((id) => homePlace(s.all, s.all[id]) !== null)
+  return targets().some((id) => homePlace(s.all, s.all[id]) !== null || homeNone(s.all, s.all[id]))
 }
 
 // The pad a sub item was given, in words, where no icon says it: a pad with no look, or the
@@ -348,6 +357,14 @@ export function homeSaid(s: Pick<ReturnType<typeof usePad.getState>, 'all'>, id:
 // they are of (a pad's or a sub-pad's look, a sub item's own pad included), by its name with
 // `category` for its icon; a pad with no look or the Inbox by its name, with no category (the
 // button draws the Inbox's icon); and `mixed`, "(mixed)", when the lines are not all of one.
+// Whether a line is of no pad: it says so, or a line over it does (and nothing between gives a pad).
+function noPad(all: Rows, id: string): boolean {
+  for (let cur = all[id], n = 0; cur && n < 64; cur = cur.parentId === null ? undefined : all[cur.parentId], n++) {
+    if (homeNone(all, cur)) return true
+    if (cur.home || cur.pad || isSubPad(all, cur)) return false
+  }
+  return false
+}
 export interface MoveFace { label: string; category: string | null; mixed: boolean }
 export const MOVE_MIXED = '(mixed)'
 export function moveFace(all: Rows, ids: readonly string[]): MoveFace {
@@ -357,7 +374,7 @@ export function moveFace(all: Rows, ids: readonly string[]): MoveFace {
     if (!r) continue
     const look = lookRow(all, id)
     const padId = look ? null : (homePlace(all, r) ?? { padId: padOf(all, id) }).padId
-    const at = look ? { key: look.id, label: lookOfRow(look).label || 'Untitled pad', category: look.id, mixed: false } : { key: `pad:${padId ?? ''}`, label: padName(all, padId), category: null, mixed: false }
+    const at = !look && noPad(all, id) ? { key: 'none', label: NO_PAD, category: null, mixed: false } : look ? { key: look.id, label: lookOfRow(look).label || 'Untitled pad', category: look.id, mixed: false } : { key: `pad:${padId ?? ''}`, label: padName(all, padId), category: null, mixed: false }
     if (face && face.key !== at.key) return { label: MOVE_MIXED, category: null, mixed: true }
     face = at
   }
@@ -370,6 +387,7 @@ let stayed = false
 // What a toolbar says after a move of `n` lines (cmdMoveTo's answer) to the place named.
 export function moveSaid(n: number, label: string): string {
   const lines = `${n} ${n === 1 ? 'line' : 'lines'}`
+  if (label === NO_PAD) return `${lines} now of no pad, where ${n === 1 ? 'it was' : 'they were'}.`
   return stayed ? `${lines} now of “${label}”, still under ${n === 1 ? 'its' : 'their'} line.` : `Moved ${lines} to “${label}”.`
 }
 
@@ -379,7 +397,8 @@ export function moveSaid(n: number, label: string): string {
 // top of the place before, out from under its line): it stays where it is and is given the
 // place as its own pad, with what is under it (core's setHome). To take a sub item out to a
 // pad, it is brought to the top level first.
-export function cmdMoveTo(place: Place): number {
+export function cmdMoveTo(place: Place & { none?: boolean }): number {
+  if (place.none) return cmdNoPad()
   const { padId: current, all, rows } = usePad.getState()
   // In an open hour, a day or a category's view the lines come from any pad, the open one included.
   // In the Archive a move is the way out: the lines come back alive, at the top of the place.
@@ -389,9 +408,11 @@ export function cmdMoveTo(place: Place): number {
   const picked = topmost(index, targets()).filter((id) => place.subId === null || (id !== place.subId && rows[id]?.parentId !== place.subId))
   const subs = archived ? [] : picked.filter((id) => isSubItem(all, all[id]))
   // (The pad shown is no place to move one of its own lines to.)
-  const here = shownSlot() === null && !archived && !laterShown() && !everythingShown() && !focusShown() && place.subId === null && place.padId === current
+  const here = shownSlot() === null && !archived && !laterShown() && !everythingShown() && !focusShown() && ((place.subId === null && place.padId === current) || (current !== null && place.subId === current))
   const tops = here ? [] : picked.filter((id) => !subs.includes(id))
-  const ids = [...tops, ...subs]
+  // A line of no pad that is given its own pad back: it does not move, it only stops saying none.
+  const back = here ? picked.filter((id) => !subs.includes(id) && all[id]?.home === HOME_NONE) : []
+  const ids = [...tops, ...subs, ...back]
   if (ids.length === 0) return 0
   // In a pad as itself the move waits for the focus to leave: the lines stay under the hand,
   // drawn where they were with a chip that says where they went (the store's `holds`).
@@ -404,10 +425,10 @@ export function cmdMoveTo(place: Place): number {
   // archived (2026-12-21: the op refused a line that is not alive, and the phone's app closed).
   const kept = shownSlot() !== null
   const before = usePad.getState().all
-  const after = applyAll((table, ctx) => (archived ? unarchiveTo(table, ctx, ids, place) : setHome(moveToPlace(table, ctx, tops, place, kept), ctx, subs, place, kept)), { label: 'cmdMoveTo', hold: waits && tops.length > 0 })
+  const after = applyAll((table, ctx) => (archived ? unarchiveTo(table, ctx, ids, place) : setHome(clearNone(moveToPlace(table, ctx, tops, place, kept), ctx, [...tops, ...back]), ctx, subs, place, kept)), { label: 'cmdMoveTo', hold: waits && tops.length > 0 })
   // How many it was: the lines that moved, and the sub items whose pad changed.
   const done = ids.filter((id) => after[id] !== before[id])
-  stayed = done.length > 0 && done.every((id) => subs.includes(id))
+  stayed = done.length > 0 && done.every((id) => subs.includes(id) || back.includes(id))
   const n = countOf(done.flatMap((id) => [id, ...descendantIds(index, id)]), rows)
   if (!waits) usePad.setState({ selection: [], anchorId: null, focusId: null })
   // The menu took the focus: the caret goes back in the line that was being typed in.
@@ -418,9 +439,22 @@ export function cmdMoveTo(place: Place): number {
   return n
 }
 
+// Move to…'s "No pad" (Kevin, 2027-01-01): the targets stay where they are and are of no pad,
+// each with what is under it (core's setNone). Returns how many lines changed.
+export function cmdNoPad(): number {
+  const { rows } = usePad.getState()
+  if (archiveShown()) return 0
+  const ids = topmost(buildIndex(rows), targets())
+  const before = usePad.getState().all
+  const after = applyAll((table, ctx) => setNone(table, ctx, ids, shownSlot() !== null), { label: 'cmdNoPad' })
+  const done = ids.filter((id) => after[id] !== before[id])
+  stayed = done.length > 0
+  return done.length
+}
+
 // Move to… for one line named by its id, whatever is selected: the round button over a card
 // (the current item of an open hour). The same move as the toolbar's.
-export function cmdMoveLineTo(id: string, place: Place): number {
+export function cmdMoveLineTo(id: string, place: Place & { none?: boolean }): number {
   if (!usePad.getState().rows[id]) return 0
   stopEditing()
   select([id], id)
@@ -436,24 +470,59 @@ export function padCandidate(): string | null {
   return tops.length === 1 ? tops[0]! : null
 }
 
-// Turn that line into a pad: its text names the pad and its sub items become the pad's
-// lines. The pad shown stays open. Returns the new pad's id and name, or null.
-export function cmdLineToPad(): { padId: string; name: string } | null {
+// Make that line a pad where it is (Kevin, 2026-12-31: listing is a flag and moves nothing;
+// until then the line was moved to the root and made a pad's row): it is listed under the pad
+// it is in, the Inbox for a line there, as a sub-pad, and stays the line it was. Returns the
+// row's id, its name and the name of the pad it is listed under, or null.
+export function cmdLineToPad(): { padId: string; name: string; under: string } | null {
   const id = padCandidate()
   if (!id) return null
-  stopEditing()
-  let name = ''
+  let done = false
   applyAll((all, ctx) => {
-    const res = lineToPad(all, ctx, id)
+    const rows = setListed(all, ctx, id, true)
+    done = rows !== all
+    return rows
+  }, { label: 'cmdLineToPad' })
+  if (!done) return null
+  const all = usePad.getState().all
+  log('pad:fromLine', { id: id.slice(0, 8) })
+  return { padId: id, name: subName(all[id]!.text), under: padName(all, placeOf(all, id)?.padId ?? null) }
+}
+
+// A sub-pad made a pad of its own at the top level (Kevin, 2027-01-01): the line leaves the
+// pad it is in, with what is under it, and is listed among the Projects. Returns its name.
+export function cmdRaisePad(): string | null {
+  const id = padCandidate()
+  if (!id) return null
+  let name: string | null = null
+  applyAll((all, ctx) => {
+    const res = raisePad(all, ctx, id)
     if (!res) return all
     name = res.name
     return res.rows
-  }, { label: 'cmdLineToPad' })
-  if (!name) return null
-  usePad.setState({ selection: [], anchorId: null, focusId: null })
-  ensureLine()
-  log('pad:fromLine', { id: id.slice(0, 8), name })
-  return { padId: id, name }
+  }, { label: 'cmdRaisePad' })
+  if (name !== null) {
+    usePad.setState({ selection: [], anchorId: null, focusId: null })
+    ensureLine()
+    log('pad:raise', { id: id.slice(0, 8) })
+  }
+  return name
+}
+
+// The opposite, for a sub-pad: the line is taken off the lists of pads and stays where it
+// is, with what is under it. A header from before, which was a sub-pad for being a header,
+// is a plain header after. Returns its name, or null when the line is no sub-pad.
+export function cmdUnlist(): string | null {
+  const id = padCandidate()
+  if (!id) return null
+  let name: string | null = null
+  applyAll((all, ctx) => {
+    const rows = setListed(all, ctx, id, false)
+    if (rows !== all) name = subName(all[id]!.text)
+    return rows
+  }, { label: 'cmdUnlist' })
+  if (name !== null) log('pad:unlist', { id: id.slice(0, 8) })
+  return name
 }
 
 // The opposite of Make pad: fold a pad into another place (a pad or a sub-pad) as a line at

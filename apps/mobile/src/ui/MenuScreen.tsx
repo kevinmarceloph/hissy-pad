@@ -24,6 +24,7 @@ export interface MenuActions {
   onGo(item: NavItem): void
   onDone(): void
   onDeleted(): void
+  onTree(): void
   onSettings(): void
   onLog?: (() => void) | undefined // only where the debug log is on
   onTelegram?: (() => void) | undefined // only when signed in and the bot is made
@@ -157,6 +158,7 @@ export function MenuScreen({ theme, actions }: { theme: Theme; actions: MenuActi
         {welcome > 0 && row('Clear the welcome', 'Removes the sample lines you have not changed', () => void cmdClearWelcome())}
         {row('Hours settings', 'When a day starts, and the chimes', actions.onSettings)}
         {/* What Delete took: in no pad, not in the Archive, not in Search. Restored from here. */}
+        {row('Full tree', 'The Inbox and every pad as one outline', actions.onTree)}
         {row('Deleted', 'Lines you deleted: restore one from here', actions.onDeleted, !actions.onLog)}
         {actions.onLog && row('Debug log', 'Every op, selection and sync step', actions.onLog, true)}
       </>)}

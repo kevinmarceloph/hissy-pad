@@ -10,17 +10,18 @@
 // Hour… and Later… have a second half while a target has what they give (`clear`): the button
 // is then two in one, its icon, which opens the picker as ever, and a × that takes the
 // schedule or the reminder off (Kevin, 2026-12-11).
-import { buildIndex, childrenOf, FOREVER, isBoomeranged, isTemplate, topmost, type NodeKind, type Rows } from '@hissypad/core'
+import { buildIndex, childrenOf, FOREVER, isBoomeranged, isSubPad, isTemplate, topmost, type NodeKind, type Rows } from '@hissypad/core'
 import {
   cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCopyLink, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdInvertOrder, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
-import { cmdLineToPad } from './pads'
+import { cmdLineToPad, cmdRaisePad, cmdUnlist } from './pads'
 import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
 import { clearSelection, stopEditing, targets } from './selection'
 import { archiveShown, everythingShown, focusShown, usePad } from './store'
 import { cmdToggleFocus } from './focus'
 import { cmdClearLater, cmdPickBoomerang } from './boomerang'
 import { cmdShareImage } from './shareImage'
+import { cmdPullBegin } from './pull'
 
 // What the current targets allow, so an impossible action reads as disabled instead of
 // silently doing nothing.
@@ -45,6 +46,7 @@ export interface LineAbilities {
   reminded: boolean // some target has a reminder, so it is in Later (a template is out for good, which is no reminder)
   focused: boolean  // the rows are the focused lines' (so Focus reads Leave focus)
   invert: boolean   // two targets or more share a level and a side of the pins: there is an order to invert
+  listed: boolean   // the one target is a sub-pad: a line that is listed with the pads (so Make pad reads Not a pad)
 }
 
 // `hour`: the rows are an open hour's lines. The hour keeps its own order (core's
@@ -60,7 +62,7 @@ export function lineAbilities(
   const tops = topmost(index, ids).filter((id) => rows[id] !== undefined)
   const set = new Set(tops)
   const pads = !hour && !zoomed && !archive && !everythingShown()
-  const can: LineAbilities = { indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused, invert: false }
+  const can: LineAbilities = { listed: false, indent: false, dedent: false, up: false, down: false, children: false, folded: false, single: tops.length === 1, mixed: false, hour, pads, pin: false, pinned: false, child: false, paste, cancelled: false, archive, slotted: false, reminded: false, focused, invert: false }
   let open = false
   let unpinned = false
   const levels = new Set<string>()
@@ -90,6 +92,9 @@ export function lineAbilities(
   can.pinned = can.pin && !unpinned
   const doable = ids.filter((id) => rows[id] && !rows[id]!.pad)
   can.cancelled = doable.length > 0 && doable.every((id) => rows[id]!.cancelled)
+  // From the whole table: a view lifts its lines to the top level.
+  const all = usePad.getState().all
+  can.listed = tops.length === 1 && isSubPad(all, all[tops[0]!])
   can.slotted = ids.some((id) => !!rows[id]?.slot && !isTemplate(rows[id]))
   can.reminded = ids.some((id) => isBoomeranged(rows[id]) && rows[id]!.due !== FOREVER)
   // The Archive keeps the order things were archived in: nothing moves there.
@@ -97,11 +102,11 @@ export function lineAbilities(
   return can
 }
 
-export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'share' | 'pad' | 'remove'
+export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'pad' | 'remove'
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'pull' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
 
 export interface LineAction {
   id: string
@@ -206,6 +211,12 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'addAbove', key: 'O', group: 'add', label: '+ above', name: 'Add a line above', hint: 'New line above', icon: 'addAbove', run: cmdAddAbove },
   { id: 'addBelow', key: 'o', group: 'add', label: '+ below', name: 'Add a line below', hint: 'New line below', icon: 'addBelow', run: cmdAddBelow },
   { id: 'addChild', group: 'add', label: '+ child', name: 'Add a sub item', hint: 'New sub item, under its last one', icon: 'addChild', enabled: (c) => c.child, run: cmdAddChild },
+  // A line that exists, found with Search and moved under this one, after its last sub item
+  // (pull.ts; Kevin, 2027-01-01). For one line, and not in the Archive, where nothing moves.
+  {
+    id: 'pull', key: 'p', group: 'add', label: 'Pull in…', name: 'Pull a line in as a sub item', hint: 'Pull in: find a line in any pad and move it under this one, as its last sub item', icon: 'pull',
+    offered: (c) => !c.archive, enabled: (c) => c.single, run: () => void cmdPullBegin(), runOn: (ids) => void cmdPullBegin(ids),
+  },
   {
     id: 'fold', group: 'tree', label: 'Fold', name: 'Fold', hint: 'Fold: hide its sub items', icon: 'fold', keys: '⌘.', enabled: (c) => c.children, run: cmdToggleCollapsed,
     flip: { when: (c) => c.folded, label: 'Unfold', name: 'Unfold', hint: 'Unfold: show its sub items', icon: 'unfold' },
@@ -230,8 +241,10 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: () => cmdCutSelection(), runOn: (ids) => cmdCutSelection(ids) },
   { id: 'copyLink', group: 'clip', label: 'Copy link', name: 'Copy link', keys: '⌘⇧C', hint: 'Copy a link to this line: it opens the line wherever it is by then', more: true, enabled: (c) => c.single, run: () => (cmdCopyLink() ? 'Link copied.' : undefined) },
   { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below'), runOn: (ids) => paste('below', ids) },
-  // The lines as a picture, with HissyPad's name under them, to the share sheet (shareImage.ts).
-  { id: 'shareImage', key: 's', group: 'share', label: 'Share', name: 'Share as an image', hint: 'Share as an image: a picture of the lines, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
+  // The lines as text or as a picture with HissyPad's name under them, to send on: the share
+  // screen asks which (shareImage.ts). Last of the Copy… dropdown since 2027-01-01 (Kevin; a
+  // button of its own on the bar before). The id stays: the Mac's menu names it.
+  { id: 'shareImage', key: 's', group: 'clip', label: 'Share…', name: 'Share', hint: 'Share: the lines as text or as a picture, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
   {
     id: 'slot', key: 'h', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot,
     clear: { when: (c) => c.slotted, name: 'Clear the schedule', hint: 'Not scheduled: take its day and hour off', run: () => cmdClearSchedule() },
@@ -253,13 +266,31 @@ export const LINE_ACTIONS: readonly LineAction[] = [
     },
   },
   {
-    id: 'makePad', group: 'pad', label: 'Make pad', name: 'Make pad', hint: 'Make this line a pad: its text is the name, its sub items the lines', more: true,
+    // The line is listed where it is, as a sub-pad of the pad it is in (2026-12-31; moved to
+    // the root as a pad of its own before). A sub-pad reads Not a pad, which
+    // takes it off the lists and leaves the line. The id stays: the Mac's menu names it.
+    id: 'makePad', group: 'pad', label: 'Make pad', name: 'Make pad', hint: 'Make this line a pad where it is: it is listed with the pads and lines can be moved to it', more: true,
+    flip: { when: (c) => c.listed, label: 'Not a pad', name: 'Not a pad', hint: 'Not a pad: off the list of pads, the line and what is under it stay' },
     // Not in an hour: a pad is not a line, so it would drop out of the hour it was made in.
     offered: (c) => !c.hour && !c.archive,
     enabled: (c) => c.single,
     run: () => {
+      if (lineAbilities(usePad.getState().rows, targets()).listed) {
+        const name = cmdUnlist()
+        return name !== null ? `“${name}” is not a pad any more.` : undefined
+      }
       const res = cmdLineToPad()
-      return res ? `“${res.name}” is a pad now.` : undefined
+      return res ? `“${res.name}” is a pad under ${res.under} now.` : undefined
+    },
+  },
+  {
+    // A sub-pad taken out to the top level as a pad of its own (Kevin, 2027-01-01).
+    id: 'topPad', group: 'pad', label: 'Make top-level pad', name: 'Make top-level pad', hint: 'Make this sub-pad a pad of its own at the top level, with what is under it', more: true,
+    offered: (c) => c.listed && !c.hour && !c.archive,
+    enabled: (c) => c.single,
+    run: () => {
+      const name = cmdRaisePad()
+      return name !== null ? `“${name}” is a pad of its own now.` : undefined
     },
   },
   // Out of the pads, into the Archive: still found by Search, still editable there. Not in
@@ -289,7 +320,8 @@ export function lineActions(can: LineAbilities): readonly LineAction[] {
 }
 
 // The groups whose buttons are one dropdown on the bar (Kevin, 2026-12-15: Duplicate, Copy,
-// Cut and Paste, each a button of its own before). Their keys work as ever.
+// Cut and Paste, each a button of its own before; Share is its last line since 2027-01-01).
+// Their keys work as ever.
 export interface ActionMenu {
   group: LineActionGroup
   label: string
@@ -298,7 +330,7 @@ export interface ActionMenu {
   icon: LineIcon
 }
 export const ACTION_MENUS: readonly ActionMenu[] = [
-  { group: 'clip', label: 'Copy…', name: 'Copy, cut and paste', hint: 'Duplicate, Copy, Cut, Paste', icon: 'copy' },
+  { group: 'clip', label: 'Copy…', name: 'Copy, cut and paste', hint: 'Duplicate, Copy, Cut, Paste, Share', icon: 'copy' },
 ]
 
 // What is on the bar itself for these targets, in order: a button for each action that

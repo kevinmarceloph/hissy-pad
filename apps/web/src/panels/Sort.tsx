@@ -266,6 +266,9 @@ export function Sort({ onClose, paused = false }: { onClose: () => void; paused?
     if (e.button !== 0) return
     const t = e.target as HTMLElement
     if (t.closest('button, select')) return
+    // The sub items are a list to read, type in and scroll: a press there is never a swipe
+    // (Kevin, 2027-01-01: a long list could not be scrolled, every drag dealt the card).
+    if (t.closest('.create-subs')) return
     // A press inside the field being typed in is text selection, not a swipe.
     const inFocusedField = !!t.closest('textarea, input') && document.activeElement === t
     swiped.current = false

@@ -182,3 +182,45 @@ test("Sort steps into a card's sub items and comes back up to the card", async (
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   expect(await padLines(page, 'Inbox')).toBe(['call the dentist', 'plan the trip', '  ~book flights', '  find a cat sitter', 'water the plants'].join('\n'))
 })
+
+// Kevin, 2027-01-01: "typing a long list of sub-items goes under the toolbar and thus not
+// visible, and I can't scroll because it gets counted as a card swipe".
+test("a card's long list of sub items is typed over the toolbar and dragged without dealing the card", async ({ page }, info) => {
+  const touch = info.project.name !== 'desktop'
+  await typeOutline(page, ['plan the trip', 'water the plants'])
+  await page.getByRole('button', { name: 'Sort', exact: true }).click()
+  const text = page.getByRole('textbox', { name: 'Line text' })
+  await expect(text).toHaveText('plan the trip')
+  await page.locator('.sort-card').getByRole('button', { name: /sub item/i }).first().click()
+  for (let i = 0; i < 40; i++) { await page.keyboard.type(`thing ${i}`); await page.keyboard.press('Enter') }
+  await page.keyboard.type('the last one')
+  // The line being typed is over the toolbar, not behind it.
+  await expect.poll(() => page.evaluate(() => {
+    const line = document.activeElement!.getBoundingClientRect()
+    const bar = document.querySelector('.selwrap')!.getBoundingClientRect()
+    return line.bottom <= bar.top && line.top >= 0
+  })).toBe(true)
+  // A drag that starts on the sub items leaves the card where it is.
+  const box = (await page.locator('.create-subs').boundingBox())!
+  const sx = box.x + box.width / 2
+  const sy = Math.max(box.y + 30, 200)
+  const before = await page.evaluate(() => window.scrollY)
+  if (touch) {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: sx, y: sy }] })
+    for (let i = 1; i <= 10; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sx, y: sy + i * 20 }] })
+      await page.waitForTimeout(20)
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    // The finger scrolled the page.
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(before)
+  } else {
+    await page.mouse.move(sx, sy)
+    await page.mouse.down()
+    for (let i = 1; i <= 10; i++) await page.mouse.move(sx + i * 25, sy)
+    await page.mouse.up()
+  }
+  await expect(page.locator('.sort-card:not(.is-ghost) .sort-text')).toHaveText('plan the trip')
+  await expect(page.locator('.sort-count')).toContainText('1 of 2')
+})

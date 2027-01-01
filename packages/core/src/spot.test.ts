@@ -28,6 +28,7 @@ describe('a place as an address', () => {
     ['#focus/abc', { to: 'focus', ids: ['abc'] }],
     ['#focus/abc,0b0c9a52-3f1e-4c62-9c57-0d2f4a1f6a11', { to: 'focus', ids: ['abc', '0b0c9a52-3f1e-4c62-9c57-0d2f4a1f6a11'] }],
     ['#deleted', { to: 'deleted' }],
+    ['#tree', { to: 'tree' }],
     ['#settings', { to: 'settings' }],
   ]
 

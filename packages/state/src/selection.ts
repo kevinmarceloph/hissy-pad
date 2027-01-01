@@ -25,6 +25,15 @@ let caretReader: (() => number | null) | null = null
 export function setCaretReader(read: (() => number | null) | null) {
   caretReader = read
 }
+// Where the caret is in a line, when it is the one being typed in, nothing is selected and
+// the caret is between two of its words' characters: where a toolbar's new line splits it.
+export function caretWithin(id: string): number | null {
+  const s = get()
+  if (s.editing?.id !== id || s.selection.length > 0) return null
+  const at = caretReader?.() ?? null
+  const len = s.rows[id]?.text.length ?? 0
+  return at !== null && at > 0 && at < len ? at : null
+}
 export function holdEditing() {
   // With no line being typed in, the last note stays: the press that led here (the sidebar's
   // +) may have ended the edit a moment before, and noted it as it did.

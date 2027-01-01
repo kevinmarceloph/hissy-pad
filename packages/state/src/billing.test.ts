@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canManage, canSubscribe, canUpgrade, CHAT_PRICE, checkoutOrder, paddleKeys, paddleSandbox, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowShown, syncSaid, syncStatus } from './billing'
+import { canManage, canSubscribe, canUpgrade, CHAT_PRICE, checkoutOrder, paddleKeys, paddleSandbox, priceFor, sellsYearly, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowSays, syncRowShown, syncSaid, syncStatus } from './billing'
 
 const NOW = Date.parse('2026-12-14T00:00:00Z')
 const rpc = (answer: { data: unknown; error: unknown }) => ({ rpc: async () => answer }) as never
@@ -21,7 +21,7 @@ describe('Settings > Sync', () => {
     expect(syncSaid(readSyncStatus({ state: 'free' }))).toContain('free for now')
     expect(syncSaid(readSyncStatus({ state: 'trial', until: '2026-12-20T00:00:00Z' }), NOW)).toContain('6 days left')
     expect(syncSaid(readSyncStatus({ state: 'trial', until: '2026-12-14T12:00:00Z' }), NOW)).toContain('1 day left')
-    expect(syncSaid(readSyncStatus({ state: 'active', until: '2027-01-14T00:00:00Z' }), NOW)).toMatch(/^Subscribed, \$6\.99 a month\. Renews on /)
+    expect(syncSaid(readSyncStatus({ state: 'active', until: '2027-01-14T00:00:00Z' }), NOW)).toMatch(/^Subscribed\. Renews on /)
     expect(syncSaid(readSyncStatus({ state: 'active', until: '2027-01-14T00:00:00Z', ends: '2027-01-14T00:00:00Z' }), NOW)).toContain('sync stops on')
     expect(syncSaid(readSyncStatus({ state: 'active', late: true }), NOW)).toContain('did not go through')
     expect(syncSaid(readSyncStatus({ state: 'lapsed' }), NOW)).toContain('stay on this device')
@@ -52,6 +52,14 @@ describe('Settings > Sync', () => {
     expect(syncBrief(readSyncStatus({ state: 'active', late: true }), NOW)).toContain('did not go through')
     expect(syncBrief(readSyncStatus({ state: 'active', ends: '2027-01-14T00:00:00Z' }), NOW)).toMatch(/^Cancelled: stops on /)
     expect(syncBrief(readSyncStatus({ state: 'lapsed' }), NOW)).toContain('Paused')
+    expect(syncBrief(readSyncStatus({ state: 'active', chat: true }), NOW)).toBe('Subscribed with Claude')
+    // The web's row says the price only to an account that has not subscribed.
+    expect(syncRowSays(null, NOW)).toContain('$6.99 a month after 30 free days')
+    expect(syncRowSays(readSyncStatus({ state: 'free', chat: true }), NOW)).toContain('$6.99 a month')
+    expect(syncRowSays(readSyncStatus({ state: 'trial', until: '2026-12-20T00:00:00Z' }), NOW)).toBe('Free for 6 more days, then $6.99 a month')
+    expect(syncRowSays(readSyncStatus({ state: 'active', chat: true }), NOW)).toBe('Subscribed with Claude')
+    expect(syncRowSays(readSyncStatus({ state: 'active' }), NOW)).toBe('Subscribed')
+    expect(syncRowSays(readSyncStatus({ state: 'lapsed' }), NOW)).not.toMatch(/\$/)
   })
 
   it('offers the checkout to an account with nothing live, and the portal to one that has', () => {
@@ -106,8 +114,29 @@ describe('Settings > Sync', () => {
     expect(canUpgrade({ ...active, ends: '2027-01-01T00:00:00Z' }, both)).toBe(false)
     expect(canUpgrade({ ...active, late: true }, both)).toBe(false)
     expect(canUpgrade({ ...active, state: 'trial' }, both)).toBe(false)
-    expect(syncSaid({ ...active, chat: true }, NOW)).toBe(`Subscribed with Claude, ${CHAT_PRICE}.`)
-    expect(syncSaid(active, NOW)).toBe('Subscribed, $6.99 a month.')
+    // No price: a subscription is paid by the month or by the year, and Paddle's portal says which.
+    expect(syncSaid({ ...active, chat: true }, NOW)).toBe('Subscribed with Claude.')
+    expect(syncSaid(active, NOW)).toBe('Subscribed.')
+    expect(CHAT_PRICE).toBe('$19.99 a month')
+  })
+
+  it('sells a plan by the year only where the build has that price', () => {
+    const all = paddleKeys('live_ab12', 'pri_01abc', 'pri_02chat', 'pri_03year', 'pri_04chatyear')!
+    expect(all).toEqual({ token: 'live_ab12', price: 'pri_01abc', chat: 'pri_02chat', year: 'pri_03year', chatYear: 'pri_04chatyear' })
+    expect(sellsYearly(all)).toBe(true)
+    expect(priceFor(all, 'sync', 'year')).toBe('pri_03year')
+    expect(priceFor(all, 'chat', 'year')).toBe('pri_04chatyear')
+    expect(priceFor(all, 'chat', 'month')).toBe('pri_02chat')
+    expect(checkoutOrder(all, { id: 'u-1' }, 'chat', 'year').items).toEqual([{ priceId: 'pri_04chatyear', quantity: 1 }])
+    // A product's id is no price, and a price named twice is one plan: neither is sold.
+    const some = paddleKeys('live_ab12', 'pri_01abc', 'pri_02chat', 'pro_03year', 'pri_02chat')!
+    expect(some).toEqual({ token: 'live_ab12', price: 'pri_01abc', chat: 'pri_02chat' })
+    expect(sellsYearly(some)).toBe(false)
+    expect(priceFor(some, 'sync', 'year')).toBe('pri_01abc')
+    expect(priceFor(some, 'chat', 'year')).toBe('pri_02chat')
+    // The chat's yearly price needs the chat's own.
+    expect(paddleKeys('live_ab12', 'pri_01abc', '', 'pri_03year', 'pri_04chatyear')).toEqual({ token: 'live_ab12', price: 'pri_01abc', year: 'pri_03year' })
+    expect(sellsYearly(null)).toBe(false)
   })
 
   it('the portal link is one of Paddle\'s own, or nothing', async () => {

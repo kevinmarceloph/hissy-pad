@@ -107,11 +107,12 @@
       #lander .rest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 3rem; margin: 2.25rem 0 0; padding: 0; list-style: none; }
       #lander .rest li { border-top: 1px solid var(--rule); padding-top: 1rem; color: var(--soft); font-size: 0.98rem; }
       #lander .rest b { display: block; color: var(--ink); font-weight: normal; font-size: 1.1rem; margin-bottom: 0.2rem; }
-      #lander .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 2.25rem; max-width: 46rem; }
+      #lander .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; margin-top: 2.25rem; }
       #lander .plan { background: var(--raised); border: 1px solid var(--rule); border-radius: 12px; padding: 1.5rem 1.6rem 1.2rem; }
       #lander .plan h3 { font-size: 1.1rem; font-style: italic; font-weight: normal; color: var(--soft); margin: 0; }
       #lander .plan .price { color: var(--ink); font-size: 2.2rem; line-height: 1.2; margin: 0.2rem 0 0.8rem; }
       #lander .price small { font-size: 1rem; color: var(--mute); }
+      #lander .plan .yearly { color: var(--mute); margin: -0.6rem 0 0.8rem; }
       #lander .plan p { color: var(--soft); font-size: 0.98rem; }
       #lander .fine { color: var(--mute); font-size: 0.95rem; margin-top: 1.25rem; max-width: 46rem; }
       #lander .again { text-align: center; padding-bottom: 1rem; }
@@ -222,7 +223,7 @@
 
           <section id="pricing">
             <p class="kicker">Pricing</p>
-            <h2>Free on one device. Pay only to sync.</h2>
+            <h2>Free on one device. Pay to sync, and for Claude if you want it.</h2>
             <div class="plans">
               <div class="plan">
                 <h3>On one device</h3>
@@ -232,7 +233,14 @@
               <div class="plan">
                 <h3>Sync</h3>
                 <p class="price">$6.99 <small>a month</small></p>
+                <p class="yearly">or $69.99 a year</p>
                 <p>Sign in and every device shows the same pads and hours. The first 30 days are free.</p>
+              </div>
+              <div class="plan">
+                <h3>Sync with Claude</h3>
+                <p class="price">$19.99 <small>a month</small></p>
+                <p class="yearly">or $199.99 a year</p>
+                <p>Sync, and a chat with Claude that reads your pads and hours and changes them when you ask: tidy a pad, flesh out a line, log an hour from a screenshot. In the browser and the Mac app. The free days do not include it.</p>
               </div>
             </div>
             <p class="fine">If you stop paying, your devices stop sending changes to each other and nothing else stops: your lines stay on each device, and export still works. Cancel any time; the first payment is refunded in full if you ask within 14 days (<a href="/terms.html">terms</a>). Billing is not open yet. Until it is, sync is free, and you will be asked before anything is charged.</p>

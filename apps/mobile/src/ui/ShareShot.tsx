@@ -1,16 +1,20 @@
-// The toolbar's Share on the phone: the lines laid out as views in a sheet, a shot taken of
-// them (react-native-view-shot) and handed to the share sheet, which opens over the sheet
-// so what is being sent is seen behind it. <ShareShotHost /> at the root draws the sheet.
+// The toolbar's Share on the phone: a sheet that asks what to send, the lines as a picture
+// or as an outline of text, and shows it (Kevin, 2027-01-01; the picture alone before, sent
+// as soon as the sheet was up). Share… takes a shot of the lines laid out as views
+// (react-native-view-shot), or the text, to the share sheet, which opens over the sheet so
+// what is being sent is seen behind it; the text can be copied too. <ShareShotHost /> at
+// the root draws the sheet.
 //
 // A build from before the shot's native half was added cannot make the picture: there the
 // same lines go to the share sheet as text (see capture.ts for the same care).
-import { useEffect, useRef, type ComponentRef } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
+import * as Clipboard from 'expo-clipboard'
 import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TurboModuleRegistry, View, useWindowDimensions } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { create } from 'zustand'
 import { SITE, linkHost, type ShareLine } from '@hissypad/core'
-import { log, type ShareCard } from '@hissypad/state'
+import { SHARE_KINDS, log, setShareKind, useShareKind, type ShareCard } from '@hissypad/state'
 import { CancelledMark } from '@hissypad/ui'
 import { INDENT, LINE, SHEET_TOP, SIZE, serif, useTheme, type Theme } from '../theme'
 import { marked } from './Row'
@@ -135,46 +139,105 @@ export function ShareShotHost() {
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
   const card = useShot((st) => st.card)
+  const kind = useShareKind((st) => st.kind)
   const target = useRef<ComponentRef<typeof View>>(null)
-  const taken = useRef(false)
-  useEffect(() => { taken.current = false }, [card])
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState('')
 
-  // Once the lines are laid out: a moment for the sheet to finish coming up, the shot, and
-  // the share sheet. The sheet closes when the share sheet does.
-  function onLayout() {
-    if (taken.current || !card) return
-    taken.current = true
+  function pick(next: typeof kind) {
+    setShareKind(next)
+    setSaid('')
+  }
+
+  // The share sheet, over this one. The sheet closes when the share sheet took it.
+  function share() {
+    if (!card || busy) return
+    if (kind === 'text') {
+      void Share.share({ message: card.text })
+        .then((out) => { if (out.action !== Share.dismissedAction) close() })
+        .catch(() => setSaid('The share sheet did not open.'))
+      return
+    }
     const VS = viewShot()
-    setTimeout(() => {
-      if (!VS || !target.current || useShot.getState().card !== card) return
-      // renderInContext draws all of a view that is longer than the screen it scrolls on.
-      VS.captureRef(target, { format: 'png', quality: 1, result: 'tmpfile', fileName: 'hissypad', useRenderInContext: true })
-        .then((uri) => send(uri))
-        .then((sent) => close(sent ? undefined : 'This build cannot share a picture yet. It needs the next build of the app.'))
-        .catch((e: unknown) => {
-          log('share.image.failed', e instanceof Error ? e.message : String(e))
-          close('The picture could not be made.')
-        })
-    }, 450)
+    if (!VS || !target.current) return
+    setBusy(true)
+    // renderInContext draws all of a view that is longer than the screen it scrolls on.
+    VS.captureRef(target, { format: 'png', quality: 1, result: 'tmpfile', fileName: 'hissypad', useRenderInContext: true })
+      .then((uri) => send(uri))
+      .then((sent) => {
+        setBusy(false)
+        close(sent ? undefined : 'This build cannot share a picture yet. It needs the next build of the app.')
+      })
+      .catch((e: unknown) => {
+        log('share.image.failed', e instanceof Error ? e.message : String(e))
+        setBusy(false)
+        setSaid('The picture could not be made.')
+      })
+  }
+
+  function copy() {
+    if (!card) return
+    void Clipboard.setStringAsync(card.text).then(() => setSaid('Text copied.'), () => setSaid('The clipboard did not take the text.'))
+  }
+
+  function shut() {
+    setSaid('')
+    setBusy(false)
+    close()
   }
 
   return (
-    <Modal visible={card !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => close()}>
+    <Modal visible={card !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={shut}>
       {SHEET_TOP > 0 && <View style={{ height: SHEET_TOP, backgroundColor: theme.paper }} />}
       <View style={[s.root, { backgroundColor: theme.paperRaised }]}>
         <View style={s.head}>
-          <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]}>Share as an image</Text>
-          <Pressable onPress={() => close()} hitSlop={{ top: 12, bottom: 12, left: 24, right: 12 }} accessibilityRole="button" accessibilityLabel="Close">
+          <Text accessibilityRole="header" style={[s.title, { color: theme.ink }]}>Share</Text>
+          <Pressable onPress={shut} hitSlop={{ top: 12, bottom: 12, left: 24, right: 12 }} accessibilityRole="button" accessibilityLabel="Close">
             <Text style={[s.close, { color: theme.inkSoft }]}>Close</Text>
           </Pressable>
         </View>
-        <ScrollView contentContainerStyle={{ alignItems: 'center', paddingBottom: insets.bottom + 24 }}>
-          {card && (
-            <View ref={target} collapsable={false} onLayout={onLayout} style={{ width: Math.min(width, 440) }}>
+        {/* What to send: the chosen side is filled and bold, so it does not rest on color. */}
+        <View style={[s.kinds, { borderColor: theme.rule }]} accessibilityRole="radiogroup" accessibilityLabel="Share as">
+          {SHARE_KINDS.map((k, i) => {
+            const on = k.kind === kind
+            return (
+              <Pressable
+                key={k.kind}
+                onPress={() => pick(k.kind)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={k.label}
+                style={[s.kind, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.rule }, on && { backgroundColor: theme.paper }]}
+              >
+                <Text style={[s.kindText, { color: on ? theme.ink : theme.inkSoft }, on && s.bold]}>{k.label}</Text>
+                {on && <View style={[s.kindOn, { backgroundColor: theme.accent }]} />}
+              </Pressable>
+            )
+          })}
+        </View>
+        <ScrollView style={s.scroll} contentContainerStyle={{ alignItems: 'center', paddingBottom: 16 }}>
+          {card && kind === 'image' && (
+            <View ref={target} collapsable={false} style={{ width: Math.min(width, 440) }}>
               <Card card={card} theme={theme} />
             </View>
           )}
+          {card && kind === 'text' && (
+            <View style={[s.words, { width: Math.min(width, 440), backgroundColor: theme.paper }]}>
+              <Text selectable style={[s.wordsText, { color: theme.ink }]}>{card.text}</Text>
+            </View>
+          )}
         </ScrollView>
+        <View style={[s.acts, { borderColor: theme.rule, paddingBottom: insets.bottom + 12 }]}>
+          <Text accessibilityLiveRegion="polite" style={[s.said, { color: theme.inkSoft }]} numberOfLines={2}>{said}</Text>
+          {kind === 'text' && (
+            <Pressable onPress={copy} accessibilityRole="button" accessibilityLabel="Copy text" style={[s.act, { borderColor: theme.rule }]}>
+              <Text style={[s.actText, { color: theme.ink }]}>Copy</Text>
+            </Pressable>
+          )}
+          <Pressable onPress={share} disabled={busy} accessibilityRole="button" accessibilityLabel={kind === 'image' ? 'Share the image' : 'Share the text'} style={[s.act, { borderColor: theme.ink, backgroundColor: theme.ink }, busy && { opacity: 0.5 }]}>
+            <Text style={[s.actText, { color: theme.paper }]}>Share…</Text>
+          </Pressable>
+        </View>
       </View>
     </Modal>
   )
@@ -187,6 +250,17 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 12 },
   title: { fontFamily: serif, fontSize: 20 },
   close: { fontFamily: serif, fontSize: 16 },
+  kinds: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 12, borderWidth: StyleSheet.hairlineWidth * 2, borderRadius: 6, overflow: 'hidden' },
+  kind: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
+  kindText: { fontFamily: serif, fontSize: 16 },
+  kindOn: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 },
+  scroll: { flex: 1 },
+  words: { paddingHorizontal: 20, paddingVertical: 18 },
+  wordsText: { fontFamily: serif, fontSize: SIZE - 1, lineHeight: LINE },
+  acts: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth * 2 },
+  said: { flex: 1, fontFamily: serif, fontSize: 14 },
+  act: { minHeight: 40, paddingHorizontal: 18, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center' },
+  actText: { fontFamily: serif, fontSize: 16 },
   card: { paddingHorizontal: 24, paddingTop: 24 },
   row: { flexDirection: 'row', alignItems: 'flex-start' },
   bullet: { width: GUTTER, minHeight: LINE, alignItems: 'center', justifyContent: 'center', marginLeft: -4, marginRight: 2 },

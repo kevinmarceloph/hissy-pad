@@ -1,7 +1,7 @@
 import { heldByDialog } from './giveBack'
 import { memo, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { CardPlace, NodeRow } from '@hissypad/core'
-import { archiveOnScreen, heldTo, homeSaid, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, cursorTo, cursorMode, usePad, usePadCategoryOf, type Editing } from '@hissypad/state'
+import { archiveOnScreen, heldTo, homeSaid, laterShown, padOf, padName, clickSelect, edit, select, selectWithSibling, cursorTo, cursorMode, usePad, type Editing } from '@hissypad/state'
 import {
   cmdBackspaceAtStart, cmdDedent, cmdDeleteSelection, cmdEditNeighbor, cmdEnter, cmdIndent, cmdMove, cmdPasteInto, cmdSetText,
   cmdTick, cmdToggleCollapsed, cmdToggleDone, cmdToggleNumbered,
@@ -126,7 +126,19 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
     const pos = editing!.caret === 'end' ? ta.value.length : Math.min(editing!.caret, ta.value.length)
     if (document.activeElement !== ta) ta.focus({ preventScroll: true })
     ta.setSelectionRange(pos, pos)
-    ta.scrollIntoView({ block: 'nearest' })
+    // Into view, and clear of the toolbar, which is drawn over the bottom of the page (and is
+    // lifted by the keyboard, which comes a moment after the focus): a line typed at the end
+    // of a long list was behind it (Kevin, 2027-01-01).
+    const show = () => {
+      const bar = document.querySelector('.selwrap')?.getBoundingClientRect()
+      const room = bar && bar.height > 0 ? document.documentElement.clientHeight - bar.top + 8 : 0
+      ta.style.scrollMarginBottom = room > 0 ? `${Math.ceil(room)}px` : ''
+      ta.scrollIntoView?.({ block: 'nearest' })
+    }
+    show()
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', show)
+    return () => vv?.removeEventListener('resize', show)
   }, [isEditing, editing?.rev])
 
   // Auto-grow. scrollHeight is a whole number, but a line is 25.5px (17px * 1.5), so copying
@@ -229,9 +241,9 @@ function RowLine({ row, depth, childCount, foldCount, editing, selected, cursor 
   const repeat = usePad((s) => (row.repeat || row.origin ? repeatMark(s.all, row.id) : ''))
   // A rule from a later build: the line is shown and not changed.
   const locked = row.repeat !== null && unread(row)
-  // In its category's own pad a line shows no icon, only the bullet in the category's color.
-  const padCategory = usePadCategoryOf(row.id)
-  const badge = category && category.id !== padCategory
+  // A line of a pad or a sub-pad with a look shows its icon on every screen, its own pad's
+  // and sub-pad's too (Kevin, 2027-01-01; left out there from 2026-11-27 until then).
+  const badge = !!category
   // In the Archive, a line on top says the pad it was in.
   const source = usePad((s) => { const src = archiveOnScreen(s)?.sources.get(row.id); return src ? padName(s.all, src.padId) : null })
   // A sub item given a pad that has no icon to say it (or the Inbox): the pad's name, as a chip.
