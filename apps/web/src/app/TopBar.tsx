@@ -34,7 +34,7 @@ import { SIDE, setSideWidth, toggleSide, toggleSideList, useDeskSide, type SideL
 // 'doing' is the Focus view (Kevin, 2026-12-23): the lines being done (panels/Doing.tsx).
 // 'blocks' is Timeblock (Kevin, 2026-12-28): the day as blocks of hours, each given to a pad.
 // 'diary' is the Diary (Kevin, 2026-12-29): free writing, a paragraph at a time (panels/Diary.tsx).
-export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'settings'
+export type View = 'pad' | 'fresh' | 'sort' | 'hours' | 'blocks' | 'diary' | 'today' | 'future' | 'remind' | 'doing' | 'deleted' | 'tree' | 'settings'
 
 // Sort was no mode from 2026-12-04, a screen of the open pad behind the button beside the
 // pads' (PadTabs; the column's title in the Mac app, DeskHead). Since 2026-12-31 it is both:

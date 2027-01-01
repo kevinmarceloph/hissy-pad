@@ -8,7 +8,7 @@ import { redo, undo } from './history'
 import { clearSelection, edit, select, stopEditing } from './selection'
 import './hours/line-categories'
 import { cmdSetKind, cmdDeleteDone, cmdDeleteSelection, cmdDedent, cmdIndent, cmdSetText, cmdSplit } from './commands'
-import { archiveNameFor, subScreen, padName, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdUnlist, cmdPadToLine, cmdMoveTo, moveSaid, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
+import { archiveNameFor, subScreen, padName, cmdDeletePad, cmdFreshStart, cmdLineToPad, cmdRaisePad, cmdUnlist, cmdPadToLine, cmdMoveTo, moveSaid, moveList, moveFace, homeSaid, openSubPad, placeList, placeFromKey, cmdMovePad, padCandidate, cmdMoveToPad, cmdNewPad, cmdRenamePad, cmdSetLook, cmdSetPadCount, cmdSetPadHidden, cmdSetPadType, padSections, padMoves, hiddenPadCount, jumpList, setHiddenPadsShown, tabList, isPadItemOpen, openPadItem, padKey, padList, subName, PLACE_ARROW, MAIN_PAD_NAME } from './pads'
 import { importOutline } from './store'
 import { lineAbilities } from './actions'
 
@@ -199,6 +199,24 @@ describe('pads in the store', () => {
     cmdMoveToPad(g)
     expect(homeSaid(usePad.getState(), w2)).toBe('Garden')
     expect(usePad.getState().all[w2]!.parentId).toBe(idOf(usePad.getState().rows, 'w1'))
+  })
+
+  it('a sub-pad is made a pad of its own at the top level, with what is under it', () => {
+    const w = cmdNewPad('Work')
+    importOutline('trip\n\tflights\nother', 'top')
+    const trip = idOf(usePad.getState().rows, 'trip')
+    select([trip], trip)
+    expect(lineAbilities(usePad.getState().rows, [trip]).listed).toBe(false)
+    expect(cmdRaisePad()).toBe('trip') // any one line can be, though the toolbar offers it for a sub-pad
+    const all = usePad.getState().all
+    expect(all[trip]).toMatchObject({ parentId: null, pad: true, listed: true })
+    expect(listPads(all).map((p) => p.text)).toEqual(['Work', 'trip'])
+    expect(all[idOf(all, 'flights')]!.parentId).toBe(trip)
+    expect(usePad.getState().padId).toBe(w)
+    expect(shape(usePad.getState().rows).trim()).toBe('other')
+    expect(cmdRaisePad()).toBeNull()
+    undo()
+    expect(usePad.getState().all[trip]).toMatchObject({ parentId: w, pad: false })
   })
 
   it('No pad leaves a line where it is and takes its pad off it, and its own pad gives it back', () => {

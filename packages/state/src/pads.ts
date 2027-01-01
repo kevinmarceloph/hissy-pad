@@ -2,7 +2,7 @@
 // The data side is core's pads.ts; this file picks targets from the store and lands the
 // selection afterwards.
 import { create } from 'zustand'
-import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, setListed, listSubPads, moveToPlace, unarchiveTo, isSubItem, setHome, setNone, clearNone, homeNone, HOME_NONE, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, isSubPad, isScreen, lookKey, lookRow, lookOfRow, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
+import { buildIndex, byOutline, countLines, doingRoots, FIXED_PADS, fixedPadOf, isFixedName, isLegacyName, isLegacyPad, isBack, laterOrder, unscheduledCount, hoursPlanned, slotsPlanned, slotKey, dayKey, slotHolds, type FixedPad, descendantIds, padCounts, padLines, setListed, listSubPads, moveToPlace, unarchiveTo, raisePad, isSubItem, setHome, setNone, clearNone, homeNone, HOME_NONE, homePlace, placeOf, isPlace, MAIN_PLACE, type Place, createPad, setCountHidden, freshStart, padToLine, movePad, topmost, insertAt, isPadNode, listPads, remove, setText, hasLook, isSubPad, isScreen, lookKey, lookRow, lookOfRow, setLook, setHidden, setPadType, padTypeOf, padTypeGroups, type PadType, type PadId, type Rows, type Sides } from '@hissypad/core'
 import { cleanIcon, dayKey as calendarDay, daySlots } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, everythingShown, focusShown, laterShown, dayNow, openLater, openPad, openToday, setOnEmptied, shownSlot, usePad } from './store'
 import { edit, select, stopEditing, targets } from './selection'
@@ -487,6 +487,26 @@ export function cmdLineToPad(): { padId: string; name: string; under: string } |
   const all = usePad.getState().all
   log('pad:fromLine', { id: id.slice(0, 8) })
   return { padId: id, name: subName(all[id]!.text), under: padName(all, placeOf(all, id)?.padId ?? null) }
+}
+
+// A sub-pad made a pad of its own at the top level (Kevin, 2027-01-01): the line leaves the
+// pad it is in, with what is under it, and is listed among the Projects. Returns its name.
+export function cmdRaisePad(): string | null {
+  const id = padCandidate()
+  if (!id) return null
+  let name: string | null = null
+  applyAll((all, ctx) => {
+    const res = raisePad(all, ctx, id)
+    if (!res) return all
+    name = res.name
+    return res.rows
+  }, { label: 'cmdRaisePad' })
+  if (name !== null) {
+    usePad.setState({ selection: [], anchorId: null, focusId: null })
+    ensureLine()
+    log('pad:raise', { id: id.slice(0, 8) })
+  }
+  return name
 }
 
 // The opposite, for a sub-pad: the line is taken off the lists of pads and stays where it

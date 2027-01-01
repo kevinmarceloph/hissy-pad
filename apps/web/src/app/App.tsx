@@ -5,6 +5,7 @@ import { Pad } from '../pad/Pad'
 import { SelectionBar } from '../pad/SelectionBar'
 import { TopBar, type View } from './TopBar'
 import { DeskHead } from './DeskHead'
+import { Tree } from '../panels/Tree'
 import { Account } from './Account'
 import { IntroDialog } from './Intro'
 import { Joining } from './Joining'
@@ -31,7 +32,7 @@ import { CARD_EVENT } from '../platform/mac'
 
 // The address says where the app is (core/spot.ts): the mode, the pad, the hour. A link, a
 // bookmark and a reload open the same screen, and the browser's Back goes through them.
-const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', all: 'pad', search: 'pad', focus: 'pad', doing: 'doing', blocks: 'blocks', diary: 'diary', sort: 'sort', deleted: 'deleted', settings: 'settings' }
+const VIEW_OF: { [K in Spot['to']]: View } = { hours: 'hours', today: 'today', future: 'future', remind: 'remind', pads: 'pad', pad: 'pad', line: 'pad', archive: 'pad', all: 'pad', search: 'pad', focus: 'pad', doing: 'doing', blocks: 'blocks', diary: 'diary', sort: 'sort', deleted: 'deleted', tree: 'tree', settings: 'settings' }
 // In a browser a place is the address's path (/pad/inbox) since 2026-12-15 (Kevin: "No more
 // fragments"); after the # it was for two days, and such a link still opens: the # is read
 // first, then written away. The Mac app keeps the #: its page is a file the shell serves
@@ -51,7 +52,7 @@ const SETTLE_MS = 300
 // How long after G its letter is still a place to go.
 const GO_MS = 1500
 type Hour = { day: string; hour: number }
-const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Later', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', settings: 'Settings', doing: 'Focus', blocks: 'Timeblock', diary: 'Diary' }
+const TITLES: Record<Exclude<Spot['to'], 'pad' | 'line' | 'sort' | 'search' | 'focus'>, string> = { hours: 'Hours', today: 'Today', future: 'Future', remind: 'Later', pads: 'Pads', archive: 'Archive', all: 'All Items', deleted: 'Deleted', tree: 'Full tree', settings: 'Settings', doing: 'Focus', blocks: 'Timeblock', diary: 'Diary' }
 
 // A sign-in that has not read the account yet draws nothing else (Kevin, 2026-12-12): the
 // shell is not mounted, so no key, address or timer of it runs on rows that are about to change.
@@ -119,7 +120,7 @@ function Shell() {
     const now = shown.current
     // Settings pressed while it is up stays (Kevin, 2026-12-15; it went back before).
     const next = asked
-    if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' ? 'pad' : now
+    if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' || now === 'tree' ? 'pad' : now
     if (next === 'pad' && !keep) { listed.current = false; setListingState(false) }
     // The nav's Hours is the hour it is now, as the Mac app's menu has it.
     if (next === 'hours') setAt(null)
@@ -156,7 +157,7 @@ function Shell() {
     if (v === 'diary') return { to: 'diary' }
     if (v === 'hours') return { to: 'hours', at: hour.current }
     if (v === 'today') return !wide.current && laterShown(s) ? { to: s.laterPart } : { to: 'today' }
-    if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'settings') return { to: v }
+    if (v === 'future' || v === 'remind' || v === 'deleted' || v === 'tree' || v === 'settings') return { to: v }
     if (v === 'sort') {
       const scope = sortRootScope()
       return scope.kind === 'day' ? { to: 'sort', day: true } : scope.kind === 'everything' ? { to: 'sort', all: true } : scope.kind === 'mix' ? { to: 'sort', mix: true } : scope.kind === 'pad' ? { to: 'sort', pad: s.padId } : { to: 'sort' }
@@ -211,7 +212,7 @@ function Shell() {
     // Sort gives the store back to the tab it came from before anything else is opened.
     if (now === 'sort' && place.to !== 'sort') cmdSortClose()
     const mode = (next: View) => {
-      if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' || now === 'sort' ? 'pad' : now
+      if (next === 'settings' && now !== 'settings') before.current = now === 'fresh' || now === 'deleted' || now === 'tree' || now === 'sort' ? 'pad' : now
       shown.current = next
       setViewState(next)
     }
@@ -532,7 +533,7 @@ function Shell() {
           <button type="button" onClick={dismissStorageError} aria-label="Dismiss">×</button>
         </div>
       )}
-      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={`${padId ?? 'main'}:${deal}`} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'blocks' ? <Hours screen="blocks" at={at} onAt={setAt} onPad={(pad) => go('pad', () => openPad(pad))} /> : view === 'diary' ? <Diary onLine={(id) => { if (cmdOpenHit(id) || cmdOpenArchiveHit(id)) { setListing(false); setView(home()) } else showToast('That line is not on this device.') }} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'settings' ? <Settings onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
+      {load === 'loading' ? <p className="hint" aria-busy="true">Opening your pad…</p> : view === 'fresh' ? <FreshStart onClose={() => setView('pad', true)} /> : view === 'sort' ? <Sort key={`${padId ?? 'main'}:${deal}`} paused={creating !== null || focusing} onClose={() => { cmdSortClose(); setView(home()) }} /> : view === 'hours' || view === 'today' || view === 'future' || view === 'remind' ? <Hours screen={view === 'hours' ? 'focus' : view !== 'today' && desk ? view : 'today'} split={desk} at={at} onAt={setAt} /> : view === 'blocks' ? <Hours screen="blocks" at={at} onAt={setAt} onPad={(pad) => go('pad', () => openPad(pad))} /> : view === 'diary' ? <Diary onLine={(id) => { if (cmdOpenHit(id) || cmdOpenArchiveHit(id)) { setListing(false); setView(home()) } else showToast('That line is not on this device.') }} /> : view === 'doing' ? <Doing paused={creating !== null} /> : view === 'deleted' ? <Deleted onClose={() => setView('pad', true)} /> : view === 'tree' ? <Tree onClose={() => setView('settings')} onLine={(id) => { if (cmdOpenHit(id)) { setListing(false); setView(home()) } }} onPad={(pad) => go('pad', () => openPad(pad))} /> : view === 'settings' ? <Settings onTree={() => setView('tree')} onDeleted={() => setView('deleted')} onFresh={() => setView('fresh')} onClose={() => setView(before.current, true)} /> : creating !== null || focusing ? null : padsList ? <PadsPage onOpen={() => setListing(false)} /> : <Pad />}
       {/* In Hours too: an open hour's lines are the pad's own rows (panels/Hours.tsx). */}
       {(view === 'pad' || view === 'doing' || view === 'hours' || view === 'today' || view === 'future' || view === 'remind') && creating === null && !focusing && !padsList && <SelectionBar />}
       {focusing && creating === null && <FocusDialog />}
