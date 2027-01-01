@@ -22,7 +22,7 @@
     <h2>With an account</h2>
     <p>Signing in turns on sync: a copy of your data is kept on our server so every device you sign in on shows the same thing. What is kept:</p>
     <ul>
-      <li><b>Your account</b>: your email address, and if you sign in with Google, the name and picture Google gives with it.</li>
+      <li><b>Your account</b>: your email address, and if you sign in with Google, the name and picture Google gives with it. If you sign in with Apple, the email address Apple gives, which is a relay address of Apple's when you choose to hide yours, and your name if you share it.</li>
       <li><b>Your lines</b>: their words, where they sit, whether they are done, their hours and days, and your pads' names and looks. Archived and deleted lines are kept too, so they can be brought back, until you delete your account.</li>
       <li><b>Your hours</b>: what you wrote for each hour, your day start and chime settings.</li>
       <li><b>Your diary</b>, if you write in it: each paragraph you finished with Enter and how its words are styled, your comments on them, their titles, which of your lines they point to, a short note of what you did to such a line afterwards (marked it done, gave it a day) and when, and how many words a day you are after. The paragraph you are still writing stays on your device until you finish it, or until it has been left untouched for ten minutes, when it is finished for you. Nothing but your own devices reads the diary: the Telegram bot, a connected AI app, the API and Claude's suggestions are not given it.</li>
@@ -48,11 +48,12 @@
       <li>If you subscribe to sync, the payment is taken by <a href="https://www.paddle.com">Paddle</a>, which sells the subscription: it gets your email address, your card or other payment details and your country, and it sees your IP address. We never see your card. We keep only what Paddle tells us about the subscription: that it exists, its state and the end of the period paid for. Nothing of Paddle's is loaded, and nothing is sent to it, until you press Subscribe.</li>
       <li>If you send feedback from Settings while signed in, it is also emailed to whoever runs the service, through <a href="https://resend.com">Resend</a>, in the United States: the words you typed, which version of the app, and your email address, so it can be answered. If you send none, nothing goes there.</li>
       <li>Google, only if you choose to sign in with Google.</li>
+      <li>Apple, only if you choose to sign in with Apple.</li>
     </ul>
 
     <h2>Who can read it</h2>
     <p>Only you, through your account. Each account's rows are locked to it in the database itself. Your data is encrypted on its way to the server and on the server's disks, but it is not end-to-end encrypted: whoever runs the server (Kevin Marcelo) could technically read it. We look only when you ask us to (to fix a sync problem, say), or when the law requires it.</p>
-    <p>To run the service, whoever runs it sees a list of the accounts: each one's email address, the day it signed up and last signed in, whether it signs in with Google or an email link, what its subscription stands on, how many lines and hours it has (a count, never their words) and when it last synced. That list holds nothing of what is in an account, and nothing about a device with no account. Under it is the feedback people sent from Settings, each with the email address of the account that sent it.</p>
+    <p>To run the service, whoever runs it sees a list of the accounts: each one's email address, the day it signed up and last signed in, whether it signs in with Google, Apple or an email link, what its subscription stands on, how many lines and hours it has (a count, never their words) and when it last synced. That list holds nothing of what is in an account, and nothing about a device with no account. Under it is the feedback people sent from Settings, each with the email address of the account that sent it.</p>
 
     <h2>Taking it with you</h2>
     <p>Settings &gt; Export… gives you every pad as plain text, and one JSON file with everything: every line (archived and deleted ones too), your diary, your hours and settings. It works with no account and no network.</p>

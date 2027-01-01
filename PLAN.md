@@ -355,6 +355,10 @@ Later: comparison pages ("HissyPad and Workflowy") for search, and a demo on You
 
 In-app account deletion (built in 1), the privacy page, Sign in with Apple beside Google, Apple's rule on subscriptions bought outside the app, a production EAS build, TestFlight, the listing and its screenshots. Android: a build, and pad names without the iOS-only prompt.
 
+The tracked plan is the doc "App Store and Play submission plan" (2027-01-01). Kevin's decisions that day: sync is sold in the iPhone app as an in-app purchase beside Paddle, the store build is 1.0.0, the Play account is a personal one (so a closed test with 12 testers for 14 days), the Mac app stays a notarized download, and the iPad turns to landscape.
+
+**Sign in with Apple** (2027-01-01): a "Continue with Apple" button beside Google's in both sign-in sheets (`apps/web/src/app/Account.tsx`, `apps/mobile/src/ui/Account.tsx`). It is Supabase's OAuth road, the same as Google's: Apple's page in the browser, back through the redirect, so it needs no native code and works on Android and the web too, where an account made on an iPhone with a hidden email has to be able to sign in. By hand, before the button works on the hosted project: a Services ID and a key at Apple with the Supabase callback as its return URL, and the Apple provider turned on in Supabase with them. Apple's client secret made from that key runs out after six months at most and has to be made again. Not built: handing Apple's token back when an account is deleted, which Apple asks of an app that offers its sign-in. Not checked: against Apple, since the provider is not set up on any stack yet.
+
 ## Boomerang
 
 Added 2026-11-25 (Kevin): send an item out of the pads until a later day, then have it turn up in the Inbox on its own (in Later since 2026-11-27, see below).

@@ -71,6 +71,7 @@ describe('the admin page reads the list of accounts', () => {
     expect(ago(at(9), now)).toBe('9 days ago')
     expect(ago(at(400), now)).toMatch(/2025$/)
     expect(providerSaid('google')).toBe('Google')
+    expect(providerSaid('apple')).toBe('Apple')
     expect(providerSaid('email')).toBe('Email link')
   })
 
