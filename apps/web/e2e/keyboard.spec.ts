@@ -59,7 +59,8 @@ test('the hour picker, Share and the new item\'s card give the caret back where 
   await page.keyboard.type('a')
   await expect(line).toHaveValue('one atwo')
 
-  await page.getByRole('button', { name: 'Share as an image' }).click()
+  await page.getByRole('button', { name: 'Copy, cut and paste' }).click()
+  await page.getByRole('menuitem', { name: 'Share…' }).click()
   await expect(page.locator('dialog[open]')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await expect(page.locator('dialog[open]')).toHaveCount(0)

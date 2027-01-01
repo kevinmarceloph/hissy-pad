@@ -91,7 +91,7 @@ test('at phone width the toolbar does not scroll, and the floating buttons are t
   const bar = page.getByRole('toolbar', { name: 'Selected lines' })
   const view = page.viewportSize()!
   expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  for (const name of ['Outdent', 'Move to top', 'Add a line below', 'Add a sub item', 'Fold', 'Copy, cut and paste', 'Share as an image', 'More actions', 'Archive']) {
+  for (const name of ['Outdent', 'Move to top', 'Add a line below', 'Add a sub item', 'Fold', 'Copy, cut and paste', 'More actions', 'Archive']) {
     const box = (await bar.getByRole('button', { name, exact: true }).boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(view.width)
@@ -171,25 +171,43 @@ test('the new item\'s card leaves the sidebar in view, and a press on the sideba
   await expect(page.locator('.row .text', { hasText: /^Beside the sidebar$/ })).toBeVisible()
 })
 
-// Share paints the lines on a canvas, which jsdom has none of. This browser has no share
-// sheet, so the picture is shown to copy or save, as on a desktop.
-test('Share makes a picture of the selected lines and shows it where there is no share sheet', async ({ page }, info) => {
+// Share paints the lines on a canvas, which jsdom has none of. It is the last line of the
+// Copy… dropdown, and its dialog asks what to send: the picture or the same lines as text.
+test('Share, in the copy dropdown, shows the selected lines as a picture or as text', async ({ page }, info) => {
   await page.goto('/#pad')
   await page.getByRole('button', { name: 'Select line' }).first().click()
-  await page.getByRole('toolbar', { name: 'Selected lines' }).getByRole('button', { name: 'Share as an image' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Share as an image' })
+  const bar = page.getByRole('toolbar', { name: 'Selected lines' })
+  await expect(bar.getByRole('button', { name: /^Share/ })).toHaveCount(0)
+  await bar.getByRole('button', { name: 'Copy, cut and paste' }).click()
+  await page.getByRole('menuitem', { name: 'Share…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Share' })
   await expect(dialog).toBeVisible()
+  const kinds = dialog.getByRole('group', { name: 'Share as' })
+  await expect(kinds.getByRole('button', { name: 'Image' })).toHaveAttribute('aria-pressed', 'true')
   const img = dialog.getByRole('img')
   await expect(img).toHaveAttribute('alt', /A picture of the \d+ lines/)
   // The picture has the lines in it: far taller than its footer alone, and twice the layout's width.
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(880)
   expect(await img.evaluate((el: HTMLImageElement) => el.naturalHeight)).toBeGreaterThan(300)
   await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'hissypad.png')
+  await expect(dialog.getByRole('button', { name: 'Copy image' })).toBeVisible()
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/share-${info.project.name}.png` })
+
+  // Text: the same lines as the outline Copy writes, with no picture and nothing to download.
+  await kinds.getByRole('button', { name: 'Text', exact: true }).click()
+  await expect(kinds.getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(img).toBeHidden()
+  await expect(dialog.locator('.words')).toHaveText(/^- \S/)
+  await expect(dialog.getByRole('link', { name: 'Download' })).toBeHidden()
+  await expect(dialog.getByRole('button', { name: 'Copy text' })).toBeVisible()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/share-text-${info.project.name}.png` })
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toHaveCount(0)
-  // The lines are still selected: sharing changed nothing.
-  await expect(page.getByRole('toolbar', { name: 'Selected lines' })).toBeVisible()
+  // The lines are still selected: sharing changed nothing. The choice is kept for the next one.
+  await expect(bar).toBeVisible()
+  await bar.getByRole('button', { name: 'Copy, cut and paste' }).click()
+  await page.getByRole('menuitem', { name: 'Share…' }).click()
+  await expect(page.getByRole('dialog', { name: 'Share' }).getByRole('button', { name: 'Text', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 // More > Invert order: the selected lines trade places, the first with the last.

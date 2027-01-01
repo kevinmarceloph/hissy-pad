@@ -102,7 +102,7 @@ export function lineAbilities(
   return can
 }
 
-export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'share' | 'pad' | 'remove'
+export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'pad' | 'remove'
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
@@ -241,8 +241,10 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'cut', group: 'clip', label: 'Cut', name: 'Cut', hint: 'Cut: copy as outline, then delete', icon: 'cut', keys: '⌘X', run: () => cmdCutSelection(), runOn: (ids) => cmdCutSelection(ids) },
   { id: 'copyLink', group: 'clip', label: 'Copy link', name: 'Copy link', keys: '⌘⇧C', hint: 'Copy a link to this line: it opens the line wherever it is by then', more: true, enabled: (c) => c.single, run: () => (cmdCopyLink() ? 'Link copied.' : undefined) },
   { id: 'paste', group: 'clip', label: 'Paste', name: 'Paste', hint: 'Paste the clipboard as lines below', icon: 'paste', enabled: (c) => c.paste, run: () => paste('below'), runOn: (ids) => paste('below', ids) },
-  // The lines as a picture, with HissyPad's name under them, to the share sheet (shareImage.ts).
-  { id: 'shareImage', key: 's', group: 'share', label: 'Share', name: 'Share as an image', hint: 'Share as an image: a picture of the lines, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
+  // The lines as text or as a picture with HissyPad's name under them, to send on: the share
+  // screen asks which (shareImage.ts). Last of the Copy… dropdown since 2027-01-01 (Kevin; a
+  // button of its own on the bar before). The id stays: the Mac's menu names it.
+  { id: 'shareImage', key: 's', group: 'clip', label: 'Share…', name: 'Share', hint: 'Share: the lines as text or as a picture, to send or save', icon: 'share', run: () => cmdShareImage(), runOn: (ids) => cmdShareImage(ids) },
   {
     id: 'slot', key: 'h', group: 'pad', label: 'Hour…', name: 'Put in an hour', hint: 'Put in an hour of a day (Hours counts what is done there)', icon: 'hour', floats: true, run: cmdPickSlot,
     clear: { when: (c) => c.slotted, name: 'Clear the schedule', hint: 'Not scheduled: take its day and hour off', run: () => cmdClearSchedule() },
@@ -318,7 +320,8 @@ export function lineActions(can: LineAbilities): readonly LineAction[] {
 }
 
 // The groups whose buttons are one dropdown on the bar (Kevin, 2026-12-15: Duplicate, Copy,
-// Cut and Paste, each a button of its own before). Their keys work as ever.
+// Cut and Paste, each a button of its own before; Share is its last line since 2027-01-01).
+// Their keys work as ever.
 export interface ActionMenu {
   group: LineActionGroup
   label: string
@@ -327,7 +330,7 @@ export interface ActionMenu {
   icon: LineIcon
 }
 export const ACTION_MENUS: readonly ActionMenu[] = [
-  { group: 'clip', label: 'Copy…', name: 'Copy, cut and paste', hint: 'Duplicate, Copy, Cut, Paste', icon: 'copy' },
+  { group: 'clip', label: 'Copy…', name: 'Copy, cut and paste', hint: 'Duplicate, Copy, Cut, Paste, Share', icon: 'copy' },
 ]
 
 // What is on the bar itself for these targets, in order: a button for each action that
