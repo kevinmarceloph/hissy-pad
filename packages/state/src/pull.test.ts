@@ -60,7 +60,7 @@ describe('pull a line in as a sub item', () => {
     expect(pullable(c, id('A'))).toBe(false)
     // Search lists only what can go there.
     const hits = search(all(), 'b', null).groups.flatMap((g) => g.hits).filter((h) => pullable(h.id, id('B1')))
-    expect(hits.map((h) => h.text)).toEqual([]) // B2 is B1's already, B is over it, B1 is itself
+    expect(hits.map((h) => h.id)).toEqual([]) // B2 is B1's already, B is over it, B1 is itself
   })
 
   it('the toolbar asks the app for Search with the one target, and not for two', () => {

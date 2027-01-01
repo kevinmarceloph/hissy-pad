@@ -15,6 +15,7 @@ import { FloatingButtons } from './FloatingButtons'
 import { Account } from './Account'
 import { DoneSheet } from './Lists'
 import { DeletedView } from './Deleted'
+import { TreeView } from './Tree'
 import { DiaryView } from './Diary'
 import { SortView } from './Sort'
 import { SubRows } from './SubRows'
@@ -143,6 +144,9 @@ export function Pad() {
   // Deleted: a screen that is no mode, over whichever mode is open (the Archive's screen
   // until 2026-12-01; the Archive is a view of the pad's list now, see `arch` below).
   const [deleted, setDeleted] = useState(false)
+  // The full tree (Kevin, 2027-01-01) stands where Deleted does: the same screen over the
+  // modes, with `tree` saying which of the two it draws.
+  const [tree, setTree] = useState(false)
   // The Diary (Kevin, 2026-12-29): like Deleted, a screen that is no mode, opened from the
   // menu's first row. Going to any mode leaves it.
   const [diary, setDiary] = useState(false)
@@ -748,7 +752,8 @@ export function Pad() {
           actions={{
             onDone: () => setSheet('done'),
             onGo: goNav,
-            onDeleted: () => { setMenuOpen(false); openDeleted() },
+            onDeleted: () => { setMenuOpen(false); setTree(false); openDeleted() },
+            onTree: () => { setMenuOpen(false); setTree(true); openDeleted() },
             onSettings: () => setSheet('settings'),
             onLog: logEnabled() ? () => setLogText(dumpLog()) : undefined,
             onTelegram: session && telegramReady() ? () => void openTelegram() : undefined,
@@ -812,7 +817,9 @@ export function Pad() {
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}
       {screen === 'diary' && <DiaryView theme={theme} onClose={() => setDiary(false)} onLine={openDiaryLine} onSaid={(text) => { setToast(text); setTimeout(() => setToast(null), 2500) }} />}
-      {screen === 'deleted' && <DeletedView onClose={() => setDeleted(false)} theme={theme} bottom={0} />}
+      {screen === 'deleted' && (tree
+        ? <TreeView onClose={() => { setDeleted(false); openMenu() }} onPad={(pad) => { setDeleted(false); openPad(pad); setMode('pad') }} onLine={(id) => { if (cmdOpenHit(id)) { setDeleted(false); setMode(todayScreenShown() ? 'today' : 'pad') } }} theme={theme} bottom={0} />
+        : <DeletedView onClose={() => setDeleted(false)} theme={theme} bottom={0} />)}
       {screen === 'focus' && <FocusView theme={theme} />}
       {(under === 'hours' || under === 'today' || under === 'blocks') && (
         <View style={focusing ? s.hidden : s.scroll}>
