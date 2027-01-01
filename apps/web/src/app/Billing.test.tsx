@@ -17,7 +17,8 @@ it('Settings > Sync says the trial and opens the checkout for the account', asyn
   expect(screen.getByRole('status').textContent).toContain('5 days left')
   expect(screen.queryByText('Manage…')).toBeNull()
   await act(async () => { fireEvent.click(screen.getByText('Subscribe…')) })
-  expect(checkout).toHaveBeenCalledWith(KEYS, USER, expect.any(Function), 'sync')
+  expect(checkout).toHaveBeenCalledWith(KEYS, USER, expect.any(Function), 'sync', 'month')
+  expect(screen.queryByRole('radiogroup')).toBeNull()
 })
 
 it('says so when the checkout cannot be opened', async () => {
@@ -53,7 +54,7 @@ it('where the build has its price, the plan with Claude is a second way to subsc
   expect(screen.getByText(/With Claude, \$19\.99 a month, sync included/)).toBeTruthy()
   expect(screen.getByText('Subscribe to sync…')).toBeTruthy()
   await act(async () => { fireEvent.click(screen.getByText('Subscribe with Claude…')) })
-  expect(checkout).toHaveBeenCalledWith(BOTH, USER, expect.any(Function), 'chat')
+  expect(checkout).toHaveBeenCalledWith(BOTH, USER, expect.any(Function), 'chat', 'month')
 })
 
 it('a subscription to sync is moved up only after the charge is said and agreed to', async () => {
@@ -66,13 +67,34 @@ it('a subscription to sync is moved up only after the charge is said and agreed 
   await act(async () => { fireEvent.click(screen.getByText('Add Claude…')) })
   expect(c.functions.invoke).not.toHaveBeenCalled()
   expect(screen.getByText(/charges your card the difference/)).toBeTruthy()
-  await act(async () => { fireEvent.click(screen.getByText('Yes, move to $19.99 a month')) })
+  await act(async () => { fireEvent.click(screen.getByText('Yes, add Claude')) })
   expect(c.functions.invoke).toHaveBeenCalledWith('paddle', { method: 'POST', body: { upgrade: true } })
 })
 
 it('a plan that has Claude already is offered nothing more', async () => {
   const c = client({ state: 'active', until: '2027-01-14T00:00:00Z', chat: true })
   await act(async () => { render(<BillingDialog onClose={() => {}} user={USER} keys={BOTH} client={c as never} mac={false} />) })
-  expect(screen.getByText(/Subscribed with Claude, \$19\.99 a month/)).toBeTruthy()
+  expect(screen.getByText(/^Subscribed with Claude\. Renews on /)).toBeTruthy()
   expect(screen.queryByText('Add Claude…')).toBeNull()
+})
+
+const YEARLY = paddleKeys('test_ab12', 'pri_01abc', 'pri_02chat', 'pri_03year', 'pri_04chatyear')!
+
+it('where the build has yearly prices, the checkout opens on the cycle that was picked', async () => {
+  const checkout = vi.fn(async () => true)
+  await act(async () => { render(<BillingDialog onClose={() => {}} user={USER} keys={YEARLY} client={client({ state: 'lapsed' }) as never} checkout={checkout} mac={false} />) })
+  expect(screen.getByText(/sync is \$6\.99 a month or \$69\.99 a year/)).toBeTruthy()
+  expect(screen.getByText(/With Claude, \$19\.99 a month or \$199\.99 a year/)).toBeTruthy()
+  expect((screen.getByLabelText('Pay by the month') as HTMLInputElement).checked).toBe(true)
+  await act(async () => { fireEvent.click(screen.getByLabelText('Pay by the year')) })
+  await act(async () => { fireEvent.click(screen.getByText('Subscribe with Claude…')) })
+  expect(checkout).toHaveBeenCalledWith(YEARLY, USER, expect.any(Function), 'chat', 'year')
+})
+
+it('a subscribed account is not asked for a cycle', async () => {
+  const c = client({ state: 'active', until: '2027-01-14T00:00:00Z', chat: false })
+  await act(async () => { render(<BillingDialog onClose={() => {}} user={USER} keys={YEARLY} client={c as never} mac={false} />) })
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+  await act(async () => { fireEvent.click(screen.getByText('Add Claude…')) })
+  expect(screen.getByText(/or \$199\.99 a year if you pay by the year/)).toBeTruthy()
 })

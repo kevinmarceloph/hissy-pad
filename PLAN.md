@@ -2281,3 +2281,15 @@ Kevin: "toolbar button to lookup/pull a line from elsewhere and put it as a chil
 - The line picked moves under it, after its last sub item, with what is under it (`cmdPullUnder`: core's `moveNodes` on the whole table, one undo step); a folded line opens. It is a move like a drag's: the line leaves where it was and is of its new line's pad, and its day, hour or reminder stay its own. (Kevin has not said whether it should keep its old pad as its `home`; it does not.)
 - On the web the caret or the cursor is back on the line when Search closes, so pulling several is P, a few letters, Enter, again.
 - Not built: an item in the Mac app's Line menu (a shell change), and pulling more than one line at a time.
+
+## Yearly plans, 2027-01-01
+
+Kevin added a yearly price beside each monthly one in Paddle's live catalog ("I've also added annual options so let the site reflect that"): Sync at $69.99 a year and Sync with Claude at $199.99 a year.
+
+- **The build.** Two more public ids on Render, `VITE_PADDLE_YEAR_PRICE_ID` and `VITE_PADDLE_CHAT_YEAR_PRICE_ID`. `paddleKeys` takes only a price's id (`pri_`) and leaves out one named twice, so a plan whose variable is empty or wrong is not offered, and `priceFor(keys, tier, cycle)` falls back to the monthly price.
+- **The dialog.** Settings > Sync has a choice over its buttons, by the month or by the year, only for an account that can subscribe and a build that has a yearly price; the checkout opens on the price of the button and the choice.
+- **What a subscription says.** `sync_state()` does not say the cycle, so `syncSaid` names no price for a subscription ("Subscribed. Renews on …"): Paddle's portal says it. No migration.
+- **Adding Claude.** A subscription moved up keeps its cycle: the `paddle` function asks Paddle for the subscription's `billing_cycle` and a yearly one goes to `PADDLE_CHAT_YEAR_PRICE_ID` (`upgradeTarget`, `cycleOf` in `shape.ts`). With that secret missing a yearly subscription is told the plan is not set up; it is never moved to the monthly price.
+- **The words.** The lander's two paid cards and the terms say the yearly prices; the terms' renewal and refund lines say "or every year" and "monthly or yearly".
+
+To turn it on: `supabase functions deploy paddle`, the `PADDLE_CHAT_YEAR_PRICE_ID` secret, the chat's yearly price id added to `billing.chat_prices`, and the two variables on Render. Not built: moving a subscription between the month and the year from the app (Paddle's portal does not offer it either).

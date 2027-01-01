@@ -861,6 +861,8 @@ dialog.import textarea {
   font-size: 0.95rem;
   tab-size: 4;
 }
+dialog.import .billing-cycle { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+dialog.import .billing-cycle label { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 36px; }
 dialog.import .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
 dialog.import .actions button { min-height: 36px; padding: 0 0.8rem; border-radius: 4px; border: 1px solid var(--rule); }
 dialog.import .actions .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
