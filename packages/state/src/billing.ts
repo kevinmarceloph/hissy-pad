@@ -107,8 +107,16 @@ export function syncBrief(status: SyncStatus | null, now = Date.now()): string {
     const n = daysLeft(status.until, now)
     return `Free for ${n} more ${n === 1 ? 'day' : 'days'}`
   }
-  if (status.state === 'active') return status.late ? 'The last payment did not go through' : status.ends ? `Cancelled: stops on ${onDay(status.ends)}` : 'Subscribed'
+  if (status.state === 'active') return status.late ? 'The last payment did not go through' : status.ends ? `Cancelled: stops on ${onDay(status.ends)}` : status.chat === true ? 'Subscribed with Claude' : 'Subscribed'
   return 'Paused: your free days are over'
+}
+// The line under Sync in the web's Settings (Kevin, 2027-01-01: it said the price to a
+// subscribed account): the account's plan once it has one to say, and until then what
+// sync costs. It names no price for a subscription, as syncSaid does not.
+export function syncRowSays(status: SyncStatus | null, now = Date.now()): string {
+  if (!status || status.state === 'free') return `Every device shows the same pads and hours: ${SYNC_PRICE} after 30 free days`
+  if (status.state === 'trial') return `${syncBrief(status, now)}, then ${SYNC_PRICE}`
+  return syncBrief(status, now)
 }
 
 // Whether the account can be offered the checkout (it has nothing live at Paddle) or the

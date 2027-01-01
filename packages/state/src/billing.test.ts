@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canManage, canSubscribe, canUpgrade, CHAT_PRICE, checkoutOrder, paddleKeys, paddleSandbox, priceFor, sellsYearly, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowShown, syncSaid, syncStatus } from './billing'
+import { canManage, canSubscribe, canUpgrade, CHAT_PRICE, checkoutOrder, paddleKeys, paddleSandbox, priceFor, sellsYearly, portalLink, readSyncStatus, setSyncPlan, syncBrief, syncPaused, syncRowSays, syncRowShown, syncSaid, syncStatus } from './billing'
 
 const NOW = Date.parse('2026-12-14T00:00:00Z')
 const rpc = (answer: { data: unknown; error: unknown }) => ({ rpc: async () => answer }) as never
@@ -52,6 +52,14 @@ describe('Settings > Sync', () => {
     expect(syncBrief(readSyncStatus({ state: 'active', late: true }), NOW)).toContain('did not go through')
     expect(syncBrief(readSyncStatus({ state: 'active', ends: '2027-01-14T00:00:00Z' }), NOW)).toMatch(/^Cancelled: stops on /)
     expect(syncBrief(readSyncStatus({ state: 'lapsed' }), NOW)).toContain('Paused')
+    expect(syncBrief(readSyncStatus({ state: 'active', chat: true }), NOW)).toBe('Subscribed with Claude')
+    // The web's row says the price only to an account that has not subscribed.
+    expect(syncRowSays(null, NOW)).toContain('$6.99 a month after 30 free days')
+    expect(syncRowSays(readSyncStatus({ state: 'free', chat: true }), NOW)).toContain('$6.99 a month')
+    expect(syncRowSays(readSyncStatus({ state: 'trial', until: '2026-12-20T00:00:00Z' }), NOW)).toBe('Free for 6 more days, then $6.99 a month')
+    expect(syncRowSays(readSyncStatus({ state: 'active', chat: true }), NOW)).toBe('Subscribed with Claude')
+    expect(syncRowSays(readSyncStatus({ state: 'active' }), NOW)).toBe('Subscribed')
+    expect(syncRowSays(readSyncStatus({ state: 'lapsed' }), NOW)).not.toMatch(/\$/)
   })
 
   it('offers the checkout to an account with nothing live, and the portal to one that has', () => {
