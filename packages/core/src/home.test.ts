@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { idOf, pad, shape, testCtx } from './testing'
 import { createPad, setListed } from './pads'
-import { HOME_INBOX, homePlace, isSubItem, setHome, settleHomes } from './home'
+import { HOME_INBOX, HOME_NONE, clearNone, homeNone, homePlace, isSubItem, setHome, setNone, settleHomes } from './home'
 import { lookKey, moveByEmoji, setLook } from './padlook'
 import { moveNodes, setKind } from './ops'
 import { fromWire, toWire } from './sync/wire'
@@ -119,5 +119,49 @@ describe('a sub item of another pad than its line', () => {
     expect(fromWire(old).row.home).toBeNull()
     expect(normalizeRow({ id: 'p', pad: true, home: t.shop }).home).toBeNull()
     expect(normalizeRow({ id: 'old' }).home).toBeNull()
+  })
+
+  it('any line of a pad can be of no pad, where it is, with what is under it', () => {
+    const t = table()
+    const before = shape(t.rows)
+    // A top-level line of Groceries: it shows the pad's look until it says none.
+    expect(lookKey(t.rows, t.id('dinner'))).toBe(t.shop)
+    const rows = setNone(t.rows, t.ctx, [t.id('dinner')])
+    expect(shape(rows)).toBe(before)
+    expect(rows[t.id('dinner')]!.home).toBe(HOME_NONE)
+    expect(homeNone(rows, rows[t.id('dinner')])).toBe(true)
+    expect(lookKey(rows, t.id('dinner'))).toBeNull()
+    expect(lookKey(rows, t.id('ask Ana'))).toBeNull()
+    expect(homePlace(rows, rows[t.id('dinner')])).toBeNull()
+    // It is kept at the top level of its pad, and again is nothing.
+    expect(settleHomes(rows, t.ctx)).toBe(rows)
+    expect(setNone(rows, t.ctx, [t.id('dinner')])).toBe(rows)
+    // A sub item under it is of none already, and can be given a pad or the Inbox.
+    expect(setNone(rows, t.ctx, [t.id('ask Ana')])).toBe(rows)
+    const given = setHome(rows, t.ctx, [t.id('ask Ana')], { padId: t.shop, subId: null })
+    expect(lookKey(given, t.id('ask Ana'))).toBe(t.shop)
+    // Taken off, the line is of its pad again.
+    const back = clearNone(rows, t.ctx, [t.id('dinner')])
+    expect(back[t.id('dinner')]!.home).toBeNull()
+    expect(lookKey(back, t.id('dinner'))).toBe(t.shop)
+    expect(clearNone(back, t.ctx, [t.id('dinner')])).toBe(back)
+  })
+
+  it('no pad is nothing in the Inbox, on a pad\'s row or on a sub-pad, and replaces a sub item\'s pad', () => {
+    const t = table()
+    expect(setNone(t.rows, t.ctx, [t.id('shelf'), t.id('screws'), t.shop])).toBe(t.rows)
+    // A sub item given a pad can be made of none instead.
+    let rows = setHome(t.rows, t.ctx, [t.id('screws')], { padId: t.shop, subId: null })
+    rows = setNone(rows, t.ctx, [t.id('screws')])
+    expect(rows[t.id('screws')]!.home).toBeNull()
+    expect(lookKey(rows, t.id('screws'))).toBeNull()
+    // A line brought to the top level of the Inbox loses it; a sub-pad does not read it.
+    let none = setNone(t.rows, t.ctx, [t.id('dinner')])
+    none = moveNodes(none, t.ctx, [t.id('dinner')], { parentId: null, afterId: null })
+    expect(settleHomes(none, t.ctx)[t.id('dinner')]!.home).toBeNull()
+    let sub = setNone(t.rows, t.ctx, [t.id('dinner')])
+    sub = setListed(sub, t.ctx, t.id('dinner'), true)
+    expect(homeNone(sub, sub[t.id('dinner')])).toBe(false)
+    expect(lookKey(sub, t.id('ask Ana'))).toBe(t.shop)
   })
 })

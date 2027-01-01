@@ -69,7 +69,7 @@ export { slotKey, parseSlot, slotRuns, slotOfHours, slotHours, slotCovers, slots
 export { canHaveLook, hasLook, lookOfRow, lookRow, lookKey, padLooks, setLook, setHidden, moveByEmoji, type PadLook } from './padlook'
 export { isListed } from './listed'
 export { isScreen, padOver, setListed } from './pads'
-export { HOME_INBOX, isSubItem, homeRow, homePlace, setHome, settleHomes } from './home'
+export { HOME_INBOX, HOME_NONE, isSubItem, homeRow, homeNone, homePlace, setHome, setNone, clearNone, settleHomes } from './home'
 export {
   type PadId,
   type Side,

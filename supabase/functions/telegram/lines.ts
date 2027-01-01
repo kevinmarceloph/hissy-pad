@@ -22,7 +22,7 @@ export interface Line {
   icon?: string | null  // a pad's or a sub-pad's look (2026-12-09): the pad is the category
   color?: string | null
   listed?: boolean | null // whether the row is listed with the pads (core's listed.ts, 2026-12-31): a line that says true is a sub-pad wherever it is; null is a row from before
-  home?: string | null  // a sub item's own pad (2026-12-27): a pad's or a sub-pad's row id, or 'inbox'
+  home?: string | null  // a sub item's own pad (2026-12-27): a pad's or a sub-pad's row id, 'inbox', or 'none' for no pad
   pinned?: boolean
   out_until?: string | null
   repeat_rule?: string | null
@@ -109,6 +109,8 @@ export function categoryOf(t: Table, r: Line): string {
     seen.add(x.id)
     const up = parentOf(t, x)
     if (look(x) && !archived(x) && ((x.pad && up === undefined && !isLegacy(x)) || subPad(x))) return x.pad && up === undefined ? x.text : subName(x.text)
+    // A line that says it is of no pad (core's HOME_NONE, 2027-01-01): any line in a pad can.
+    if (x.home === 'none' && up && !x.pad && !subPad(x)) return ''
     // A sub item given a pad of its own (core's home.ts, 2026-12-27): it is of that pad,
     // whatever line it is under. 'inbox' is the Inbox, which is no category.
     if (x.home && up && !up.pad && !subPad(up)) {
