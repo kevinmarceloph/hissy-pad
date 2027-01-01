@@ -53,6 +53,10 @@ export function LineIcon({ icon, color, ground }: { icon: LineIconId; color: str
     case 'addChild':
       body = <><H x={3} y={5} len={14} color={color} /><V x={9} y={9} len={5} color={color} /><H x={6.5} y={11.5} len={5} color={color} /><H x={13.5} y={11.5} len={3.5} color={color} /></>
       break
+    // A line coming in under the one that is there: an arrow from the right, set in.
+    case 'pull':
+      body = <><H x={3} y={5} len={14} color={color} /><H x={7.5} y={12} len={9.5} color={color} /><Chevron x={7} y={12} dir="left" size={6} color={color} /></>
+      break
     // Plain arrows, drawn like Move to top's: left and right (outdent, indent), down and up.
     case 'dedent':
       body = <><H x={4.5} y={10} len={11.5} color={color} /><Chevron x={4} y={10} dir="left" size={6} color={color} /></>
