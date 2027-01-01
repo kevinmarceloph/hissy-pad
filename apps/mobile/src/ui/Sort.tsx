@@ -15,7 +15,7 @@ import { categoryPrefix, cmdPickSlot, useLineCategory, useLook } from '@hissypad
 import { CategoryBadge } from '@hissypad/ui'
 import {
   cmdAppendAtEnd, cmdOpenHit, cmdSortSetText, cmdTake, sortCanTake, sortCardUnder, sortTaking, TAKE, loadSortTargets, sortRows, sortScope, sortScopeName, placeList, sortSessionBack, sortSessionCard, sortSessionInto, sortSessionOut, sortSubCount, sortOuterName, sortSessionProgress,
-  sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, zoomTo,
+  sortSessionSend, sortSessionStart, sortSummary, sortTarget, swipeDir, SWIPE_DISTANCE, usePad, useSort, visibleIds, zoomTo,
   type SortSide, type SortDir, type SortSession,
 } from '@hissypad/state'
 import { useKeyboardHeight } from '../keyboard'
@@ -215,8 +215,31 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
   useShakeAction(() => (sent.length ? { title: 'Take back the last card?', button: 'Back', run: back } : null), !paused)
 
   // The responder is made once; it reaches the current card through this ref.
+  // The sub items' list: how tall it is and how tall its lines are, and the way to the line
+  // being typed when it is the last one (the list does not follow the caret by itself).
+  const subList = useRef<ComponentRef<typeof ScrollView>>(null)
+  const subsTall = useRef({ box: 0, all: 0 })
+  const subsFit = () => { subsOver.current = subsTall.current.all > subsTall.current.box + 1 }
+  const showTyped = () => {
+    const state = usePad.getState()
+    const ids = visibleIds(state)
+    if (state.editing !== null && state.editing.id === ids[ids.length - 1]) subList.current?.scrollToEnd({ animated: true })
+  }
+  // The keyboard takes room from the list as it comes up: the last line, typed in, stays in it.
+  useEffect(() => {
+    if (!compact) return
+    const t = setTimeout(showTyped, 250)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compact])
   const sendRef = useRef(send)
   sendRef.current = send
+  // A finger that starts on the sub items, when there are more of them than fit, and goes up
+  // or down is scrolling the list: the card leaves that touch alone until it ends (Kevin,
+  // 2027-01-01: every drag there dealt the card, so a long list could not be scrolled).
+  const inSubs = useRef(false)
+  const subsOver = useRef(false)
+  const scrolling = useRef(false)
   const responder = useRef(
     PanResponder.create({
       // The card claims the touch as it starts: the screen's root is a Pressable (it puts the
@@ -224,7 +247,11 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
       // views inside on move, so a move-only claim never fired. A touch that starts on a field
       // is held by the field, which gives it up to the capture below once it is a drag.
       onStartShouldSetPanResponder: () => !busy.current,
-      onMoveShouldSetPanResponderCapture: (_e, g) => !busy.current && Math.hypot(g.dx, g.dy) > SLOP,
+      onMoveShouldSetPanResponderCapture: (_e, g) => {
+        if (busy.current || scrolling.current || Math.hypot(g.dx, g.dy) <= SLOP) return false
+        if (inSubs.current && subsOver.current && Math.abs(g.dy) >= Math.abs(g.dx)) { scrolling.current = true; return false }
+        return true
+      },
       onPanResponderGrant: () => Keyboard.dismiss(),
       onPanResponderMove: (_e, g) => pan.setValue({ x: g.dx, y: g.dy }),
       onPanResponderRelease: (_e, g) => {
@@ -341,7 +368,7 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
           )}
         </View>
 
-        <View style={s.stage}>
+        <View style={[s.stage, !paused && targeted && s.stageTargeted]}>
           {id && row ? (
             <Animated.View
               key={id}
@@ -370,8 +397,25 @@ export function SortView({ theme, onOpen, onClose, paused = false, brand = null 
               </CardLine>
               {/* The sub items, under a rule; a line with none has neither. */}
               {!paused && hasSubs && (
-                <View style={[s.subs, { borderTopColor: theme.rule }]}>
-                  <ScrollView style={[s.subScroll, compact && s.subScrollCompact]} keyboardShouldPersistTaps="handled">
+                <View
+                  style={[s.subs, { borderTopColor: theme.rule }]}
+                  onTouchStart={() => { inSubs.current = true; scrolling.current = false }}
+                  onTouchEnd={() => { inSubs.current = false; scrolling.current = false }}
+                  onTouchCancel={() => { inSubs.current = false; scrolling.current = false }}
+                >
+                  <ScrollView
+                    ref={subList}
+                    style={s.subScroll}
+                    keyboardShouldPersistTaps="handled"
+                    onLayout={(e) => { subsTall.current.box = e.nativeEvent.layout.height; subsFit() }}
+                    onContentSizeChange={(_w, h) => {
+                      // A line added at the end while typing: bring it up into the list's window.
+                      const grew = h > subsTall.current.all
+                      subsTall.current.all = h
+                      subsFit()
+                      if (grew) showTyped()
+                    }}
+                  >
                     <SubRows id={id} theme={theme} />
                   </ScrollView>
                 </View>
@@ -454,7 +498,12 @@ const s = StyleSheet.create({
   back: { fontFamily: serif, fontSize: 16, textDecorationLine: 'underline' },
   lede: { fontFamily: serif, fontSize: 15, marginTop: 2 }, // the summary under "All sorted."
   stage: { flex: 1 },
+  // The floating buttons are over the stage's foot while a sub item is typed in or selected.
+  stageTargeted: { paddingBottom: 56 },
+  // Never taller than the room the stage has over the keyboard and the toolbar: the sub items
+  // give way and scroll.
   card: {
+    maxHeight: '100%',
     paddingHorizontal: 18, paddingTop: 14, paddingBottom: 14, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth,
     shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 4,
   },
@@ -467,14 +516,13 @@ const s = StyleSheet.create({
   lineText: { flex: 1 },
   badge: { marginTop: (29 - 24) / 2 },
   sub: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', marginRight: -6 },
-  subs: { marginTop: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  subs: { marginTop: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, flexShrink: 1 },
   stamp: { position: 'absolute', top: 10, zIndex: 1, paddingHorizontal: 8, paddingVertical: 1, borderWidth: 1.5, borderRadius: 4 },
   stampLeft: { right: 12, transform: [{ rotate: '6deg' }] },
   stampRight: { left: 12, transform: [{ rotate: '-6deg' }] },
   stampUp: { alignSelf: 'center' },
   stampDown: { alignSelf: 'center', top: undefined, bottom: 10 },
-  subScroll: { maxHeight: 220, flexGrow: 0 },
-  subScrollCompact: { maxHeight: 130 },
+  subScroll: { maxHeight: 220, flexGrow: 0, flexShrink: 1 },
   stampText: { fontFamily: serif, fontSize: 14, letterSpacing: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { fontFamily: serif, fontSize: 20 },
