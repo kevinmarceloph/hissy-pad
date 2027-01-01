@@ -451,7 +451,7 @@ describe('Today', () => {
     expect(all()[idOf(all(), 'ship it')]).toMatchObject({ done: true, parentId: listPads(all())[0]!.id })
   })
 
-  it('a line of a pad with an icon shows it in Today, where pads mix, and not in its own pad', async () => {
+  it('a line of a pad with an icon shows it in Today, where pads mix, and in its own pad', async () => {
     const user = userEvent.setup()
     await scene()
     act(() => cmdSetLook(listPads(all())[0]!.id, { icon: '💼', color: 'moss' }))
@@ -461,7 +461,7 @@ describe('Today', () => {
     expect(within(row('call mum')).queryByRole('button', { name: /^Category/ })).toBeNull()
     await goPad(user)
     await openPad(user, 'Work')
-    expect(within(row('ship it')).queryByRole('button', { name: /^Category/ })).toBeNull()
+    expect(within(row('ship it')).getByRole('button', { name: 'Category: Work' })).toHaveTextContent('💼')
   })
 
   it('a section folds away under its heading and opens again, and a folded one is skipped by the keys', async () => {

@@ -278,20 +278,6 @@ export function cmdSetPadCount(padId: string, shown: boolean) {
   applyAll((all, ctx) => setCountHidden(all, ctx, padId, !shown), { label: 'cmdSetPadCount' })
 }
 
-// The category of the pad a line is in, or null. A line carrying that same category does not
-// show its icon there: in a category's own pad, the bullet's color says it (Kevin, 2026-11-27).
-// Only in the pad as itself: where pads mix (Today, an open hour, Later, the Archive) every
-// line of a pad or a sub-pad says it with its icon (Kevin, 2026-12-10; since the pads became
-// the categories on 2026-12-09 a line's category was always its pad's, so none showed).
-export function usePadCategoryOf(id: string): string | null {
-  return usePad((s) => {
-    if (shownSlot(s) !== null || laterShown(s) || archiveShown(s)) return null
-    // (A sub-pad on screen as itself is the pad its lines are in.)
-    const pad = subScreen(s.all, s.padId) ? s.padId : padOf(s.all, id)
-    return pad ? lookKey(s.all, pad) : null
-  })
-}
-
 // A pad's or a sub-pad's own icon and color (the pad is the category, Kevin, 2026-12-09):
 // what its lines are drawn with wherever pads mix. '' or null takes one away.
 export function cmdSetLook(id: string, look: { icon?: string | null; color?: string | null }) {
