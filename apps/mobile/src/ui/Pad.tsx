@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { buildIndex, childrenOf, countLines, descendantIds, flatten, homeNumbers, listNumbers, pinDivider, moveNodes, resolveDrop, topmost, type DropTarget, type LayoutRow, type NavItem, navBig } from '@hissypad/core'
-import { cmdSortMix, sortMixing, focusShown, isFirstRun, openPad, useNavChoice, apply, dayHeads, archiveOnScreen, archiveShown, everythingShown, laterShown, cmdOpenArchiveHit, cmdOpenHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
+import { setPullFinder, cmdSortMix, sortMixing, focusShown, isFirstRun, openPad, useNavChoice, apply, dayHeads, archiveOnScreen, archiveShown, everythingShown, laterShown, cmdOpenArchiveHit, cmdOpenHit, dayLabel, setArchiveOlder, archivedInView, setArchivedShown, cmdApplyBoomerang, SORT_PICKER_TITLE, setBoomerangPickerOpener, cmdSortClose, setSortOpener, targetDue, targetsOut, clearSelection, cmdAddAt, cmdAppendAtEnd, cmdDeleteDone, clearLog, telegramReady, dumpLog, logEnabled, paintSelect, refresh, resumeEditing, select, setSortMode, stopEditing, todayScreenShown, usePad, visibleIds } from '@hissypad/state'
 import { GUTTER, INDENT, LINE, serif, useTheme, SHEET_TOP } from '../theme'
 import { Row } from './Row'
 import { Toolbar } from './Toolbar'
@@ -139,6 +139,8 @@ export function Pad() {
   const [sheet, setSheet] = useState<'done' | 'search' | 'settings' | null>(null)
   // The hour Search was opened for (Hours' search button), or null for a search that goes to the line.
   const [assign, setAssign] = useState<string | null>(null)
+  // The line Search was opened for, from the toolbar's Pull in: the line picked goes under it.
+  const [pullUnder, setPullUnder] = useState<string | null>(null)
   // Deleted: a screen that is no mode, over whichever mode is open (the Archive's screen
   // until 2026-12-01; the Archive is a view of the pad's list now, see `arch` below).
   const [deleted, setDeleted] = useState(false)
@@ -195,6 +197,8 @@ export function Pad() {
     setSlotPickerOpener((ids, setting) => setPicking(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.right } : { value: targetSlot(ids), count: ids.length }))
     // An hour's search button in Hours: Search, opened to put the line found in that hour.
     setSlotFinder((slot) => { setAssign(slot); setSheet('search') })
+    // The toolbar's Pull in: Search, opened to move the line found under that line.
+    setPullFinder((id) => { setPullUnder(id); setSheet('search') })
     setBoomerangPickerOpener((ids, setting) => setSending(setting ? { value: setting.value, count: 0, title: SORT_PICKER_TITLE.left } : { value: targetDue(ids), back: targetsOut(ids), count: ids.length }))
     // Sort asked for from Today's tab or one of Later's headings: Sort is a screen over the Pad mode.
     setSortOpener(() => { Keyboard.dismiss(); setMenuOpen(false); setModeState('pad'); setSorting(true) })
@@ -202,6 +206,7 @@ export function Pad() {
       setSortOpener(null)
       setSlotPickerOpener(null)
       setSlotFinder(null)
+      setPullFinder(null)
         setBoomerangPickerOpener(null)
     }
   }, [])
@@ -807,7 +812,7 @@ export function Pad() {
           {sheet === 'settings' && <HoursSettingsApp />}
         </View>
       </Modal>
-      <SearchSheet visible={sheet === 'search'} assign={assign} onClose={() => { setSheet(null); setAssign(null) }} onOpen={() => { setDeleted(false); setMode(todayScreenShown() ? 'today' : 'pad') }} onArchived={openArchived} theme={theme} />
+      <SearchSheet visible={sheet === 'search'} assign={assign} under={pullUnder} onClose={() => { setSheet(null); setAssign(null); setPullUnder(null) }} onOpen={() => { setDeleted(false); setMode(todayScreenShown() ? 'today' : 'pad') }} onArchived={openArchived} theme={theme} />
       <DoneSheet visible={sheet === 'done'} onClose={() => setSheet(null)} theme={theme} />
       {toast && !padShown && screen !== 'deleted' && <Text style={[s.toast, { color: theme.inkSoft }]}>{toast}</Text>}
       {/* Hours: the shared screens (packages/ui). Sort starts over when the pad changes. */}

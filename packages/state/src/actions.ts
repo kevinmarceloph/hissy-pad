@@ -21,6 +21,7 @@ import { archiveShown, everythingShown, focusShown, usePad } from './store'
 import { cmdToggleFocus } from './focus'
 import { cmdClearLater, cmdPickBoomerang } from './boomerang'
 import { cmdShareImage } from './shareImage'
+import { cmdPullBegin } from './pull'
 
 // What the current targets allow, so an impossible action reads as disabled instead of
 // silently doing nothing.
@@ -105,7 +106,7 @@ export type LineActionGroup = 'mark' | 'add' | 'move' | 'tree' | 'clip' | 'pad' 
 
 // The icons the toolbars draw. 'move' is also the Sort mode's icon in the top bar, and the
 // "Move to…" menu's button.
-export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
+export type LineIcon = 'addAbove' | 'addBelow' | 'addChild' | 'pull' | 'dedent' | 'indent' | 'down' | 'up' | 'top' | 'bottom' | 'fold' | 'unfold' | 'duplicate' | 'copy' | 'cut' | 'paste' | 'share' | 'move' | 'archive' | 'hour' | 'boomerang' | 'focus' | 'unfocus' | 'more'
 
 export interface LineAction {
   id: string
@@ -210,6 +211,12 @@ export const LINE_ACTIONS: readonly LineAction[] = [
   { id: 'addAbove', key: 'O', group: 'add', label: '+ above', name: 'Add a line above', hint: 'New line above', icon: 'addAbove', run: cmdAddAbove },
   { id: 'addBelow', key: 'o', group: 'add', label: '+ below', name: 'Add a line below', hint: 'New line below', icon: 'addBelow', run: cmdAddBelow },
   { id: 'addChild', group: 'add', label: '+ child', name: 'Add a sub item', hint: 'New sub item, under its last one', icon: 'addChild', enabled: (c) => c.child, run: cmdAddChild },
+  // A line that exists, found with Search and moved under this one, after its last sub item
+  // (pull.ts; Kevin, 2027-01-01). For one line, and not in the Archive, where nothing moves.
+  {
+    id: 'pull', key: 'p', group: 'add', label: 'Pull in…', name: 'Pull a line in as a sub item', hint: 'Pull in: find a line in any pad and move it under this one, as its last sub item', icon: 'pull',
+    offered: (c) => !c.archive, enabled: (c) => c.single, run: () => void cmdPullBegin(), runOn: (ids) => void cmdPullBegin(ids),
+  },
   {
     id: 'fold', group: 'tree', label: 'Fold', name: 'Fold', hint: 'Fold: hide its sub items', icon: 'fold', keys: '⌘.', enabled: (c) => c.children, run: cmdToggleCollapsed,
     flip: { when: (c) => c.folded, label: 'Unfold', name: 'Unfold', hint: 'Unfold: show its sub items', icon: 'unfold' },
