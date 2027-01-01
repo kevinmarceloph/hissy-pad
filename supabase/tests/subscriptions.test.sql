@@ -1,7 +1,7 @@
 -- pgTAP: paid sync's tables (subscriptions, billing), what an account's sync stands on and
 -- taking Paddle's events. Run with `supabase test db`.
 begin;
-select plan(40);
+select plan(41);
 
 -- A is a week old, B is two months old.
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -96,7 +96,8 @@ select is(public.sync_state('11111111-1111-1111-1111-111111111111') ->> 'source'
 select is(pg_temp.store('22222222-2222-2222-2222-222222222222', 'app_store:200', 'active', now() - interval '10 minutes'), 'other', 'one store subscription is not a second account''s to take');
 select is(pg_temp.take('11111111-1111-1111-1111-111111111111', 'sub_3', 'active', now() - interval '10 minutes'), 'other', 'nor does Paddle''s replace a live one of a store''s');
 select is(pg_temp.store('11111111-1111-1111-1111-111111111111', 'app_store:200', 'canceled', now() - interval '5 minutes'), 'applied', 'the store''s expiry is taken');
-select is(pg_temp.take('11111111-1111-1111-1111-111111111111', 'sub_3', 'active', now() - interval '1 minute') || ' ' || (public.sync_state('11111111-1111-1111-1111-111111111111') ->> 'source'), 'applied paddle', 'and then Paddle''s takes its place, and the row says so');
+select is(pg_temp.take('11111111-1111-1111-1111-111111111111', 'sub_3', 'active', now() - interval '1 minute'), 'applied', 'and then Paddle''s takes its place');
+select is(public.sync_state('11111111-1111-1111-1111-111111111111') ->> 'source', 'paddle', 'and the row says so');
 
 select * from finish();
 rollback;
