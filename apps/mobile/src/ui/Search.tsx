@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { parseSlot, slotLabel } from '@hissypad/core'
 import { dayNow } from '@hissypad/state'
-import { cmdOpenHit, hitChips, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
+import { cmdOpenHit, cmdPullUnder, pullable, hitChips, hitKids, hitNote, search, searchCount, usePad, type SearchHit } from '@hissypad/state'
 import { cmdSlotPut, inSlot, useLineCategory } from '@hissypad/state/hours'
 import { CategoryBadge, HitMark } from '@hissypad/ui'
 import { serif, type Theme, SHEET_TOP } from '../theme'
@@ -17,21 +17,24 @@ import { serif, type Theme, SHEET_TOP } from '../theme'
 // `assign` is an hour (a slot key) the search was opened for, from that hour in Hours: the
 // line picked is put in the hour instead of gone to. Pads, archived lines and the lines
 // already in the hour are left out then.
+// `under` is a line the search was opened for, from the toolbar's Pull in: the line picked is
+// moved under it, as its last sub item. Only what can go there is listed (`pullable`).
 // (Kevin, 2026-12-09: archived lines are always in; a toggle added them before.)
-export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = null, theme }: { visible: boolean; onClose: () => void; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; theme: Theme }) {
+export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = null, under = null, theme }: { visible: boolean; onClose: () => void; onOpen?: () => void; onArchived?: (id: string) => void; assign?: string | null; under?: string | null; theme: Theme }) {
   const insets = useSafeAreaInsets()
   const all = usePad((s) => s.all)
   const padId = usePad((s) => s.padId)
   const [query, setQuery] = useState('')
   const hour = assign === null ? null : parseSlot(assign)
-  const what = hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : 'Search every pad'
+  const what = under !== null ? 'Find a line to pull in' : hour && assign ? `Find a line for ${slotLabel(assign, dayNow().day, dayNow().start)}` : 'Search every pad'
   const result = useMemo(() => {
     if (!visible) return { groups: [], total: 0 }
-    const found = search(all, query, padId, undefined, assign === null)
-    if (assign === null) return found
-    const groups = found.groups.map((g) => ({ ...g, hits: g.hits.filter((h) => !h.isPad && !h.archived && !inSlot(h.id, assign)) })).filter((g) => g.hits.length > 0)
+    const found = search(all, query, padId, undefined, assign === null && under === null)
+    if (assign === null && under === null) return found
+    const fits = (h: SearchHit) => (under !== null ? pullable(h.id, under, all) : !h.isPad && !h.archived && !inSlot(h.id, assign!))
+    const groups = found.groups.map((g) => ({ ...g, hits: g.hits.filter(fits) })).filter((g) => g.hits.length > 0)
     return { groups, total: groups.reduce((n, g) => n + g.hits.length, 0) }
-  }, [visible, all, query, padId, assign])
+  }, [visible, all, query, padId, assign, under])
 
   useEffect(() => {
     if (!visible) setQuery('')
@@ -39,6 +42,7 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
 
   const open = (hit: SearchHit) => {
     onClose()
+    if (under !== null) return void cmdPullUnder(hit.id, under)
     if (hour) return cmdSlotPut(hit.id, hour.day, hour.hour)
     if (hit.archived) return onArchived?.(hit.id)
     cmdOpenHit(hit.id)
@@ -90,7 +94,7 @@ export function SearchSheet({ visible, onClose, onOpen, onArchived, assign = nul
             </View>
           ))}
           <Text style={[s.note, { color: theme.inkMute }]}>
-            {hour ? (!typed ? 'Lines from every pad. Tap one to put it in this hour, where it is in its pad.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? 'Lines from every pad, crossed-out and archived ones too. Tap one to go to it, or to an archived one in the Archive.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
+            {under !== null ? (!typed ? 'Lines from every pad. Tap one to move it under this line, as its last sub item.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : hour ? (!typed ? 'Lines from every pad. Tap one to put it in this hour, where it is in its pad.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`) : !typed ? 'Lines from every pad, crossed-out and archived ones too. Tap one to go to it, or to an archived one in the Archive.' : result.total === 0 ? 'Nothing found.' : `${searchCount(result)}.`}
           </Text>
         </ScrollView>
       </View>
