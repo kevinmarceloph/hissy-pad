@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { idOf, shape } from '@hissypad/core'
 import { loadPad, usePad } from './store'
 import { undo } from './history'
-import { edit, select, stopEditing } from './selection'
+import { edit, select, setCaretReader, stopEditing } from './selection'
 import {
-  cmdAddAbove, cmdAddAfterParentOf, cmdAddAt, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopyLink, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
+  cmdAddAbove, cmdAddAfterParentOf, cmdAddAt, cmdAddChild, cmdAddChildOf, cmdAddAtTop, cmdAddBelow, cmdAppendAtEnd, cmdBackspaceAtStart, cmdCopyLink, cmdCopySelection, cmdCutSelection, cmdDedent, cmdDeleteSelection, cmdEditNeighbor,
   cmdEnter, cmdSetText, cmdIndent, cmdMove, cmdPasteAfterSelection, cmdPasteInto, cmdSetKind, cmdTextChanged, cmdTick, cmdToggleCollapsed, cmdToggleNumbered,
   cmdUngroup, copyPayload, setClipboard,
 } from './commands'
@@ -84,6 +84,38 @@ describe('commands', () => {
     cmdAddAbove()
     cmdAddBelow()
     expect(shown()).toBe(before) // nothing targeted, nothing added
+  })
+
+  it('+ below and + child split the line at a caret in the middle of its words', () => {
+    setCaretReader(() => 1)
+    edit(id('B1'), 1)
+    cmdAddBelow()
+    expect(shown()).toBe('A\nB\n  B\n  1\n  B2\nC')
+    expect(editing()).toMatchObject({ caret: 0 })
+    expect(rows()[editing()!.id]!.text).toBe('1')
+    undo()
+    expect(shown()).toBe('A\nB\n  B1\n  B2\nC') // one step
+    edit(id('B1'), 1)
+    cmdAddChild()
+    expect(shown()).toBe('A\nB\n  B\n    1\n  B2\nC')
+    undo()
+    // A caret at the start or the end splits nothing: the new line is blank.
+    setCaretReader(() => 2)
+    edit(id('B1'), 2)
+    cmdAddBelow()
+    expect(shown()).toBe('A\nB\n  B1\n  \n  B2\nC')
+    undo()
+    setCaretReader(() => 0)
+    edit(id('B1'), 0)
+    cmdAddChild()
+    expect(shown()).toBe('A\nB\n  B1\n    \n  B2\nC')
+    undo()
+    // A selected line is not being typed in: nothing of it is split.
+    setCaretReader(() => 1)
+    sel('B1')
+    cmdAddBelow()
+    expect(shown()).toBe('A\nB\n  B1\n  \n  B2\nC')
+    setCaretReader(null)
   })
 
   it('Backspace at the start joins with the line above, or removes an empty line', () => {

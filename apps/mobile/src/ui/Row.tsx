@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useColorScheme, type LayoutChangeEvent, type TextInputKeyPressEvent, type TextInputSelectionChangeEvent, type TextStyle } from 'react-native'
 import type { CardPlace, NodeRow } from '@hissypad/core'
 import { slotWords, archiveOnScreen, laterShown, padOf, padName } from '@hissypad/state'
+import { noteCaret } from './caretNow'
 import { apply, cmdAddChildOf, dayNow, heldTo, homeSaid, shownSlot, clickSelect, cmdClearFresh, edit, repeatMark, usePad, type Editing, cmdBackspaceAtStart, cmdTextChanged, cmdTick } from '@hissypad/state'
 import { dueLabel, FOREVER, NOW, inlineSpans, linkHost, URL_RE, slotArchived, slotPast, toggleCollapsed, unread } from '@hissypad/core'
 import { cmdSlotUnarchive, useLook } from '@hissypad/state/hours'
@@ -121,6 +122,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
     // 0 it starts at): onSelectionChange can come late, and a Backspace before it read as one
     // at the start of the line and merged the line into the one above.
     sel.current = { start: pos, end: pos }
+    noteCaret(row.id, pos)
     setPendingSel({ start: pos, end: pos })
     // Hand the selection back to the native input right after it has been applied; a
     // controlled selection left in place holds back typed text until the next event.
@@ -161,6 +163,7 @@ export const Row = memo(function Row({ row, depth, childCount, foldCount, editin
     // from before the placement landed (0 on a fresh mount), not the user's.
     if (pendingSel && (next.start !== pendingSel.start || next.end !== pendingSel.end)) return
     sel.current = next
+    noteCaret(row.id, next.start)
     if (pendingSel) setPendingSel(undefined)
   }
 
