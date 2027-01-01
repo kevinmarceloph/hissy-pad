@@ -46,7 +46,7 @@ import { SITE, spotUrl } from '@hissypad/core'
 import { shiftDay } from '@hissypad/core/hours'
 import { apply, applyAll, archiveShown, everythingOnScreen, everythingShown, focusShown, dayNow, laterShown, importOutline, keepInView, lastOwn, sectionTop, dayHeads, headKey, usePad, type SectionRef } from './store'
 import { dropLastOp } from './history'
-import { cursorMode, cursorTo, edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
+import { caretWithin, cursorMode, cursorTo, edit, neighbor, select, stopEditing, targets, visibleIds } from './selection'
 
 export function cmdSplit(id: string, caret: number) {
   let newId = ''
@@ -76,7 +76,9 @@ export function cmdEnter(id: string, caret: number) {
 }
 
 // Toolbar "+ above" / "+ below": a new blank line next to the current one (the first or
-// last of a selection), ready to type into.
+// last of a selection), ready to type into. "+ below" pressed with the caret in the middle of
+// the line's words splits the line there, as Enter does (Kevin, 2027-01-01): the words after
+// the caret are the new line's. A caret at the start or the end splits nothing.
 export function cmdAddAbove() {
   const ids = targets()
   const id = ids[0]
@@ -94,6 +96,8 @@ export function cmdAddBelow() {
   const ids = targets()
   const id = ids.at(-1)
   if (!id) return
+  const at = caretWithin(id)
+  if (at !== null) return cmdSplit(id, at)
   let newId = ''
   apply((rows, ctx) => {
     const res = insertAfter(rows, ctx, id, '')
@@ -104,10 +108,11 @@ export function cmdAddBelow() {
 }
 
 // Toolbar "+ child": a new blank line as the last sub item of the current one (the last of
-// a selection), unfolding it first so the new line shows.
+// a selection), unfolding it first so the new line shows. With the caret in the middle of the
+// line's words, the ones after it are the sub item's, as Alt+Enter has it.
 export function cmdAddChild() {
   const id = targets().at(-1)
-  if (id) cmdAddChildOf(id)
+  if (id) cmdAddChildOf(id, caretWithin(id) ?? undefined)
 }
 
 // A new sub item under one line of the view, after its last one, ready to type into: the
