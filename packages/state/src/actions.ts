@@ -14,7 +14,7 @@ import { buildIndex, childrenOf, FOREVER, isBoomeranged, isSubPad, isTemplate, t
 import {
   cmdAddAbove, cmdAddBelow, cmdAddChild, cmdCopySelection, cmdCopyLink, cmdCutSelection, cmdDuplicate, cmdDedent, cmdDeleteSelection, cmdTrashSelection, cmdIndent, cmdMove, cmdMoveToBottom, cmdMoveToTop, cmdInvertOrder, cmdPaste, cmdTogglePin, cmdToggleCollapsed, cmdSplitOpen, cmdToggleDone, cmdToggleCancelled, cmdUngroup, useClipboard,
 } from './commands'
-import { cmdLineToPad, cmdUnlist } from './pads'
+import { cmdLineToPad, cmdRaisePad, cmdUnlist } from './pads'
 import { cmdOutOfHour, cmdPickSlot, cmdSetSlot } from './hours/slots'
 import { clearSelection, stopEditing, targets } from './selection'
 import { archiveShown, everythingShown, focusShown, usePad } from './store'
@@ -274,6 +274,16 @@ export const LINE_ACTIONS: readonly LineAction[] = [
       }
       const res = cmdLineToPad()
       return res ? `“${res.name}” is a pad under ${res.under} now.` : undefined
+    },
+  },
+  {
+    // A sub-pad taken out to the top level as a pad of its own (Kevin, 2027-01-01).
+    id: 'topPad', group: 'pad', label: 'Make top-level pad', name: 'Make top-level pad', hint: 'Make this sub-pad a pad of its own at the top level, with what is under it', more: true,
+    offered: (c) => c.listed && !c.hour && !c.archive,
+    enabled: (c) => c.single,
+    run: () => {
+      const name = cmdRaisePad()
+      return name !== null ? `“${name}” is a pad of its own now.` : undefined
     },
   },
   // Out of the pads, into the Archive: still found by Search, still editable there. Not in

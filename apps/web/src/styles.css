@@ -1895,3 +1895,12 @@ dialog.chat .chat-set-actions { display: flex; justify-content: flex-end; margin
 dialog.chat .chat-pads { list-style: none; margin: 0; padding: 0; max-height: 12rem; overflow-y: auto; }
 dialog.chat .chat-pads label { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0; }
 dialog.chat .chat-pads select { font: inherit; }
+
+/* The full tree (Settings > Full tree): one outline of the Inbox and every pad. */
+.tree .tree-line.is-top { margin-top: 0.6rem; font-style: italic; }
+.tree .tree-fold { grid-column: 1; grid-row: 1; height: calc(var(--size) * var(--lh)); padding: 0; border: 0; background: none; color: var(--ink-mute); font: inherit; text-align: center; cursor: pointer; }
+.tree span.tree-fold { cursor: default; display: flex; align-items: center; justify-content: center; }
+.tree .row .category { cursor: default; }
+.tree .tree-open { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tree .tree-open:hover { color: var(--accent); }
+.tree .tree-line.is-done .tree-open { color: var(--ink-mute); text-decoration: line-through; }

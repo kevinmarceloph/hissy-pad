@@ -237,6 +237,22 @@ export function setPadType(all: Rows, ctx: OpCtx, padId: string, type: PadType):
   return { ...moved, [padId]: { ...moved[padId]!, padType: stored(type), updatedAt: ctx.now() } }
 }
 
+// Make a line a pad of its own, at the top level (Kevin, 2027-01-01: "turn a sub-list into a
+// top-level pad"; what Make pad did until 2026-12-31): it goes to the end of the root with
+// the flag set, its words (on one line) are the pad's name and everything under it is the
+// pad's content. Line-only marks (crossed out, numbered, header, folded) and a home are
+// dropped. Refused for a pad's row, a missing row or a name the old fixed pads own.
+export function raisePad(all: Rows, ctx: OpCtx, id: string): { rows: Rows; name: string } | null {
+  const row = all[id]
+  if (!isLive(row) || (row.pad && row.parentId === null)) return null
+  const name = row.text.replace(/\s*\n\s*/g, ' ').trim() || 'Untitled pad'
+  if (isLegacyName(name) || isFixedName(name)) return null
+  const last = childrenOf(buildIndex(all), null).filter((r) => r.id !== id).at(-1)
+  const moved = moveNodes(all, ctx, [id], { parentId: null, afterId: last?.id ?? null })
+  const pad: NodeRow = { ...moved[id]!, parentId: null, text: name, pad: true, listed: true, home: null, done: false, doneAt: null, cancelled: false, doing: false, numbered: false, header: false, checkbox: false, collapsed: false, updatedAt: ctx.now() }
+  return { rows: { ...moved, [id]: pad }, name }
+}
+
 // The opposite of what Make pad was until 2026-12-31 (a line moved to the root as a pad): fold a pad back into another place (a pad or a sub-pad) as a
 // line at its top. The pad's name is the line's text and its lines become the sub items. Only
 // that one row is written. Refused for a row that is not a pad, or a target that is the

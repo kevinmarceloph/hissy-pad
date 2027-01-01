@@ -18,7 +18,7 @@
 //   #search                   Search, over whatever was open
 //   #focus/<id>,<id>          those lines alone on the screen, each with what is under it
 //   #focus                    the Focus view: every line that is being done
-//   #deleted  #settings
+//   #deleted  #tree  #settings
 //
 // In a browser the same words are the address's path since 2026-12-15 (/pad/inbox: `spotPath`,
 // `parseSpotPath`); after the # they are the Mac app's, and every link of before.
@@ -29,7 +29,7 @@
 // `pad`: null is the Inbox, undefined the pad the device had open.
 export type Spot =
   | { to: 'hours'; at: { day: string; hour: number } | null }
-  | { to: 'today' | 'future' | 'remind' | 'pads' | 'archive' | 'all' | 'deleted' | 'settings' | 'search' | 'doing' | 'blocks' | 'diary' }
+  | { to: 'today' | 'future' | 'remind' | 'pads' | 'archive' | 'all' | 'deleted' | 'tree' | 'settings' | 'search' | 'doing' | 'blocks' | 'diary' }
   | { to: 'pad'; pad?: string | null }
   | { to: 'line'; id: string }
   | { to: 'sort'; pad?: string | null; day?: boolean; all?: boolean; mix?: boolean }
@@ -54,6 +54,7 @@ const PLAIN: Record<string, Spot> = {
   archive: { to: 'archive' },
   all: { to: 'all' },
   deleted: { to: 'deleted' },
+  tree: { to: 'tree' },
   settings: { to: 'settings' },
   search: { to: 'search' },
   timeblock: { to: 'blocks' },
