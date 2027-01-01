@@ -325,6 +325,44 @@ describe('spawnUpcoming: the next one, as soon as the last is done', () => {
     }
   })
 
+  it('weekly on Saturday: this Saturday\'s, cancelled and archived the day before, is not made again, and the next is next Saturday\'s', () => {
+    // Kevin, 2027-01-01 (a Friday): the 2nd's was cancelled and archived ahead of its day.
+    for (const keep of ['reuse', 'replace', 'add'] as const) {
+      const { ctx, rows: base } = table('A')
+      const id = idOf(base, 'A')
+      const res = makeRepeat({ ...base, [id]: { ...base[id]!, slot: '2026-12-26T11+10' } }, ctx, id, { mode: 'every', n: 1, unit: 'w', keep, on: [6] }, '2026-12-26', 0)
+      const t = res.templateId
+      const sat = derivedId(t, '2027-01-02')
+      const next = derivedId(t, '2027-01-09')
+      const ahead = spawnUpcoming(done(settleRepeats(res.rows, ctx), ctx, id, '2026-12-26T12:00:00.000Z'), ctx, '2026-12-26', 0)
+      expect(ahead[sat]).toMatchObject({ slot: '2027-01-02T11+10', done: false })
+      // Cancelled, then archived: two edits, as the store hands them over.
+      const cancelled = spawnUpcoming(setDone(ahead, ctx, [sat], true, false, true), ctx, '2027-01-01', 0, [t], true)
+      const ended = spawnUpcoming(remove(cancelled, ctx, [sat]), ctx, '2027-01-01', 0, [t], true)
+      const open = (rows: Rows) => Object.values(rows).filter((r) => r.origin === t && r.deletedAt === null && !r.done).map((r) => r.id)
+      expect(open(ended)).toEqual([next])
+      expect(ended[next]).toMatchObject({ slot: '2027-01-09T11+10', fresh: false })
+      expect(ended[sat]).toMatchObject({ done: true, cancelled: true, trashed: false })
+      expect(ended[sat]!.deletedAt).not.toBeNull()
+      expect(repeatNote(ended, t, '2027-01-01', 0)).toBe('Every week on Sat, next Sat, Jan 9 at 11am-9pm')
+      // Saturday's hours show nothing coming, and the Saturday after has its instance.
+      expect(comingRepeats(ended, '2027-01-02', 0).size).toBe(0)
+      expect(comingRepeats(ended, '2027-01-09', 0).size).toBe(0)
+      expect(comingRepeats(ended, '2027-01-16', 0).size).toBe(10)
+      // On Saturday, and on every day of the week after it, nothing is made for the 2nd.
+      let rows = ended
+      for (const day of ['2027-01-02', '2027-01-03', '2027-01-05', '2027-01-08']) {
+        rows = deliverRepeats(rows, ctx, day, 0)
+        expect(rows[sat]).toBe(ended[sat])
+        expect(open(rows)).toEqual([next])
+        expect(rows[next]!.slot).toBe('2027-01-09T11+10')
+        expect(Object.values(rows).filter((r) => r.origin === t)).toHaveLength(3)
+      }
+      expect(rule(rows, t).next).toBe('2027-01-09')
+      expect(open(deliverRepeats(rows, ctx, '2027-01-09', 0))).toEqual([next])
+    }
+  })
+
   it('a rule that waits: the one made ahead, cancelled the day the last was done, makes the one after it', () => {
     const { rows: base, ctx, id, t } = made('A', { mode: 'after', n: 3, unit: 'd', keep: 'reuse' })
     const ahead = spawnUpcoming(done(base, ctx, id, new Date(2026, 11, 4, 15).toISOString()), ctx, '2026-12-04', 0)
