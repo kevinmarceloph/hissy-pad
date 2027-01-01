@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { apiFor, asksCancel, asksUpgrade, portalUrl, readEvent, saysCanceled, saysPrice, readSignature, signed, SIGNATURE_AGE, upgradeBody } from '../../../supabase/functions/paddle/shape'
+import { apiFor, asksCancel, asksUpgrade, portalUrl, readEvent, saysCanceled, saysPrice, readSignature, signed, SIGNATURE_AGE, upgradeBody, upgradeTarget, cycleOf } from '../../../supabase/functions/paddle/shape'
 
 // The Paddle function (supabase/functions/paddle) runs on Deno and has no test runner of
 // its own, so its pure half is tested from here, like capture's and the Telegram bot's.
@@ -115,5 +115,22 @@ describe('paddle: the API', () => {
     expect(saysPrice({ data: { items: [{ price: { id: 'pri_sync' } }] } }, 'pri_chat')).toBe(false)
     expect(saysPrice({ data: { items: [] } }, 'pri_chat')).toBe(false)
     expect(saysPrice(null, 'pri_chat')).toBe(false)
+  })
+
+  it('a subscription moved up keeps its cycle', () => {
+    const prices = { chat: 'pri_chat', chatYear: 'pri_chat_year' }
+    expect(upgradeTarget('pri_sync', 'month', prices)).toBe('pri_chat')
+    expect(upgradeTarget('pri_sync_year', 'year', prices)).toBe('pri_chat_year')
+    expect(upgradeTarget('pri_chat', null, prices)).toBe('already')
+    expect(upgradeTarget('pri_chat_year', 'year', prices)).toBe('already')
+    // A yearly subscription is never moved to the monthly price, and an unread cycle moves nothing.
+    expect(upgradeTarget('pri_sync_year', 'year', { chat: 'pri_chat', chatYear: '' })).toBeNull()
+    expect(upgradeTarget('pri_sync', null, prices)).toBeNull()
+    expect(upgradeTarget(null, null, { chat: '', chatYear: '' })).toBeNull()
+    expect(cycleOf({ data: { billing_cycle: { interval: 'year', frequency: 1 } } })).toBe('year')
+    expect(cycleOf({ data: { billing_cycle: { interval: 'month', frequency: 1 } } })).toBe('month')
+    expect(cycleOf({ data: { billing_cycle: { interval: 'month', frequency: 3 } } })).toBeNull()
+    expect(cycleOf({ data: {} })).toBeNull()
+    expect(cycleOf(null)).toBeNull()
   })
 })

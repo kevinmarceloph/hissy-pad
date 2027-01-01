@@ -16,6 +16,10 @@ export const SYNC_PRICE = '$6.99 a month'
 // The plan over it (Kevin, 2026-12-29): sync and the chat with Claude (chat.ts). The terms
 // say it too.
 export const CHAT_PRICE = '$19.99 a month'
+// Each plan can be paid for by the year (Kevin, 2027-01-01): Paddle has a yearly price beside
+// each monthly one. The lander and the terms say these too.
+export const SYNC_YEAR_PRICE = '$69.99 a year'
+export const CHAT_YEAR_PRICE = '$199.99 a year'
 
 // 'free' is "billing has not opened": sync costs nothing and nobody is on a trial's clock.
 export type SyncState = 'free' | 'trial' | 'active' | 'lapsed'
@@ -72,7 +76,9 @@ export function syncSaid(status: SyncStatus | null, now = Date.now(), priced = t
   const then = priced ? `, then ${SYNC_PRICE}` : ''
   // A plan with the chat says so, once billing has opened (before that every account has it).
   const withChat = status?.state === 'active' && status.chat === true
-  const at = `${withChat ? ' with Claude' : ''}${priced ? `, ${withChat ? CHAT_PRICE : SYNC_PRICE}` : ''}`
+  // No price for a subscription: it is paid by the month or by the year, and the server
+  // does not say which. Paddle's portal (Manage) does.
+  const at = withChat ? ' with Claude' : ''
   if (!status) return 'Could not read your subscription. Are you online?'
   if (status.state === 'free') return 'Sync is free for now. You will be asked before anything is charged.'
   if (status.state === 'trial') {
@@ -117,15 +123,29 @@ export const canUpgrade = (status: SyncStatus | null, keys: PaddleKeys | null) =
 // The build's Paddle keys: the client-side token and the price's id, both public. With
 // either missing there is no Sync row at all.
 // `chat` is the price of the plan with the chat, where the build has one: without it that
-// plan is not offered.
-export interface PaddleKeys { token: string; price: string; chat?: string }
-export function paddleKeys(token: string | undefined | null, price: string | undefined | null, chat?: string | null): PaddleKeys | null {
+// plan is not offered. `year` and `chatYear` are the same two plans paid by the year: each
+// is offered only where the build has it, and the second only with the chat's own price.
+// A price named twice is left out the second time, so no button buys another's plan.
+export interface PaddleKeys { token: string; price: string; chat?: string; year?: string; chatYear?: string }
+export function paddleKeys(token: string | undefined | null, price: string | undefined | null, chat?: string | null, year?: string | null, chatYear?: string | null): PaddleKeys | null {
   const t = (token ?? '').trim()
   const p = (price ?? '').trim()
-  const c = (chat ?? '').trim()
   const id = /^pri_[0-9a-z]+$/
-  return /^(test|live)_[0-9a-f]+$/.test(t) && id.test(p) ? { token: t, price: p, ...(id.test(c) && c !== p ? { chat: c } : {}) } : null
+  if (!/^(test|live)_[0-9a-f]+$/.test(t) || !id.test(p)) return null
+  const seen = new Set([p])
+  const take = (v: string | undefined | null): string | undefined => {
+    const s = (v ?? '').trim()
+    if (!id.test(s) || seen.has(s)) return undefined
+    seen.add(s)
+    return s
+  }
+  const c = take(chat)
+  const y = take(year)
+  const cy = c ? take(chatYear) : undefined
+  return { token: t, price: p, ...(c ? { chat: c } : {}), ...(y ? { year: y } : {}), ...(cy ? { chatYear: cy } : {}) }
 }
+// Whether the build can sell a plan by the year.
+export const sellsYearly = (keys: PaddleKeys | null) => keys?.year !== undefined || keys?.chatYear !== undefined
 // A sandbox token (test_…) opens the sandbox's checkout.
 export const paddleSandbox = (keys: PaddleKeys) => keys.token.startsWith('test_')
 
@@ -133,9 +153,20 @@ export const paddleSandbox = (keys: PaddleKeys) => keys.token.startsWith('test_'
 // keeps it on the subscription and sends it back with every event, which is how the
 // webhook knows whose row to write (readEvent in the function's shape.ts).
 export type Tier = 'sync' | 'chat'
-export function checkoutOrder(keys: PaddleKeys, user: { id: string; email?: string | null }, tier: Tier = 'sync') {
+export type Cycle = 'month' | 'year'
+// The price of a plan for a cycle. A plan the build cannot sell by the year is sold by the
+// month, and one with no chat price is sync's.
+export function priceFor(keys: PaddleKeys, tier: Tier = 'sync', cycle: Cycle = 'month'): string {
+  const withChat = tier === 'chat' && keys.chat !== undefined
+  if (cycle === 'year') {
+    const yearly = withChat ? keys.chatYear : keys.year
+    if (yearly) return yearly
+  }
+  return withChat ? keys.chat! : keys.price
+}
+export function checkoutOrder(keys: PaddleKeys, user: { id: string; email?: string | null }, tier: Tier = 'sync', cycle: Cycle = 'month') {
   return {
-    items: [{ priceId: tier === 'chat' && keys.chat ? keys.chat : keys.price, quantity: 1 }],
+    items: [{ priceId: priceFor(keys, tier, cycle), quantity: 1 }],
     customData: { user_id: user.id },
     ...(user.email ? { customer: { email: user.email } } : {}),
     settings: { displayMode: 'overlay' as const, allowLogout: false },

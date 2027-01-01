@@ -122,6 +122,24 @@ export const asksUpgrade = (body: unknown): boolean => obj(body)?.upgrade === tr
 // from the moment it is there.
 export const upgradeBody = (price: string) => ({ items: [{ price_id: price, quantity: 1 }], proration_billing_mode: 'prorated_immediately' })
 
+// Which price a subscription is moved up to (Kevin, 2027-01-01: each plan can be paid by
+// the year). `chat` and `chatYear` are the chat's monthly and yearly prices, `interval` what
+// Paddle says the subscription's own cycle is: a yearly one goes to the yearly price and
+// never to the monthly one, so nobody's cycle is changed by adding the chat. 'already' when
+// it is on one of the two, null when the price it needs is not set up or the cycle is unread.
+export function upgradeTarget(on: string | null, interval: string | null, prices: { chat: string; chatYear: string }): string | 'already' | null {
+  if (on !== null && (on === prices.chat || on === prices.chatYear)) return 'already'
+  const to = interval === 'month' ? prices.chat : interval === 'year' ? prices.chatYear : ''
+  return to === '' ? null : to
+}
+
+// A subscription's cycle out of Paddle's answer: 'month' or 'year' for one billed every
+// one of those, null for anything else.
+export function cycleOf(answer: unknown): 'month' | 'year' | null {
+  const cycle = obj(obj(obj(answer)?.data)?.billing_cycle)
+  return cycle?.frequency === 1 && (cycle.interval === 'month' || cycle.interval === 'year') ? cycle.interval : null
+}
+
 // Whether Paddle's answer (a subscription) says it is on this price now.
 export function saysPrice(answer: unknown, price: string): boolean {
   const items = obj(obj(answer)?.data)?.items

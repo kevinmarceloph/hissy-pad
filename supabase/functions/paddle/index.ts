@@ -16,7 +16,7 @@
 // Secrets: PADDLE_WEBHOOK_SECRET (the destination's secret key) and PADDLE_API_KEY (a
 // sandbox key talks to the sandbox). Without the first, nothing is taken.
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { apiFor, asksCancel, asksUpgrade, portalUrl, readEvent, saysCanceled, saysPrice, signed, upgradeBody } from './shape.ts'
+import { apiFor, asksCancel, asksUpgrade, portalUrl, readEvent, saysCanceled, cycleOf, saysPrice, signed, upgradeBody, upgradeTarget } from './shape.ts'
 import { report, watched } from '../_shared/report.ts'
 
 const CORS = {
@@ -67,17 +67,30 @@ async function cancelNow(key: string, subscription: string): Promise<Response> {
 }
 
 // A subscription to sync is moved to the plan with the chat: its one item becomes the chat's
-// price (PADDLE_CHAT_PRICE_ID, the same id the web build has as VITE_PADDLE_CHAT_PRICE_ID),
+// price (PADDLE_CHAT_PRICE_ID, the same id the web build has as VITE_PADDLE_CHAT_PRICE_ID;
+// PADDLE_CHAT_YEAR_PRICE_ID for a subscription paid by the year),
 // and Paddle charges the difference at once. Only a subscription that is live and paid up:
 // the row is written by Paddle's webhook when the change has taken, never from here.
 async function upgradeNow(key: string, row: { subscription_id: string; status: string; price_id: string | null }): Promise<Response> {
-  const price = Deno.env.get('PADDLE_CHAT_PRICE_ID') ?? ''
-  if (!price) return json({ error: 'That plan is not set up' }, 503)
+  const prices = { chat: Deno.env.get('PADDLE_CHAT_PRICE_ID') ?? '', chatYear: Deno.env.get('PADDLE_CHAT_YEAR_PRICE_ID') ?? '' }
+  if (!prices.chat) return json({ error: 'That plan is not set up' }, 503)
   if (row.status !== 'active') return json({ error: 'Only a subscription that is paid up can be changed' }, 409)
-  if (row.price_id === price) return json({ upgraded: true })
-  const res = await fetch(`${apiFor(key)}/subscriptions/${encodeURIComponent(row.subscription_id)}`, {
+  if (upgradeTarget(row.price_id, null, prices) === 'already') return json({ upgraded: true })
+  const at = `${apiFor(key)}/subscriptions/${encodeURIComponent(row.subscription_id)}`
+  const headers = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }
+  // The subscription keeps its cycle (a yearly one goes to the chat's yearly price,
+  // PADDLE_CHAT_YEAR_PRICE_ID), so Paddle is asked which it has.
+  const now = await fetch(at, { headers, signal: AbortSignal.timeout(8000) })
+  const interval = now.ok ? cycleOf(await now.json()) : null
+  if (!now.ok) await now.body?.cancel().catch(() => {})
+  const price = upgradeTarget(row.price_id, interval, prices)
+  if (price === null || price === 'already') {
+    if (!now.ok) await report(new Error(`Paddle subscription: ${now.status}`), 'paddle', 'upgrade')
+    return now.ok ? json({ error: 'That plan is not set up' }, 503) : json({ error: 'Paddle did not answer' }, 502)
+  }
+  const res = await fetch(at, {
     method: 'PATCH',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(upgradeBody(price)),
     signal: AbortSignal.timeout(12000),
   })
