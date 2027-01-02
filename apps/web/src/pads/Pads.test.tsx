@@ -200,6 +200,9 @@ describe('pads', () => {
     await newPad(user, 'Work')
     await openPad(user, 'Inbox')
     await user.click(within(rowByText('b')).getByRole('button', { name: /Select line/ }))
+    // The chevron that clears the selection says how many lines it holds.
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toHaveTextContent('1')
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toHaveAttribute('aria-description', '1 line selected')
     await user.click(screen.getByRole('button', { name: 'Move to…' }))
     await user.click(screen.getByRole('menuitem', { name: 'Work' }))
     // The move waits for the focus to leave: the line is still here, selected, and says where it went.

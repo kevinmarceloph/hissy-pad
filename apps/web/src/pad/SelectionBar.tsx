@@ -266,8 +266,10 @@ export function SelectionBar() {
   const first = rows[ids[0]!]
   const current = first ? kindOf(first) : 'plain'
   const counted = countOf(selection, rows)
+  // How many lines a selection holds is said on the chevron that clears it (Kevin,
+  // 2027-01-02: "so I know how many items I'm unselecting"; at the toolbar's left before).
   // Nothing counted: blank lines.
-  const label = n === 0 ? 'Editing' : counted > 0 ? lineCount(counted) : n === 1 ? 'Blank line' : 'Blank lines'
+  const held = n === 0 ? '' : counted > 0 ? lineCount(counted) : n === 1 ? 'Blank line' : 'Blank lines'
   // Cancelled is a way of being done: the Done side lights for it, drawn as its mark, and a
   // click on it makes the lines plainly done (More, Cancelled sets it).
   const shared = sharedState(rows, ids)
@@ -356,12 +358,13 @@ export function SelectionBar() {
             </button>
           ))}
         </div>
-        <button type="button" className="round" onClick={close} aria-label={n > 0 ? 'Clear selection' : 'Done editing'} title={n > 0 ? 'Clear selection (Esc)' : 'Done editing (Esc)'}>
+        <button type="button" className={n > 0 ? 'round counted' : 'round'} onClick={close} aria-label={n > 0 ? 'Clear selection' : 'Done editing'} aria-description={n > 0 ? `${held} selected` : undefined} title={n > 0 ? `Clear selection: ${held} (Esc)` : 'Done editing (Esc)'}>
+          {n > 0 && <span className="n" aria-hidden="true">{counted > 0 ? counted : n}</span>}
           <span className="chevron" aria-hidden="true" />
         </button>
       </div>
       <div className="bar selbar" role="toolbar" aria-label={n > 0 ? 'Selected lines' : 'Current line'}>
-        <span className="count">{label}</span>
+        {n === 0 && <span className="count">Editing</span>}
         {shown.map((item, i) => {
           const group = barGroup(item)
           const prev = shown[i - 1] ? barGroup(shown[i - 1]!) : undefined
