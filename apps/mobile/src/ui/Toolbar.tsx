@@ -8,7 +8,7 @@ import { Alert, Dimensions, Pressable, StyleSheet, Text, View } from 'react-nati
 import { menu } from './Menu'
 import { kindOf } from '@hissypad/core'
 import {
-  actionFace, barGroup, barItems, cmdSetKind, cmdTrashSelection, cmdToggleCancelled, cmdTogglePin, countOf, lineAbilities, lineActions, lineCount, refreshClipboard, useClipboard, usePad,
+  actionFace, barGroup, barItems, cmdSetKind, cmdTrashSelection, cmdToggleCancelled, cmdTogglePin, lineAbilities, lineActions, refreshClipboard, useClipboard, usePad,
   LINE_ACTIONS, LINE_KINDS, type LineActionGroup, type LineIcon as LineIconId,
 } from '@hissypad/state'
 import { cmdPickSlot } from '@hissypad/state/hours'
@@ -67,7 +67,6 @@ export function Toolbar({ theme }: { theme: Theme }) {
     ])
   }
 
-  const n = selection.length
   // Mixed selections show the first line's type; a tap sets them all.
   const first = rows[ids[0]!]
   const current = first ? kindOf(first) : 'plain'
@@ -99,7 +98,6 @@ export function Toolbar({ theme }: { theme: Theme }) {
         {kinds}
       </View>
       <View style={[s.row, s.second]}>
-        {n > 1 && countOf(selection, rows) > 0 && <Text style={[s.count, { color: theme.inkMute }]}>{lineCount(countOf(selection, rows))}</Text>}
         {rest.map(item)}
         {tucked.length > 0 && <Btn theme={theme} label="More…" icon="more" a11y="More actions" onPress={more} style={s.cell} />}
         {last.map(item)}
@@ -124,5 +122,4 @@ const s = StyleSheet.create({
   kind: { flexGrow: LINE_KINDS.length, flexShrink: 1, flexBasis: GAP * (LINE_KINDS.length - 1), flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, overflow: 'hidden' },
   kindBtn: { minHeight: 34, borderRadius: 0 },
   btnText: { fontFamily: serif, fontSize: 16 },
-  count: { fontFamily: serif, fontSize: 15, paddingHorizontal: 6 },
 })

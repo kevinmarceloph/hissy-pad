@@ -14,20 +14,20 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { sharedState, type LineState } from '@hissypad/core'
 import { CancelledMark } from '@hissypad/ui'
-import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, lineAbilities, moveFace, moveList, targetsHomed, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
+import { archiveShown, clearSelection, cmdAddAtTop, cmdMoveTo, cmdSetState, countOf, lineAbilities, lineCount, moveFace, moveList, targetsHomed, stopEditing, usePad, LINE_ACTIONS } from '@hissypad/state'
 import { categoryPrefix } from '@hissypad/state/hours'
 import { LineIcon } from './LineIcons'
 import { MoveFaceMark } from './CardButtons'
 import { serif, type Theme } from '../theme'
 
-function Round({ label, onPress, theme, children, accent, named }: { label: string; onPress: () => void; theme: Theme; children: React.ReactNode; accent?: boolean; named?: boolean }) {
+function Round({ label, onPress, theme, children, accent, named, counted }: { label: string; onPress: () => void; theme: Theme; children: React.ReactNode; accent?: boolean; named?: boolean; counted?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={6}
-      style={({ pressed }) => [s.round, named && s.named, { backgroundColor: pressed ? theme.accentSoft : theme.paperRaised, borderColor: accent ? theme.accent : theme.rule }]}
+      style={({ pressed }) => [s.round, named && s.named, counted && s.counted, { backgroundColor: pressed ? theme.accentSoft : theme.paperRaised, borderColor: accent ? theme.accent : theme.rule }]}
     >
       {children}
     </Pressable>
@@ -61,6 +61,8 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
   const targets = selection.length > 0 ? selection : editing ? [editing.id] : []
   // Move to…'s button says where the lines are: their pad's icon and name.
   const face = moveFace(all, targets)
+  // The lines a selection holds, the ones under them too; none for blank lines.
+  const held = selection.length > 0 ? countOf(selection, rows) : 0
   const can = useMemo(() => lineAbilities(rows, targets), [rows, selection, editing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const addAtTop = () => {
@@ -221,7 +223,10 @@ export function FloatingButtons({ theme, onAdd, addDrag, dragging }: { theme: Th
           )
         })}
       </View>
-      <Round theme={theme} label={selection.length > 0 ? 'Clear selection' : 'Done editing'} onPress={finish}>
+      {/* With lines selected the chevron says how many it lets go of (Kevin, 2027-01-02; on
+          the toolbar's second row before): a fixed width, so the row still fits 360pt. */}
+      <Round theme={theme} counted={held > 0} label={held > 0 ? `Clear selection, ${lineCount(held)}` : selection.length > 0 ? 'Clear selection' : 'Done editing'} onPress={finish}>
+        {held > 0 && <Text numberOfLines={1} style={[s.held, { color: theme.ink }]}>{held}</Text>}
         {/* A chevron pointing down, drawn so it does not depend on a font having the glyph. */}
         <View style={[s.chevron, { borderColor: theme.ink }]} />
       </Round>
@@ -234,7 +239,7 @@ const SIDES: LineState[] = ['open', 'doing', 'done']
 const STATE_NAME: Record<LineState, string> = { open: 'Open', doing: 'Doing', done: 'Done', cancelled: 'Cancelled' }
 
 // The row at its widest (the pill of three, Move to… with a long name, the switch, the
-// chevron) is 351pt on a narrow phone, which sits closer together and has a shorter name
+// chevron, 62pt with a selection's count on it) is 351pt on a narrow phone, which sits closer together and has a shorter name
 // (under 380pt; the app is portrait only), and wider than a 390pt one. The row is as wide as
 // the screen less its margins and Move to… is the one button that gives: its name is cut
 // shorter still before anything is pushed off the left edge.
@@ -247,6 +252,8 @@ const s = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
   },
   named: { width: undefined, minWidth: 44, flexShrink: 1, flexDirection: 'row', gap: 6, paddingLeft: NARROW ? 8 : 10, paddingRight: NARROW ? 9 : 12 },
+  counted: { width: 62, flexDirection: 'row', gap: 7, paddingLeft: 2 },
+  held: { fontFamily: serif, fontSize: 16, lineHeight: 20, fontVariant: ['tabular-nums'], maxWidth: 30 },
   glyph: { fontFamily: serif, fontSize: 21, lineHeight: 26 },
   mark: { fontSize: 24, lineHeight: 26 },
   switch: { width: 104, flexDirection: 'row', padding: 3, gap: 2 },
